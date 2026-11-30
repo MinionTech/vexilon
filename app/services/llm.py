@@ -817,20 +817,43 @@ def _citation_matches_excerpt(targets: list[str], excerpt_ids: set[str]) -> bool
     return False
 
 
+def _mask_quoted_spans(text: str) -> str:
+    """Replace double-quoted spans with spaces of equal length so citations inside quotes are ignored."""
+    return re.sub(r'"[^"\n]*"', lambda m: " " * len(m.group(0)), text or "")
+
+
 def _extract_single_citation_target(citation_text: str) -> str | None:
     """Extract the primary normalized provision identifier from one citation match."""
     num_match = re.search(r"([a-z]?\d+(?:\.\d+)*)", (citation_text or "").lower())
     return num_match.group(1) if num_match else None
 
 
-def _extract_last_citation_before(text: str, pos: int, min_start: int) -> str | None:
-    """Return the closest preceding citation identifier within [min_start, pos], crossing no clause boundary."""
-    window = text[min_start:pos]
+def _extract_last_citation_before(
+    raw_text: str,
+    masked_text: str,
+    pos: int,
+    min_start: int,
+) -> str | None:
+    """Return closest preceding citation identifier within the current sentence/clause before pos."""
+    raw_window = raw_text[min_start:pos]
+    masked_window = masked_text[min_start:pos]
+
+    clause_offset = 0
     for sep in (";", "\n"):
-        sep_idx = window.rfind(sep)
-        if sep_idx != -1:
-            window = window[sep_idx + 1 :]
-    matches = list(_ARTICLE_OR_SECTION_RE.finditer(window))
+        sep_idx = raw_window.rfind(sep)
+        if sep_idx != -1 and sep_idx + 1 > clause_offset:
+            clause_offset = sep_idx + 1
+
+    raw_clause = raw_window[clause_offset:]
+    masked_clause = masked_window[clause_offset:]
+    sentences = _split_prose_sentences(raw_clause + "X")
+    if len(sentences) > 1:
+        active_tail = sentences[-1][:-1]  # strip sentinel 'X'
+        offset_in_clause = len(raw_clause) - len(active_tail)
+        if offset_in_clause > 0:
+            masked_clause = masked_clause[offset_in_clause:]
+
+    matches = list(_ARTICLE_OR_SECTION_RE.finditer(masked_clause))
     if not matches:
         return None
     return _extract_single_citation_target(matches[-1].group(0))
@@ -850,6 +873,24 @@ def _extract_trailing_citation_targets(text: str, pos: int) -> list[str]:
     return targets
 
 
+def _merge_bound_targets(
+    primary_targets: list[str],
+    secondary_target: str | None,
+) -> tuple[list[str], bool]:
+    """Check agreement between primary and secondary citation targets without unioning conflicting ones."""
+    if secondary_target and primary_targets:
+        conflict = secondary_target not in primary_targets and not any(
+            pt.startswith(f"{secondary_target}.") or secondary_target.startswith(f"{pt}.")
+            for pt in primary_targets
+        )
+        return primary_targets, conflict
+    if primary_targets:
+        return primary_targets, False
+    if secondary_target:
+        return [secondary_target], False
+    return [], False
+
+
 def _extract_quotes_with_local_citations(
     claim_text: str,
     support_text: str,
@@ -865,30 +906,17 @@ def _extract_quotes_with_local_citations(
         )
 
     norm_claim = _norm_quotes(claim_text)
+    masked_claim = _mask_quoted_spans(norm_claim)
     norm_support = _norm_quotes(support_text)
     results: list[tuple[str, list[str], bool]] = []
     prev_quote_end = 0
 
     for match in _INLINE_QUOTE_RE.finditer(norm_claim):
         quote = match.group(1).strip()
-        pre_target = _extract_last_citation_before(norm_claim, match.start(), prev_quote_end)
+        pre_target = _extract_last_citation_before(norm_claim, masked_claim, match.start(), prev_quote_end)
         post_targets = _extract_trailing_citation_targets(norm_claim, match.end())
         prev_quote_end = match.end()
-
-        has_conflict = False
-        if pre_target and post_targets:
-            if pre_target not in post_targets and not any(
-                pt.startswith(f"{pre_target}.") or pre_target.startswith(f"{pt}.")
-                for pt in post_targets
-            ):
-                has_conflict = True
-            bound = post_targets
-        elif post_targets:
-            bound = post_targets
-        elif pre_target:
-            bound = [pre_target]
-        else:
-            bound = []
+        bound, has_conflict = _merge_bound_targets(post_targets, pre_target)
         results.append((quote, bound, has_conflict))
 
     support_lines = norm_support.splitlines()
@@ -900,27 +928,39 @@ def _extract_quotes_with_local_citations(
                 if t and t not in support_attr_targets:
                     support_attr_targets.append(t)
 
-    claim_last_target = _extract_last_citation_before(norm_claim, len(norm_claim), 0)
+    claim_last_target = _extract_last_citation_before(norm_claim, masked_claim, len(norm_claim), 0)
     for sline in support_lines:
         stripped = sline.strip()
         if not stripped.startswith(">"):
             continue
-        inner = stripped.lstrip(">").strip().strip('"').strip()
-        if len(inner) < 8:
-            continue
-        has_conflict = False
-        if support_attr_targets:
-            bound = support_attr_targets
-            if claim_last_target and claim_last_target not in support_attr_targets and not any(
-                st.startswith(f"{claim_last_target}.") or claim_last_target.startswith(f"{st}.")
-                for st in support_attr_targets
-            ):
-                has_conflict = True
-        elif claim_last_target:
-            bound = [claim_last_target]
+        body = stripped.lstrip(">").strip()
+        line_targets: list[str] = []
+        inline_m = _INLINE_QUOTE_RE.search(body)
+        if inline_m:
+            quote_text = inline_m.group(1).strip()
+            line_targets = _extract_trailing_citation_targets(body, inline_m.end())
+            if not line_targets:
+                pre_bq = _extract_last_citation_before(body, _mask_quoted_spans(body), inline_m.start(), 0)
+                if pre_bq:
+                    line_targets = [pre_bq]
         else:
-            bound = []
-        results.append((inner, bound, has_conflict))
+            trail_m = re.search(r"\s*(?:\[([^\]]+)\]|\(([^)]+)\))\s*$", body)
+            if trail_m:
+                inner_trail = trail_m.group(1) if trail_m.group(1) is not None else trail_m.group(2)
+                for cit in _ARTICLE_OR_SECTION_RE.finditer(inner_trail):
+                    t = _extract_single_citation_target(cit.group(0))
+                    if t and t not in line_targets:
+                        line_targets.append(t)
+                if line_targets:
+                    body = body[: trail_m.start()]
+            quote_text = body.strip().strip('"').strip()
+
+        if len(quote_text) < 8:
+            continue
+
+        combined_attr = list(dict.fromkeys([*line_targets, *support_attr_targets]))
+        bound, has_conflict = _merge_bound_targets(combined_attr, claim_last_target)
+        results.append((quote_text, bound, has_conflict))
 
     return results
 
@@ -986,8 +1026,8 @@ def _split_prose_sentences(line: str) -> list[str]:
     return sentences
 
 
-def _is_structural_nonclaim_line(line: str, *, is_rebuttal: bool, management_skipped: bool) -> bool:
-    """Return True only for structural markdown lines, recognized metadata headers, or skipped-intake notes."""
+def _is_structural_nonclaim_line(line: str) -> bool:
+    """Return True only for structural markdown lines or recognized metadata headers."""
     stripped = line.strip()
     if not stripped or stripped.startswith((">", "#", "---", "—")):
         return True
@@ -1004,6 +1044,12 @@ def _is_structural_nonclaim_line(line: str, *, is_rebuttal: bool, management_ski
         )
     ):
         return True
+    return False
+
+
+def _is_skipped_intake_meta_note(unit: str, *, is_rebuttal: bool, management_skipped: bool) -> bool:
+    """Return True for a sentence stating an optional intake step was skipped rather than asserting a claim."""
+    lower = (unit or "").strip().lower()
     if "no contract violation is asserted" in lower:
         return True
     if is_rebuttal and management_skipped and any(
@@ -1020,13 +1066,8 @@ def _is_structural_nonclaim_line(line: str, *, is_rebuttal: bool, management_ski
 
 
 def _has_existing_ungrounded_flag(unit: str) -> bool:
-    """Return True when a single claim unit already carries an ungrounded/steward-input marker."""
-    lower = unit.lower()
-    return (
-        "ungrounded" in lower
-        or "needs steward input" in lower
-        or "steward/staff rep confirmation" in lower
-    )
+    """Return True only when a claim unit already carries the explicit UNGROUNDED_CLAIM_FLAG marker."""
+    return UNGROUNDED_CLAIM_FLAG.lower() in (unit or "").lower()
 
 
 def _evaluate_claim_grounding(
@@ -1087,10 +1128,14 @@ def _annotate_claim_units(
     annotated_units: list[str] = []
     flagged: list[str] = []
     for unit_idx, unit in enumerate(units):
+        if _has_existing_ungrounded_flag(unit):
+            annotated_units.append(unit)
+            flagged.append(unit)
+            continue
         if (
             not any(ch.isalnum() for ch in unit)
-            or _has_existing_ungrounded_flag(unit)
-            or _is_structural_nonclaim_line(unit, is_rebuttal=is_rebuttal, management_skipped=management_skipped)
+            or _is_structural_nonclaim_line(unit)
+            or _is_skipped_intake_meta_note(unit, is_rebuttal=is_rebuttal, management_skipped=management_skipped)
         ):
             annotated_units.append(unit)
             continue
@@ -1119,7 +1164,7 @@ def _annotate_claims_section(
 
     while idx < len(lines):
         line = lines[idx]
-        if _is_structural_nonclaim_line(line, is_rebuttal=is_rebuttal, management_skipped=management_skipped):
+        if _is_structural_nonclaim_line(line):
             out_lines.append(line)
             idx += 1
             continue
@@ -1195,16 +1240,75 @@ _DOCTRINAL_BY_NAME: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {
     name: (name, kws, els) for name, kws, els in _DOCTRINAL_TEST_DEFINITIONS
 }
 
+_ELEMENT_COVERAGE_CUES: dict[str, tuple[tuple[str, ...], ...]] = {
+    "William Scott Test": (
+        ("just cause", "question 1", "burden of proof", "some discipline", "some form of discipline"),
+        ("excessive", "question 2", "proportionality", "mitigating"),
+        ("alternative", "question 3", "just and equitable", "substitut"),
+    ),
+    "KVP Test": (
+        ("collective agreement", "ca consistency", "1."),
+        ("reasonab", "2."),
+        ("clear", "unequivocal", "3."),
+        ("attention", "communicat", "prior notice", "4."),
+        ("notified", "notification", "consequence", "5."),
+        ("consistent enforcement", "consistently enforced", "enforcement", "6."),
+    ),
+    "Millhaven Nexus Audit": (
+        ("reputat", "harm", "1."),
+        ("inability to perform", "duties", "2."),
+        ("co-worker", "coworker", "reluctance", "3."),
+        ("criminal", "4."),
+        ("operational", "interference", "managing business", "5."),
+    ),
+    "Meiorin Duty to Accommodate": (
+        ("prima facie", "discriminat", "1."),
+        ("rational", "2."),
+        ("good-faith", "good faith", "3."),
+        ("undue hardship", "accommodat", "4."),
+    ),
+    "Constructive Dismissal": (
+        ("unilateral", "1."),
+        ("substantial", "fundamental", "2."),
+        ("essential term", "3."),
+        ("reasonable person", "4."),
+    ),
+    "Harassment Threshold": (
+        ("improper", "unwelcome", "conduct type", "1."),
+        ("course of conduct", "frequency", "severe", "2."),
+        ("objective", "reasonable", "3."),
+        ("hostile", "intimidat", "work interference", "impact", "4."),
+        ("legitimate management", "performance", "5."),
+    ),
+}
+
+
+def _extract_test_declaration_text(existing_body: str) -> str:
+    """Return the Applicable Test declaration line (or first non-empty line if unlabeled)."""
+    lines = [ln.strip() for ln in (existing_body or "").splitlines() if ln.strip()]
+    for ln in lines:
+        if re.match(r"^(?:[-*]\s*)?\*\*applicable test:\*\*", ln, re.IGNORECASE):
+            return ln
+    return lines[0] if lines else ""
+
 
 def _resolve_named_tests_from_audit(existing_body: str) -> tuple[str, list[tuple[str, tuple[str, ...]]]]:
     """Resolve doctrinal test(s) explicitly named in an existing Doctrinal Logic Audit section."""
-    lower = (existing_body or "").lower()
+    declaration = _extract_test_declaration_text(existing_body).lower()
     if any(
-        phrase in lower
+        phrase in declaration
         for phrase in ("none applies", "no specialized", "no doctrinal test", "not applicable")
     ):
         return "NONE_APPLIES", []
 
+    explicit_from_decl: list[tuple[str, tuple[str, ...]]] = []
+    for name, aliases in _DOCTRINAL_EXPLICIT_NAME_PATTERNS:
+        if any(alias in declaration for alias in aliases):
+            explicit_from_decl.append((name, _DOCTRINAL_BY_NAME[name][2]))
+    if explicit_from_decl:
+        return "EXPLICIT", explicit_from_decl
+
+    lower = (existing_body or "").lower()
     explicit: list[tuple[str, tuple[str, ...]]] = []
     for name, aliases in _DOCTRINAL_EXPLICIT_NAME_PATTERNS:
         if any(alias in lower for alias in aliases):
@@ -1274,11 +1378,13 @@ def _map_element_to_facts(element: str, issue: str, mgmt: str, evidence: str) ->
     return "Incomplete / Uncertain — no intake facts supplied; steward verification required", True
 
 
-def _count_substantive_mapping_rows(existing_body: str) -> tuple[int, bool, bool]:
-    """Inspect Doctrinal Logic Audit body for substantive mapping rows and existing labels."""
+def _inspect_doctrinal_audit_body(existing_body: str) -> tuple[str, int, bool, bool, bool]:
+    """Inspect Doctrinal Logic Audit body for mapping text, row count, headings, and missing-element entries."""
     has_mapping_heading = False
     has_missing_heading = False
+    has_missing_entries = False
     substantive_rows = 0
+    mapping_parts: list[str] = []
     in_missing_section = False
 
     for raw_line in (existing_body or "").splitlines():
@@ -1286,12 +1392,20 @@ def _count_substantive_mapping_rows(existing_body: str) -> tuple[int, bool, bool
         lower = stripped.lower()
         if not stripped:
             continue
-        if re.match(r"^(?:[-*]\s*)?\*\*applicable test:\*\*", lower):
+        if re.match(r"^(?:[-*]\s*)?\*\*(?:applicable test|additional candidate test)", lower):
             in_missing_section = False
             continue
         if re.match(r"^(?:[-*]\s*)?\*\*missing or uncertain elements:\*\*", lower):
             has_missing_heading = True
             in_missing_section = True
+            after_missing = re.sub(
+                r"^(?:[-*]\s*)?\*\*missing or uncertain elements:\*\*\s*",
+                "",
+                stripped,
+                flags=re.IGNORECASE,
+            ).strip()
+            if any(ch.isalnum() for ch in after_missing):
+                has_missing_entries = True
             continue
         if re.match(r"^(?:[-*]\s*)?\*\*fact-to-element mapping:\*\*", lower):
             has_mapping_heading = True
@@ -1304,13 +1418,30 @@ def _count_substantive_mapping_rows(existing_body: str) -> tuple[int, bool, bool
             ).strip()
             if after_label and "incomplete" not in after_label.lower():
                 substantive_rows += 1
+                mapping_parts.append(after_label)
             continue
         if in_missing_section:
+            if any(ch.isalnum() for ch in stripped):
+                has_missing_entries = True
             continue
         if stripped.startswith(("-", "*")) or re.match(r"^\d+\.", stripped):
             substantive_rows += 1
+            mapping_parts.append(stripped)
 
-    return substantive_rows, has_mapping_heading, has_missing_heading
+    return "\n".join(mapping_parts), substantive_rows, has_mapping_heading, has_missing_heading, has_missing_entries
+
+
+def _find_uncovered_element_indices(test_name: str, mapping_text: str, element_count: int) -> list[int]:
+    """Return 0-based indices of doctrinal elements not yet covered in existing mapping rows."""
+    cues = _ELEMENT_COVERAGE_CUES.get(test_name)
+    if not cues:
+        return list(range(element_count)) if not mapping_text.strip() else []
+    lower = mapping_text.lower()
+    uncovered: list[int] = []
+    for idx, keyword_tuple in enumerate(cues):
+        if not any(kw in lower for kw in keyword_tuple):
+            uncovered.append(idx)
+    return uncovered
 
 
 def _insert_rows_under_existing_heading(body: str, heading_pattern: str, rows: list[str]) -> str:
@@ -1328,11 +1459,27 @@ def _insert_rows_under_existing_heading(body: str, heading_pattern: str, rows: l
     return "\n".join(out).strip()
 
 
+def _replace_empty_heading_line(body: str, heading_pattern: str, replacement_line: str) -> str:
+    """Replace an empty markdown label line with a populated line, preserving surrounding lines."""
+    lines = body.splitlines()
+    out: list[str] = []
+    replaced = False
+    for line in lines:
+        if not replaced and re.match(heading_pattern, line.strip(), re.IGNORECASE):
+            out.append(replacement_line)
+            replaced = True
+        else:
+            out.append(line)
+    if not replaced:
+        out.append(replacement_line)
+    return "\n".join(out).strip()
+
+
 def _build_doctrinal_audit_parts(
     facts: dict[str, str],
     existing_body: str,
-) -> tuple[str | None, list[str], str | None, str | None]:
-    """Build (applicable_test_line, mapping_rows, missing_line, extra_note) for incomplete audits."""
+) -> tuple[str | None, str | None, list[str], str | None, str | None]:
+    """Build (selected_test_name, applicable_test_line, mapping_rows, missing_line, extra_note)."""
     status, explicit_tests = _resolve_named_tests_from_audit(existing_body)
     inferred_from_facts = _infer_doctrinal_tests_from_facts(facts)
 
@@ -1369,7 +1516,7 @@ def _build_doctrinal_audit_parts(
         ]
         missing_items = assess_grieve_facts_completeness(facts)["missing_facts"]
         detail = "; ".join(missing_items) if missing_items else "Confirm contractual breach elements and management rationale with steward."
-        return test_line, mapping_rows, f"- **Missing or Uncertain Elements:** {detail}", None
+        return None, test_line, mapping_rows, f"- **Missing or Uncertain Elements:** {detail}", None
 
     primary_name, primary_elements = selected_tests[0]
     if ambiguous:
@@ -1409,36 +1556,55 @@ def _build_doctrinal_audit_parts(
                 + " (confirm with Staff Representative if also engaged by intake facts)."
             )
 
-    return test_line, mapping_rows, missing_line, extra_note
+    return primary_name, test_line, mapping_rows, missing_line, extra_note
 
 
 def _ensure_doctrinal_logic_audit(
     sections: list[tuple[str, str]],
     facts: dict[str, str],
 ) -> list[tuple[str, str]]:
-    """Ensure Doctrinal Logic Audit names a test (or none applies), maps facts to elements, and lists missing/uncertain elements."""
+    """Ensure Doctrinal Logic Audit names a test (or none applies), maps every element, and lists missing/uncertain elements."""
     idx = _find_section_index(sections, "doctrinal logic audit", "logic audit")
     existing_body = sections[idx][1] if idx is not None else ""
-    lower = existing_body.lower()
 
     status, _ = _resolve_named_tests_from_audit(existing_body)
     has_test_named = status in ("NONE_APPLIES", "EXPLICIT")
-    substantive_rows, has_mapping_heading, has_missing_heading = _count_substantive_mapping_rows(existing_body)
-    expected_min_rows = 1 if status == "NONE_APPLIES" else 2
-    has_mapping = substantive_rows >= expected_min_rows
-    has_missing = has_missing_heading or any(
-        token in lower
-        for token in ("missing", "uncertain", "not yet established", "needs verification", "insufficient facts")
+    (
+        mapping_text,
+        substantive_rows,
+        has_mapping_heading,
+        has_missing_heading,
+        has_missing_entries,
+    ) = _inspect_doctrinal_audit_body(existing_body)
+
+    primary_name, test_line, all_mapping_rows, missing_line, extra_note = _build_doctrinal_audit_parts(
+        facts, existing_body
     )
+
+    if primary_name is not None:
+        uncovered_indices = _find_uncovered_element_indices(
+            primary_name, mapping_text, len(all_mapping_rows)
+        )
+        rows_to_add = [all_mapping_rows[i] for i in uncovered_indices]
+        has_mapping = len(uncovered_indices) == 0 and substantive_rows >= 1
+    else:
+        rows_to_add = [] if substantive_rows >= 1 else all_mapping_rows
+        has_mapping = substantive_rows >= 1
+
+    if has_missing_heading:
+        has_missing = has_missing_entries
+    else:
+        has_missing = any(
+            token in mapping_text.lower()
+            for token in ("missing", "uncertain", "not yet established", "needs verification", "insufficient facts")
+        )
 
     if idx is not None and has_test_named and has_mapping and has_missing:
         return sections
 
-    test_line, mapping_rows, missing_line, extra_note = _build_doctrinal_audit_parts(facts, existing_body)
     updated_sections = list(sections)
-
     if idx is None:
-        lines = [test_line, "- **Fact-to-Element Mapping:**", *mapping_rows, missing_line]
+        lines = [test_line, "- **Fact-to-Element Mapping:**", *all_mapping_rows, missing_line]
         if extra_note:
             lines.append(extra_note)
         new_section = ("### ⚖️ Doctrinal Logic Audit", "\n".join(lines))
@@ -1453,18 +1619,25 @@ def _ensure_doctrinal_logic_audit(
     new_body = body.strip()
     if not has_test_named and test_line:
         new_body = f"{test_line}\n{new_body}".strip() if new_body else test_line
-    if not has_mapping and mapping_rows:
+    if not has_mapping and rows_to_add:
         if has_mapping_heading:
             new_body = _insert_rows_under_existing_heading(
                 new_body,
                 r"^(?:[-*]\s*)?\*\*fact-to-element mapping:\*\*",
-                mapping_rows,
+                rows_to_add,
             )
         else:
-            mapping_block = "\n".join(["- **Fact-to-Element Mapping:**", *mapping_rows])
+            mapping_block = "\n".join(["- **Fact-to-Element Mapping:**", *rows_to_add])
             new_body = f"{new_body}\n{mapping_block}".strip() if new_body else mapping_block
     if not has_missing and missing_line:
-        new_body = f"{new_body}\n{missing_line}".strip() if new_body else missing_line
+        if has_missing_heading:
+            new_body = _replace_empty_heading_line(
+                new_body,
+                r"^(?:[-*]\s*)?\*\*missing or uncertain elements:\*\*",
+                missing_line,
+            )
+        else:
+            new_body = f"{new_body}\n{missing_line}".strip() if new_body else missing_line
     if extra_note and extra_note.lower() not in new_body.lower():
         new_body = f"{new_body}\n{extra_note}".strip()
 

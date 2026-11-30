@@ -427,10 +427,13 @@ async def test_on_message_annotates_thin_facts_skipped_articles_and_ungrounded_c
     monkeypatch.setattr(app, "trigger_verification_task", AsyncMock())
     monkeypatch.setattr(app, "clear_active_status_steps", AsyncMock())
     monkeypatch.setattr(app, "has_chainlit_context", lambda: False)
-    monkeypatch.setattr(
-        "chainlit.File",
-        lambda name, content, mime, display: MagicMock(name=name, content=content, mime=mime),
-    )
+    captured_files: list[tuple[str, bytes]] = []
+
+    def _capture_file(name, content, mime, display):
+        captured_files.append((name, content))
+        return MagicMock(name=name, content=content, mime=mime)
+
+    monkeypatch.setattr("chainlit.File", _capture_file)
 
     facts = {
         "issue_summary": "Disciplined unfairly",
@@ -506,7 +509,138 @@ async def test_on_message_annotates_thin_facts_skipped_articles_and_ungrounded_c
     assert "not ready to file" in rendered.lower()
     # PDF notice must appear exactly once (not duplicated by stream_token after out.content = accumulated).
     assert rendered.count("Draft grievance forms (editable PDFs") == 1
+    # Form A Details of Grievance must NOT contain grounding review flags or status banners.
+    import pymupdf
+    from services.grievance_forms import FILENAME_FORM_A
+
+    form_a_bytes = next(content for name, content in captured_files if name == FILENAME_FORM_A)
+    doc = pymupdf.open(stream=form_a_bytes, filetype="pdf")
+    form_a_values = {
+        w.field_name: w.field_value
+        for page in doc
+        for w in (page.widgets() or [])
+        if w.field_name
+    }
+    doc.close()
+    assert app.UNGROUNDED_CLAIM_FLAG not in form_a_values["Details of Grievance"]
+    assert "DRAFT STATUS" not in form_a_values["Details of Grievance"]
+    assert "No employee shall be disciplined" in form_a_values["Details of Grievance"]
     assert session_store[WIZARD_SESSION_KEY]["facts"] == {}
+
+
+@pytest.mark.asyncio
+async def test_on_message_whitespace_leading_chunk_still_emits_provisional_banner(monkeypatch):
+    monkeypatch.setattr(app, "_ensure_startup", AsyncMock())
+    monkeypatch.setattr(app, "_rate_limiter", MagicMock(is_allowed=MagicMock(return_value=(True, ""))))
+    monkeypatch.setattr(app, "sanitize_input", lambda s: (s, False))
+    monkeypatch.setattr(app, "get_rag_context", AsyncMock(return_value=(["q"], "10.1\nNo employee shall be disciplined except for just cause.", [])))
+    monkeypatch.setattr(app, "trigger_verification_task", AsyncMock())
+    monkeypatch.setattr(app, "clear_active_status_steps", AsyncMock())
+    monkeypatch.setattr(app, "has_chainlit_context", lambda: False)
+    monkeypatch.setattr(
+        "chainlit.File",
+        lambda name, content, mime, display: MagicMock(name=name, content=content, mime=mime),
+    )
+
+    facts = _sample_facts()
+
+    async def mock_whitespace_then_draft(*args, **kwargs):
+        yield "\n  \n"
+        yield (
+            "### 📝 Draft Statement of Grievance\n"
+            'Under Article 10.1, "No employee shall be disciplined except for just cause."\n\n'
+            "### 🛠️ Redress Sought\nMake whole.\n"
+        )
+
+    monkeypatch.setattr(app, "rag_review_stream", mock_whitespace_then_draft)
+
+    session_store = {
+        "persona": "Grieve",
+        "history": [],
+        WIZARD_SESSION_KEY: {
+            "active": True,
+            "step": len(WIZARD_STEPS),
+            "facts": facts,
+            "pending_draft": True,
+        },
+    }
+    monkeypatch.setattr("chainlit.user_session.set", lambda k, v: session_store.__setitem__(k, v))
+    monkeypatch.setattr("chainlit.user_session.get", lambda k, default=None: session_store.get(k, default))
+
+    mock_msg_instance = MagicMock()
+    mock_msg_instance.send = AsyncMock()
+    streamed_tokens: list[str] = []
+
+    async def _append_token(token: str) -> None:
+        streamed_tokens.append(token)
+        mock_msg_instance.content += token
+
+    mock_msg_instance.stream_token = AsyncMock(side_effect=_append_token)
+    mock_msg_instance.update = AsyncMock()
+    mock_msg_instance.actions = []
+    mock_msg_instance.content = ""
+    monkeypatch.setattr("chainlit.Message", MagicMock(return_value=mock_msg_instance))
+
+    msg = MagicMock()
+    msg.content = "retry draft"
+    msg.elements = []
+    await app.on_message(msg)
+    await asyncio.sleep(0.01)
+
+    assert streamed_tokens[0] == "\n  \n"
+    assert streamed_tokens[1].startswith("> **DRAFT STATUS:**")
+    assert "### 📝 Draft Statement of Grievance" in streamed_tokens[2]
+
+
+@pytest.mark.asyncio
+async def test_on_message_midstream_failure_after_partial_prose_keeps_incomplete_warning(monkeypatch):
+    monkeypatch.setattr(app, "_ensure_startup", AsyncMock())
+    monkeypatch.setattr(app, "_rate_limiter", MagicMock(is_allowed=MagicMock(return_value=(True, ""))))
+    monkeypatch.setattr(app, "sanitize_input", lambda s: (s, False))
+    monkeypatch.setattr(app, "get_rag_context", AsyncMock(return_value=(["q"], "ctx", [])))
+    monkeypatch.setattr(app, "trigger_verification_task", AsyncMock())
+    monkeypatch.setattr(app, "clear_active_status_steps", AsyncMock())
+    monkeypatch.setattr(app, "has_chainlit_context", lambda: False)
+
+    facts = _sample_facts()
+
+    async def mock_partial_then_error(*args, **kwargs):
+        yield "### 📝 Draft Statement of Grievance\nManagement violated Article 27 during scheduling. "
+        yield app.HIGH_TRAFFIC_MESSAGE
+
+    monkeypatch.setattr(app, "rag_review_stream", mock_partial_then_error)
+
+    session_store = {
+        "persona": "Grieve",
+        "history": [],
+        WIZARD_SESSION_KEY: {
+            "active": True,
+            "step": len(WIZARD_STEPS),
+            "facts": facts,
+            "pending_draft": True,
+        },
+    }
+    monkeypatch.setattr("chainlit.user_session.set", lambda k, v: session_store.__setitem__(k, v))
+    monkeypatch.setattr("chainlit.user_session.get", lambda k, default=None: session_store.get(k, default))
+
+    mock_msg_instance = MagicMock()
+    mock_msg_instance.send = AsyncMock()
+    mock_msg_instance.stream_token = AsyncMock()
+    mock_msg_instance.update = AsyncMock()
+    mock_msg_instance.actions = []
+    mock_msg_instance.content = ""
+    monkeypatch.setattr("chainlit.Message", MagicMock(return_value=mock_msg_instance))
+
+    msg = MagicMock()
+    msg.content = "retry draft"
+    msg.elements = []
+    await app.on_message(msg)
+    await asyncio.sleep(0.01)
+
+    assert "Incomplete draft" in mock_msg_instance.content
+    assert app.DRAFT_REVIEW_LABEL in mock_msg_instance.content
+    assert session_store[WIZARD_SESSION_KEY]["facts"] == facts
+    assert session_store[WIZARD_SESSION_KEY]["pending_draft"] is True
 
 
 @pytest.mark.asyncio

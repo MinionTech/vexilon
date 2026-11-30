@@ -440,7 +440,9 @@ def test_audit_grieve_draft_skips_double_flagging_and_clean_meta_notes():
     )
 
     audited = app.audit_and_annotate_grieve_draft(draft, "unrelated context", facts)
-    assert audited.count("[UNGROUNDED") == 1
+    # 1 pre-marked claim + 1 mention in the Grounding Audit banner line (no duplicate flag on the claim).
+    assert audited.count("[UNGROUNDED") == 2
+    assert "Grounding Audit:** 1 material claim(s)" in audited
     assert "no management claims to rebut yet. [UNGROUNDED" not in audited
 
 
@@ -660,7 +662,8 @@ def test_audit_grieve_draft_mixed_real_and_fabricated_quote_flagged():
         "### 🛠️ Redress Sought\n- Make whole."
     )
     audited = app.audit_and_annotate_grieve_draft(draft, context, _detailed_facts())
-    assert app.UNGROUNDED_CLAIM_FLAG in audited
+    assert f'"fourteen days advance written approval from the union." {app.UNGROUNDED_CLAIM_FLAG}' in audited
+    assert 'just cause." [UNGROUNDED' not in audited
 
 
 def test_audit_grieve_draft_mismatched_article_citation_flagged():
@@ -791,3 +794,136 @@ def test_audit_grieve_draft_binds_quote_to_local_citation_not_unrelated_article(
     ]
     assert len(lines) == 3
     assert all(app.UNGROUNDED_CLAIM_FLAG in ln for ln in lines)
+
+
+def test_audit_grieve_draft_prose_ungrounded_word_audited_and_banner_counts_pre_marked():
+    draft = (
+        "### 📝 Draft Statement of Grievance\n"
+        "Management called the complaint ungrounded.\n"
+        "Claim two lacked evidence [UNGROUNDED — needs steward input] (missing quote).\n\n"
+        "### 🛠️ Redress Sought\n- Make whole."
+    )
+    audited = app.audit_and_annotate_grieve_draft(draft, "ctx", _detailed_facts())
+    assert f"Management called the complaint ungrounded. {app.UNGROUNDED_CLAIM_FLAG}" in audited
+    # Pre-marked claim must not get a duplicate marker, and banner must count both claims (2).
+    assert audited.count(app.UNGROUNDED_CLAIM_FLAG) == 3  # 2 claims + 1 in Grounding Audit banner
+    assert "Grounding Audit:** 2 material claim(s)" in audited
+
+
+def test_audit_grieve_draft_ignores_citations_inside_quotes_and_parses_blockquote_trailing_citation():
+    context = (
+        "<<< SOURCE: BCGEU_20th_Main_Agreement | Page: 12 >>>\n"
+        "Article 14.2\n"
+        "The duties described in Article 14.2 are mandatory.\n"
+        "The employer must provide written notice before changing shift schedules."
+    )
+    draft = (
+        "### 📝 Draft Statement of Grievance\n"
+        '"The duties described in Article 14.2 are mandatory."\n'
+        "Management violated shift notice rules.\n"
+        '> "The employer must provide written notice before changing shift schedules." [Main Agreement, Article 14.2]\n\n'
+        "### 🛠️ Redress Sought\n- Restore schedule."
+    )
+    audited = app.audit_and_annotate_grieve_draft(draft, context, _detailed_facts())
+    assert f'"The duties described in Article 14.2 are mandatory." {app.UNGROUNDED_CLAIM_FLAG}' in audited
+    assert "Management violated shift notice rules. [UNGROUNDED" not in audited
+    assert '> "The employer must provide written notice before changing shift schedules." [Main Agreement, Article 14.2]' in audited
+
+
+def test_audit_grieve_draft_splits_skipped_intake_note_from_material_claim():
+    facts = _detailed_facts()
+    facts["management_response"] = "skip"
+    draft = (
+        "### 📝 Draft Statement of Grievance\n"
+        'Article 10.1 states: "No employee shall be disciplined or discharged except for just cause."\n\n'
+        "### 🛡️ Rebuttal of Management Claims\n"
+        "No management response was provided. The employer withheld overtime.\n\n"
+        "### 🛠️ Redress Sought\n- Pay overtime."
+    )
+    context = "10.1 Burden of Proof\nNo employee shall be disciplined or discharged except for just cause."
+    audited = app.audit_and_annotate_grieve_draft(draft, context, facts)
+    assert f"No management response was provided. {app.UNGROUNDED_CLAIM_FLAG}" not in audited
+    assert f"The employer withheld overtime. {app.UNGROUNDED_CLAIM_FLAG}" in audited
+
+
+def test_audit_grieve_draft_resets_preceding_citation_at_sentence_boundary():
+    context = (
+        "<<< SOURCE: BCGEU_20th_Main_Agreement | Page: 28 >>>\n"
+        "10.1 Burden of Proof\n"
+        "No employee shall be disciplined or discharged except for just cause.\n\n"
+        "<<< SOURCE: BCGEU_20th_Main_Agreement | Page: 50 >>>\n"
+        "Section 32.14\n"
+        "Sample text for section thirty-two point fourteen."
+    )
+    draft = (
+        "### 📝 Draft Statement of Grievance\n"
+        'Article 10.1 applies. The employer says "No employee shall be disciplined or discharged except for just cause."\n'
+        'Section 32.14. The employer also says "Sample text for section thirty-two point fourteen."\n'
+        'Art. 10.1 provides: "No employee shall be disciplined or discharged except for just cause."\n\n'
+        "### 🛠️ Redress Sought\n- Make whole."
+    )
+    audited = app.audit_and_annotate_grieve_draft(draft, context, _detailed_facts())
+    assert f'The employer says "No employee shall be disciplined or discharged except for just cause." {app.UNGROUNDED_CLAIM_FLAG}' in audited
+    assert f'The employer also says "Sample text for section thirty-two point fourteen." {app.UNGROUNDED_CLAIM_FLAG}' in audited
+    assert f'Art. 10.1 provides: "No employee shall be disciplined or discharged except for just cause." {app.UNGROUNDED_CLAIM_FLAG}' not in audited
+    # Direct check on _extract_quotes_with_local_citations: sentence boundary resets local citation search.
+    from services.llm import _extract_quotes_with_local_citations
+
+    assert _extract_quotes_with_local_citations(
+        'Article 10.1 applies. The employer says "No employee shall be disciplined or discharged except for just cause."',
+        "",
+    ) == [("No employee shall be disciplined or discharged except for just cause.", [], False)]
+    assert _extract_quotes_with_local_citations(
+        'Section 32.14. The employer says "Sample text for section thirty-two point fourteen."',
+        "",
+    ) == [("Sample text for section thirty-two point fourteen.", [], False)]
+    assert _extract_quotes_with_local_citations(
+        'Under s. 10, "No employee shall be disciplined or discharged except for just cause."',
+        "",
+    ) == [("No employee shall be disciplined or discharged except for just cause.", ["10"], False)]
+
+
+def test_audit_grieve_draft_doctrinal_declaration_only_none_applies_partial_elements_and_empty_missing():
+    # 1. KVP Test preserved even when a mapping/note line says "not applicable to this employee".
+    kvp_facts = {
+        "issue_summary": "Employer enforced a new dress code policy inconsistently across staff.",
+        "incident_date": "2026-03-01",
+        "articles": "Article 6",
+        "management_response": "Manager cited the policy.",
+        "witnesses_evidence": "Emails and shift photos.",
+        "remedy": "Rescind warning.",
+    }
+    kvp_note_draft = (
+        "### 📝 Draft Statement of Grievance\n"
+        "The Union challenges the rule.\n\n"
+        "### ⚖️ Doctrinal Logic Audit\n"
+        "- **Applicable Test:** KVP Test\n"
+        "- **Fact-to-Element Mapping:**\n"
+        "  - Criterion 5: Management claimed warning rules are not applicable to this employee.\n"
+        "- **Missing or Uncertain Elements:**\n\n"
+        "### 🛠️ Redress Sought\n- Rescind warning."
+    )
+    audited_kvp = app.audit_and_annotate_grieve_draft(kvp_note_draft, "ctx", kvp_facts)
+    assert "**Applicable Test:** KVP Test" in audited_kvp
+    assert "None applies" not in audited_kvp
+    assert "1. Consistency with the collective agreement" in audited_kvp
+    assert audited_kvp.count("**Missing or Uncertain Elements:**") == 1
+    assert "Consistency with the collective agreement" in audited_kvp.split("**Missing or Uncertain Elements:**", 1)[1]
+
+    # 2. William Scott Test with Q1 & Q2 mapped and Q3 omitted preserves Q1/Q2 and adds Q3.
+    ws_partial_draft = (
+        "### 📝 Draft Statement of Grievance\n"
+        "The Union grieves suspension.\n\n"
+        "### ⚖️ Doctrinal Logic Audit\n"
+        "- **Applicable Test:** William Scott Test\n"
+        "- **Fact-to-Element Mapping:**\n"
+        "  - Question 1 (Just cause): Disputed.\n"
+        "  - Question 2 (Excessive penalty): Disproportionate for first offense.\n"
+        "- **Missing or Uncertain Elements:** Prior service record.\n\n"
+        "### 🛠️ Redress Sought\n- Rescind suspension."
+    )
+    audited_ws = app.audit_and_annotate_grieve_draft(ws_partial_draft, "ctx", _detailed_facts())
+    assert "Question 1 (Just cause): Disputed." in audited_ws
+    assert "Question 2 (Excessive penalty): Disproportionate" in audited_ws
+    assert "3. If excessive, what alternative measure is just and equitable?" in audited_ws
+    assert audited_ws.count("**Fact-to-Element Mapping:**") == 1

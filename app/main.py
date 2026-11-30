@@ -317,7 +317,7 @@ async def on_message(message: cl.Message) -> None:
         ):
             if not chunk:
                 continue
-            if not first_token_received:
+            if not first_token_received and chunk.strip():
                 first_token_received = True
                 await clear_active_status_steps()
                 if grieve_draft and not is_error_assistant_response(chunk):
@@ -337,6 +337,7 @@ async def on_message(message: cl.Message) -> None:
         out.content = accumulated
 
     effective_context = effective_context if "effective_context" in locals() else ""
+    raw_draft_for_forms = accumulated
     if grieve_draft and is_successful_grieve_draft_response(accumulated):
         accumulated = audit_and_annotate_grieve_draft(
             accumulated,
@@ -345,6 +346,11 @@ async def on_message(message: cl.Message) -> None:
         )
         out.content = accumulated
     elif provisional_banner_sent:
+        incomplete_banner = (
+            f"> **DRAFT STATUS:** Incomplete draft — generation did not complete "
+            f"({DRAFT_REVIEW_LABEL}).\n\n"
+        )
+        accumulated = incomplete_banner + accumulated
         out.content = accumulated
 
     out.actions = [
@@ -368,11 +374,10 @@ async def on_message(message: cl.Message) -> None:
         wiz = cl.user_session.get(WIZARD_SESSION_KEY) or {}
         facts = dict(wiz.get("facts") or {})
         if is_successful_grieve_draft_response(accumulated):
-            rag_snapshot = accumulated
             pdf_generated = False
             try:
                 downloads, form_notice = build_filled_grievance_downloads_with_notice(
-                    facts, rag_analysis=rag_snapshot
+                    facts, rag_analysis=raw_draft_for_forms
                 )
                 out.elements = [
                     cl.File(name=filename, content=content, mime=mime, display="inline")
