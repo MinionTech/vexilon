@@ -55,7 +55,7 @@ LOCATOR_INDICATOR_RE = re.compile(
     re.IGNORECASE,
 )
 DASH_SEPARATOR_RE = re.compile(r"\s+[-–—]\s+")
-PART_SUFFIX_RE = re.compile(r"^Part\s+\d+\b", re.IGNORECASE)
+PART_COMPONENT_RE = re.compile(r"(?:^|[\s,\-–—])Part\s+\d+\b", re.IGNORECASE)
 SPACE_LOCATOR_SPLIT_RE = re.compile(
     rf"(?:\s+[-–—]\s+|\s+)(?=(?:Article|Section|Clause|Page|Schedule|Appendix|s\.|p\.|pp\.)\b|\d+\.\d+\b|{SUBSECTION_LOCATOR_PATTERN})",
     re.IGNORECASE,
@@ -278,6 +278,11 @@ def split_chainlit_response(raw_text: str) -> tuple[str, str, str]:
     return cleaned, reference_section, verification_note
 
 
+def _has_part_component(text: str) -> bool:
+    """Return True when text contains a source-identifying 'Part NN' component."""
+    return bool(PART_COMPONENT_RE.search(text))
+
+
 def _split_source_header(
     candidate: str,
     all_valid: set[str],
@@ -294,12 +299,27 @@ def _split_source_header(
         prefix = cleaned[: match.start()].strip()
         suffix = cleaned[match.end() :].strip()
         # Never strip any source-identifying 'Part NN' suffix component onto a shorter alias.
-        has_part_component = any(
-            PART_SUFFIX_RE.match(seg.strip()) for seg in DASH_SEPARATOR_RE.split(suffix)
-        )
-        if prefix and suffix and not has_part_component and _normalize_text(prefix) in all_valid:
+        if prefix and suffix and not _has_part_component(suffix) and _normalize_text(prefix) in all_valid:
             best = (prefix, suffix)
     return best
+
+
+def _resolve_with_locator(
+    raw_doc: str,
+    raw_loc: str,
+    inner: str,
+    all_valid: set[str],
+) -> tuple[str, str]:
+    """Resolve raw_doc + raw_loc while refusing to strip 'Part NN' from locator text."""
+    if _has_part_component(raw_loc):
+        return inner, ""
+    resolved = _split_source_header(raw_doc, all_valid)
+    if resolved is None:
+        return raw_doc, raw_loc
+    doc_part, header_part = resolved
+    if header_part and raw_loc:
+        return doc_part, f"{header_part}, {raw_loc}"
+    return doc_part, header_part or raw_loc
 
 
 def _extract_bracketed_citations(
@@ -314,15 +334,7 @@ def _extract_bracketed_citations(
         inner = match.group(1).strip()
         if "," in inner:
             raw_doc, raw_loc = (p.strip() for p in inner.split(",", 1))
-            resolved = _split_source_header(raw_doc, all_valid)
-            if resolved is not None:
-                doc_part, header_part = resolved
-                if header_part and raw_loc:
-                    locator_part = f"{header_part}, {raw_loc}"
-                else:
-                    locator_part = header_part or raw_loc
-            else:
-                doc_part, locator_part = raw_doc, raw_loc
+            doc_part, locator_part = _resolve_with_locator(raw_doc, raw_loc, inner, all_valid)
         else:
             resolved = _split_source_header(inner, all_valid)
             if resolved is not None:
@@ -331,15 +343,7 @@ def _extract_bracketed_citations(
                 parts = SPACE_LOCATOR_SPLIT_RE.split(inner, maxsplit=1)
                 raw_doc = parts[0].strip().rstrip("-–—").strip()
                 raw_loc = parts[1].strip() if len(parts) > 1 else ""
-                resolved_prefix = _split_source_header(raw_doc, all_valid)
-                if resolved_prefix is not None:
-                    doc_part, header_part = resolved_prefix
-                    if header_part and raw_loc:
-                        locator_part = f"{header_part}, {raw_loc}"
-                    else:
-                        locator_part = header_part or raw_loc
-                else:
-                    doc_part, locator_part = raw_doc, raw_loc
+                doc_part, locator_part = _resolve_with_locator(raw_doc, raw_loc, inner, all_valid)
             else:
                 continue
 

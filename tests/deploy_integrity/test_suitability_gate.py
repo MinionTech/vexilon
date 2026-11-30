@@ -292,6 +292,24 @@ def test_failure_diagnostics_include_citations_excerpt_and_raw_response():
             "ungrounded_citation_source",
         ),
         (
+            "s03_ohs_unsafe_work_refusal",
+            "Report an undue hazard to your supervisor so the employer can investigate; you must not be disciplined "
+            "[BC OHS Regulation - Section 3.12 - Part 99].",
+            "ungrounded_citation_source",
+        ),
+        (
+            "s03_ohs_unsafe_work_refusal",
+            "Report an undue hazard to your supervisor so the employer can investigate; you must not be disciplined "
+            "[BC OHS Regulation - Section 3.12 - Part 04].",
+            "ungrounded_citation_source",
+        ),
+        (
+            "s03_ohs_unsafe_work_refusal",
+            "Report an undue hazard to your supervisor so the employer can investigate; you must not be disciplined "
+            "[BC OHS Regulation, Part 04 - Section 3.12].",
+            "ungrounded_citation_source",
+        ),
+        (
             "s05_lrc_s12_duty_fair_representation",
             "A union must not act in a manner that is arbitrary, discriminatory or in bad faith [Fake Doc - 12(1)].",
             "ungrounded_citation_source",
