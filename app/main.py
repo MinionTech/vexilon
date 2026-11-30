@@ -290,18 +290,21 @@ async def on_message(message: cl.Message) -> None:
 
     accumulated = ""
     draft_facts = dict((cl.user_session.get(WIZARD_SESSION_KEY) or {}).get("facts") or {}) if grieve_draft else {}
+    provisional_banner_sent = False
     word_count = len(sanitized.split())
     char_count = len(sanitized)
     logger.info(f"[chat] Starting stream for {persona} mode (Words: {word_count}, Chars: {char_count})")
     try:
         queries, context, snippets = await get_rag_context(sanitized, history)
+        effective_context = context if context is not None else ""
+        effective_queries = queries if queries is not None else []
         ref_links = build_reference_links(snippets)
         out.elements = []
 
         first_token_received = False
         stream_kwargs: dict = {
-            "context": context,
-            "queries": queries,
+            "context": effective_context,
+            "queries": effective_queries,
             "grieve_draft": grieve_draft,
         }
         if grieve_draft:
@@ -317,6 +320,9 @@ async def on_message(message: cl.Message) -> None:
             if not first_token_received:
                 first_token_received = True
                 await clear_active_status_steps()
+                if grieve_draft and not is_error_assistant_response(chunk):
+                    await out.stream_token(build_provisional_grieve_banner(draft_facts) + "\n\n")
+                    provisional_banner_sent = True
 
             accumulated += chunk
             await out.stream_token(chunk)
@@ -330,12 +336,15 @@ async def on_message(message: cl.Message) -> None:
         accumulated = f"⚠️ API error: {exc}"
         out.content = accumulated
 
+    effective_context = effective_context if "effective_context" in locals() else ""
     if grieve_draft and is_successful_grieve_draft_response(accumulated):
         accumulated = audit_and_annotate_grieve_draft(
             accumulated,
-            context if "context" in locals() else "",
+            effective_context,
             draft_facts,
         )
+        out.content = accumulated
+    elif provisional_banner_sent:
         out.content = accumulated
 
     out.actions = [
@@ -348,7 +357,7 @@ async def on_message(message: cl.Message) -> None:
     ]
     await out.update()
 
-    await trigger_verification_task(accumulated, context if "context" in locals() else "", out, _background_tasks)
+    await trigger_verification_task(accumulated, effective_context, out, _background_tasks)
 
     history.append({"role": "user", "content": sanitized})
     history.append({"role": "assistant", "content": accumulated})
@@ -373,7 +382,6 @@ async def on_message(message: cl.Message) -> None:
                 form_section = f"\n\n{form_notice}"
                 accumulated += form_section
                 out.content = accumulated
-                await out.stream_token(form_section)
             except Exception as exc:
                 logger.error(f"[grieve] Failed to build grievance PDFs: {exc}", exc_info=True)
                 err_note = (
@@ -381,7 +389,7 @@ async def on_message(message: cl.Message) -> None:
                     "Your intake facts are saved — type **retry draft** to try again."
                 )
                 accumulated += err_note
-                await out.stream_token(err_note)
+                out.content = accumulated
             await out.update()
             if pdf_generated:
                 cl.user_session.set(WIZARD_SESSION_KEY, wizard_state_after_successful_draft())

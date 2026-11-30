@@ -420,6 +420,7 @@ async def test_on_message_annotates_thin_facts_skipped_articles_and_ungrounded_c
     monkeypatch.setattr(app, "sanitize_input", lambda s: (s, False))
     context_text = (
         "<<< SOURCE: BCGEU_20th_Main_Agreement | Page: 28 >>>\n"
+        "10.1 Burden of Proof\n"
         "No employee shall be disciplined or discharged except for just cause."
     )
     monkeypatch.setattr(app, "get_rag_context", AsyncMock(return_value=(["just cause"], context_text, [])))
@@ -469,7 +470,13 @@ async def test_on_message_annotates_thin_facts_skipped_articles_and_ungrounded_c
 
     mock_msg_instance = MagicMock()
     mock_msg_instance.send = AsyncMock()
-    mock_msg_instance.stream_token = AsyncMock()
+    streamed_tokens: list[str] = []
+
+    async def _append_token(token: str) -> None:
+        streamed_tokens.append(token)
+        mock_msg_instance.content += token
+
+    mock_msg_instance.stream_token = AsyncMock(side_effect=_append_token)
     mock_msg_instance.update = AsyncMock()
     mock_msg_instance.actions = []
     mock_msg_instance.content = ""
@@ -481,18 +488,55 @@ async def test_on_message_annotates_thin_facts_skipped_articles_and_ungrounded_c
     await app.on_message(msg)
     await asyncio.sleep(0.01)
 
+    # Provisional review banner must be streamed before the first draft token.
+    assert streamed_tokens[0].startswith("> **DRAFT STATUS:**")
+    assert app.THIN_FACTS_DRAFT_LABEL in streamed_tokens[0]
+    assert "### 📝 Draft Statement of Grievance" in streamed_tokens[1]
+
     rendered = mock_msg_instance.content
     assert app.THIN_FACTS_DRAFT_LABEL in rendered
     assert app.DRAFT_REVIEW_LABEL in rendered
     assert "Thin-Facts Checkpoint — Missing or Incomplete Facts:" in rendered
     assert "Articles Considered" in rendered
     assert 'Under Article 10.1, "No employee shall be disciplined or discharged except for just cause." [UNGROUNDED' not in rendered
-    assert "no written notice. [UNGROUNDED — needs steward input" in rendered
+    assert f"no written notice. {app.UNGROUNDED_CLAIM_FLAG}" in rendered
     assert "Doctrinal Logic Audit" in rendered
     assert "William Scott Test" in rendered
     assert "Missing or Uncertain Elements" in rendered
     assert "not ready to file" in rendered.lower()
+    # PDF notice must appear exactly once (not duplicated by stream_token after out.content = accumulated).
+    assert rendered.count("Draft grievance forms (editable PDFs") == 1
     assert session_store[WIZARD_SESSION_KEY]["facts"] == {}
+
+
+@pytest.mark.asyncio
+async def test_rag_review_stream_preserves_empty_context_without_requerying(monkeypatch):
+    get_ctx_mock = AsyncMock(return_value=(["condensed"], "DIFFERENT SECOND CONTEXT", []))
+    monkeypatch.setattr(app, "get_rag_context", get_ctx_mock)
+    monkeypatch.setattr("services.llm.get_rag_context", get_ctx_mock)
+
+    captured_systems: list[str] = []
+
+    async def mock_chat_stream(model, messages, system=None, max_tokens=2048):
+        captured_systems.append(system or "")
+        yield "Draft text"
+
+    monkeypatch.setattr(app, "unified_chat_stream", mock_chat_stream)
+    monkeypatch.setattr("services.llm.unified_chat_stream", mock_chat_stream)
+
+    chunks = []
+    async for chunk in app.rag_review_stream(
+        "Draft grievance",
+        [{"role": "user", "content": "prior turn"}],
+        persona_mode="Grieve",
+        context="",
+        queries=[],
+        grieve_draft=True,
+    ):
+        chunks.append(chunk)
+
+    get_ctx_mock.assert_not_called()
+    assert "DIFFERENT SECOND CONTEXT" not in captured_systems[0]
 
 
 @pytest.mark.asyncio
