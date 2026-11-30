@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-25T06:06:00.628819+00:00",
+  "generated_at": "2026-11-30T00:00:11.977683+00:00",
   "version": "1.0",
   "sources": {
     "01_primary/BCGEU_20th_Main_Agreement.md": {
@@ -39,139 +39,139 @@
       "size_bytes": 61701
     },
     "02_statutory/BC_OHS_Regulation_-_Part_01.md": {
-      "hash": "842777998c45971fb91a75178061c9d49005f347cfe127b46e57f0b3b2ebbca1",
+      "hash": "5eb1ca69d3a950e71f3fcc7ef46380f8bde059b87b29a48d780d6a6a9c9bb4d3",
       "size_bytes": 8029
     },
     "02_statutory/BC_OHS_Regulation_-_Part_02.md": {
-      "hash": "3fb1ad6e3b5897044258f6ba9dc5f8364b9f35db06f69b1f19f5d75d2624ab21",
+      "hash": "7ad2311de611253e12c84d94bda7e8b1b674e639843b54abff95a7793c5ad27a",
       "size_bytes": 3341
     },
     "02_statutory/BC_OHS_Regulation_-_Part_03.md": {
-      "hash": "22928c300609e8f066a522af069f52dc635a5542f2a08642655114e80c4228c7",
-      "size_bytes": 48417
+      "hash": "8a978d946738857d7b4f979abf307f9b843ecc9f1864ae8a2e0d37b66fd87a67",
+      "size_bytes": 48421
     },
     "02_statutory/BC_OHS_Regulation_-_Part_04.md": {
-      "hash": "062324dd1bee57454a382b94e955a455c7962db9827e4e6057a5063ba1778099",
-      "size_bytes": 72920
+      "hash": "feefe800412575a483a43218252df0c451284c712e4c469f0a11e8b346f0ad69",
+      "size_bytes": 72785
     },
     "02_statutory/BC_OHS_Regulation_-_Part_05.md": {
-      "hash": "e69284110ac3489a812edcc47337e661641e6592a62d0cc24d897fdebf01391b",
-      "size_bytes": 83417
+      "hash": "5c0aaa3ff17d98263f3d204697eb6462a720d4bd36af625df9c2a17e77079b42",
+      "size_bytes": 83278
     },
     "02_statutory/BC_OHS_Regulation_-_Part_06.md": {
-      "hash": "3881b066f297bed222e8ba9caf40f724e9c7d220ebc56bd16b085384e06af3e2",
-      "size_bytes": 120593
+      "hash": "709268f3ce44501045876b7b3f9bbf77b183bf0486bb6803a0ca8830a7ac03b8",
+      "size_bytes": 120453
     },
     "02_statutory/BC_OHS_Regulation_-_Part_07.md": {
-      "hash": "4b37dc81efcffb3ee3f49b228076c0415dafd21bb71d60c4f385d87c9bf50092",
-      "size_bytes": 24989
+      "hash": "d015a04d73d5651a08d2f787e6a0279a0198d48cf7aae09c9dc0e3adf67b64ef",
+      "size_bytes": 24850
     },
     "02_statutory/BC_OHS_Regulation_-_Part_08.md": {
-      "hash": "01032ea0cd0db1fcec436968148501f27fc9a2ab974c337312183fb93ffb681f",
-      "size_bytes": 42801
+      "hash": "10e11179867cc0c72c3d00e1746afff049b2abca8f54bfa7d1faf42cec1e061b",
+      "size_bytes": 42570
     },
     "02_statutory/BC_OHS_Regulation_-_Part_09.md": {
-      "hash": "366c0e6f612a7b8d08ab80c8667ae030d34db4edf8ee18257c3088528d8c706b",
-      "size_bytes": 32792
+      "hash": "432d66f24af76c5466c24351d63b883437f392f44a5cc4c03340e215974ce214",
+      "size_bytes": 32653
     },
     "02_statutory/BC_OHS_Regulation_-_Part_10.md": {
-      "hash": "6466e2f68b515c834bb1b85e9aa4d747bbae7764ad2fa846c1d3fb67135c7a64",
+      "hash": "d6e8db8a00ab6aa45ff4cc064faae2116cc3c872ce92deaa94cb28eee667af16",
       "size_bytes": 8926
     },
     "02_statutory/BC_OHS_Regulation_-_Part_11.md": {
-      "hash": "e2adc2a96661381f12cb811c3be232907d430c6087f34dcc10c389a75f203c81",
+      "hash": "979d9a52efd0caacd3128220516d40a28b0f5bcc4757f9e2e937663350091bd7",
       "size_bytes": 9175
     },
     "02_statutory/BC_OHS_Regulation_-_Part_12.md": {
-      "hash": "67cab768a247c167a2f234f103a606d69f028bcb2f16bc06f05c48361bd6fe78",
-      "size_bytes": 75304
+      "hash": "b34ca8fd3fba95ac435f8ec084dc21323a8433ba1dad9736286bf11fbe7b328f",
+      "size_bytes": 75165
     },
     "02_statutory/BC_OHS_Regulation_-_Part_13.md": {
-      "hash": "62d8026648017d0cff5532615dfe15b9c2204e285c64789fa7d5c48c1cf5faba",
-      "size_bytes": 28027
+      "hash": "05149f4d031e870ae2faa58ba2423b7a05f6f5fbed8d180f608b78b2bbcb105c",
+      "size_bytes": 27888
     },
     "02_statutory/BC_OHS_Regulation_-_Part_14.md": {
-      "hash": "6beb3e050781d12b2c34035f2dbabdff05c6682ce6473dcafd7e2f40798f4da7",
-      "size_bytes": 85456
+      "hash": "f82fd7aa925b0bbdf2f201e3e6d572572e2b2f47fa95a5839f6b5e5305b1f6b5",
+      "size_bytes": 85317
     },
     "02_statutory/BC_OHS_Regulation_-_Part_15.md": {
-      "hash": "f90e124c2a933805ea03b0f65ec0b3e0284f0b6ec4de8525507d902cdcd75ad1",
-      "size_bytes": 23430
+      "hash": "f93243f78dc54c31c5ebda6e41da3c284c4e5c5f7eeb0d71b26b39d5e03152c4",
+      "size_bytes": 23291
     },
     "02_statutory/BC_OHS_Regulation_-_Part_16.md": {
-      "hash": "c7e2fc2cb5f1ccfa7e04167201fd0b2a44b0d890e8ea5a59fa5f7e5a81a33348",
-      "size_bytes": 58343
+      "hash": "40a1661548d1039840787fcbc4f2ac0d660db31ebc25d93b466a9c38fb64888e",
+      "size_bytes": 58204
     },
     "02_statutory/BC_OHS_Regulation_-_Part_17.md": {
-      "hash": "34b0f0a018cc067c0c7b691e370be8d77ed28764702378aa67bc2fbb89374337",
+      "hash": "d8ad2eee14eec2e9ae0459d065c8849d9ba50860fd3a43eb3dd0fbc284a0c011",
       "size_bytes": 12270
     },
     "02_statutory/BC_OHS_Regulation_-_Part_18.md": {
-      "hash": "ed7fcfc20077d1aaac4faeb295c48439cfd8efd346f1cb3e9641ecb287adda09",
+      "hash": "05728a026d210fdd2a9b64f56e2dd26f0c82bdaf17ff8dc16af022c59760bb94",
       "size_bytes": 21569
     },
     "02_statutory/BC_OHS_Regulation_-_Part_19.md": {
-      "hash": "bb3f43c3f044de469a98aacca88b214a4c01c3bd2ba0dec9ed0f1b9dbd2cd61c",
-      "size_bytes": 40012
+      "hash": "3b662c237a85d71375a4363028071e965a4ed2fd0935ad537eb1d8997be839c7",
+      "size_bytes": 39873
     },
     "02_statutory/BC_OHS_Regulation_-_Part_20.md": {
-      "hash": "a07df655fca585420152473b8228aa6bd4e4b73022604f289192111c700ba595",
-      "size_bytes": 94848
+      "hash": "5283c24df9d42e05038db66aaffa18801abebf8d0bfb55274ed8f77e3978c566",
+      "size_bytes": 94709
     },
     "02_statutory/BC_OHS_Regulation_-_Part_21.md": {
-      "hash": "b0400b7aaaf1b8714e72bcaa23be1f779df1326e55b1c59fe7bf911f941dd5f4",
-      "size_bytes": 54410
+      "hash": "de4dff5c35bee12a8406a294bd91d3a534600fee59615199227c365b58c2dcbe",
+      "size_bytes": 54271
     },
     "02_statutory/BC_OHS_Regulation_-_Part_22.md": {
-      "hash": "a995e2d4646c23a4f1e84f76a2de7bd51b8e7895f2e3446d0bc41a9bc90b6077",
-      "size_bytes": 82391
+      "hash": "3705a11e95c4868dc6dda9d251ab83a585ea17adf96c3050f979cd7a5da6a289",
+      "size_bytes": 82252
     },
     "02_statutory/BC_OHS_Regulation_-_Part_23.md": {
-      "hash": "22e2a01cb4da75b4b4c67b867d2780113cb0d1c66768ea549e3d9619bbd6e759",
-      "size_bytes": 57284
+      "hash": "64b1fec5f0acbe84af3b4e0fa69c872c25bb3fb288059254ef212eccef180f19",
+      "size_bytes": 57145
     },
     "02_statutory/BC_OHS_Regulation_-_Part_24.md": {
-      "hash": "6497770063f50c92b7579d7a0b3e013c4c9aecfd6fcab97d613d6501136c0923",
-      "size_bytes": 75529
+      "hash": "2d48606e54b79afb9ca270c023f17b6f4bbc81c632453e434526daaef444fcc2",
+      "size_bytes": 75390
     },
     "02_statutory/BC_OHS_Regulation_-_Part_25.md": {
-      "hash": "b577c21661083d730123cc69957a7b221f75eeb4b25580d929f19c5575acbd75",
+      "hash": "c77472936ec0712710d14a12dca6872e506085efd01a2ee27aaae3f7416770ef",
       "size_bytes": 774
     },
     "02_statutory/BC_OHS_Regulation_-_Part_26.md": {
-      "hash": "13c4b74abecd4a6b209c06d8cd20f7fc27471b9f721106f8e1de68bd18bf1727",
+      "hash": "4e199e82baddd699b2f736bad5c8184cb96a1d15ca6d5a110afbbedeb55993c3",
       "size_bytes": 103401
     },
     "02_statutory/BC_OHS_Regulation_-_Part_27.md": {
-      "hash": "5b39a6ef82f997bc1797f19a310da889550376201e666ec0c1384aee0b293dce",
-      "size_bytes": 22260
+      "hash": "ff7288f740ae79eca393b86b998c5d0cc625176678cffeda6fad5bd8c08deb46",
+      "size_bytes": 22121
     },
     "02_statutory/BC_OHS_Regulation_-_Part_28.md": {
-      "hash": "a666ee106a114df9a65f5774df616210596659653d4091d4834cf291f08a19c9",
-      "size_bytes": 18229
+      "hash": "8aa9bd44bca4b1aa9647a0537b0e05cf59a36ca537a2db133e8c56788e4ac3b4",
+      "size_bytes": 18090
     },
     "02_statutory/BC_OHS_Regulation_-_Part_29.md": {
-      "hash": "a74f88d85635a0181272a35ac35e8e00e808b03b6f27d8374c2d42a93e2abf37",
+      "hash": "e48259a0cc598abda5e050e21998aeeac3d0ef311ff75fd1ca990a6a538fb2a3",
       "size_bytes": 3809
     },
     "02_statutory/BC_OHS_Regulation_-_Part_30.md": {
-      "hash": "8c58733bea0898830327d005fb6c3633ca4f906ffd34f38e82627c2699e84948",
+      "hash": "34fee275d5f1421557be28ddbf974a0e383ef1be1e9c6d9c5164c8e543aff5d7",
       "size_bytes": 22080
     },
     "02_statutory/BC_OHS_Regulation_-_Part_31.md": {
-      "hash": "e127769143e6914ddd73839743d8fea4c02e52cfa2dd516bc0419c8d906ce7e4",
+      "hash": "11b72d54925cbe73aede417c944033d33d4fd5c728c9e5972e595bce5e7dd2c2",
       "size_bytes": 16548
     },
     "02_statutory/BC_OHS_Regulation_-_Part_32.md": {
-      "hash": "77e115d8a4d2ae0d502de0a6220432e795f2668a3ae3df7207f5e2c320672d74",
+      "hash": "c3facd0c64b7ccd21eed3d1b7ec20980eb2034a5d371e3af7831458a469fd5ed",
       "size_bytes": 4266
     },
     "02_statutory/BC_OHS_Regulation_-_Part_33.md": {
-      "hash": "f07e95b2ccbb9dea73f637c8828e09203ab3ea5820a405b01dffd5abf9eb6832",
+      "hash": "a9e182dc96947e6115f737210be4be2e40deb72e3538c89e4d4d89e31fa8e005",
       "size_bytes": 351
     },
     "02_statutory/BC_OHS_Regulation_-_Part_34.md": {
-      "hash": "693faa501243444f2fea3a260b7f2f0f607bf01a64c1902d839814038442f4ac",
+      "hash": "d22ce845c034ee0281fd1b2f587b5e22e5f7687fa288c29f2d3f144630cfbc35",
       "size_bytes": 16708
     },
     "02_statutory/BC_Workers_Compensation_Act_-_Introduction.md": {

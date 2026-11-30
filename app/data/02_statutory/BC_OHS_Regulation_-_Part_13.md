@@ -1,23 +1,22 @@
 # Occupational Health and Safety Regulation
 
 **Source:** [Occupational Health and Safety Regulation](https://www.bclaws.gov.bc.ca/civix/document/id/complete/statreg/296_97_10)  
-**Upstream Last Modified:** Fri, 20 Nov 2026 22:01:19 GMT  
-**Ingestion Date:** 2026-11-20  
+**Upstream Last Modified:** Mon, 30 Nov 2026 00:00:05 GMT  
+**Ingestion Date:** 2026-11-30  
 
 B.C. Reg. 296/97
 Workers' Compensation Board Deposited September 8, 1997
 effective April 15, 1998
 
-**This consolidation is current to November 3, 2026.
-See “Amendments Not in Force” and the
-[Cumulative B.C. Regulations Bulletin 2026](http://www.bclaws.ca/civix/document/id/regulationbulletin/regulationbulletin/2026cumulati) for
-amendments effective after November 3, 2026.**
+**This consolidation is current to November 17, 2026.
+See “Amendments Not in Force” for amendments
+effective after November 17, 2026.**
 
 ## Workers Compensation Act
 
 ## Occupational Health and Safety Regulation
 
-[Last amended October 1, 2026 by B.C. Reg. 39/2026]
+[Last amended November 6, 2026 by B.C. Reg. 135/2026]
 
 Part 13 — Ladders, Scaffolds and Temporary Work Platforms
 

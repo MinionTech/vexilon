@@ -1,23 +1,22 @@
 # Occupational Health and Safety Regulation
 
 **Source:** [Occupational Health and Safety Regulation](https://www.bclaws.gov.bc.ca/civix/document/id/complete/statreg/296_97_06)  
-**Upstream Last Modified:** Fri, 20 Nov 2026 22:01:15 GMT  
-**Ingestion Date:** 2026-11-20  
+**Upstream Last Modified:** Mon, 30 Nov 2026 00:00:04 GMT  
+**Ingestion Date:** 2026-11-30  
 
 B.C. Reg. 296/97
 Workers' Compensation Board Deposited September 8, 1997
 effective April 15, 1998
 
-**This consolidation is current to November 3, 2026.
-See “Amendments Not in Force” and the
-[Cumulative B.C. Regulations Bulletin 2026](http://www.bclaws.ca/civix/document/id/regulationbulletin/regulationbulletin/2026cumulati) for
-amendments effective after November 3, 2026.**
+**This consolidation is current to November 17, 2026.
+See “Amendments Not in Force” for amendments
+effective after November 17, 2026.**
 
 ## Workers Compensation Act
 
 ## Occupational Health and Safety Regulation
 
-[Last amended October 1, 2026 by B.C. Reg. 39/2026]
+[Last amended November 6, 2026 by B.C. Reg. 135/2026]
 
 Part 8 — Personal Protective Clothing and Equipment
 
@@ -635,19 +634,21 @@ Table 8-1: Respirator protection factors
 
 #### Face seal
 
-**8.39** (1) Except for specialty eyewear approved by the Board for use with positive pressure full facepiece respirators, nothing is permitted which intrudes between the facepiece and the face, or which interferes with the face seal of the facepiece.
+**8.39** (1) In this section and sections 8.40 and 8.41, "tight-fitting respirator" means a respirator that requires an effective seal with the face for proper functioning.
 
-(2) A worker required to wear a respirator which requires an effective seal with the face for proper functioning must be clean shaven where the respirator seals with the face.
+(2) If a worker is required to wear a tight-fitting respirator, the employer must not permit anything to interfere with the seal or the proper functioning of the respirator.
+
+[en. B.C. Reg. 135/2026, s. 1.]
 
 #### Fit tests
 
-**8.40** (1) A respirator which requires an effective seal with the face for proper functioning must not be issued to a worker unless a fit test demonstrates that the facepiece forms an effective seal with the wearer's face.
+**8.40** (1) A tight-fitting respirator must not be issued to a worker unless a fit test demonstrates that the facepiece forms an effective seal with the wearer's face.
 
 (2) Fit tests must be performed in accordance with procedures in *CSA Standard CAN/CSA-Z94.4-02, Selection, Use, and Care of Respirators*.
 
 (2.1) A fit test must be carried out
 
-(a) before initial use of a respirator,
+(a) before initial use of a tight-fitting respirator,
 
 (b) at least once a year,
 
@@ -655,19 +656,19 @@ Table 8-1: Respirator protection factors
 
 (d) whenever changes to the user's physical condition could affect the respirator fit.
 
-(3) Other personal protective equipment that is to be worn at the same time as a respirator and which could interfere with the respirator fit must be worn during a fit test.
+(3) Other personal protective equipment that is to be worn at the same time as a tight-fitting respirator and which could interfere with the respirator fit must be worn during a fit test.
 
 (4) Repealed. [B.C. Reg. 20/2006, s. 4 (b).]
 
-[am. B.C. Reg. 20/2006, s. 4.]
+[am. B.C. Regs. 20/2006, s. 4; 135/2026, ss. 2 and 3.]
 
 #### User seal check
 
-**8.41** (1) Before each use of a respirator which requires an effective seal with the face for proper functioning, a worker must perform a positive or negative pressure user seal check in accordance with *CSA Standard CAN/CSA-Z94.4-18, Selection, Use, and Care of Respirators*.
+**8.41** (1) Before each use of a tight-fitting respirator, a worker must perform a positive or negative pressure user seal check in accordance with *CSA Standard CAN/CSA-Z94.4-18, Selection, Use, and Care of Respirators*.
 
 (2) Subsection (1) does not apply to the emergency use of an escape respirator.
 
-[am. B.C. Regs. 20/2006, s. 5; 229/2025, App. A, s. 3.]
+[am. B.C. Regs. 20/2006, s. 5; 229/2025, App. A, s. 3; 135/2026, s. 2.]
 
 #### Medical assessment
 
