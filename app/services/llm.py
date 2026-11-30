@@ -10,6 +10,7 @@ import contextlib
 from collections.abc import AsyncIterator
 from pathlib import Path
 from threading import Lock
+from typing import Any
 
 import openai
 from openai import AsyncOpenAI
@@ -139,6 +140,7 @@ For each claim in the response:
 3. Identify any hallucinations, misquotes, or unsupported claims
 
 NOTE: Static system resources (such as official grievance form links like /public/docs/forms/...) are official application assets provided by the platform. Do NOT flag official form links or document downloads as DISPUTED or unsupported claims.
+Also do NOT flag explicit steward review labels, thin-facts missing-info lists, or claims already tagged "[UNGROUNDED — needs steward input]" as DISPUTED.
 
 Respond in this format:
 - VERIFIED: [claim summary] — the quote supports the claim
@@ -492,6 +494,1811 @@ def is_successful_grieve_draft_response(accumulated: str) -> bool:
     )
 
 
+DRAFT_REVIEW_LABEL = "partial draft for steward and Staff Representative review, not ready to file"
+THIN_FACTS_DRAFT_LABEL = "thin-facts partial draft for steward and Staff Representative review, not ready to file"
+UNGROUNDED_CLAIM_FLAG = "[UNGROUNDED — needs steward input]"
+
+_UNGROUNDED_TAG_RE = re.compile(
+    r"[ \t]*\[UNGROUNDED\s*[—–-]\s*needs steward input\]",
+    re.IGNORECASE,
+)
+
+
+def strip_grieve_review_markers(text: str) -> str:
+    """Strip model- or audit-emitted [UNGROUNDED — needs steward input] markers and balanced reason parens."""
+    if not text:
+        return ""
+    parts: list[str] = []
+    pos = 0
+    for match in _UNGROUNDED_TAG_RE.finditer(text):
+        parts.append(text[pos : match.start()])
+        cursor = match.end()
+        ws_cursor = cursor
+        while ws_cursor < len(text) and text[ws_cursor] in " \t":
+            ws_cursor += 1
+        if ws_cursor < len(text) and text[ws_cursor] == "(":
+            depth = 0
+            scan = ws_cursor
+            while scan < len(text) and text[scan] != "\n":
+                if text[scan] == "(":
+                    depth += 1
+                elif text[scan] == ")":
+                    depth -= 1
+                    if depth == 0:
+                        cursor = scan + 1
+                        break
+                scan += 1
+        pos = cursor
+    parts.append(text[pos:])
+    cleaned = "".join(parts)
+    cleaned = re.sub(r"[ \t]+([.,;:!?])", r"\1", cleaned)
+    cleaned = re.sub(r"[ \t]+(\r?\n|$)", r"\1", cleaned)
+    return cleaned.strip()
+
+
+_EMPTY_WIZARD_VALUES = frozenset({"", "skip", "none", "n/a", "na", "not sure", "unknown"})
+_OPTIONAL_WIZARD_STEPS = frozenset({"articles", "management_response", "witnesses_evidence"})
+_ARTICLE_OR_SECTION_RE = re.compile(
+    r"\b(?:article|art\.?|clause|clauses|section|sections|sec\.?|part|appendix|mou|memorandum)\s+[A-Za-z0-9]+(?:\.[A-Za-z0-9]+)*"
+    r"|\bss?\.\s*\d+(?:\.\d+)*\b",
+    re.IGNORECASE,
+)
+_SOURCE_HEADER_RE = re.compile(r"<<<\s*SOURCE:[^>]*>>>", re.IGNORECASE)
+_INLINE_QUOTE_RE = re.compile(r'"([^"\n]{8,})"')
+_ABBREV_END_RE = re.compile(r"\b(?:art|sec|no|p|pp|s|ss|v|e\.g|i\.e|etc|mr|ms|dr|wm|co|ltd)\.$", re.IGNORECASE)
+
+_DOCTRINAL_TEST_DEFINITIONS: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
+    (
+        "William Scott Test",
+        ("just cause", "discipline", "dismiss", "discharge", "suspend", "suspension", "terminat", "warning", "reprimand", "william scott", "wm. scott"),
+        (
+            "1. Has the employee given just cause for some form of discipline? (employer burden of proof)",
+            "2. Was the employer's penalty excessive in all the circumstances? (proportionality & mitigating factors)",
+            "3. If excessive, what alternative measure is just and equitable?",
+        ),
+    ),
+    (
+        "KVP Test",
+        ("kvp", "unilateral rule", "policy", "management directive", "rule breach", "dress code", "attendance policy"),
+        (
+            "1. Consistency with the collective agreement",
+            "2. Reasonableness of the rule",
+            "3. Clear and unequivocal wording",
+            "4. Brought to the employee's attention before enforcement",
+            "5. Notification that breach could result in discipline or discharge",
+            "6. Consistent enforcement since introduction",
+        ),
+    ),
+    (
+        "Millhaven Nexus Audit",
+        ("off-duty", "millhaven", "nexus", "social media", "facebook", "arrest", "outside of work", "off-site"),
+        (
+            "1. Actual or potential harm to employer's reputation or product",
+            "2. Inability to perform assigned duties satisfactorily",
+            "3. Refusal, reluctance, or inability of co-workers to work with the member",
+            "4. Serious Criminal Code breach injurious to employer/employee reputation",
+            "5. Operational interference / difficulty managing business and workforce",
+        ),
+    ),
+    (
+        "Meiorin Duty to Accommodate",
+        ("meiorin", "accommodat", "duty to accommodate", "human rights", "disability", "medical restriction", "bfor", "bona fide occupational"),
+        (
+            "1. Prima facie discrimination (protected characteristic, adverse impact, nexus)",
+            "2. Rational connection of standard or rule to job performance",
+            "3. Good-faith adoption in belief standard is necessary",
+            "4. Reasonably necessary to point of undue hardship (individualized accommodation explored)",
+        ),
+    ),
+    (
+        "Constructive Dismissal",
+        ("constructive dismissal", "demotion", "pay cut", "relocation", "hours reduced", "fundamental change"),
+        (
+            "1. Unilateral employer action without consent or contractual right",
+            "2. Substantial or fundamental change to employment",
+            "3. Affects an essential term (pay, duties, seniority, or location)",
+            "4. Reasonable person would treat essential terms as substantially changed",
+        ),
+    ),
+    (
+        "Harassment Threshold",
+        ("harass", "bully", "toxic", "intimidation", "verbal abuse"),
+        (
+            "1. Improper unwelcome conduct",
+            "2. Course of conduct or single severe incident",
+            "3. Objective reasonable-person standard",
+            "4. Work interference or hostile/intimidating environment",
+            "5. Distinction from legitimate management action",
+        ),
+    ),
+)
+
+_THIN_FACT_DESCRIPTIONS: dict[str, str] = {
+    "issue_summary": "Detailed summary of what happened (who, what, and why it may violate the collective agreement).",
+    "incident_date": "Incident or member-awareness date (needed for Article 8 Step 1/Step 2 timelines).",
+    "articles": "Confirmed collective agreement article(s) allegedly violated.",
+    "management_response": "Management's Step 1 / informal response or stated justification.",
+    "witnesses_evidence": "Witness names, documents, or supporting evidence (Form C fact sheet).",
+    "remedy": "Specific remedy/redress sought.",
+}
+
+
+def _clean_wizard_fact(facts: dict[str, str] | None, key: str) -> str:
+    """Return trimmed wizard fact value, or '' when empty/skipped/unknown."""
+    if not facts:
+        return ""
+    value = (facts.get(key) or "").strip()
+    if value.lower() in _EMPTY_WIZARD_VALUES:
+        return ""
+    return value
+
+
+def assess_grieve_facts_completeness(facts: dict[str, str] | None) -> dict[str, Any]:
+    """Evaluate wizard facts for thinness, missing items, and skipped articles."""
+    from services.grievance_builder import WIZARD_STEPS, parse_incident_date, suggest_candidate_articles
+
+    safe_facts = dict(facts or {})
+    skipped_steps: list[str] = []
+    missing_facts: list[str] = []
+    required_missing = False
+
+    for step in WIZARD_STEPS:
+        step_id = step["id"]
+        cleaned = _clean_wizard_fact(safe_facts, step_id)
+        if not cleaned:
+            skipped_steps.append(step_id)
+            missing_facts.append(_THIN_FACT_DESCRIPTIONS.get(step_id, step["title"]))
+            if step_id not in _OPTIONAL_WIZARD_STEPS:
+                required_missing = True
+
+    issue_summary = _clean_wizard_fact(safe_facts, "issue_summary")
+    brief_summary = bool(issue_summary) and (len(issue_summary.split()) < 8 or len(issue_summary) < 40)
+    if brief_summary:
+        missing_facts.append(
+            "More specific incident details (current summary is very brief: add who, what happened, and context)."
+        )
+
+    incident_date = _clean_wizard_fact(safe_facts, "incident_date")
+    unparseable_date = bool(incident_date) and parse_incident_date(incident_date) is None
+    if unparseable_date:
+        missing_facts.append(
+            "Clear calendar date (YYYY-MM-DD) of the incident or member awareness for Article 8 timeline verification."
+        )
+
+    articles_skipped = "articles" in skipped_steps
+    management_skipped = "management_response" in skipped_steps
+    optional_skipped_count = sum(1 for sid in _OPTIONAL_WIZARD_STEPS if sid in skipped_steps)
+
+    is_thin = bool(
+        required_missing
+        or brief_summary
+        or unparseable_date
+        or articles_skipped
+        or optional_skipped_count >= 2
+    )
+    considered_articles = suggest_candidate_articles(safe_facts) if articles_skipped else []
+
+    return {
+        "is_thin": is_thin,
+        "missing_facts": missing_facts,
+        "skipped_steps": skipped_steps,
+        "articles_skipped": articles_skipped,
+        "management_skipped": management_skipped,
+        "considered_articles": considered_articles,
+    }
+
+
+def build_provisional_grieve_banner(facts: dict[str, str] | None = None) -> str:
+    """Build an application-controlled provisional review banner before draft tokens stream."""
+    assessment = assess_grieve_facts_completeness(facts)
+    if assessment["is_thin"]:
+        return (
+            f"> **DRAFT STATUS:** This is a **{THIN_FACTS_DRAFT_LABEL}** "
+            "(provisional status — full grounding audit runs when generation finishes)."
+        )
+    return (
+        f"> **DRAFT STATUS:** This is a **{DRAFT_REVIEW_LABEL}** "
+        "(provisional status — full grounding audit runs when generation finishes)."
+    )
+
+
+def _infer_facts_from_draft_query(message: str) -> dict[str, str]:
+    """Best-effort extraction of wizard facts from a formatted draft query string."""
+    from services.grievance_builder import WIZARD_STEPS
+
+    title_to_id = {step["title"].lower(): step["id"] for step in WIZARD_STEPS}
+    extracted: dict[str, str] = {}
+    for line in (message or "").splitlines():
+        match = re.match(r"^\s*-\s*\*\*([^*:]+):\*\*\s*(.+?)\s*$", line)
+        if not match:
+            continue
+        label = match.group(1).strip().lower()
+        val = match.group(2).strip()
+        step_id = title_to_id.get(label)
+        if step_id:
+            extracted[step_id] = val
+    return extracted
+
+
+def build_grieve_draft_prompt_guidance(
+    message: str,
+    wizard_facts: dict[str, str] | None = None,
+) -> str:
+    """Build dynamic Grieve draft prompt instructions for thin facts, skipped articles, and audits."""
+    facts = dict(wizard_facts) if wizard_facts is not None else _infer_facts_from_draft_query(message)
+    if not facts:
+        return ""
+
+    assessment = assess_grieve_facts_completeness(facts)
+    parts: list[str] = [
+        "--- GRIEVANCE BUILDER QUALITY CHECKS ---",
+        f"- Visible Draft Label: Start with `{DRAFT_REVIEW_LABEL}` and keep human-review caveats visible.",
+        "- Verbatim Grounding: Every material claim in Draft Statement and Rebuttal MUST cite a verbatim quote with Article/Section from retrieved context, or end with `[UNGROUNDED — needs steward input]`.",
+        "- Doctrinal Logic Audit: Name the applicable test (or explicitly state `None applies`), map collected facts to each element, and list missing or uncertain elements.",
+    ]
+
+    if assessment["articles_skipped"]:
+        considered_lines = [
+            f"  - {label}: {reason}" for label, reason in assessment["considered_articles"]
+        ]
+        parts.append(
+            "- Contract Articles Skipped at Intake: Do NOT assert an unverified violation. Explicitly explain which candidate articles were considered and why (subject to steward/Staff Representative confirmation):\n"
+            + "\n".join(considered_lines)
+        )
+
+    if assessment["is_thin"]:
+        missing_lines = [f"  - {item}" for item in assessment["missing_facts"]]
+        parts.append(
+            f"- Thin-Facts Checkpoint Triggered: Label the output as a `{THIN_FACTS_DRAFT_LABEL}` and list these missing facts explicitly rather than padding gaps with generic language:\n"
+            + "\n".join(missing_lines)
+        )
+
+    return "\n".join(parts)
+
+
+def _normalize_for_quote_match(text: str) -> str:
+    """Normalize quotes, markdown emphasis, and whitespace for verbatim context matching."""
+    cleaned = (
+        (text or "")
+        .replace("\u201c", '"')
+        .replace("\u201d", '"')
+        .replace("\u2018", "'")
+        .replace("\u2019", "'")
+    )
+    cleaned = _SOURCE_HEADER_RE.sub(" ", cleaned)
+    cleaned = re.sub(r"[*_`]+", "", cleaned)
+    return " ".join(cleaned.lower().split())
+
+
+_PROVISION_NUMBER_RE = re.compile(r"(?:^|\n)\s*(?:#+\s*)?(\d+(?:\.\d+)+)\b")
+_TRAILING_ANNOTATION_RE = re.compile(
+    r"^\s*(?:\[[^\]]+\](?:\s*\([^)]+\))?|\([^)]+\))(?:\s*[.;,])?"
+)
+_DOCTRINAL_EXPLICIT_NAME_PATTERNS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("William Scott Test", ("william scott", "wm. scott")),
+    ("KVP Test", ("kvp",)),
+    ("Millhaven Nexus Audit", ("millhaven",)),
+    ("Meiorin Duty to Accommodate", ("meiorin",)),
+    ("Constructive Dismissal", ("constructive dismissal",)),
+    ("Harassment Threshold", ("harassment threshold",)),
+)
+
+
+def _extract_provision_identifiers(text: str) -> set[str]:
+    """Extract normalized article/section/clause identifiers from an excerpt or claim."""
+    identifiers: set[str] = set()
+    for match in _ARTICLE_OR_SECTION_RE.finditer(text or ""):
+        token = match.group(0).lower()
+        num_match = re.search(r"([a-z]?\d+(?:\.\d+)*)", token)
+        if num_match:
+            identifiers.add(num_match.group(1))
+    for match in _PROVISION_NUMBER_RE.finditer(text or ""):
+        identifiers.add(match.group(1).lower())
+    return identifiers
+
+
+def _parse_context_excerpts(context: str) -> list[tuple[str, set[str]]]:
+    """Split retrieved context into (normalized_text, provision_identifiers) excerpts."""
+    raw = (context or "").strip()
+    if not raw:
+        return []
+    parts = re.split(r"(?=<<<\s*SOURCE:[^>]*>>>)", raw, flags=re.IGNORECASE)
+    excerpts: list[tuple[str, set[str]]] = []
+    for part in parts:
+        chunk = part.strip()
+        if not chunk:
+            continue
+        norm_text = _normalize_for_quote_match(chunk)
+        if not norm_text:
+            continue
+        identifiers = _extract_provision_identifiers(chunk)
+        excerpts.append((norm_text, identifiers))
+    return excerpts
+
+
+def _quote_matches_excerpt_ordered(quote: str, norm_excerpt: str) -> bool:
+    """Return True when every ellipsis fragment (including short ones) matches in order in one excerpt."""
+    if not norm_excerpt:
+        return False
+    segments = [
+        _normalize_for_quote_match(seg).strip(" \"'.,;:()[]")
+        for seg in re.split(r"\.\.\.|…", quote)
+    ]
+    non_empty = [seg for seg in segments if seg]
+    if not non_empty or sum(len(seg) for seg in non_empty) < 8:
+        return False
+    pos = 0
+    for seg in non_empty:
+        found = norm_excerpt.find(seg, pos)
+        if found == -1:
+            return False
+        pos = found + len(seg)
+    return True
+
+
+def _citation_matches_excerpt(targets: list[str], excerpt_ids: set[str]) -> bool:
+    """Return True when a claim's cited provision identifier matches the excerpt's identifiers."""
+    if not targets or not excerpt_ids:
+        return False
+    for target in targets:
+        if target in excerpt_ids:
+            return True
+        if "." not in target:
+            if any(eid.startswith(f"{target}.") for eid in excerpt_ids):
+                return True
+        else:
+            parent = target.split(".", 1)[0]
+            if parent in excerpt_ids and not any(
+                eid.startswith(f"{parent}.") and eid != target for eid in excerpt_ids
+            ):
+                return True
+    return False
+
+
+def _mask_quoted_spans(text: str) -> str:
+    """Replace double-quoted spans with spaces of equal length so citations inside quotes are ignored."""
+    return re.sub(r'"[^"\n]*"', lambda m: " " * len(m.group(0)), text or "")
+
+
+def _extract_single_citation_target(citation_text: str) -> str | None:
+    """Extract the primary normalized provision identifier from one citation match."""
+    num_match = re.search(r"([a-z]?\d+(?:\.\d+)*)", (citation_text or "").lower())
+    return num_match.group(1) if num_match else None
+
+
+def _extract_last_citation_before(
+    raw_text: str,
+    masked_text: str,
+    pos: int,
+    min_start: int,
+) -> str | None:
+    """Return closest preceding citation identifier within the current sentence/clause before pos."""
+    raw_window = raw_text[min_start:pos]
+    masked_window = masked_text[min_start:pos]
+
+    clause_offset = 0
+    for sep in (";", "\n"):
+        sep_idx = raw_window.rfind(sep)
+        if sep_idx != -1 and sep_idx + 1 > clause_offset:
+            clause_offset = sep_idx + 1
+
+    raw_clause = raw_window[clause_offset:]
+    masked_clause = masked_window[clause_offset:]
+    spans = _split_prose_sentence_spans(raw_clause + "X")
+    if len(spans) > 1:
+        last_start, _ = spans[-1]
+        if last_start > 0:
+            masked_clause = masked_clause[last_start:]
+
+    matches = list(_ARTICLE_OR_SECTION_RE.finditer(masked_clause))
+    if not matches:
+        return None
+    return _extract_single_citation_target(matches[-1].group(0))
+
+
+def _extract_trailing_citation_targets(text: str, pos: int) -> tuple[list[str], int]:
+    """Extract citation identifiers and consumed offset from an immediate post-quote [...] or (...) annotation."""
+    match = re.match(r"^\s*[.,;:!?]?\s*(?:\[([^\]]+)\]|\(([^)]+)\))", text[pos:])
+    if not match:
+        return [], 0
+    inner = match.group(1) if match.group(1) is not None else match.group(2)
+    targets: list[str] = []
+    for cit in _ARTICLE_OR_SECTION_RE.finditer(inner):
+        target = _extract_single_citation_target(cit.group(0))
+        if target and target not in targets:
+            targets.append(target)
+    return targets, match.end()
+
+
+def _merge_bound_targets(
+    primary_targets: list[str],
+    secondary_target: str | None,
+) -> tuple[list[str], bool]:
+    """Check agreement between primary and secondary citation targets without unioning conflicting ones."""
+    if secondary_target and primary_targets:
+        conflict = secondary_target not in primary_targets and not any(
+            pt.startswith(f"{secondary_target}.") or secondary_target.startswith(f"{pt}.")
+            for pt in primary_targets
+        )
+        return primary_targets, conflict
+    if primary_targets:
+        return primary_targets, False
+    if secondary_target:
+        return [secondary_target], False
+    return [], False
+
+
+def _extract_blockquote_quote_and_targets(body: str) -> list[tuple[str, list[str], bool]]:
+    """Extract every quote (or full unquoted body) and its bound citation targets from one '>' blockquote line."""
+    inline_matches = list(_INLINE_QUOTE_RE.finditer(body))
+    if inline_matches:
+        masked_body = _mask_quoted_spans(body)
+        prev_quote_end = 0
+        extracted: list[tuple[str, list[str], bool]] = []
+        for match in inline_matches:
+            quote_text = match.group(1).strip()
+            pre_target = _extract_last_citation_before(body, masked_body, match.start(), prev_quote_end)
+            post_targets, post_consumed = _extract_trailing_citation_targets(body, match.end())
+            prev_quote_end = match.end() + post_consumed
+            line_targets, line_conflict = _merge_bound_targets(post_targets, pre_target)
+            extracted.append((quote_text, line_targets, line_conflict))
+        return extracted
+
+    line_targets: list[str] = []
+    trail_m = re.search(r"\s*[.,;:!?]?\s*(?:\[([^\]]+)\]|\(([^)]+)\))\s*$", body)
+    if trail_m:
+        inner_trail = trail_m.group(1) if trail_m.group(1) is not None else trail_m.group(2)
+        for cit in _ARTICLE_OR_SECTION_RE.finditer(inner_trail):
+            t = _extract_single_citation_target(cit.group(0))
+            if t and t not in line_targets:
+                line_targets.append(t)
+        if line_targets:
+            body = body[: trail_m.start()]
+    return [(body.strip().strip('"').strip(), line_targets, False)]
+
+
+def _group_support_blockquotes(support_lines: list[str]) -> list[tuple[list[str], list[str]]]:
+    """Group contiguous '>' blockquote lines with their immediately following '—' attribution targets."""
+    groups: list[tuple[list[str], list[str]]] = []
+    idx = 0
+    while idx < len(support_lines):
+        stripped = support_lines[idx].strip()
+        if not stripped.startswith(">"):
+            idx += 1
+            continue
+        bq_lines: list[str] = []
+        while idx < len(support_lines) and support_lines[idx].strip().startswith(">"):
+            bq_lines.append(support_lines[idx].strip().lstrip(">").strip())
+            idx += 1
+        attr_targets: list[str] = []
+        while idx < len(support_lines):
+            cur = support_lines[idx].strip()
+            if cur.startswith("—"):
+                for cit in _ARTICLE_OR_SECTION_RE.finditer(support_lines[idx]):
+                    t = _extract_single_citation_target(cit.group(0))
+                    if t and t not in attr_targets:
+                        attr_targets.append(t)
+                idx += 1
+            elif not cur:
+                lookahead = idx + 1
+                while lookahead < len(support_lines) and not support_lines[lookahead].strip():
+                    lookahead += 1
+                if lookahead < len(support_lines) and support_lines[lookahead].strip().startswith("—"):
+                    idx = lookahead
+                else:
+                    break
+            else:
+                break
+        groups.append((bq_lines, attr_targets))
+    return groups
+
+
+def _extract_quotes_with_local_citations(
+    claim_text: str,
+    support_text: str,
+) -> list[tuple[str, list[str], bool]]:
+    """Return (quote_text, bound_targets, has_conflict) for every quote in claim + support."""
+    def _norm_quotes(raw: str) -> str:
+        return (
+            (raw or "")
+            .replace("\u201c", '"')
+            .replace("\u201d", '"')
+            .replace("\u2018", "'")
+            .replace("\u2019", "'")
+        )
+
+    norm_claim = _norm_quotes(claim_text)
+    masked_claim = _mask_quoted_spans(norm_claim)
+    norm_support = _norm_quotes(support_text)
+    results: list[tuple[str, list[str], bool]] = []
+    prev_quote_end = 0
+
+    for match in _INLINE_QUOTE_RE.finditer(norm_claim):
+        quote = match.group(1).strip()
+        pre_target = _extract_last_citation_before(norm_claim, masked_claim, match.start(), prev_quote_end)
+        post_targets, post_consumed = _extract_trailing_citation_targets(norm_claim, match.end())
+        prev_quote_end = match.end() + post_consumed
+        bound, has_conflict = _merge_bound_targets(post_targets, pre_target)
+        results.append((quote, bound, has_conflict))
+
+    bq_groups = _group_support_blockquotes(norm_support.splitlines())
+    claim_last_target = _extract_last_citation_before(norm_claim, masked_claim, len(norm_claim), 0)
+    single_group = len(bq_groups) == 1
+    for bq_lines, group_attr_targets in bq_groups:
+        for body in bq_lines:
+            bq_items = _extract_blockquote_quote_and_targets(body)
+            multi_on_line = len(bq_items) > 1
+            for quote_text, line_targets, line_conflict in bq_items:
+                if len(quote_text) < 8:
+                    continue
+                if multi_on_line and line_targets:
+                    combined_attr = line_targets
+                    secondary = claim_last_target if single_group else None
+                    attr_conflict = bool(group_attr_targets) and not any(
+                        gt in line_targets
+                        or any(lt.startswith(f"{gt}.") or gt.startswith(f"{lt}.") for lt in line_targets)
+                        for gt in group_attr_targets
+                    )
+                else:
+                    combined_attr = list(dict.fromkeys([*line_targets, *group_attr_targets]))
+                    secondary = claim_last_target if (single_group or not combined_attr) else None
+                    attr_conflict = False
+                bound, has_conflict = _merge_bound_targets(combined_attr, secondary)
+                results.append((quote_text, bound, has_conflict or line_conflict or attr_conflict))
+
+    return results
+
+
+def _consume_trailing_annotations(text: str, pos: int) -> int:
+    """Advance past trailing [citation] / [UNGROUNDED ...] / (reason) groups attached to a sentence."""
+    cursor = pos
+    while cursor < len(text):
+        match = _TRAILING_ANNOTATION_RE.match(text[cursor:])
+        if not match:
+            break
+        snippet = match.group(0).strip()
+        if snippet.startswith("[") or snippet.startswith("("):
+            cursor += match.end()
+        else:
+            break
+    return cursor
+
+
+def _split_prose_sentence_spans(line: str) -> list[tuple[int, int]]:
+    """Return exact (start, end) character spans for sentences in line without stripping source offsets."""
+    text = line or ""
+    if not text.strip():
+        return []
+    spans: list[tuple[int, int]] = []
+    start = 0
+    in_quotes = False
+    skip_until = 0
+    normalized = text.replace("\u201c", '"').replace("\u201d", '"')
+    n = len(normalized)
+    for idx, ch in enumerate(normalized):
+        if idx < skip_until:
+            continue
+        if ch == '"':
+            was_in_quotes = in_quotes
+            in_quotes = not in_quotes
+            if was_in_quotes and idx > 0 and normalized[idx - 1] in ".!?":
+                end_pos = _consume_trailing_annotations(text, idx + 1)
+                tail = text[end_pos:].lstrip()
+                if end_pos > idx + 1 or (idx + 1 < n and normalized[idx + 1] in " \t"):
+                    if tail and (tail[0].isupper() or tail[0] in "\"'([*_"):
+                        spans.append((start, end_pos))
+                        start = end_pos
+                        skip_until = end_pos
+            continue
+        if in_quotes or ch not in ".!?":
+            continue
+        if idx + 1 < n and normalized[idx + 1] not in " \t":
+            continue
+        fragment = text[start : idx + 1]
+        if ch == "." and _ABBREV_END_RE.search(fragment.strip()):
+            continue
+        end_pos = _consume_trailing_annotations(text, idx + 1)
+        tail = text[end_pos:].lstrip()
+        if tail and not tail[0].isupper() and tail[0] not in "\"'([*_":
+            continue
+        spans.append((start, end_pos))
+        start = end_pos
+        skip_until = end_pos
+    if text[start:].strip():
+        spans.append((start, n))
+    return spans
+
+
+def _split_prose_sentences(line: str) -> list[str]:
+    """Split a markdown prose line into sentences while keeping quotes and trailing citations attached."""
+    text = line or ""
+    return [text[s:e].strip() for s, e in _split_prose_sentence_spans(text) if text[s:e].strip()]
+
+
+def _is_structural_nonclaim_line(line: str) -> bool:
+    """Return True only for structural markdown lines or recognized metadata headers."""
+    stripped = line.strip()
+    if not stripped or stripped.startswith((">", "#", "---", "—")):
+        return True
+    lower = stripped.lower()
+    if any(
+        lower.startswith(prefix)
+        for prefix in (
+            "**articles considered",
+            "**draft status",
+            "**thin-facts checkpoint",
+            "**applicable test",
+            "**fact-to-element mapping",
+            "**missing or uncertain elements",
+        )
+    ):
+        return True
+    return False
+
+
+def _is_skipped_intake_meta_note(unit: str, *, is_rebuttal: bool, management_skipped: bool) -> bool:
+    """Return True for a sentence stating an optional intake step was skipped rather than asserting a claim."""
+    lower = (unit or "").strip().lower()
+    if "no contract violation is asserted" in lower:
+        return True
+    if is_rebuttal and management_skipped and any(
+        phrase in lower
+        for phrase in (
+            "no management response",
+            "management response was skipped",
+            "no management claims",
+            "management claims were not provided",
+        )
+    ):
+        return True
+    return False
+
+
+def _has_existing_ungrounded_flag(unit: str) -> bool:
+    """Return True only when a claim unit already carries the explicit UNGROUNDED_CLAIM_FLAG marker."""
+    return UNGROUNDED_CLAIM_FLAG.lower() in (unit or "").lower()
+
+
+_TENS_WORDS: dict[str, int] = {
+    "twenty": 20,
+    "thirty": 30,
+    "forty": 40,
+    "fifty": 50,
+    "sixty": 60,
+    "seventy": 70,
+    "eighty": 80,
+    "ninety": 90,
+}
+_UNIT_WORDS: dict[str, int] = {
+    "one": 1,
+    "two": 2,
+    "three": 3,
+    "four": 4,
+    "five": 5,
+    "six": 6,
+    "seven": 7,
+    "eight": 8,
+    "nine": 9,
+}
+_COMPOUND_NUMBER_WORD_RE = re.compile(
+    r"\b(" + "|".join(_TENS_WORDS) + r")(?:-|\s+)(" + "|".join(_UNIT_WORDS) + r")\b",
+    re.IGNORECASE,
+)
+_NUMBER_WORDS: dict[str, str] = {
+    "zero": "0",
+    "one": "1",
+    "two": "2",
+    "three": "3",
+    "four": "4",
+    "five": "5",
+    "six": "6",
+    "seven": "7",
+    "eight": "8",
+    "nine": "9",
+    "ten": "10",
+    "eleven": "11",
+    "twelve": "12",
+    "thirteen": "13",
+    "fourteen": "14",
+    "fifteen": "15",
+    "sixteen": "16",
+    "seventeen": "17",
+    "eighteen": "18",
+    "nineteen": "19",
+    "twenty": "20",
+    "thirty": "30",
+    "forty": "40",
+    "fifty": "50",
+    "sixty": "60",
+    "seventy": "70",
+    "eighty": "80",
+    "ninety": "90",
+}
+_NUMBER_WORD_RE = re.compile(
+    r"\b(" + "|".join(sorted(_NUMBER_WORDS, key=len, reverse=True)) + r")\b",
+    re.IGNORECASE,
+)
+_NUMERIC_REQUIREMENT_RE = re.compile(
+    r"(\d+(?:\.\d+)?)\s*(?:-|\s+)?(?:(?:calendar|working|business)\s+)?(day|week|month|year|hour|minute|percent|%)(?:s)?(?:(?:'s|’s|'|’)?\s+([a-z]+))?",
+    re.IGNORECASE,
+)
+_INCIDENT_FACT_NOUNS = frozenset(
+    {
+        "suspension",
+        "suspensions",
+        "warning",
+        "warnings",
+        "discipline",
+        "employee",
+        "employees",
+        "member",
+        "members",
+        "service",
+        "tenure",
+        "absence",
+        "absences",
+        "incident",
+        "shift",
+        "shifts",
+    }
+)
+_REQUIREMENT_CONTEXT_CUES = (
+    "owed",
+    "owe",
+    "owes",
+    "require",
+    "requires",
+    "required",
+    "must",
+    "shall",
+    "entitled",
+    "entitlement",
+    "within",
+    "at least",
+    "minimum",
+    "maximum",
+    "prior",
+    "advance",
+    "notice",
+    "deadline",
+    "limit",
+    "waiting",
+)
+_OBLIGATION_SUPPORT_CONCEPTS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
+    (re.compile(r"\b(?:written\s+|advance\s+|prior\s+)?notice\b|\bnotify\b|\bnotification\b"), ("notice", "notify", "notified", "notification", "advise", "inform")),
+    (re.compile(r"\b(?:union\s+)?(?:consent|approval)\b"), ("consent", "approval", "approve", "agree", "agreement", "concur")),
+    (re.compile(r"\bin writing\b|\bwritten\s+(?:notice|approval|consent|warning|reasons|response)\b"), ("written", "writing")),
+    (re.compile(r"\bjust cause\b"), ("just cause", "cause")),
+    (re.compile(r"\b(?:steward|representation)\b"), ("steward", "represent", "representation", "representative")),
+    (re.compile(r"\b(?:overtime|callout|call-out)\b"), ("overtime", "callout", "call-out", "cto")),
+    (re.compile(r"\bseniority\b"), ("seniority", "senior")),
+    (re.compile(r"\bvacation\b"), ("vacation", "annual leave")),
+    (re.compile(r"\bbereavement\b"), ("bereavement",)),
+    (re.compile(r"\baccommodat(?:e|ion)\b"), ("accommodate", "accommodation", "disability", "bfor")),
+    (re.compile(r"\bcontracting out\b"), ("contracting out", "contractor")),
+    (re.compile(r"\bseverance\b"), ("severance",)),
+    (re.compile(r"\bbump(?:ing)?\b"), ("bump", "bumping")),
+    (re.compile(r"\bconsult(?:ation)?\b"), ("consult", "consultation")),
+    (re.compile(r"\b(?:shift\s+schedule|schedule\s+change|shift\s+notice)\b"), ("schedule", "schedules", "shift", "shifts", "hours of work")),
+)
+
+
+def _normalize_numbers_for_support(text: str) -> str:
+    norm = _normalize_for_quote_match(text)
+    norm = _COMPOUND_NUMBER_WORD_RE.sub(
+        lambda m: str(_TENS_WORDS[m.group(1).lower()] + _UNIT_WORDS[m.group(2).lower()]),
+        norm,
+    )
+    return _NUMBER_WORD_RE.sub(lambda m: _NUMBER_WORDS[m.group(1).lower()], norm)
+
+
+def _assertion_supported_by_excerpts(
+    claim_text: str,
+    matched_quotes_and_excerpts: list[tuple[str, list[tuple[str, set[str]]]]],
+) -> bool:
+    """Verify substantive assertions outside quotes (numeric/time limits and key obligations) align with matched quotes/excerpts."""
+    norm_claim = (
+        (claim_text or "")
+        .replace("\u201c", '"')
+        .replace("\u201d", '"')
+        .replace("\u2018", "'")
+        .replace("\u2019", "'")
+    )
+    outside = _mask_quoted_spans(norm_claim)
+    outside = re.sub(r"\[[^\]]*\]|\([^)]*\)", " ", outside)
+    outside_norm = _normalize_numbers_for_support(outside)
+    if not outside_norm:
+        return True
+
+    support_parts: list[str] = []
+    for quote, excerpt_hits in matched_quotes_and_excerpts:
+        support_parts.append(_normalize_numbers_for_support(quote))
+        for excerpt_norm, _ in excerpt_hits:
+            support_parts.append(_normalize_numbers_for_support(excerpt_norm))
+    support_corpus = " ".join(support_parts)
+
+    for match in _NUMERIC_REQUIREMENT_RE.finditer(outside_norm):
+        num = match.group(1)
+        unit = match.group(2).lower()
+        followed_by = (match.group(3) or "").lower()
+        pre_window = outside_norm[max(0, match.start() - 40) : match.start()]
+        if followed_by in _INCIDENT_FACT_NOUNS and not any(cue in pre_window for cue in _REQUIREMENT_CONTEXT_CUES):
+            continue
+        if unit in ("%", "percent"):
+            pattern = rf"(?:\b{re.escape(num)}\s*(?:%|percent)\b|{re.escape(num)}%)"
+        else:
+            pattern = rf"\b{re.escape(num)}\s*(?:-|\s+)?(?:(?:calendar|working|business)\s+)?{re.escape(unit)}s?\b"
+        if not re.search(pattern, support_corpus):
+            return False
+
+    for concept_re, support_tokens in _OBLIGATION_SUPPORT_CONCEPTS:
+        if concept_re.search(outside_norm):
+            if not any(tok in support_corpus for tok in support_tokens):
+                return False
+
+    return True
+
+
+def _evaluate_claim_grounding(
+    claim_text: str,
+    support_text: str,
+    excerpts: list[tuple[str, set[str]]],
+) -> str | None:
+    """Return None when every quote matches in order within an excerpt matching its locally bound citation."""
+    bound_quotes = _extract_quotes_with_local_citations(claim_text, support_text)
+    if not excerpts:
+        return "no retrieved context available to verify quote"
+    if not bound_quotes:
+        return "missing verbatim quote with article/section from retrieved context"
+    matched_quotes_and_excerpts: list[tuple[str, list[tuple[str, set[str]]]]] = []
+    for quote, local_targets, has_conflict in bound_quotes:
+        matching_excerpts = [
+            (norm_text, ids)
+            for norm_text, ids in excerpts
+            if _quote_matches_excerpt_ordered(quote, norm_text)
+        ]
+        if not matching_excerpts:
+            return "quoted text not found verbatim in retrieved context"
+        if not local_targets:
+            return "missing article/section citation alongside quote"
+        if has_conflict or len(local_targets) > 1 and not all(
+            any(_citation_matches_excerpt([t], ids) for _, ids in matching_excerpts)
+            for t in local_targets
+        ):
+            return "conflicting article/section citations bound to quote"
+        citation_matching_excerpts = [
+            (norm_text, ids)
+            for norm_text, ids in matching_excerpts
+            if _citation_matches_excerpt(local_targets, ids)
+        ]
+        if not citation_matching_excerpts:
+            return "quoted text does not match the cited article/section in retrieved context"
+        matched_quotes_and_excerpts.append((quote, citation_matching_excerpts))
+    if not _assertion_supported_by_excerpts(claim_text, matched_quotes_and_excerpts):
+        return "quoted text does not support the claim's stated requirement or obligation"
+    return None
+
+
+def _collect_adjacent_quote_block(lines: list[str], idx: int) -> tuple[str, int]:
+    """Collect any immediately following blockquote (> ...) and attribution (— ...) lines, looking past blank lines."""
+    support: list[str] = []
+    cursor = idx + 1
+    while cursor < len(lines):
+        nxt = lines[cursor].strip()
+        if nxt.startswith((">", "—")):
+            support.append(lines[cursor])
+            cursor += 1
+        elif not nxt:
+            lookahead = cursor + 1
+            while lookahead < len(lines) and not lines[lookahead].strip():
+                lookahead += 1
+            if lookahead < len(lines) and lines[lookahead].strip().startswith((">", "—")):
+                while cursor < lookahead:
+                    support.append(lines[cursor])
+                    cursor += 1
+            else:
+                break
+        else:
+            break
+    return "\n".join(support), cursor
+
+
+def _annotate_claim_units(
+    content: str,
+    support_block: str,
+    excerpts: list[tuple[str, set[str]]],
+    *,
+    is_rebuttal: bool,
+    management_skipped: bool,
+) -> tuple[str, list[str]]:
+    """Evaluate each sentence in a claim line and flag ungrounded material claims."""
+    units = _split_prose_sentences(content) or [content]
+    annotated_units: list[str] = []
+    flagged: list[str] = []
+    for unit_idx, unit in enumerate(units):
+        if _has_existing_ungrounded_flag(unit):
+            annotated_units.append(unit)
+            flagged.append(unit)
+            continue
+        if (
+            not any(ch.isalnum() for ch in unit)
+            or _is_structural_nonclaim_line(unit)
+            or _is_skipped_intake_meta_note(unit, is_rebuttal=is_rebuttal, management_skipped=management_skipped)
+        ):
+            annotated_units.append(unit)
+            continue
+        unit_support = support_block if unit_idx == len(units) - 1 else ""
+        reason = _evaluate_claim_grounding(unit, unit_support, excerpts)
+        if reason:
+            annotated_units.append(f"{unit} {UNGROUNDED_CLAIM_FLAG} ({reason})")
+            flagged.append(unit)
+        else:
+            annotated_units.append(unit)
+    return " ".join(annotated_units), flagged
+
+
+def _annotate_claims_section(
+    body: str,
+    excerpts: list[tuple[str, set[str]]],
+    *,
+    is_rebuttal: bool = False,
+    management_skipped: bool = False,
+) -> tuple[str, list[str]]:
+    """Flag material claims in Draft Statement or Rebuttal that lack verbatim context quotes + citation."""
+    lines = body.splitlines()
+    out_lines: list[str] = []
+    flagged: list[str] = []
+    idx = 0
+
+    while idx < len(lines):
+        line = lines[idx]
+        if _is_structural_nonclaim_line(line):
+            out_lines.append(line)
+            idx += 1
+            continue
+
+        support_block, next_idx = _collect_adjacent_quote_block(lines, idx)
+        bullet_match = re.match(r"^(\s*(?:[-*]|\d+\.)\s+)(.+)$", line)
+        if bullet_match:
+            prefix, content = bullet_match.group(1), bullet_match.group(2)
+        else:
+            leading_len = len(line) - len(line.lstrip())
+            prefix, content = line[:leading_len], line.strip()
+
+        annotated, line_flagged = _annotate_claim_units(
+            content,
+            support_block,
+            excerpts,
+            is_rebuttal=is_rebuttal,
+            management_skipped=management_skipped,
+        )
+        flagged.extend(line_flagged)
+        out_lines.append(prefix + annotated)
+
+        if support_block:
+            out_lines.extend(lines[idx + 1 : next_idx])
+        idx = next_idx
+
+    return "\n".join(out_lines).strip(), flagged
+
+
+def _split_grieve_sections(text: str) -> tuple[str, list[tuple[str, str]]]:
+    """Split markdown into preamble before first ### heading and ordered (heading, body) sections."""
+    preamble_lines: list[str] = []
+    sections: list[tuple[str, str]] = []
+    current_heading: str | None = None
+    current_body: list[str] = []
+
+    for line in (text or "").splitlines():
+        if line.strip().startswith("### "):
+            if current_heading is not None:
+                sections.append((current_heading, "\n".join(current_body).strip()))
+            current_heading = line.strip()
+            current_body = []
+        elif current_heading is None:
+            preamble_lines.append(line)
+        else:
+            current_body.append(line)
+
+    if current_heading is not None:
+        sections.append((current_heading, "\n".join(current_body).strip()))
+
+    return "\n".join(preamble_lines).strip(), sections
+
+
+def _reassemble_grieve_sections(preamble: str, sections: list[tuple[str, str]]) -> str:
+    """Reassemble preamble and ### sections cleanly."""
+    blocks: list[str] = []
+    if preamble.strip():
+        blocks.append(preamble.strip())
+    for heading, body in sections:
+        blocks.append(f"{heading}\n{body}".strip() if body.strip() else heading)
+    return "\n\n".join(blocks).strip()
+
+
+def _find_section_index(sections: list[tuple[str, str]], *keywords: str) -> int | None:
+    for idx, (heading, _) in enumerate(sections):
+        lower = heading.lower()
+        if any(kw in lower for kw in keywords):
+            return idx
+    return None
+
+
+_DOCTRINAL_BY_NAME: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {
+    name: (name, kws, els) for name, kws, els in _DOCTRINAL_TEST_DEFINITIONS
+}
+
+_ELEMENT_COVERAGE_CUES: dict[str, tuple[tuple[str, ...], ...]] = {
+    "William Scott Test": (
+        ("just cause", "question 1", "burden of proof", "some discipline", "some form of discipline"),
+        ("excessive", "question 2", "proportionality", "mitigating"),
+        ("alternative", "question 3", "just and equitable", "substitut"),
+    ),
+    "KVP Test": (
+        ("collective agreement", "ca consistency", "1."),
+        ("reasonab", "2."),
+        ("clear", "unequivocal", "3."),
+        ("attention", "communicat", "prior notice", "4."),
+        ("notified", "notification", "consequence", "5."),
+        ("consistent enforcement", "consistently enforced", "enforcement", "6."),
+    ),
+    "Millhaven Nexus Audit": (
+        ("reputat", "harm", "1."),
+        ("inability to perform", "duties", "2."),
+        ("co-worker", "coworker", "reluctance", "3."),
+        ("criminal", "4."),
+        ("operational", "interference", "managing business", "5."),
+    ),
+    "Meiorin Duty to Accommodate": (
+        ("prima facie", "discriminat", "1."),
+        ("rational", "2."),
+        ("good-faith", "good faith", "3."),
+        ("undue hardship", "accommodat", "4."),
+    ),
+    "Constructive Dismissal": (
+        ("unilateral", "1."),
+        ("substantial", "fundamental", "2."),
+        ("essential term", "3."),
+        ("reasonable person", "4."),
+    ),
+    "Harassment Threshold": (
+        ("improper", "unwelcome", "conduct type", "1."),
+        ("course of conduct", "frequency", "severe", "2."),
+        ("objective", "reasonable", "3."),
+        ("hostile", "intimidat", "work interference", "impact", "4."),
+        ("legitimate management", "performance", "5."),
+    ),
+}
+
+
+def _extract_test_declaration_text(existing_body: str) -> str:
+    """Return the Applicable Test declaration line (or first non-empty line if unlabeled)."""
+    lines = [ln.strip() for ln in (existing_body or "").splitlines() if ln.strip()]
+    for ln in lines:
+        if re.match(r"^(?:[-*]\s*)?\*\*applicable test:\*\*", ln, re.IGNORECASE):
+            return ln
+    return lines[0] if lines else ""
+
+
+def _resolve_named_tests_from_audit(existing_body: str) -> tuple[str, list[tuple[str, tuple[str, ...]]]]:
+    """Resolve doctrinal test(s) explicitly named in an existing Doctrinal Logic Audit section."""
+    declaration = _extract_test_declaration_text(existing_body).lower()
+    if any(
+        phrase in declaration
+        for phrase in ("none applies", "no specialized", "no doctrinal test", "not applicable")
+    ):
+        return "NONE_APPLIES", []
+
+    explicit_from_decl: list[tuple[str, tuple[str, ...]]] = []
+    for name, aliases in _DOCTRINAL_EXPLICIT_NAME_PATTERNS:
+        if any(alias in declaration for alias in aliases):
+            explicit_from_decl.append((name, _DOCTRINAL_BY_NAME[name][2]))
+    if explicit_from_decl:
+        return "EXPLICIT", explicit_from_decl
+
+    lower = (existing_body or "").lower()
+    explicit: list[tuple[str, tuple[str, ...]]] = []
+    for name, aliases in _DOCTRINAL_EXPLICIT_NAME_PATTERNS:
+        if any(alias in lower for alias in aliases):
+            explicit.append((name, _DOCTRINAL_BY_NAME[name][2]))
+    if explicit:
+        return "EXPLICIT", explicit
+    return "UNSPECIFIED", []
+
+
+def _infer_doctrinal_tests_from_facts(facts: dict[str, str]) -> list[tuple[str, tuple[str, ...]]]:
+    """Infer applicable doctrinal tests strictly from structured wizard intake facts."""
+    haystack = " ".join(
+        [
+            _clean_wizard_fact(facts, "issue_summary"),
+            _clean_wizard_fact(facts, "articles"),
+            _clean_wizard_fact(facts, "management_response"),
+            _clean_wizard_fact(facts, "remedy"),
+        ]
+    ).lower()
+    if not haystack.strip():
+        return []
+
+    matched: list[tuple[str, tuple[str, ...]]] = []
+    for name, keywords, elements in _DOCTRINAL_TEST_DEFINITIONS:
+        if any(kw in haystack for kw in keywords):
+            matched.append((name, elements))
+    return matched
+
+
+def _map_element_to_facts(element: str, issue: str, mgmt: str, evidence: str) -> tuple[str, bool]:
+    """Map an individual doctrinal element to collected intake facts, returning (status, is_incomplete)."""
+    el_lower = element.lower()
+    issue_lower = issue.lower()
+    evidence_note = evidence or "none provided at intake"
+
+    if any(tok in el_lower for tok in ("attention", "notified")):
+        notice_cues = ("uncommunicated", "without notice", "not communicated", "never told", "without first communicating", "new rule", "new policy", "posted", "informed", "notice")
+        if issue and any(cue in issue_lower for cue in notice_cues):
+            return (
+                f"Intake account raises a prior-notice concern ({issue}); corroborating communication/posting records missing ({evidence_note})",
+                True,
+            )
+    if "consistent" in el_lower:
+        consistency_cues = ("inconsistent", "selective", "other staff", "other employees", "everyone else", "past practice", "waived")
+        if issue and any(cue in issue_lower for cue in consistency_cues):
+            return (
+                f"Intake account alleges inconsistent enforcement ({issue}); comparator/enforcement records missing ({evidence_note})",
+                True,
+            )
+    if any(tok in el_lower for tok in ("burden", "unilateral", "conduct", "just cause", "discrimination")):
+        if issue or mgmt:
+            ev_lower = evidence.lower()
+            is_addressed = False
+            if evidence:
+                if "just cause" in el_lower or "burden" in el_lower or "conduct" in el_lower:
+                    conduct_cues = (
+                        "incident report",
+                        "investigation",
+                        "witness statement",
+                        "admission",
+                        "email",
+                        "video",
+                        "log",
+                        "misconduct",
+                        "insubordination",
+                        "performance",
+                        "written warning",
+                        "disciplinary",
+                    )
+                    is_addressed = any(cue in ev_lower for cue in conduct_cues)
+                elif "unilateral" in el_lower:
+                    is_addressed = any(
+                        cue in ev_lower
+                        for cue in ("memo", "directive", "announcement", "email", "letter", "notice", "policy", "schedule")
+                    )
+                elif "discrimination" in el_lower:
+                    is_addressed = any(
+                        cue in ev_lower
+                        for cue in ("medical", "doctor", "accommodation", "witness", "email", "comparator", "complaint")
+                    )
+            status_prefix = "" if is_addressed else "Incomplete — "
+            return (
+                f"{status_prefix}Raised by intake summary ({issue or 'missing'}); management rationale: {mgmt or 'skipped/missing — uncertain'}; corroborating evidence: {evidence_note}",
+                not is_addressed,
+            )
+    if any(tok in el_lower for tok in ("proportionality", "mitigating", "alternative", "excessive")):
+        if issue or mgmt:
+            return (
+                f"Incomplete — penalty/action described in summary ({issue or 'missing'}), but service record and mitigating factors need steward verification ({evidence_note})",
+                True,
+            )
+    if issue:
+        return (
+            f"Incomplete — no specific intake fact addresses this element directly (summary: {issue}; evidence: {evidence_note})",
+            True,
+        )
+    return "Incomplete / Uncertain — no intake facts supplied; steward verification required", True
+
+
+def _inspect_doctrinal_audit_body(existing_body: str) -> tuple[str, int, bool, bool, bool, str]:
+    """Inspect Doctrinal Logic Audit body for mapping text, row count, headings, and missing-element entries."""
+    has_mapping_heading = False
+    has_missing_heading = False
+    has_missing_entries = False
+    substantive_rows = 0
+    mapping_parts: list[str] = []
+    missing_parts: list[str] = []
+    in_missing_section = False
+    placeholder_tokens = {"unknown", "none", "n/a", "na", "tbd"}
+
+    for raw_line in (existing_body or "").splitlines():
+        stripped = raw_line.strip()
+        lower = stripped.lower()
+        if not stripped:
+            continue
+        if re.match(r"^(?:[-*]\s*)?\*\*(?:applicable test|additional candidate test)", lower):
+            in_missing_section = False
+            continue
+        if re.match(r"^(?:[-*]\s*)?\*\*missing or uncertain elements:\*\*", lower):
+            has_missing_heading = True
+            in_missing_section = True
+            after_missing = re.sub(
+                r"^(?:[-*]\s*)?\*\*missing or uncertain elements:\*\*\s*",
+                "",
+                stripped,
+                flags=re.IGNORECASE,
+            ).strip()
+            if any(ch.isalnum() for ch in after_missing) and after_missing.lower().strip(".") not in placeholder_tokens:
+                has_missing_entries = True
+                missing_parts.append(after_missing)
+            continue
+        if re.match(r"^(?:[-*]\s*)?\*\*fact-to-element mapping:\*\*", lower):
+            has_mapping_heading = True
+            in_missing_section = False
+            after_label = re.sub(
+                r"^(?:[-*]\s*)?\*\*fact-to-element mapping:\*\*\s*",
+                "",
+                stripped,
+                flags=re.IGNORECASE,
+            ).strip()
+            if after_label and "incomplete" not in after_label.lower():
+                substantive_rows += 1
+                mapping_parts.append(after_label)
+            continue
+        if in_missing_section:
+            if any(ch.isalnum() for ch in stripped) and stripped.lstrip("-* ").lower().strip(".") not in placeholder_tokens:
+                has_missing_entries = True
+                missing_parts.append(stripped)
+            continue
+        if stripped.startswith(("-", "*")) or re.match(r"^\d+\.", stripped):
+            substantive_rows += 1
+            mapping_parts.append(stripped)
+
+    return (
+        "\n".join(mapping_parts),
+        substantive_rows,
+        has_mapping_heading,
+        has_missing_heading,
+        has_missing_entries,
+        "\n".join(missing_parts),
+    )
+
+
+_ROW_UNCERTAIN_CUES = (
+    "uncertain",
+    "missing",
+    "incomplete",
+    "not yet established",
+    "needs verification",
+    "insufficient",
+    "no alternative",
+    "unknown",
+    "unverified",
+    "not provided",
+    "not established",
+    "pending",
+)
+
+
+def _inspect_test_element_gaps(
+    test_name: str,
+    mapping_text: str,
+    element_count: int,
+    *,
+    strict_numbered: bool = False,
+) -> tuple[list[int], list[int]]:
+    """Return (uncovered_indices, uncertain_covered_indices) for one doctrinal test against existing mapping rows."""
+    cues = _ELEMENT_COVERAGE_CUES.get(test_name)
+    mapping_lines = [ln.strip() for ln in (mapping_text or "").splitlines() if ln.strip()]
+    if not cues:
+        if not mapping_lines:
+            return list(range(element_count)), []
+        return [], []
+
+    uncovered: list[int] = []
+    uncertain_covered: list[int] = []
+    for idx, keyword_tuple in enumerate(cues):
+        effective_cues = (
+            tuple(kw for kw in keyword_tuple if not re.fullmatch(r"\d+\.", kw))
+            if strict_numbered
+            else keyword_tuple
+        ) or keyword_tuple
+        matching_lines = [
+            ln for ln in mapping_lines if any(kw in ln.lower() for kw in effective_cues)
+        ]
+        if not matching_lines:
+            uncovered.append(idx)
+        elif any(cue in ln.lower() for ln in matching_lines for cue in _ROW_UNCERTAIN_CUES):
+            uncertain_covered.append(idx)
+    return uncovered, uncertain_covered
+
+
+def _insert_rows_under_existing_heading(body: str, heading_pattern: str, rows: list[str]) -> str:
+    """Insert lines right after a matching markdown label line without duplicating the heading."""
+    lines = body.splitlines()
+    out: list[str] = []
+    inserted = False
+    for line in lines:
+        out.append(line)
+        if not inserted and re.match(heading_pattern, line.strip(), re.IGNORECASE):
+            out.extend(rows)
+            inserted = True
+    if not inserted:
+        out.extend(rows)
+    return "\n".join(out).strip()
+
+
+def _replace_empty_heading_line(body: str, heading_pattern: str, replacement_line: str) -> str:
+    """Replace an empty markdown label line with a populated line, preserving surrounding lines."""
+    lines = body.splitlines()
+    out: list[str] = []
+    replaced = False
+    for line in lines:
+        if not replaced and re.match(heading_pattern, line.strip(), re.IGNORECASE):
+            out.append(replacement_line)
+            replaced = True
+        else:
+            out.append(line)
+    if not replaced:
+        out.append(replacement_line)
+    return "\n".join(out).strip()
+
+
+def _merge_missing_elements_into_body(body: str, items_to_add: list[str]) -> str:
+    """Merge newly identified missing elements into an existing Missing or Uncertain Elements block."""
+    if not items_to_add:
+        return body
+    heading_re = re.compile(r"^((?:[-*]\s*)?\*\*missing or uncertain elements:\*\*)(.*)$", re.IGNORECASE)
+    lines = body.splitlines()
+    out: list[str] = []
+    idx = 0
+    merged = False
+    while idx < len(lines):
+        line = lines[idx]
+        m = heading_re.match(line.strip())
+        if not merged and m:
+            merged = True
+            prefix = line[: len(line) - len(line.lstrip())] + m.group(1)
+            inline_rest = m.group(2).strip()
+            if inline_rest:
+                joined_new = "; ".join(items_to_add)
+                out.append(f"{prefix} {inline_rest.rstrip('. ')}; {joined_new}")
+                idx += 1
+                continue
+            out.append(line)
+            idx += 1
+            while idx < len(lines) and (lines[idx].strip().startswith(("-", "*")) or re.match(r"^\d+\.", lines[idx].strip())):
+                if re.match(r"^(?:[-*]\s*)?\*\*", lines[idx].strip()):
+                    break
+                out.append(lines[idx])
+                idx += 1
+            for item in items_to_add:
+                out.append(f"  - {item}")
+            continue
+        out.append(line)
+        idx += 1
+    return "\n".join(out).strip()
+
+
+def _build_doctrinal_audit_parts(
+    facts: dict[str, str],
+    existing_body: str,
+) -> tuple[list[tuple[str, tuple[str, ...], list[str], list[str | None]]], str | None, list[str], str | None, str | None]:
+    """Build (test_plans, applicable_test_line, all_mapping_rows, missing_line, extra_note)."""
+    status, explicit_tests = _resolve_named_tests_from_audit(existing_body)
+    inferred_from_facts = _infer_doctrinal_tests_from_facts(facts)
+
+    if status == "NONE_APPLIES":
+        selected_tests: list[tuple[str, tuple[str, ...]]] = []
+        ambiguous = False
+    elif status == "EXPLICIT":
+        selected_tests = explicit_tests
+        ambiguous = False
+    elif len(inferred_from_facts) == 1:
+        selected_tests = inferred_from_facts
+        ambiguous = False
+    elif len(inferred_from_facts) > 1:
+        selected_tests = inferred_from_facts
+        ambiguous = True
+    else:
+        selected_tests = []
+        ambiguous = False
+
+    issue = _clean_wizard_fact(facts, "issue_summary")
+    mgmt = _clean_wizard_fact(facts, "management_response")
+    evidence = _clean_wizard_fact(facts, "witnesses_evidence")
+
+    if not selected_tests:
+        test_line = (
+            "- **Applicable Test:** None applies — no specialized arbitral doctrine "
+            "(e.g., KVP, Millhaven, William Scott, or Meiorin) is established from the current intake facts; "
+            "treat as a contract/statutory interpretation grievance unless a Staff Representative identifies a doctrinal test."
+        )
+        mapping_rows = [
+            f"  - Intake fact coverage (incomplete — steward verification required): summary ({'present' if issue else 'missing'}), "
+            f"management rationale ({'present' if mgmt else 'skipped/missing'}), "
+            f"supporting evidence ({'present' if evidence else 'skipped/missing'})."
+        ]
+        missing_items = assess_grieve_facts_completeness(facts)["missing_facts"]
+        detail = "; ".join(missing_items) if missing_items else "Confirm contractual breach elements and management rationale with steward."
+        return [], test_line, mapping_rows, f"- **Missing or Uncertain Elements:** {detail}", None
+
+    if ambiguous:
+        names = ", ".join(name for name, _ in selected_tests)
+        test_line = (
+            f"- **Applicable Test:** Uncertain — multiple candidate tests match intake facts ({names}); "
+            "steward/Staff Representative confirmation required before locking legal framing."
+        )
+        applicable_tests = [selected_tests[0]]
+    else:
+        applicable_tests = selected_tests
+        test_line = "- **Applicable Test:** " + " + ".join(name for name, _ in applicable_tests)
+
+    multi_test = len(applicable_tests) > 1
+    test_plans: list[tuple[str, tuple[str, ...], list[str], list[str | None]]] = []
+    all_mapping_rows: list[str] = []
+    all_incomplete_elements: list[str] = []
+    for test_name, test_elements in applicable_tests:
+        t_rows: list[str] = []
+        t_incomplete: list[str | None] = []
+        for element in test_elements:
+            mapped_status, is_incomplete = _map_element_to_facts(element, issue, mgmt, evidence)
+            row = (
+                f"  - **{test_name}** — {element}: {mapped_status}"
+                if multi_test
+                else f"  - {element}: {mapped_status}"
+            )
+            t_rows.append(row)
+            all_mapping_rows.append(row)
+            if is_incomplete:
+                t_incomplete.append(element)
+                if element not in all_incomplete_elements:
+                    all_incomplete_elements.append(element)
+            else:
+                t_incomplete.append(None)
+        test_plans.append((test_name, test_elements, t_rows, t_incomplete))
+
+    if all_incomplete_elements:
+        missing_line = (
+            "- **Missing or Uncertain Elements:** "
+            + "; ".join(all_incomplete_elements)
+            + " (steward must verify supporting facts and records before filing)."
+        )
+    else:
+        missing_line = "- **Missing or Uncertain Elements:** Confirm corroborating workplace records with steward."
+
+    extra_note = None
+    if status == "EXPLICIT":
+        explicit_names = {name for name, _ in selected_tests}
+        additional = [name for name, _ in inferred_from_facts if name not in explicit_names]
+        if additional:
+            extra_note = (
+                "- **Additional Candidate Test(s) to Confirm:** "
+                + ", ".join(additional)
+                + " (confirm with Staff Representative if also engaged by intake facts)."
+            )
+
+    return test_plans, test_line, all_mapping_rows, missing_line, extra_note
+
+
+def _ensure_doctrinal_logic_audit(
+    sections: list[tuple[str, str]],
+    facts: dict[str, str],
+) -> list[tuple[str, str]]:
+    """Ensure Doctrinal Logic Audit names a test (or none applies), maps every element, and lists missing/uncertain elements."""
+    idx = _find_section_index(sections, "doctrinal logic audit", "logic audit")
+    existing_body = sections[idx][1] if idx is not None else ""
+
+    status, _ = _resolve_named_tests_from_audit(existing_body)
+    has_test_named = status in ("NONE_APPLIES", "EXPLICIT")
+    (
+        mapping_text,
+        substantive_rows,
+        has_mapping_heading,
+        has_missing_heading,
+        has_missing_entries,
+        missing_section_text,
+    ) = _inspect_doctrinal_audit_body(existing_body)
+
+    (
+        test_plans,
+        test_line,
+        all_mapping_rows,
+        missing_line,
+        extra_note,
+    ) = _build_doctrinal_audit_parts(facts, existing_body)
+
+    rows_to_add: list[str] = []
+    candidate_new_missing: list[str] = []
+    if test_plans:
+        strict_numbered = len(test_plans) > 1
+        all_covered = True
+        for test_name, test_elements, t_rows, t_incomplete in test_plans:
+            uncovered_indices, uncertain_covered_indices = _inspect_test_element_gaps(
+                test_name,
+                mapping_text,
+                len(t_rows),
+                strict_numbered=strict_numbered,
+            )
+            if uncovered_indices:
+                all_covered = False
+            for i in uncovered_indices:
+                rows_to_add.append(t_rows[i])
+                if t_incomplete[i]:
+                    candidate_new_missing.append(t_incomplete[i])
+            for i in uncertain_covered_indices:
+                candidate_new_missing.append(test_elements[i])
+        has_mapping = all_covered and substantive_rows >= 1
+    else:
+        rows_to_add = [] if substantive_rows >= 1 else all_mapping_rows
+        has_mapping = substantive_rows >= 1
+
+    if has_missing_heading:
+        has_missing = has_missing_entries
+    else:
+        has_missing = any(
+            token in mapping_text.lower()
+            for token in ("missing", "uncertain", "not yet established", "needs verification", "insufficient facts")
+        )
+
+    existing_missing_lower = missing_section_text.lower()
+    to_merge_missing: list[str] = []
+    if has_missing and candidate_new_missing:
+        for item in candidate_new_missing:
+            item_norm = item.lower().strip()
+            if item_norm not in existing_missing_lower and item_norm not in (m.lower() for m in to_merge_missing):
+                to_merge_missing.append(item)
+
+    if idx is not None and has_test_named and has_mapping and has_missing and not to_merge_missing:
+        return sections
+
+    updated_sections = list(sections)
+    if idx is None:
+        lines = [test_line, "- **Fact-to-Element Mapping:**", *all_mapping_rows, missing_line]
+        if extra_note:
+            lines.append(extra_note)
+        new_section = ("### ⚖️ Doctrinal Logic Audit", "\n".join(lines))
+        insert_at = _find_section_index(updated_sections, "redress sought", "contract & statutory", "reference documents")
+        if insert_at is None:
+            updated_sections.append(new_section)
+        else:
+            updated_sections.insert(insert_at, new_section)
+        return updated_sections
+
+    heading, body = updated_sections[idx]
+    new_body = body.strip()
+    if not has_test_named and test_line:
+        new_body = f"{test_line}\n{new_body}".strip() if new_body else test_line
+    if not has_mapping and rows_to_add:
+        if has_mapping_heading:
+            new_body = _insert_rows_under_existing_heading(
+                new_body,
+                r"^(?:[-*]\s*)?\*\*fact-to-element mapping:\*\*",
+                rows_to_add,
+            )
+        else:
+            mapping_block = "\n".join(["- **Fact-to-Element Mapping:**", *rows_to_add])
+            new_body = f"{new_body}\n{mapping_block}".strip() if new_body else mapping_block
+    if not has_missing and missing_line:
+        if has_missing_heading:
+            new_body = _replace_empty_heading_line(
+                new_body,
+                r"^(?:[-*]\s*)?\*\*missing or uncertain elements:\*\*",
+                missing_line,
+            )
+        else:
+            new_body = f"{new_body}\n{missing_line}".strip() if new_body else missing_line
+    elif to_merge_missing:
+        if has_missing_heading:
+            new_body = _merge_missing_elements_into_body(new_body, to_merge_missing)
+        else:
+            merged_line = "- **Missing or Uncertain Elements:** " + "; ".join(to_merge_missing)
+            new_body = f"{new_body}\n{merged_line}".strip() if new_body else merged_line
+    if extra_note and extra_note.lower() not in new_body.lower():
+        new_body = f"{new_body}\n{extra_note}".strip()
+
+    updated_sections[idx] = (heading, new_body)
+    return updated_sections
+
+
+def _has_populated_articles_considered(body: str) -> bool:
+    """Return True when body has an Articles Considered heading with at least one non-empty rationale entry."""
+    lines = body.splitlines()
+    for idx, line in enumerate(lines):
+        lower = line.lower()
+        if "articles considered" in lower:
+            after_heading = re.sub(
+                r"^.*?articles considered(?:\s*\([^)]*\))?\s*\*{0,2}\s*:?\s*\*{0,2}\s*",
+                "",
+                line.strip(),
+                flags=re.IGNORECASE,
+            ).strip(" *:-—")
+            if after_heading and any(ch.isalnum() for ch in after_heading):
+                without_refs = _ARTICLE_OR_SECTION_RE.sub("", after_heading)
+                without_refs = re.sub(r"\([^)]*\)", "", without_refs)
+                explanation_words = [
+                    tok
+                    for tok in re.findall(r"[A-Za-z0-9']+", without_refs)
+                    if tok.lower() not in {"and", "or", "the", "a", "an", "for", "of", "to"}
+                ]
+                has_ref = bool(_ARTICLE_OR_SECTION_RE.search(after_heading))
+                if (has_ref and len(explanation_words) >= 2) or len(explanation_words) >= 4:
+                    return True
+            for nxt in lines[idx + 1 :]:
+                stripped = nxt.strip()
+                if not stripped:
+                    continue
+                if stripped.startswith(("**", "###")):
+                    break
+                if any(ch.isalnum() for ch in stripped):
+                    return True
+            return False
+        if "considered" in lower and ("skipped" in lower or "candidate" in lower) and any(
+            ch.isalnum() for ch in line
+        ):
+            # Inline prose rationale naming specific article(s) rather than just a heading.
+            if re.search(r"\barticle\s+\d+", lower):
+                return True
+    return False
+
+
+def _ensure_skipped_articles_rationale(
+    sections: list[tuple[str, str]],
+    assessment: dict[str, Any],
+) -> list[tuple[str, str]]:
+    """When wizard articles were skipped, ensure considered candidate articles and reasons are documented."""
+    if not assessment.get("articles_skipped"):
+        return sections
+
+    idx = _find_section_index(sections, "draft statement")
+    if idx is None:
+        return sections
+
+    heading, body = sections[idx]
+    if _has_populated_articles_considered(body):
+        return sections
+
+    considered = assessment.get("considered_articles") or []
+    rationale_rows = [
+        f"- **{label}** — considered because: {reason} *(unconfirmed; needs steward/Staff Rep review)*"
+        for label, reason in considered
+    ]
+    updated = list(sections)
+    if "articles considered" in body.lower():
+        updated[idx] = (
+            heading,
+            _insert_rows_under_existing_heading(body, r"^\*\*articles considered", rationale_rows),
+        )
+        return updated
+
+    header_line = "**Articles Considered (Contract articles step skipped — no violation assumed without steward confirmation):**"
+    block = "\n".join([header_line, *rationale_rows])
+    updated[idx] = (heading, f"{body}\n\n{block}" if body.strip() else block)
+    return updated
+
+
+def _strip_existing_status_preamble(existing_preamble: str) -> tuple[str, list[str]]:
+    """Strip draft-status labels from preamble and return (remaining_preamble, extracted_missing_facts)."""
+    kept: list[str] = []
+    extracted_missing: list[str] = []
+    in_checkpoint_list = False
+    for line in (existing_preamble or "").splitlines():
+        stripped = line.strip()
+        lower = stripped.lower()
+        if (
+            DRAFT_REVIEW_LABEL in lower
+            or "draft status:" in lower
+            or "grounding audit:" in lower
+            or "key intake facts are missing or brief" in lower
+        ):
+            continue
+        if lower.startswith("**thin-facts checkpoint"):
+            in_checkpoint_list = True
+            after_cp = re.sub(
+                r"^\*\*thin-facts checkpoint[^*]*\*\*\s*:?\s*",
+                "",
+                stripped,
+                flags=re.IGNORECASE,
+            ).strip(" -*:")
+            if after_cp and any(ch.isalnum() for ch in after_cp):
+                extracted_missing.append(after_cp)
+            continue
+        if in_checkpoint_list:
+            bullet_m = re.match(r"^(?:[-*]|\d+\.)\s+(.+)$", stripped)
+            if bullet_m:
+                item = bullet_m.group(1).strip()
+                if item and item.lower() not in {"none", "n/a", "na"}:
+                    extracted_missing.append(item)
+                continue
+            if not lower:
+                continue
+            in_checkpoint_list = False
+        kept.append(line)
+    return "\n".join(kept).strip(), extracted_missing
+
+
+def _build_draft_status_banner(
+    assessment: dict[str, Any],
+    ungrounded_count: int,
+    existing_preamble: str,
+) -> str:
+    """Build visible draft status and thin-facts checkpoint banner."""
+    remaining_pre, model_missing_facts = _strip_existing_status_preamble(existing_preamble)
+    merged_missing: list[str] = []
+    seen_missing: set[str] = set()
+    for item in [*(assessment.get("missing_facts") or []), *model_missing_facts]:
+        norm_item = " ".join(item.lower().split())
+        if norm_item and norm_item not in seen_missing:
+            seen_missing.add(norm_item)
+            merged_missing.append(item)
+
+    if assessment["is_thin"]:
+        lines = [
+            f"> **DRAFT STATUS:** This is a **{THIN_FACTS_DRAFT_LABEL}**.",
+            "> Key intake facts are missing or brief. Supply the missing facts below rather than relying on generic assumptions.",
+        ]
+    else:
+        lines = [
+            f"> **DRAFT STATUS:** This is a **{DRAFT_REVIEW_LABEL}**."
+        ]
+
+    if merged_missing:
+        lines.append("")
+        lines.append("**Thin-Facts Checkpoint — Missing or Incomplete Facts:**")
+        for item in merged_missing:
+            lines.append(f"- {item}")
+
+    if ungrounded_count > 0:
+        lines.append(
+            f"> **Grounding Audit:** {ungrounded_count} material claim(s) in Draft Statement / Rebuttal "
+            "lack a verified verbatim quote with article/section from retrieved context and are flagged "
+            "`[UNGROUNDED — needs steward input]`."
+        )
+
+    banner = "\n".join(lines)
+    return f"{banner}\n\n{remaining_pre}".strip() if remaining_pre else banner
+
+
+def audit_and_annotate_grieve_draft(
+    draft_text: str,
+    context: str,
+    facts: dict[str, str] | None = None,
+) -> str:
+    """Run post-generation grounding, skipped-article, doctrinal-audit, and thin-facts checks on a Grieve draft."""
+    if not (draft_text or "").strip() or is_error_assistant_response(draft_text):
+        return draft_text
+
+    assessment = assess_grieve_facts_completeness(facts)
+    excerpts = _parse_context_excerpts(context)
+    preamble, sections = _split_grieve_sections(draft_text)
+
+    ungrounded_claims: list[str] = []
+    updated_sections: list[tuple[str, str]] = []
+    for heading, body in sections:
+        h_lower = heading.lower()
+        if "draft statement" in h_lower:
+            annotated_body, flagged = _annotate_claims_section(
+                body,
+                excerpts,
+                is_rebuttal=False,
+                management_skipped=assessment["management_skipped"],
+            )
+            ungrounded_claims.extend(flagged)
+            updated_sections.append((heading, annotated_body))
+        elif "rebuttal" in h_lower:
+            annotated_body, flagged = _annotate_claims_section(
+                body,
+                excerpts,
+                is_rebuttal=True,
+                management_skipped=assessment["management_skipped"],
+            )
+            ungrounded_claims.extend(flagged)
+            updated_sections.append((heading, annotated_body))
+        else:
+            updated_sections.append((heading, body))
+
+    updated_sections = _ensure_skipped_articles_rationale(updated_sections, assessment)
+    updated_sections = _ensure_doctrinal_logic_audit(updated_sections, dict(facts or {}))
+    banner = _build_draft_status_banner(assessment, len(ungrounded_claims), preamble)
+    return _reassemble_grieve_sections(banner, updated_sections)
+
+
 async def _notify_verification_done(status: str) -> None:
     """Emit a window message signaling verification completion when in a Chainlit session."""
     if not has_chainlit_context():
@@ -757,19 +2564,27 @@ async def rag_review_stream(
     context: str | None = None,
     queries: list[str] | None = None,
     grieve_draft: bool = False,
+    wizard_facts: dict[str, str] | None = None,
 ) -> AsyncIterator[str]:
     try:
         main_mod = _get_active_main()
-        if not context or not queries:
+        if context is None or queries is None:
             ctx_fn = getattr(main_mod, "get_rag_context", get_rag_context)
             q_new, c_new, s_new = await ctx_fn(message, history)
-            context = context or c_new
-            queries = queries or q_new
+            if context is None:
+                context = c_new
+            if queries is None:
+                queries = q_new
 
         base_persona = get_persona_prompt(persona_mode, grieve_draft=grieve_draft)
         audit_rules = ""
+        if grieve_draft:
+            draft_guidance = build_grieve_draft_prompt_guidance(message, wizard_facts=wizard_facts)
+            if draft_guidance:
+                audit_rules += f"\n\n{draft_guidance}\n"
         registry = _get_active_test_registry()
-        matched_tests = registry.find_matches(message + " " + queries[0])
+        query_tail = f" {queries[0]}" if queries else ""
+        matched_tests = registry.find_matches(message + query_tail)
         for test in matched_tests:
             audit_rules += f"\n\n--- MANDATORY LOGIC CHECK: {test.name.upper()} ---\n"
             audit_rules += f"This case involves potential issues related to {test.name}. You MUST follow the EXPLAIN/QUESTION/APPLY/CITE pattern (Explain the principle, ask the relevant Question, Apply it to the facts, and Cite the source).\n"

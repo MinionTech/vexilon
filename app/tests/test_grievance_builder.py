@@ -507,3 +507,66 @@ def test_wizard_state_helpers_reset_review_flags():
     succeeded = wizard_state_after_successful_draft()
     assert succeeded["active"] is False
     assert succeeded["reviewing"] is False
+
+
+def test_wizard_treats_none_consistently_as_skip_for_optional_steps():
+    state = default_wizard_state()
+    for answer in (
+        "Manager suspended employee for 3 days without just cause",
+        "2026-03-01",
+        "Article 10.1",
+        "none",
+        "none",
+        "Rescind suspension and make member whole",
+    ):
+        state, turn = process_wizard_message(answer, state, today=date(2026, 3, 10))
+        assert turn.handled
+
+    assert state["facts"]["management_response"] == "skip"
+    assert state["facts"]["witnesses_evidence"] == "skip"
+    assert "4. **Management response:** *(skipped)*" in turn.assistant_message
+    assert "5. **Witnesses & evidence:** *(skipped)*" in turn.assistant_message
+
+    # Also verify direct dict input with literal "none" stays consistent across formatting and assessment.
+    raw_none_facts = {
+        "issue_summary": "Manager suspended employee for 3 days without just cause",
+        "incident_date": "2026-03-01",
+        "articles": "Article 10.1",
+        "management_response": "none",
+        "witnesses_evidence": "none",
+        "remedy": "Rescind suspension",
+    }
+    block = format_facts_block(raw_none_facts)
+    assert "Management response" not in block
+    assert "Witnesses & evidence" not in block
+    assessment = app.assess_grieve_facts_completeness(raw_none_facts)
+    assert "management_response" in assessment["skipped_steps"]
+    assert "witnesses_evidence" in assessment["skipped_steps"]
+
+
+def test_required_steps_reject_empty_fact_values_like_unknown_and_none():
+    from services.grievance_builder import has_required_facts
+
+    state = default_wizard_state()
+    state, turn = process_wizard_message("unknown", state)
+    assert turn.handled
+    assert "required" in turn.assistant_message.lower()
+    assert state["step"] == 0
+    assert "issue_summary" not in state["facts"]
+
+    state, _ = process_wizard_message("Manager suspended employee without just cause", state)
+    state, turn = process_wizard_message("unknown", state)
+    assert turn.handled
+    assert "required" in turn.assistant_message.lower()
+    assert state["step"] == 1
+    assert "incident_date" not in state["facts"]
+
+    state, _ = process_wizard_message("2026-03-01", state, today=date(2026, 3, 10))
+    state, _ = process_wizard_message("Article 10.1", state)
+    state, _ = process_wizard_message("none", state)
+    state, _ = process_wizard_message("none", state)
+    state, turn = process_wizard_message("none", state)
+    assert turn.handled
+    assert "required" in turn.assistant_message.lower()
+    assert not state.get("reviewing")
+    assert not has_required_facts({"issue_summary": "x", "incident_date": "unknown", "remedy": "y"})

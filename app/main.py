@@ -1,4 +1,5 @@
 import os
+import copy
 import asyncio
 import logging
 
@@ -237,6 +238,8 @@ async def on_message(message: cl.Message) -> None:
     persona = cl.user_session.get("persona") or cl.user_session.get("chat_profile") or DEFAULT_PERSONA
     history: list[dict] = cl.user_session.get("history") or []
     grieve_draft = False
+    draft_wizard_snapshot: dict | None = None
+    draft_facts: dict[str, str] = {}
 
     wizard = cl.user_session.get(WIZARD_SESSION_KEY)
     if wizard and wizard.get("pending_draft"):
@@ -255,11 +258,17 @@ async def on_message(message: cl.Message) -> None:
             return
         if lower in DRAFT_RETRY_COMMANDS:
             grieve_draft = True
-            sanitized = build_draft_query(wizard.get("facts") or {})
+            draft_wizard_snapshot = copy.deepcopy(wizard)
+            draft_facts = dict((draft_wizard_snapshot or {}).get("facts") or {})
+            sanitized = build_draft_query(draft_facts)
     elif wizard and wizard.get("active"):
         new_state, turn = process_wizard_message(sanitized, wizard)
         cl.user_session.set(WIZARD_SESSION_KEY, new_state)
         if turn.handled:
+            if turn.generate_draft:
+                grieve_draft = True
+                draft_wizard_snapshot = copy.deepcopy(new_state)
+                draft_facts = dict((draft_wizard_snapshot or {}).get("facts") or {})
             if turn.assistant_message:
                 await cl.Message(content=turn.assistant_message, author="System").send()
             history.append({"role": "user", "content": sanitized})
@@ -268,12 +277,15 @@ async def on_message(message: cl.Message) -> None:
             cl.user_session.set("history", history)
             if not turn.generate_draft:
                 return
-            grieve_draft = True
             sanitized = turn.draft_query
     elif should_activate_wizard(persona, sanitized, wizard):
         fresh = default_wizard_state()
         new_state, turn = process_wizard_message(sanitized, fresh)
         cl.user_session.set(WIZARD_SESSION_KEY, new_state)
+        if turn.generate_draft:
+            grieve_draft = True
+            draft_wizard_snapshot = copy.deepcopy(new_state)
+            draft_facts = dict((draft_wizard_snapshot or {}).get("facts") or {})
         if turn.assistant_message:
             await cl.Message(content=turn.assistant_message, author="System").send()
         history.append({"role": "user", "content": sanitized})
@@ -282,35 +294,45 @@ async def on_message(message: cl.Message) -> None:
         cl.user_session.set("history", history)
         if not turn.generate_draft:
             return
-        grieve_draft = True
         sanitized = turn.draft_query
 
     out = cl.Message(content="")
     await out.send()
 
     accumulated = ""
+    provisional_banner_sent = False
     word_count = len(sanitized.split())
     char_count = len(sanitized)
     logger.info(f"[chat] Starting stream for {persona} mode (Words: {word_count}, Chars: {char_count})")
     try:
         queries, context, snippets = await get_rag_context(sanitized, history)
+        effective_context = context if context is not None else ""
+        effective_queries = queries if queries is not None else []
         ref_links = build_reference_links(snippets)
         out.elements = []
 
         first_token_received = False
+        stream_kwargs: dict = {
+            "context": effective_context,
+            "queries": effective_queries,
+            "grieve_draft": grieve_draft,
+        }
+        if grieve_draft:
+            stream_kwargs["wizard_facts"] = draft_facts
         async for chunk in rag_review_stream(
             sanitized,
             history,
             "Grieve" if grieve_draft else persona,
-            context=context,
-            queries=queries,
-            grieve_draft=grieve_draft,
+            **stream_kwargs,
         ):
             if not chunk:
                 continue
-            if not first_token_received:
+            if not first_token_received and chunk.strip():
                 first_token_received = True
                 await clear_active_status_steps()
+                if grieve_draft and not is_error_assistant_response(chunk):
+                    await out.stream_token(build_provisional_grieve_banner(draft_facts) + "\n\n")
+                    provisional_banner_sent = True
 
             accumulated += chunk
             await out.stream_token(chunk)
@@ -324,6 +346,23 @@ async def on_message(message: cl.Message) -> None:
         accumulated = f"⚠️ API error: {exc}"
         out.content = accumulated
 
+    effective_context = effective_context if "effective_context" in locals() else ""
+    raw_draft_for_forms = accumulated
+    if grieve_draft and is_successful_grieve_draft_response(accumulated):
+        accumulated = audit_and_annotate_grieve_draft(
+            accumulated,
+            effective_context,
+            draft_facts,
+        )
+        out.content = accumulated
+    elif provisional_banner_sent:
+        incomplete_banner = (
+            f"> **DRAFT STATUS:** Incomplete draft — generation did not complete "
+            f"({DRAFT_REVIEW_LABEL}).\n\n"
+        )
+        accumulated = incomplete_banner + accumulated
+        out.content = accumulated
+
     out.actions = [
         cl.Action(
             name="save_conversation",
@@ -334,7 +373,7 @@ async def on_message(message: cl.Message) -> None:
     ]
     await out.update()
 
-    await trigger_verification_task(accumulated, context if "context" in locals() else "", out, _background_tasks)
+    await trigger_verification_task(accumulated, effective_context, out, _background_tasks)
 
     history.append({"role": "user", "content": sanitized})
     history.append({"role": "assistant", "content": accumulated})
@@ -342,14 +381,12 @@ async def on_message(message: cl.Message) -> None:
     cl.user_session.set("last_assistant_message", out)
 
     if grieve_draft:
-        wiz = cl.user_session.get(WIZARD_SESSION_KEY) or {}
-        facts = dict(wiz.get("facts") or {})
         if is_successful_grieve_draft_response(accumulated):
-            rag_snapshot = accumulated
             pdf_generated = False
+            clean_forms_draft = strip_grieve_review_markers(raw_draft_for_forms)
             try:
                 downloads, form_notice = build_filled_grievance_downloads_with_notice(
-                    facts, rag_analysis=rag_snapshot
+                    draft_facts, rag_analysis=clean_forms_draft
                 )
                 out.elements = [
                     cl.File(name=filename, content=content, mime=mime, display="inline")
@@ -358,24 +395,42 @@ async def on_message(message: cl.Message) -> None:
                 pdf_generated = True
                 form_section = f"\n\n{form_notice}"
                 accumulated += form_section
-                await out.stream_token(form_section)
+                out.content = accumulated
             except Exception as exc:
                 logger.error(f"[grieve] Failed to build grievance PDFs: {exc}", exc_info=True)
-                err_note = (
-                    "\n\n⚠️ Could not generate editable PDF forms. "
-                    "Your intake facts are saved — type **retry draft** to try again."
-                )
+                wizard_still_matches = cl.user_session.get(WIZARD_SESSION_KEY) == draft_wizard_snapshot
+                if wizard_still_matches:
+                    err_note = (
+                        "\n\n⚠️ Could not generate editable PDF forms. "
+                        "Your intake facts are saved — type **retry draft** to try again."
+                    )
+                else:
+                    err_note = (
+                        "\n\n⚠️ Could not generate editable PDF forms for this superseded draft. "
+                        "Your newer wizard session remains active."
+                    )
                 accumulated += err_note
-                await out.stream_token(err_note)
+                out.content = accumulated
             await out.update()
-            if pdf_generated:
-                cl.user_session.set(WIZARD_SESSION_KEY, wizard_state_after_successful_draft())
-            else:
-                cl.user_session.set(WIZARD_SESSION_KEY, wizard_state_after_failed_draft(facts))
-                await cl.Message(content=PENDING_DRAFT_HELP, author="System").send()
+            wizard_unchanged = cl.user_session.get(WIZARD_SESSION_KEY) == draft_wizard_snapshot
+            if wizard_unchanged:
+                if pdf_generated:
+                    cl.user_session.set(WIZARD_SESSION_KEY, wizard_state_after_successful_draft())
+                else:
+                    cl.user_session.set(WIZARD_SESSION_KEY, wizard_state_after_failed_draft(draft_facts))
+                    await cl.Message(content=PENDING_DRAFT_HELP, author="System").send()
         else:
-            cl.user_session.set(WIZARD_SESSION_KEY, wizard_state_after_failed_draft(facts))
-            await cl.Message(content=PENDING_DRAFT_HELP, author="System").send()
+            if cl.user_session.get(WIZARD_SESSION_KEY) == draft_wizard_snapshot:
+                cl.user_session.set(WIZARD_SESSION_KEY, wizard_state_after_failed_draft(draft_facts))
+                await cl.Message(content=PENDING_DRAFT_HELP, author="System").send()
+            else:
+                await cl.Message(
+                    content=(
+                        "Draft generation did not complete for the earlier request. "
+                        "Your newer wizard session remains active."
+                    ),
+                    author="System",
+                ).send()
 
     await clear_active_status_steps()
     logger.info(f"[chat] Stream completed. Total length: {len(accumulated)}")

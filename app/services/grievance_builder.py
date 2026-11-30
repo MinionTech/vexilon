@@ -19,6 +19,7 @@ BUILDER_KICKOFF_EXACT = frozenset(
 )
 
 OPTIONAL_WIZARD_STEP_IDS = frozenset({"articles", "management_response", "witnesses_evidence"})
+EMPTY_FACT_VALUES = frozenset({"skip", "none", "n/a", "na", "not sure", "unknown"})
 
 DRAFT_RETRY_COMMANDS = frozenset({"retry draft", "retry", "generate draft"})
 
@@ -66,7 +67,7 @@ WIZARD_STEPS: tuple[dict[str, str], ...] = (
         "title": "Management response",
         "prompt": (
             "Summarize any informal discussions (Step 1) or written responses from management so far. "
-            "Type **skip** if none yet."
+            "Type **skip** (or **none**) if none yet."
         ),
     },
     {
@@ -74,7 +75,7 @@ WIZARD_STEPS: tuple[dict[str, str], ...] = (
         "title": "Witnesses & evidence",
         "prompt": (
             "List witnesses, documents, or other evidence to gather (Form C fact sheet). "
-            "Type **skip** if unknown."
+            "Type **skip** (or **none**) if unknown or none yet."
         ),
     },
     {
@@ -660,7 +661,7 @@ def _step_prompt(
 
     existing = ((facts or {}).get(step_id) or "").strip()
     if existing:
-        display_existing = "*(skipped)*" if existing.lower() == "skip" else existing
+        display_existing = "*(skipped)*" if existing.lower() in EMPTY_FACT_VALUES else existing
         parts.append(f"\nCurrent answer: {display_existing}\nType a new answer, or type **keep** to keep it.")
 
     commands = []
@@ -679,7 +680,7 @@ def _review_prompt(facts: dict[str, str], *, today: date | None = None) -> str:
     lines = ["**Review & Confirm — Grievance Intake Summary**\n"]
     for idx, step in enumerate(WIZARD_STEPS, start=1):
         val = (facts.get(step["id"]) or "").strip()
-        display = "*(skipped)*" if not val or val.lower() == "skip" else val
+        display = "*(skipped)*" if not val or val.lower() in EMPTY_FACT_VALUES else val
         lines.append(f"{idx}. **{step['title']}:** {display}")
 
     incident_val = (facts.get("incident_date") or "").strip()
@@ -706,7 +707,7 @@ def format_facts_block(facts: dict[str, str]) -> str:
     lines = []
     for step in WIZARD_STEPS:
         value = (facts.get(step["id"]) or "").strip()
-        if value and value.lower() != "skip":
+        if value and value.lower() not in EMPTY_FACT_VALUES:
             lines.append(f"- **{step['title']}:** {value}")
     return "\n".join(lines) if lines else "- (No facts collected yet)"
 
@@ -733,7 +734,7 @@ def has_required_facts(facts: dict[str, str]) -> bool:
         if step["id"] in OPTIONAL_WIZARD_STEP_IDS:
             continue
         val = (facts.get(step["id"]) or "").strip().lower()
-        if not val or val == "skip":
+        if not val or val in EMPTY_FACT_VALUES:
             return False
     return True
 
@@ -743,7 +744,7 @@ def _first_missing_required_step(facts: dict[str, str]) -> int:
         if step["id"] in OPTIONAL_WIZARD_STEP_IDS:
             continue
         val = (facts.get(step["id"]) or "").strip().lower()
-        if not val or val == "skip":
+        if not val or val in EMPTY_FACT_VALUES:
             return idx
     return 0
 
@@ -1204,7 +1205,7 @@ def process_wizard_message(
             assistant_message=_article_suggestions_prompt(suggestions),
         )
 
-    if lower == "skip":
+    if lower in EMPTY_FACT_VALUES:
         if step_def["id"] not in OPTIONAL_WIZARD_STEP_IDS:
             return state, WizardTurnResult(
                 handled=True,
