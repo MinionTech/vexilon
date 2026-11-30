@@ -262,11 +262,25 @@ def test_deadline_help_calculations_and_staff_rep_note():
     assert parse_incident_date("15 March 2026") == date(2026, 3, 15)
     assert parse_incident_date("last Tuesday") is None
 
+    # Multi-date role-aware parsing: do not treat deadline or follow-up as incident date.
+    assert (
+        parse_incident_date("Incident March 1, 2026; known filing deadline 2026-03-31")
+        == date(2026, 3, 1)
+    )
+    assert (
+        parse_incident_date("Incident and first awareness March 1, 2026; follow-up response 2026-03-20")
+        == date(2026, 3, 1)
+    )
+    # Ambiguous multi-date strings fall back to None instead of guessing.
+    assert parse_incident_date("2026-03-01 and 2026-03-15") is None
+    assert parse_incident_date("Incident 2026-03-01; notified 2026-03-05") is None
+
     # Well within window (5 days elapsed).
     ok_help = build_deadline_help("2026-03-01", today=date(2026, 3, 6))
     assert "2026-03-31" in ok_help  # 30-day Step 2 limit
     assert "Step 1" in ok_help
-    assert "Step 2" in ok_help
+    assert "Clauses 8.3 / 8.9" in ok_help
+    assert "Clause 8.9(a)/(c)" in ok_help
     assert "Staff Representative" in ok_help
     assert "not legal advice" in ok_help.lower()
 
@@ -274,6 +288,7 @@ def test_deadline_help_calculations_and_staff_rep_note():
     near_help = build_deadline_help("2026-03-01", today=date(2026, 3, 26))
     assert "limit near" in near_help.lower()
     assert "5 day(s)" in near_help
+    assert "Clause 8.9(a)/(c)" in near_help
     assert "Staff Representative" in near_help
 
     # Exact deadline day (30 days elapsed -> due today, not "0 day(s) remain").
@@ -281,20 +296,33 @@ def test_deadline_help_calculations_and_staff_rep_note():
     assert "deadline today" in due_today_help.lower()
     assert "2026-03-31" in due_today_help
     assert "0 day(s)" not in due_today_help
+    assert "mutual consent in writing" in due_today_help.lower()
+    assert "Clause 8.14" in due_today_help
     assert "Staff Representative" in due_today_help
     assert "not legal advice" in due_today_help.lower()
 
-    # Passed limit (35 days elapsed).
+    # Passed limit (35 days elapsed): grounded in Clause 8.3 / 8.9 & Clause 8.14 mutual consent, not Clause 8.6.
     passed_help = build_deadline_help("2026-03-01", today=date(2026, 4, 5))
     assert "may have passed" in passed_help.lower()
-    assert "Clause 8.6" in passed_help
+    assert "Clause 8.3" in passed_help
+    assert "Clause 8.14" in passed_help
+    assert "mutual consent" in passed_help.lower()
+    assert "advancing existing grievances" in passed_help.lower()
+    assert "Clause 8.9(a)/(c)" in passed_help
     assert "Staff Representative" in passed_help
 
-    # Unparseable text falls back without guessing a calculated date.
+    # Unparseable or ambiguous multi-date text falls back cleanly with Clause 8.9/8.14/8.6 accuracy.
     unknown_help = build_deadline_help("about two weeks ago", today=date(2026, 3, 20))
     assert "within 30 days" in unknown_help.lower()
+    assert "Clause 8.9(a)/(c)" in unknown_help
+    assert "mutual consent" in unknown_help.lower()
+    assert "Clause 8.14" in unknown_help
     assert "Staff Representative" in unknown_help
     assert "not legal advice" in unknown_help.lower()
+
+    ambiguous_help = build_deadline_help("2026-03-01 and 2026-03-15", today=date(2026, 4, 5))
+    assert "within 30 days" in ambiguous_help.lower()
+    assert "2026-04-14" not in ambiguous_help
 
 
 def test_deadline_help_shown_on_incident_date_step_without_polluting_fact():
@@ -352,6 +380,52 @@ def test_candidate_article_suggestions_confirm_and_reject():
 def test_suggest_candidate_articles_sparse_facts_still_provides_candidates():
     suggestions = suggest_candidate_articles({"issue_summary": "Unfair treatment by supervisor"})
     assert len(suggestions) >= 2
+    article_6 = [reason for label, reason in suggestions if label.startswith("Article 6")]
+    assert article_6
+    assert "except as the agreement otherwise specifies" in article_6[0].lower()
+    assert "specific limiting provision" in article_6[0].lower()
+    assert "fairly" not in article_6[0].lower()
+
+
+def test_invalid_numeric_candidate_selection_rejected_and_keep_works_during_suggestions():
+    today = date(2026, 3, 10)
+    state = default_wizard_state()
+    state, _ = process_wizard_message("Overtime callout was skipped", state)
+    state, _ = process_wizard_message("2026-03-05", state, today=today)
+    state, _ = process_wizard_message("skip", state)
+    pending_before = list(state["pending_article_suggestions"])
+    assert len(pending_before) >= 2
+
+    # Out-of-range numeric selection must be rejected, keeping suggestions and step intact.
+    state, bad_pick = process_wizard_message("1, 99", state)
+    assert bad_pick.handled
+    assert "out of range" in bad_pick.assistant_message.lower()
+    assert state["step"] == 2
+    assert state["pending_article_suggestions"] == pending_before
+    assert "articles" not in state["facts"]
+
+    # Free-text article input still succeeds while suggestions are pending.
+    state, custom_turn = process_wizard_message("Article 16.4", state)
+    assert custom_turn.handled
+    assert state["step"] == 3
+    assert state["pending_article_suggestions"] == []
+    assert state["facts"]["articles"] == "Article 16.4"
+
+    # Complete remaining steps -> Review -> edit 3 -> not sure -> keep retains saved articles.
+    state, _ = process_wizard_message("skip", state)
+    state, _ = process_wizard_message("skip", state)
+    state, _ = process_wizard_message("Pay overtime", state, today=today)
+    assert state["reviewing"] is True
+
+    state, _ = process_wizard_message("edit 3", state, today=today)
+    state, _ = process_wizard_message("not sure", state, today=today)
+    assert len(state["pending_article_suggestions"]) >= 2
+
+    state, kept_turn = process_wizard_message("keep", state, today=today)
+    assert kept_turn.handled
+    assert state["reviewing"] is True
+    assert state["pending_article_suggestions"] == []
+    assert state["facts"]["articles"] == "Article 16.4"
 
 
 def test_exit_and_restart_wizard_commands():

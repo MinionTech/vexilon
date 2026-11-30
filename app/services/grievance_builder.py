@@ -254,7 +254,7 @@ ARTICLE_SUGGESTION_RULES: tuple[tuple[tuple[str, ...], str, str], ...] = (
 GENERAL_FALLBACK_ARTICLES: tuple[tuple[str, str], ...] = (
     (
         "Article 6 (Employer's Rights)",
-        "Requires management rights to be exercised fairly and consistently with the collective agreement.",
+        "Retains management and directing of employees with the Employer except as the agreement otherwise specifies — a specific limiting provision must also be identified.",
     ),
     (
         "Article 8 (Grievances)",
@@ -403,53 +403,131 @@ def _safe_date(year: int, month: int, day: int) -> date | None:
         return None
 
 
+_INCIDENT_TRIGGER_RE = re.compile(
+    r"\b(?:incident|occurred|happened|decision|notified|notice|aware|awareness|violation|dismiss(?:al|ed)?|suspend(?:ed|sion)?|action)\b",
+    re.IGNORECASE,
+)
+_NON_INCIDENT_DATE_RE = re.compile(
+    r"\b(?:deadline|due|limit|expires?|expiry|follow[\s-]?up|reply|response|step\s*2|hearing|meeting|target)\b",
+    re.IGNORECASE,
+)
+
+
+def _extract_dated_matches(raw: str) -> list[tuple[int, int, date]]:
+    """Find all valid, non-overlapping calendar dates in text order."""
+    candidates: list[tuple[int, int, date]] = []
+
+    for m in _ISO_DATE_RE.finditer(raw):
+        d = _safe_date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+        if d is not None:
+            candidates.append((m.start(), m.end(), d))
+
+    for m in _MONTH_NAME_FIRST_RE.finditer(raw):
+        month = _MONTH_MAP[m.group(1).lower()]
+        d = _safe_date(int(m.group(3)), month, int(m.group(2)))
+        if d is not None:
+            candidates.append((m.start(), m.end(), d))
+
+    for m in _DAY_FIRST_MONTH_RE.finditer(raw):
+        month = _MONTH_MAP[m.group(2).lower()]
+        d = _safe_date(int(m.group(3)), month, int(m.group(1)))
+        if d is not None:
+            candidates.append((m.start(), m.end(), d))
+
+    for m in _SLASH_NUMERIC_RE.finditer(raw):
+        a, b, year = int(m.group(1)), int(m.group(2)), int(m.group(3))
+        d: date | None = None
+        if a > 12 and b <= 12:
+            d = _safe_date(year, b, a)
+        elif b > 12 and a <= 12:
+            d = _safe_date(year, a, b)
+        if d is not None:
+            candidates.append((m.start(), m.end(), d))
+
+    candidates.sort(key=lambda item: (item[0], -(item[1] - item[0])))
+    deduped: list[tuple[int, int, date]] = []
+    last_end = -1
+    for start, end, d in candidates:
+        if start >= last_end:
+            deduped.append((start, end, d))
+            last_end = end
+    return deduped
+
+
+def _clause_before_match(raw: str, start: int) -> str:
+    """Return the local clause text preceding a date match."""
+    window_start = max(0, start - 80)
+    prefix = raw[window_start:start]
+    for sep in (";", "\n", "."):
+        idx = prefix.rfind(sep)
+        if idx != -1:
+            prefix = prefix[idx + 1 :]
+    return prefix
+
+
 def parse_incident_date(text: str) -> date | None:
-    """Extract an unambiguous calendar date from free-form incident date text."""
+    """Extract an unambiguous incident/awareness date from free-form date text."""
     raw = (text or "").strip()
     if not raw:
         return None
 
-    iso_match = _ISO_DATE_RE.search(raw)
-    if iso_match:
-        return _safe_date(int(iso_match.group(1)), int(iso_match.group(2)), int(iso_match.group(3)))
+    matches = _extract_dated_matches(raw)
+    if not matches:
+        return None
 
-    month_first = _MONTH_NAME_FIRST_RE.search(raw)
-    if month_first:
-        month = _MONTH_MAP[month_first.group(1).lower()]
-        return _safe_date(int(month_first.group(3)), month, int(month_first.group(2)))
+    distinct_all = {d for _, _, d in matches}
+    if len(distinct_all) == 1:
+        return matches[0][2]
 
-    day_first = _DAY_FIRST_MONTH_RE.search(raw)
-    if day_first:
-        month = _MONTH_MAP[day_first.group(2).lower()]
-        return _safe_date(int(day_first.group(3)), month, int(day_first.group(1)))
+    triggered: list[date] = []
+    non_excluded: list[date] = []
+    for start, _, d in matches:
+        clause = _clause_before_match(raw, start)
+        has_non_incident = bool(_NON_INCIDENT_DATE_RE.search(clause))
+        has_trigger = bool(_INCIDENT_TRIGGER_RE.search(clause))
+        if has_trigger and not has_non_incident:
+            triggered.append(d)
+        if not has_non_incident:
+            non_excluded.append(d)
 
-    slash_match = _SLASH_NUMERIC_RE.search(raw)
-    if slash_match:
-        a, b, year = int(slash_match.group(1)), int(slash_match.group(2)), int(slash_match.group(3))
-        if a > 12 and b <= 12:
-            return _safe_date(year, b, a)
-        if b > 12 and a <= 12:
-            return _safe_date(year, a, b)
+    distinct_triggered = set(triggered)
+    if len(distinct_triggered) == 1:
+        return triggered[0]
+    if len(distinct_triggered) > 1:
+        return None
+
+    distinct_non_excluded = set(non_excluded)
+    if len(distinct_non_excluded) == 1:
+        return non_excluded[0]
 
     return None
 
 
 def build_deadline_help(incident_text: str, *, today: date | None = None) -> str:
-    """Build Article 8 Step 1 / Step 2 deadline guidance from incident date text."""
+    """Build Article 8 deadline guidance from incident/awareness date text."""
     ref_today = today or date.today()
     parsed = parse_incident_date(incident_text)
     disclaimer = (
         "*Note: This timeline check is a prompt to verify exact deadlines and any applicable "
         "component agreement with a BCGEU **Staff Representative**—it is not legal advice.*"
     )
+    route_note = (
+        "Under **Clause 8.9(a)/(c)**, dismissals, probationary rejections, and suspensions over 20 days "
+        "(or pending investigation) may go directly to arbitration within 30 days, and other suspensions "
+        "may start at Step 2 within 30 days."
+    )
 
     if parsed is None:
         return (
             "📅 **Grievance Timeline Reference (BCGEU 20th Main Agreement, Article 8):**\n"
-            "- **Step 1 (Clause 8.2):** Raise the dispute orally with the designated local supervisor promptly (steward present).\n"
-            "- **Step 2 (Clause 8.3 / 8.9):** Present a written grievance **within 30 days** of notification or first awareness "
-            "(note: some component agreements use shorter windows, such as 21 days).\n"
-            "- Enter a `YYYY-MM-DD` date if you want an estimated target date.\n"
+            "- **Step 1 & Step 2 (Clauses 8.2 & 8.3):** Raise the dispute orally with the designated local "
+            "supervisor (Clause 8.2), and present a written Step 2 grievance **within 30 days** of notification "
+            "or first awareness (Clause 8.3; some component agreements use shorter windows such as 21 days).\n"
+            f"- **Direct / Step 2 exceptions:** {route_note}\n"
+            "- **Extensions & advancement (Clauses 8.14 & 8.6):** Time limits may be altered only **by mutual "
+            "consent of both parties in writing** (Clause 8.14). Once filed, advancing to the next level is "
+            "governed by Clause 8.6.\n"
+            "- If multiple dates were entered, list a single clear `YYYY-MM-DD` incident or awareness date for an estimate.\n"
             f"{disclaimer}"
         )
 
@@ -466,40 +544,42 @@ def build_deadline_help(incident_text: str, *, today: date | None = None) -> str
     elif days_elapsed > 30:
         status_line = (
             f"⚠️ **Timeline warning (limit may have passed):** {days_elapsed} days have elapsed since "
-            f"{parsed.isoformat()}. The Main Agreement **30-day Step 2 limit** "
+            f"{parsed.isoformat()}. The Main Agreement **30-day initial filing limit** "
             f"(**{step2_deadline.isoformat()}**, Clauses 8.3 / 8.9) may have passed "
             f"(a 21-day component window would have ended {component_21.isoformat()}). "
-            "Under Clause 8.6, late grievances risk abandonment unless extended in writing (Clause 8.14) "
-            "or measured from a later date of awareness/notification (Clause 8.3(b))."
+            "Missing the Clause 8.3 / 8.9 limit can bar initial filing unless extended **by mutual consent "
+            "in writing** (Clause 8.14) or measured from a later notification/awareness date (Clause 8.3(b)); "
+            f"Clause 8.6 separately governs advancing existing grievances. {route_note}"
         )
     elif days_elapsed == 30:
         status_line = (
             f"⚠️ **Timeline warning (deadline today):** 30 days have elapsed since "
             f"{parsed.isoformat()}. Today (**{step2_deadline.isoformat()}**) is the Main Agreement "
-            f"**30-day Step 2 limit** (Clauses 8.3 / 8.9; a 21-day component window ended {component_21.isoformat()}). "
-            "Submit Step 2 today or confirm any extension in writing (Clause 8.14) or later awareness date (Clause 8.3(b))."
+            f"**30-day initial filing limit** (Clauses 8.3 / 8.9; a 21-day component window ended {component_21.isoformat()}). "
+            "File today or confirm an extension **by mutual consent in writing** (Clause 8.14) or a later "
+            f"notification/awareness date (Clause 8.3(b)). {route_note}"
         )
     elif days_elapsed >= 21:
         status_line = (
             f"⚠️ **Timeline warning (limit near):** {days_elapsed} days have elapsed since "
             f"{parsed.isoformat()}. **{days_remaining_30} day(s)** remain until the Main Agreement "
-            f"**30-day Step 2 limit** (**{step2_deadline.isoformat()}**, Clauses 8.3 / 8.9), and a 21-day "
+            f"**30-day initial filing limit** (**{step2_deadline.isoformat()}**, Clauses 8.3 / 8.9), and a 21-day "
             f"component window ({component_21.isoformat()}) is already reached or passed. "
-            "Act promptly on **Step 1** (Clause 8.2) and Step 2 filing."
+            f"Act promptly on **Step 1** (Clause 8.2) and Step 2 filing. {route_note}"
         )
     elif days_elapsed >= 14:
         status_line = (
             f"⏳ **Timeline heads-up:** {days_elapsed} days have elapsed since {parsed.isoformat()}. "
-            f"**{days_remaining_30} days** remain until the Main Agreement **30-day Step 2 limit** "
+            f"**{days_remaining_30} days** remain until the Main Agreement **30-day initial filing limit** "
             f"(**{step2_deadline.isoformat()}**, Clauses 8.3 / 8.9); a 21-day component window would fall on "
-            f"**{component_21.isoformat()}**. Raise **Step 1** (Clause 8.2) with the supervisor right away."
+            f"**{component_21.isoformat()}**. Raise **Step 1** (Clause 8.2) with the supervisor right away. {route_note}"
         )
     else:
         status_line = (
-            f"📅 **Timeline estimate ({parsed.isoformat()}):** Under the Main Agreement, **Step 1** "
-            "oral discussion (Clause 8.2) should occur promptly, and **Step 2** written filing is due "
-            f"within **30 days** (**{step2_deadline.isoformat()}**, Clauses 8.3 / 8.9; a 21-day component "
-            f"window would be **{component_21.isoformat()}**)."
+            f"📅 **Timeline estimate ({parsed.isoformat()}):** Under the Main Agreement, raise **Step 1** "
+            "orally with the local supervisor promptly (Clause 8.2), and file within **30 days** "
+            f"(**{step2_deadline.isoformat()}**, Clauses 8.3 / 8.9; a 21-day component window would be "
+            f"**{component_21.isoformat()}**). {route_note}"
         )
 
     return f"{status_line}\n{disclaimer}"
@@ -689,22 +769,28 @@ def _parse_edit_target(msg: str, *, allow_bare_number: bool = False) -> tuple[bo
     return True, None
 
 
-def _parse_article_selection(msg: str, suggestions: list[str]) -> list[str] | None:
-    """Parse number-based selection (e.g. '1, 2' or 'accept 1 and 3') against suggestions."""
+def _parse_article_selection(msg: str, suggestions: list[str]) -> tuple[bool, list[str] | None]:
+    """Parse number-based selection (e.g. '1, 2' or 'accept 1 and 3').
+
+    Returns (is_numeric_attempt, picked_suggestions_or_None).
+    """
     cleaned = re.sub(r"\b(?:accept|select|pick|use|keep|and)\b", " ", msg.lower())
     tokens = [tok for tok in re.split(r"[\s,;]+", cleaned.strip()) if tok]
-    if not tokens or not all(tok.isdigit() for tok in tokens):
-        return None
+    if not tokens:
+        return False, None
+    is_numeric = all(re.fullmatch(r"-?\d+", tok) is not None for tok in tokens)
+    if not is_numeric:
+        return False, None
     picked: list[str] = []
     seen: set[int] = set()
     for tok in tokens:
         idx = int(tok) - 1
         if idx < 0 or idx >= len(suggestions):
-            return None
+            return True, None
         if idx not in seen:
             picked.append(suggestions[idx])
             seen.add(idx)
-    return picked
+    return True, picked
 
 
 def _get_return_stack(state: dict[str, Any]) -> list[int | str]:
@@ -919,8 +1005,16 @@ def _handle_pending_article_suggestions(
             today=today,
         )
 
-    picked = _parse_article_selection(msg, suggestions)
-    if picked is not None:
+    is_numeric, picked = _parse_article_selection(msg, suggestions)
+    if is_numeric:
+        if picked is None:
+            return state, WizardTurnResult(
+                handled=True,
+                assistant_message=(
+                    f"Selection out of range. Enter number(s) from **1 to {len(suggestions)}** "
+                    "(e.g., `1` or `1, 2`), **confirm** for all, your own article(s) (e.g., `Article 10`), or **reject**."
+                ),
+            )
         facts["articles"] = "; ".join(picked)
         return _advance_after_step(
             state,
@@ -1059,15 +1153,6 @@ def process_wizard_message(
 
     step_def = WIZARD_STEPS[step]
     pending_suggestions = list(state.get("pending_article_suggestions") or [])
-    if step_def["id"] == "articles" and pending_suggestions:
-        return _handle_pending_article_suggestions(
-            msg,
-            lower,
-            state,
-            facts,
-            pending_suggestions,
-            today=today,
-        )
 
     if lower in KEEP_COMMANDS:
         existing_val = (facts.get(step_def["id"]) or "").strip()
@@ -1078,6 +1163,17 @@ def process_wizard_message(
                 step,
                 prefix=f"✓ Kept **{step_def['title']}**.",
                 today=today,
+            )
+        if step_def["id"] == "articles" and pending_suggestions:
+            return state, WizardTurnResult(
+                handled=True,
+                assistant_message=(
+                    "No saved answer to keep for **Contract articles** yet.\n\n"
+                    + _article_suggestions_prompt(
+                        [(label, reason) for label, reason in suggest_candidate_articles(facts) if label in pending_suggestions]
+                        or suggest_candidate_articles(facts)
+                    )
+                ),
             )
         return state, WizardTurnResult(
             handled=True,
@@ -1090,6 +1186,16 @@ def process_wizard_message(
                     return_step=state.get("return_step"),
                 )
             ),
+        )
+
+    if step_def["id"] == "articles" and pending_suggestions:
+        return _handle_pending_article_suggestions(
+            msg,
+            lower,
+            state,
+            facts,
+            pending_suggestions,
+            today=today,
         )
 
     if step_def["id"] == "articles" and lower in ARTICLE_UNCERTAIN_INPUTS:
