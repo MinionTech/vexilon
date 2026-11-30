@@ -1,6 +1,7 @@
 import os
 import re
 import json
+import math
 import time
 import hashlib
 import fitz
@@ -81,6 +82,11 @@ SIMILARITY_TOP_K = int(os.getenv("SIMILARITY_TOP_K", 40))
 # Document score boosting weights
 TIER1_BOOST = float(os.getenv("AGNAV_TIER1_BOOST", "1.2"))
 TIER3_BOOST = float(os.getenv("AGNAV_TIER3_BOOST", "0.8"))
+# Hybrid BM25 + RRF retrieval parameters
+_BM25_TOKEN_RE = re.compile(r"\d+(?:\.\d+)+|[a-z0-9]+")
+_BM25_K1 = 1.5
+_BM25_B = 0.75
+_RRF_K = 60
 
 
 _embed_model: Any = None
@@ -554,6 +560,86 @@ def get_document_tier_weight(source_name: str, path: str = "") -> float:
     # Tier 2: Default
     return 1.0
 
+def _tokenize_bm25(text: str) -> list[str]:
+    """Tokenize text into lowercase alphanumeric tokens, preserving dotted numbers (e.g. 32.14)."""
+    return _BM25_TOKEN_RE.findall(text.lower())
+
+
+class _BM25Index:
+    """Minimal in-memory Okapi BM25 index over chunk texts."""
+
+    def __init__(self, texts: list[str], k1: float = _BM25_K1, b: float = _BM25_B) -> None:
+        self.n_docs = len(texts)
+        self.k1 = k1
+        self.b = b
+        self.doc_lens: list[int] = []
+        self.idf: dict[str, float] = {}
+        self.postings: dict[str, list[tuple[int, int]]] = {}
+
+        if self.n_docs == 0:
+            self.avgdl = 0.0
+            return
+
+        total_len = 0
+        for doc_idx, text in enumerate(texts):
+            tokens = _tokenize_bm25(text)
+            self.doc_lens.append(len(tokens))
+            total_len += len(tokens)
+            counts: dict[str, int] = {}
+            for tok in tokens:
+                counts[tok] = counts.get(tok, 0) + 1
+            for tok, tf in counts.items():
+                self.postings.setdefault(tok, []).append((doc_idx, tf))
+
+        self.avgdl = total_len / self.n_docs if self.n_docs else 0.0
+        for tok, posting_list in self.postings.items():
+            df = len(posting_list)
+            self.idf[tok] = math.log(1.0 + (self.n_docs - df + 0.5) / (df + 0.5))
+
+    def search(self, query: str, top_k: int) -> list[int]:
+        """Return up to top_k chunk indices with positive BM25 scores, sorted descending."""
+        if self.n_docs == 0 or top_k <= 0 or self.avgdl <= 0.0:
+            return []
+        query_tokens = _tokenize_bm25(query)
+        if not query_tokens:
+            return []
+
+        scores: dict[int, float] = {}
+        k1 = self.k1
+        b = self.b
+        avgdl = self.avgdl
+        for tok in query_tokens:
+            posting_list = self.postings.get(tok)
+            if not posting_list:
+                continue
+            idf = self.idf[tok]
+            for doc_idx, tf in posting_list:
+                dl = self.doc_lens[doc_idx]
+                denom = tf + k1 * (1.0 - b + b * (dl / avgdl))
+                scores[doc_idx] = scores.get(doc_idx, 0.0) + idf * (tf * (k1 + 1.0)) / denom
+
+        if not scores:
+            return []
+        ranked = sorted(scores.items(), key=lambda item: (-item[1], item[0]))
+        return [doc_idx for doc_idx, _ in ranked[:top_k]]
+
+
+_bm25_cache: tuple[list[dict], tuple[str, ...], _BM25Index] | None = None
+
+
+def _get_bm25_index(chunks: list[dict]) -> _BM25Index:
+    """Return a cached BM25 index for chunks, rebuilding if chunks changed."""
+    global _bm25_cache
+    texts = tuple(chunk.get("text", "") for chunk in chunks)
+    if _bm25_cache is not None:
+        cached_chunks, cached_texts, cached_index = _bm25_cache
+        if cached_chunks is chunks and cached_texts == texts:
+            return cached_index
+    bm25_index = _BM25Index(list(texts))
+    _bm25_cache = (chunks, texts, bm25_index)
+    return bm25_index
+
+
 def search_index(index: "faiss.IndexFlatIP", chunks: list[dict], query: str, top_k: int | None = None) -> list[dict]:
     if top_k is None:
         top_k = SIMILARITY_TOP_K
@@ -565,11 +651,10 @@ def search_index(index: "faiss.IndexFlatIP", chunks: list[dict], query: str, top
 def search_index_batch(index: "faiss.IndexFlatIP", chunks: list[dict], queries: list[str], top_ks: list[int]) -> list[list[dict]]:
     """
     Search multiple queries in a single embedding pass to reduce CPU overhead.
-    Uses FAISS's native batch search for maximum efficiency (#323).
-    Applies document-tier score boosting to retrieve context preferentially.
+    Combines FAISS dense candidates and in-memory BM25 lexical candidates via
+    reciprocal-rank fusion (RRF) before applying document-tier score boosting.
     """
     import faiss
-    import numpy as np
     
     if not queries:
         return []
@@ -578,9 +663,7 @@ def search_index_batch(index: "faiss.IndexFlatIP", chunks: list[dict], queries: 
     query_vecs = embed_texts(queries)
     faiss.normalize_L2(query_vecs)
     
-    # 2. Determine a larger candidate pool size for re-ranking
-    # We retrieve more candidates from FAISS so that top-tier matches 
-    # can bubble up through re-ranking.
+    # 2. Determine a larger candidate pool size for RRF + tier re-ranking
     max_k = max(top_ks)
     candidate_k = max(max_k * 3, 50)
     # Ensure candidate_k does not exceed total indexed chunks
@@ -588,32 +671,43 @@ def search_index_batch(index: "faiss.IndexFlatIP", chunks: list[dict], queries: 
     if candidate_k <= 0:
         return [[] for _ in queries]
     
-    # 3. Batch Search (FAISS native multi-vector search)
-    scores, all_indices = index.search(query_vecs, candidate_k)
+    # 3. Batch Search (FAISS native multi-vector search + in-memory BM25)
+    _scores, all_indices = index.search(query_vecs, candidate_k)
+    bm25_index = _get_bm25_index(chunks)
     
     results = []
     for i, indices in enumerate(all_indices):
-        query_scores = scores[i]
         k = top_ks[i]
-        
-        # Build candidate chunks with original and weighted scores
-        candidates = []
-        for idx_in_search, chunk_idx in enumerate(indices):
+        faiss_ranks: dict[int, int] = {}
+        rank = 1
+        for chunk_idx in indices:
             if 0 <= chunk_idx < len(chunks):
-                chunk = chunks[chunk_idx]
-                orig_score = float(query_scores[idx_in_search])
-                
-                # Determine weight based on tier
-                weight = get_document_tier_weight(
-                    chunk.get("source", ""),
-                    chunk.get("path", "")
-                )
-                weighted_score = orig_score * weight
-                
-                candidates.append((chunk, weighted_score))
+                idx_int = int(chunk_idx)
+                if idx_int not in faiss_ranks:
+                    faiss_ranks[idx_int] = rank
+                    rank += 1
+
+        bm25_indices = bm25_index.search(queries[i], candidate_k)
+        bm25_ranks = {chunk_idx: r for r, chunk_idx in enumerate(bm25_indices, start=1)}
+
+        rrf_scores: dict[int, float] = {}
+        for chunk_idx, r in faiss_ranks.items():
+            rrf_scores[chunk_idx] = rrf_scores.get(chunk_idx, 0.0) + 1.0 / (_RRF_K + r)
+        for chunk_idx, r in bm25_ranks.items():
+            rrf_scores[chunk_idx] = rrf_scores.get(chunk_idx, 0.0) + 1.0 / (_RRF_K + r)
+
+        # Apply existing document-tier score boosting to fused RRF scores
+        candidates = []
+        for chunk_idx, fused_score in rrf_scores.items():
+            chunk = chunks[chunk_idx]
+            weight = get_document_tier_weight(
+                chunk.get("source", ""),
+                chunk.get("path", "")
+            )
+            candidates.append((chunk, fused_score * weight, chunk_idx))
         
-        # Sort candidates by weighted score in descending order
-        candidates.sort(key=lambda item: item[1], reverse=True)
+        # Sort candidates by weighted score in descending order (tie-break by chunk index)
+        candidates.sort(key=lambda item: (-item[1], item[2]))
         
         # Extract the top-k chunks
         top_k_chunks = [item[0] for item in candidates[:k]]

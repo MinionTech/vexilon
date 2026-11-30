@@ -206,4 +206,105 @@ def test_search_index_boosts_tier_1_documents(monkeypatch):
     assert results[0] == chunks[1]
 
 
+def test_tokenize_bm25_preserves_dotted_section_numbers():
+    """Tokenization should preserve dotted section/article numbers and split s.10 like s. 10."""
+    tokens = indexing._tokenize_bm25("Under Article 32.14(a), s. 21 and 8.3(a) or 32.04.")
+    assert tokens == ["under", "article", "32.14", "a", "s", "21", "and", "8.3", "a", "or", "32.04"]
+    assert indexing._tokenize_bm25("s.10") == indexing._tokenize_bm25("s. 10") == ["s", "10"]
 
+
+def test_search_index_hybrid_rrf_boosts_lexical_match(monkeypatch):
+    """BM25 + RRF should promote an exact section-number match over a slightly higher-vector chunk."""
+    chunks = [
+        {"text": "general policy overview clause", "source": "Doc", "path": "doc.md", "chunk_index": 0},
+        {"text": "Article 32.14 disclosure procedures", "source": "Doc", "path": "doc.md", "chunk_index": 1},
+    ]
+    q = np.zeros((1, indexing.EMBED_DIM), dtype=np.float32)
+    q[0, 0] = 1.0
+
+    v0 = np.zeros((1, indexing.EMBED_DIM), dtype=np.float32)
+    v0[0, 0] = 0.95
+    v0[0, 1] = np.sqrt(1 - 0.95**2)
+
+    v1 = np.zeros((1, indexing.EMBED_DIM), dtype=np.float32)
+    v1[0, 0] = 0.85
+    v1[0, 1] = np.sqrt(1 - 0.85**2)
+
+    vecs = np.vstack([v0, v1])
+    monkeypatch.setattr(indexing, "embed_texts", _make_embed_fn(vecs))
+    index = indexing.build_index(chunks)
+
+    monkeypatch.setattr(indexing, "embed_texts", lambda _texts: q.copy())
+    results = indexing.search_index(index, chunks, "What does Article 32.14 cover?", top_k=2)
+    assert results[0] == chunks[1]
+
+
+def test_search_index_bm25_surfaces_chunk_outside_faiss_candidates(monkeypatch):
+    """BM25 should surface an exact lexical match even when FAISS ranks it outside candidate_k."""
+    n = 60
+    chunks = [
+        {"text": f"unrelated boilerplate clause {i}", "source": "Doc", "path": "doc.md", "chunk_index": i}
+        for i in range(n - 1)
+    ]
+    target = {"text": "Article 32.14 special disclosure", "source": "Doc", "path": "doc.md", "chunk_index": n - 1}
+    chunks.append(target)
+
+    q = np.zeros((1, indexing.EMBED_DIM), dtype=np.float32)
+    q[0, 0] = 1.0
+
+    vecs = np.zeros((n, indexing.EMBED_DIM), dtype=np.float32)
+    vecs[: n - 1, 0] = 0.9
+    vecs[: n - 1, 1] = np.sqrt(1 - 0.9**2)
+    vecs[n - 1, 1] = 1.0  # Orthogonal to query: last in FAISS (outside top-50 candidate_k)
+
+    monkeypatch.setattr(indexing, "embed_texts", _make_embed_fn(vecs))
+    index = indexing.build_index(chunks)
+
+    monkeypatch.setattr(indexing, "embed_texts", lambda _texts: q.copy())
+    results = indexing.search_index(index, chunks, "Article 32.14", top_k=5)
+    assert target in results
+
+
+def test_search_index_bm25_cache_rebuilds_when_chunks_mutated(monkeypatch):
+    """Mutating chunk text in-place must invalidate the in-memory BM25 cache."""
+    chunks = [
+        {"text": "alpha clause", "source": "Doc", "path": "doc.md", "chunk_index": 0},
+        {"text": "beta clause", "source": "Doc", "path": "doc.md", "chunk_index": 1},
+    ]
+    q = np.zeros((1, indexing.EMBED_DIM), dtype=np.float32)
+    q[0, 0] = 1.0
+
+    vecs = np.zeros((2, indexing.EMBED_DIM), dtype=np.float32)
+    vecs[0, 0] = 0.95
+    vecs[0, 1] = np.sqrt(1 - 0.95**2)
+    vecs[1, 0] = 0.85
+    vecs[1, 1] = np.sqrt(1 - 0.85**2)
+
+    monkeypatch.setattr(indexing, "embed_texts", _make_embed_fn(vecs))
+    index = indexing.build_index(chunks)
+    monkeypatch.setattr(indexing, "embed_texts", lambda _texts: q.copy())
+
+    res1 = indexing.search_index(index, chunks, "unique_keyword", top_k=1)
+    assert res1 == [chunks[0]]
+
+    chunks[1]["text"] = "beta clause unique_keyword"
+    res2 = indexing.search_index(index, chunks, "unique_keyword", top_k=1)
+    assert res2 == [chunks[1]]
+
+
+def test_search_index_batch_per_query_top_ks_and_empty_inputs(monkeypatch):
+    """search_index_batch honors per-query top_k and handles empty queries/chunks."""
+    chunks = _make_chunks(4)
+    vecs = np.eye(4, indexing.EMBED_DIM, dtype=np.float32)
+
+    monkeypatch.setattr(indexing, "embed_texts", _make_embed_fn(vecs))
+    index = indexing.build_index(chunks)
+    monkeypatch.setattr(indexing, "embed_texts", lambda texts: np.vstack([vecs[1], vecs[3]])[: len(texts)])
+
+    assert indexing.search_index_batch(index, chunks, [], []) == []
+    assert indexing.search_index_batch(index, [], ["q1", "q2"], [2, 1]) == [[], []]
+
+    batch_res = indexing.search_index_batch(index, chunks, ["chunk number 1", "chunk number 3"], [2, 1])
+    assert [len(r) for r in batch_res] == [2, 1]
+    assert batch_res[0][0] == chunks[1]
+    assert batch_res[1][0] == chunks[3]
