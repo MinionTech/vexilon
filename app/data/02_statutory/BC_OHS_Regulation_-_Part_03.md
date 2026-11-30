@@ -1,8 +1,8 @@
 # Occupational Health and Safety Regulation
 
 **Source:** [Occupational Health and Safety Regulation](https://www.bclaws.gov.bc.ca/civix/document/id/complete/statreg/296_97_01)  
-**Upstream Last Modified:** Fri, 20 Nov 2026 22:01:11 GMT  
-**Ingestion Date:** 2026-11-20  
+**Upstream Last Modified:** Mon, 30 Nov 2026 00:00:02 GMT  
+**Ingestion Date:** 2026-11-30  
 
 Part 3 — Rights and Responsibilities
 
@@ -214,7 +214,7 @@ Occupational First Aid
 
 (ii) promptly transported to medical treatment.
 
-(1.1)-(1.2) Repealed. [B.C. Reg. 132/2023, s. 4 (a).]
+(1.1) and (1.2) Repealed. [B.C. Reg. 132/2023, s. 4 (a).]
 
 (2) For the purpose of complying with subsection (1) (b), the employer must prepare a written assessment that sets out at least the following information:
 
