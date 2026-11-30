@@ -18,7 +18,11 @@ from core.config import *  # noqa: F401, F403
 from core.security import *  # noqa: F401, F403
 from services.llm import *  # noqa: F401, F403
 from services.persistence import *  # noqa: F401, F403
-from services.grievance_forms import build_filled_grievance_downloads, DRAFT_FORM_NOTICE
+from services.grievance_forms import (  # noqa: F401
+    DRAFT_FORM_NOTICE,
+    build_filled_grievance_downloads,
+    build_filled_grievance_downloads_with_notice,
+)
 from services.grievance_builder import (  # noqa: F401
     WIZARD_SESSION_KEY,
     WIZARD_STEPS,
@@ -344,13 +348,15 @@ async def on_message(message: cl.Message) -> None:
             rag_snapshot = accumulated
             pdf_generated = False
             try:
-                downloads = build_filled_grievance_downloads(facts, rag_analysis=rag_snapshot)
+                downloads, form_notice = build_filled_grievance_downloads_with_notice(
+                    facts, rag_analysis=rag_snapshot
+                )
                 out.elements = [
                     cl.File(name=filename, content=content, mime=mime, display="inline")
                     for filename, mime, content in downloads
                 ]
                 pdf_generated = True
-                form_section = f"\n\n{DRAFT_FORM_NOTICE}"
+                form_section = f"\n\n{form_notice}"
                 accumulated += form_section
                 await out.stream_token(form_section)
             except Exception as exc:
