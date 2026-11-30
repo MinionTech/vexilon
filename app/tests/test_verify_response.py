@@ -881,6 +881,14 @@ def test_audit_grieve_draft_resets_preceding_citation_at_sentence_boundary():
         'Under s. 10, "No employee shall be disciplined or discharged except for just cause."',
         "",
     ) == [("No employee shall be disciplined or discharged except for just cause.", ["10"], False)]
+    assert _extract_quotes_with_local_citations(
+        'Article 9.1 applies.   Article 10.1 states: "No employee shall be disciplined or discharged except for just cause."',
+        "",
+    ) == [("No employee shall be disciplined or discharged except for just cause.", ["10.1"], False)]
+    assert _extract_quotes_with_local_citations(
+        '  Article 9.1 applies.   Article 10.1 states: "No employee shall be disciplined or discharged except for just cause."',
+        "",
+    ) == [("No employee shall be disciplined or discharged except for just cause.", ["10.1"], False)]
 
 
 def test_audit_grieve_draft_doctrinal_declaration_only_none_applies_partial_elements_and_empty_missing():

@@ -846,12 +846,11 @@ def _extract_last_citation_before(
 
     raw_clause = raw_window[clause_offset:]
     masked_clause = masked_window[clause_offset:]
-    sentences = _split_prose_sentences(raw_clause + "X")
-    if len(sentences) > 1:
-        active_tail = sentences[-1][:-1]  # strip sentinel 'X'
-        offset_in_clause = len(raw_clause) - len(active_tail)
-        if offset_in_clause > 0:
-            masked_clause = masked_clause[offset_in_clause:]
+    spans = _split_prose_sentence_spans(raw_clause + "X")
+    if len(spans) > 1:
+        last_start, _ = spans[-1]
+        if last_start > 0:
+            masked_clause = masked_clause[last_start:]
 
     matches = list(_ARTICLE_OR_SECTION_RE.finditer(masked_clause))
     if not matches:
@@ -999,12 +998,12 @@ def _consume_trailing_annotations(text: str, pos: int) -> int:
     return cursor
 
 
-def _split_prose_sentences(line: str) -> list[str]:
-    """Split a markdown prose line into sentences while keeping quotes and trailing citations attached."""
-    text = line.strip()
-    if not text:
+def _split_prose_sentence_spans(line: str) -> list[tuple[int, int]]:
+    """Return exact (start, end) character spans for sentences in line without stripping source offsets."""
+    text = line or ""
+    if not text.strip():
         return []
-    sentences: list[str] = []
+    spans: list[tuple[int, int]] = []
     start = 0
     in_quotes = False
     skip_until = 0
@@ -1021,7 +1020,7 @@ def _split_prose_sentences(line: str) -> list[str]:
                 tail = text[end_pos:].lstrip()
                 if end_pos > idx + 1 or (idx + 1 < n and normalized[idx + 1] in " \t"):
                     if tail and (tail[0].isupper() or tail[0] in "\"'([*"):
-                        sentences.append(text[start:end_pos].strip())
+                        spans.append((start, end_pos))
                         start = end_pos
                         skip_until = end_pos
             continue
@@ -1036,13 +1035,18 @@ def _split_prose_sentences(line: str) -> list[str]:
         tail = text[end_pos:].lstrip()
         if tail and not tail[0].isupper() and tail[0] not in "\"'([*":
             continue
-        sentences.append(text[start:end_pos].strip())
+        spans.append((start, end_pos))
         start = end_pos
         skip_until = end_pos
-    remainder = text[start:].strip()
-    if remainder:
-        sentences.append(remainder)
-    return sentences
+    if text[start:].strip():
+        spans.append((start, n))
+    return spans
+
+
+def _split_prose_sentences(line: str) -> list[str]:
+    """Split a markdown prose line into sentences while keeping quotes and trailing citations attached."""
+    text = line or ""
+    return [text[s:e].strip() for s, e in _split_prose_sentence_spans(text) if text[s:e].strip()]
 
 
 def _is_structural_nonclaim_line(line: str) -> bool:
