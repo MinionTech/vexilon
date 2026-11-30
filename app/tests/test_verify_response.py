@@ -765,3 +765,29 @@ def test_audit_grieve_draft_preserves_explicit_millhaven_and_kvp_and_none_applie
     assert audited_labels.count("**Fact-to-Element Mapping:**") == 1
     assert audited_labels.count("**Missing or Uncertain Elements:**") == 1
     assert "1. Has the employee given just cause" in audited_labels
+
+
+def test_audit_grieve_draft_binds_quote_to_local_citation_not_unrelated_article():
+    context = (
+        "<<< SOURCE: BCGEU_20th_Main_Agreement | Page: 28 >>>\n"
+        "10.1 Burden of Proof\n"
+        "No employee shall be disciplined or discharged except for just cause.\n\n"
+        "<<< SOURCE: BCGEU_20th_Main_Agreement | Page: 30 >>>\n"
+        "10.8 Right to Have Steward Present\n"
+        "An employee shall have the right to have their steward present."
+    )
+    draft = (
+        "### 📝 Draft Statement of Grievance\n"
+        'While Article 10.1 covers discipline, Article 10.8 states: "No employee shall be disciplined or discharged except for just cause."\n'
+        'Under Article 10.8, "No employee shall be disciplined or discharged except for just cause." (see also Article 10.1).\n'
+        '"No employee shall be disciplined or discharged except for just cause." and Article 10.1 also applies.\n\n'
+        "### 🛠️ Redress Sought\n- Make whole."
+    )
+    audited = app.audit_and_annotate_grieve_draft(draft, context, _detailed_facts())
+    lines = [
+        ln
+        for ln in audited.splitlines()
+        if "No employee shall be disciplined or discharged except for just cause." in ln
+    ]
+    assert len(lines) == 3
+    assert all(app.UNGROUNDED_CLAIM_FLAG in ln for ln in lines)

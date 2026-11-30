@@ -817,23 +817,112 @@ def _citation_matches_excerpt(targets: list[str], excerpt_ids: set[str]) -> bool
     return False
 
 
-def _extract_quotes(text: str) -> list[str]:
-    """Extract double-quoted excerpts and blockquote lines from markdown text."""
-    normalized_quotes = (
-        (text or "")
-        .replace("\u201c", '"')
-        .replace("\u201d", '"')
-        .replace("\u2018", "'")
-        .replace("\u2019", "'")
-    )
-    quotes = [m.group(1).strip() for m in _INLINE_QUOTE_RE.finditer(normalized_quotes)]
-    for line in normalized_quotes.splitlines():
-        stripped = line.strip()
-        if stripped.startswith(">"):
-            inner = stripped.lstrip(">").strip().strip('"').strip()
-            if len(inner) >= 8:
-                quotes.append(inner)
-    return quotes
+def _extract_single_citation_target(citation_text: str) -> str | None:
+    """Extract the primary normalized provision identifier from one citation match."""
+    num_match = re.search(r"([a-z]?\d+(?:\.\d+)*)", (citation_text or "").lower())
+    return num_match.group(1) if num_match else None
+
+
+def _extract_last_citation_before(text: str, pos: int, min_start: int) -> str | None:
+    """Return the closest preceding citation identifier within [min_start, pos], crossing no clause boundary."""
+    window = text[min_start:pos]
+    for sep in (";", "\n"):
+        sep_idx = window.rfind(sep)
+        if sep_idx != -1:
+            window = window[sep_idx + 1 :]
+    matches = list(_ARTICLE_OR_SECTION_RE.finditer(window))
+    if not matches:
+        return None
+    return _extract_single_citation_target(matches[-1].group(0))
+
+
+def _extract_trailing_citation_targets(text: str, pos: int) -> list[str]:
+    """Extract citation identifiers from an immediate post-quote [...] or (...) annotation."""
+    match = re.match(r"^\s*(?:\[([^\]]+)\]|\(([^)]+)\))", text[pos:])
+    if not match:
+        return []
+    inner = match.group(1) if match.group(1) is not None else match.group(2)
+    targets: list[str] = []
+    for cit in _ARTICLE_OR_SECTION_RE.finditer(inner):
+        target = _extract_single_citation_target(cit.group(0))
+        if target and target not in targets:
+            targets.append(target)
+    return targets
+
+
+def _extract_quotes_with_local_citations(
+    claim_text: str,
+    support_text: str,
+) -> list[tuple[str, list[str], bool]]:
+    """Return (quote_text, bound_targets, has_conflict) for every quote in claim + support."""
+    def _norm_quotes(raw: str) -> str:
+        return (
+            (raw or "")
+            .replace("\u201c", '"')
+            .replace("\u201d", '"')
+            .replace("\u2018", "'")
+            .replace("\u2019", "'")
+        )
+
+    norm_claim = _norm_quotes(claim_text)
+    norm_support = _norm_quotes(support_text)
+    results: list[tuple[str, list[str], bool]] = []
+    prev_quote_end = 0
+
+    for match in _INLINE_QUOTE_RE.finditer(norm_claim):
+        quote = match.group(1).strip()
+        pre_target = _extract_last_citation_before(norm_claim, match.start(), prev_quote_end)
+        post_targets = _extract_trailing_citation_targets(norm_claim, match.end())
+        prev_quote_end = match.end()
+
+        has_conflict = False
+        if pre_target and post_targets:
+            if pre_target not in post_targets and not any(
+                pt.startswith(f"{pre_target}.") or pre_target.startswith(f"{pt}.")
+                for pt in post_targets
+            ):
+                has_conflict = True
+            bound = post_targets
+        elif post_targets:
+            bound = post_targets
+        elif pre_target:
+            bound = [pre_target]
+        else:
+            bound = []
+        results.append((quote, bound, has_conflict))
+
+    support_lines = norm_support.splitlines()
+    support_attr_targets: list[str] = []
+    for sline in support_lines:
+        if sline.strip().startswith("—"):
+            for cit in _ARTICLE_OR_SECTION_RE.finditer(sline):
+                t = _extract_single_citation_target(cit.group(0))
+                if t and t not in support_attr_targets:
+                    support_attr_targets.append(t)
+
+    claim_last_target = _extract_last_citation_before(norm_claim, len(norm_claim), 0)
+    for sline in support_lines:
+        stripped = sline.strip()
+        if not stripped.startswith(">"):
+            continue
+        inner = stripped.lstrip(">").strip().strip('"').strip()
+        if len(inner) < 8:
+            continue
+        has_conflict = False
+        if support_attr_targets:
+            bound = support_attr_targets
+            if claim_last_target and claim_last_target not in support_attr_targets and not any(
+                st.startswith(f"{claim_last_target}.") or claim_last_target.startswith(f"{st}.")
+                for st in support_attr_targets
+            ):
+                has_conflict = True
+        elif claim_last_target:
+            bound = [claim_last_target]
+        else:
+            bound = []
+        results.append((inner, bound, has_conflict))
+
+    return results
 
 
 def _consume_trailing_annotations(text: str, pos: int) -> int:
@@ -945,15 +1034,13 @@ def _evaluate_claim_grounding(
     support_text: str,
     excerpts: list[tuple[str, set[str]]],
 ) -> str | None:
-    """Return None when every quote matches in order within an excerpt for the cited provision, else reason."""
-    combined = f"{claim_text}\n{support_text}".strip()
-    targets = list(_extract_provision_identifiers(combined))
-    quotes = _extract_quotes(combined)
+    """Return None when every quote matches in order within an excerpt matching its locally bound citation."""
+    bound_quotes = _extract_quotes_with_local_citations(claim_text, support_text)
     if not excerpts:
         return "no retrieved context available to verify quote"
-    if not quotes:
+    if not bound_quotes:
         return "missing verbatim quote with article/section from retrieved context"
-    for quote in quotes:
+    for quote, local_targets, has_conflict in bound_quotes:
         matching_excerpts = [
             (norm_text, ids)
             for norm_text, ids in excerpts
@@ -961,12 +1048,15 @@ def _evaluate_claim_grounding(
         ]
         if not matching_excerpts:
             return "quoted text not found verbatim in retrieved context"
-        if not targets:
+        if not local_targets:
             return "missing article/section citation alongside quote"
-        if not any(_citation_matches_excerpt(targets, ids) for _, ids in matching_excerpts):
+        if has_conflict or len(local_targets) > 1 and not all(
+            any(_citation_matches_excerpt([t], ids) for _, ids in matching_excerpts)
+            for t in local_targets
+        ):
+            return "conflicting article/section citations bound to quote"
+        if not any(_citation_matches_excerpt(local_targets, ids) for _, ids in matching_excerpts):
             return "quoted text does not match the cited article/section in retrieved context"
-    if not targets:
-        return "missing article/section citation alongside quote"
     return None
 
 
