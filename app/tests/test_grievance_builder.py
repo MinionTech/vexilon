@@ -195,6 +195,67 @@ def test_edit_invalid_step_number_does_not_corrupt_state():
     assert "1 to 6" in turn.assistant_message
 
 
+def test_nested_review_edit_chain_and_back_navigation():
+    today = date(2026, 3, 10)
+    state = _complete_six_steps(today=today)
+    assert state["reviewing"] is True
+
+    # Review -> edit 6 -> edit 6 (same step) -> edit 2 -> update Step 2 -> Step 6 -> keep -> Review.
+    state, _ = process_wizard_message("edit 6", state, today=today)
+    assert state["step"] == 5
+    assert state["return_to_review"] is True
+
+    state, _ = process_wizard_message("edit 6", state, today=today)
+    assert state["step"] == 5
+    assert state["return_to_review"] is True
+
+    state, nested_edit = process_wizard_message("edit 2", state, today=today)
+    assert state["step"] == 1
+    assert state["return_step"] == 5
+    assert "Return to **Step 6 of 6**" in nested_edit.assistant_message
+
+    state, back_to_six = process_wizard_message("2026-03-03", state, today=today)
+    assert state["step"] == 5
+    assert state["return_to_review"] is True
+    assert state["facts"]["incident_date"] == "2026-03-03"
+    assert "Return to **Review & Confirm**" in back_to_six.assistant_message
+
+    state, back_to_review = process_wizard_message("keep", state, today=today)
+    assert state["reviewing"] is True
+    assert state["return_to_review"] is False
+    assert "2026-03-03" in back_to_review.assistant_message
+
+    # Review -> edit 6 -> edit 2 -> back -> back -> returns cleanly to Review.
+    state, _ = process_wizard_message("edit 6", state, today=today)
+    state, _ = process_wizard_message("edit 2", state, today=today)
+    state, unwind_one = process_wizard_message("back", state, today=today)
+    assert state["step"] == 5
+    assert state["return_to_review"] is True
+    assert "Step 6 of 6" in unwind_one.assistant_message
+
+    state, unwind_two = process_wizard_message("back", state, today=today)
+    assert state["reviewing"] is True
+    assert state["return_to_review"] is False
+    assert "Review & Confirm" in unwind_two.assistant_message
+
+    # Mid-wizard nested edit: Step 4 -> edit 1 -> edit 2 -> answer Step 2 -> Step 1 -> answer Step 1 -> Step 4.
+    mid = default_wizard_state()
+    mid, _ = process_wizard_message("Issue A", mid)
+    mid, _ = process_wizard_message("2026-03-01", mid, today=today)
+    mid, _ = process_wizard_message("Article 10", mid)
+    assert mid["step"] == 3
+    mid, _ = process_wizard_message("edit 1", mid)
+    mid, _ = process_wizard_message("edit 2", mid)
+    mid, _ = process_wizard_message("2026-03-02", mid, today=today)
+    assert mid["step"] == 0
+    assert mid["return_step"] == 3
+    mid, _ = process_wizard_message("Issue B", mid)
+    assert mid["step"] == 3
+    assert mid["return_step"] is None
+    assert mid["facts"]["issue_summary"] == "Issue B"
+    assert mid["facts"]["incident_date"] == "2026-03-02"
+
+
 def test_deadline_help_calculations_and_staff_rep_note():
     assert parse_incident_date("2026-03-01") == date(2026, 3, 1)
     assert parse_incident_date("Notified on March 1, 2026") == date(2026, 3, 1)
@@ -214,6 +275,14 @@ def test_deadline_help_calculations_and_staff_rep_note():
     assert "limit near" in near_help.lower()
     assert "5 day(s)" in near_help
     assert "Staff Representative" in near_help
+
+    # Exact deadline day (30 days elapsed -> due today, not "0 day(s) remain").
+    due_today_help = build_deadline_help("2026-03-01", today=date(2026, 3, 31))
+    assert "deadline today" in due_today_help.lower()
+    assert "2026-03-31" in due_today_help
+    assert "0 day(s)" not in due_today_help
+    assert "Staff Representative" in due_today_help
+    assert "not legal advice" in due_today_help.lower()
 
     # Passed limit (35 days elapsed).
     passed_help = build_deadline_help("2026-03-01", today=date(2026, 4, 5))

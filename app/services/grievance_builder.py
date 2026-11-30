@@ -349,6 +349,7 @@ def default_wizard_state() -> dict[str, Any]:
         "reviewing": False,
         "return_to_review": False,
         "return_step": None,
+        "return_stack": [],
         "pending_article_suggestions": [],
     }
 
@@ -370,6 +371,7 @@ def wizard_state_after_failed_draft(facts: dict[str, str]) -> dict[str, Any]:
         "reviewing": False,
         "return_to_review": False,
         "return_step": None,
+        "return_stack": [],
         "pending_article_suggestions": [],
     }
 
@@ -383,6 +385,7 @@ def wizard_state_after_successful_draft() -> dict[str, Any]:
         "reviewing": False,
         "return_to_review": False,
         "return_step": None,
+        "return_stack": [],
         "pending_article_suggestions": [],
     }
 
@@ -468,6 +471,13 @@ def build_deadline_help(incident_text: str, *, today: date | None = None) -> str
             f"(a 21-day component window would have ended {component_21.isoformat()}). "
             "Under Clause 8.6, late grievances risk abandonment unless extended in writing (Clause 8.14) "
             "or measured from a later date of awareness/notification (Clause 8.3(b))."
+        )
+    elif days_elapsed == 30:
+        status_line = (
+            f"⚠️ **Timeline warning (deadline today):** 30 days have elapsed since "
+            f"{parsed.isoformat()}. Today (**{step2_deadline.isoformat()}**) is the Main Agreement "
+            f"**30-day Step 2 limit** (Clauses 8.3 / 8.9; a 21-day component window ended {component_21.isoformat()}). "
+            "Submit Step 2 today or confirm any extension in writing (Clause 8.14) or later awareness date (Clause 8.3(b))."
         )
     elif days_elapsed >= 21:
         status_line = (
@@ -697,6 +707,30 @@ def _parse_article_selection(msg: str, suggestions: list[str]) -> list[str] | No
     return picked
 
 
+def _get_return_stack(state: dict[str, Any]) -> list[int | str]:
+    raw = state.get("return_stack")
+    if isinstance(raw, list):
+        return [
+            entry
+            for entry in raw
+            if entry == "review" or (isinstance(entry, int) and 0 <= entry < len(WIZARD_STEPS))
+        ]
+    stack: list[int | str] = []
+    if state.get("return_to_review"):
+        stack.append("review")
+    ret_step = state.get("return_step")
+    if isinstance(ret_step, int) and 0 <= ret_step < len(WIZARD_STEPS):
+        stack.append(ret_step)
+    return stack
+
+
+def _sync_return_state(state: dict[str, Any], stack: list[int | str]) -> None:
+    state["return_stack"] = list(stack)
+    top = stack[-1] if stack else None
+    state["return_to_review"] = top == "review"
+    state["return_step"] = top if isinstance(top, int) else None
+
+
 def _advance_after_step(
     state: dict[str, Any],
     facts: dict[str, str],
@@ -706,32 +740,51 @@ def _advance_after_step(
     today: date | None = None,
 ) -> tuple[dict[str, Any], WizardTurnResult]:
     """Move state forward after completing or keeping a step."""
-    return_to_review = bool(state.get("return_to_review"))
-    return_step = state.get("return_step")
+    stack = _get_return_stack(state)
 
     state["facts"] = facts
     state["pending_article_suggestions"] = []
-    state["return_to_review"] = False
-    state["return_step"] = None
 
-    if return_to_review and has_required_facts(facts):
-        state["reviewing"] = True
-        state["step"] = len(WIZARD_STEPS)
-        msg = f"{prefix}\n\n" if prefix else ""
-        return state, WizardTurnResult(
-            handled=True,
-            assistant_message=msg + _review_prompt(facts, today=today),
-        )
+    if stack:
+        dest = stack.pop()
+        if dest == "review":
+            if has_required_facts(facts):
+                _sync_return_state(state, stack)
+                state["reviewing"] = True
+                state["step"] = len(WIZARD_STEPS)
+                msg = f"{prefix}\n\n" if prefix else ""
+                return state, WizardTurnResult(
+                    handled=True,
+                    assistant_message=msg + _review_prompt(facts, today=today),
+                )
+            _sync_return_state(state, [])
+            missing_idx = _first_missing_required_step(facts)
+            state["step"] = missing_idx
+            state["reviewing"] = False
+            return state, WizardTurnResult(
+                handled=True,
+                assistant_message=(
+                    "Required facts are missing for a draft. "
+                    + _step_prompt(missing_idx, facts)
+                ),
+            )
+        if isinstance(dest, int) and 0 <= dest < len(WIZARD_STEPS):
+            _sync_return_state(state, stack)
+            state["step"] = dest
+            state["reviewing"] = False
+            msg = f"{prefix}\n\n" if prefix else ""
+            return state, WizardTurnResult(
+                handled=True,
+                assistant_message=msg
+                + _step_prompt(
+                    dest,
+                    facts,
+                    return_to_review=bool(state.get("return_to_review")),
+                    return_step=state.get("return_step"),
+                ),
+            )
 
-    if isinstance(return_step, int) and 0 <= return_step < len(WIZARD_STEPS):
-        state["step"] = return_step
-        state["reviewing"] = False
-        msg = f"{prefix}\n\n" if prefix else ""
-        return state, WizardTurnResult(
-            handled=True,
-            assistant_message=msg + _step_prompt(return_step, facts),
-        )
-
+    _sync_return_state(state, [])
     next_step = current_step + 1
     state["step"] = next_step
 
@@ -774,6 +827,7 @@ def _handle_review_message(
         if not has_required_facts(facts):
             missing_idx = _first_missing_required_step(facts)
             state["reviewing"] = False
+            _sync_return_state(state, [])
             state["step"] = missing_idx
             return state, WizardTurnResult(
                 handled=True,
@@ -784,8 +838,7 @@ def _handle_review_message(
             )
         state["active"] = False
         state["reviewing"] = False
-        state["return_to_review"] = False
-        state["return_step"] = None
+        _sync_return_state(state, [])
         state["pending_article_suggestions"] = []
         state["step"] = len(WIZARD_STEPS)
         state["facts"] = facts
@@ -802,6 +855,7 @@ def _handle_review_message(
     if lower in BACK_COMMANDS:
         target = len(WIZARD_STEPS) - 1
         state["reviewing"] = False
+        _sync_return_state(state, [])
         state["step"] = target
         return state, WizardTurnResult(handled=True, assistant_message=_step_prompt(target, facts))
 
@@ -816,8 +870,7 @@ def _handle_review_message(
                 ),
             )
         state["reviewing"] = False
-        state["return_to_review"] = True
-        state["return_step"] = None
+        _sync_return_state(state, ["review"])
         state["pending_article_suggestions"] = []
         state["step"] = edit_idx
         return state, WizardTurnResult(
@@ -911,8 +964,7 @@ def process_wizard_message(
             state["active"] = False
             state["pending_draft"] = False
             state["reviewing"] = False
-            state["return_to_review"] = False
-            state["return_step"] = None
+            _sync_return_state(state, [])
             state["pending_article_suggestions"] = []
             return state, WizardTurnResult(
                 handled=True,
@@ -938,6 +990,9 @@ def process_wizard_message(
     if step >= len(WIZARD_STEPS):
         return state, WizardTurnResult(handled=False)
 
+    stack = _get_return_stack(state)
+    _sync_return_state(state, stack)
+
     if is_builder_kickoff(msg):
         return state, WizardTurnResult(
             handled=True,
@@ -951,16 +1006,24 @@ def process_wizard_message(
 
     if lower in BACK_COMMANDS:
         state["pending_article_suggestions"] = []
-        if state.get("return_to_review"):
-            state["return_to_review"] = False
-            state["reviewing"] = True
-            state["step"] = len(WIZARD_STEPS)
-            return state, WizardTurnResult(handled=True, assistant_message=_review_prompt(facts, today=today))
-        if isinstance(state.get("return_step"), int):
-            target = int(state["return_step"])
-            state["return_step"] = None
-            state["step"] = target
-            return state, WizardTurnResult(handled=True, assistant_message=_step_prompt(target, facts))
+        if stack:
+            dest = stack.pop()
+            _sync_return_state(state, stack)
+            if dest == "review":
+                state["reviewing"] = True
+                state["step"] = len(WIZARD_STEPS)
+                return state, WizardTurnResult(handled=True, assistant_message=_review_prompt(facts, today=today))
+            if isinstance(dest, int):
+                state["step"] = dest
+                return state, WizardTurnResult(
+                    handled=True,
+                    assistant_message=_step_prompt(
+                        dest,
+                        facts,
+                        return_to_review=bool(state.get("return_to_review")),
+                        return_step=state.get("return_step"),
+                    ),
+                )
         if step > 0:
             state["step"] = step - 1
             return state, WizardTurnResult(handled=True, assistant_message=_step_prompt(step - 1, facts))
@@ -980,8 +1043,9 @@ def process_wizard_message(
                 ),
             )
         state["pending_article_suggestions"] = []
-        if not state.get("return_to_review") and state.get("return_step") is None and edit_idx != step:
-            state["return_step"] = step
+        if edit_idx != step and (not stack or stack[-1] != step):
+            stack.append(step)
+        _sync_return_state(state, stack)
         state["step"] = edit_idx
         return state, WizardTurnResult(
             handled=True,
