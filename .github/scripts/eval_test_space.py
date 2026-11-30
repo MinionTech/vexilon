@@ -293,8 +293,11 @@ def _split_source_header(
     for match in DASH_SEPARATOR_RE.finditer(cleaned):
         prefix = cleaned[: match.start()].strip()
         suffix = cleaned[match.end() :].strip()
-        # Never strip a source-identifying 'Part NN' suffix onto a shorter alias.
-        if prefix and suffix and not PART_SUFFIX_RE.match(suffix) and _normalize_text(prefix) in all_valid:
+        # Never strip any source-identifying 'Part NN' suffix component onto a shorter alias.
+        has_part_component = any(
+            PART_SUFFIX_RE.match(seg.strip()) for seg in DASH_SEPARATOR_RE.split(suffix)
+        )
+        if prefix and suffix and not has_part_component and _normalize_text(prefix) in all_valid:
             best = (prefix, suffix)
     return best
 

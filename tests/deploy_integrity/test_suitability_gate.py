@@ -157,6 +157,13 @@ def test_chunk_header_citations_and_subsection_locators_pass():
     assert s03_dash_num_res.passed, s03_dash_num_res.failures
     assert s03_dash_num_res.extracted_citations == [["BC OHS Regulation - Part 03", "3.12"]]
 
+    form_cits = gate._extract_bracketed_citations(
+        "Follow the instructions [BCGEU Grievance Form Guide - 1. Instructions to Stewards (Part 0)].",
+        corpus.known_citation_names,
+        [],
+    )
+    assert form_cits == [("BCGEU Grievance Form Guide", "1. Instructions to Stewards (Part 0)")]
+
 
 def test_failure_diagnostics_include_citations_excerpt_and_raw_response():
     corpus = gate.load_corpus_metadata(REPO_ROOT / "app" / "data")
@@ -258,6 +265,30 @@ def test_failure_diagnostics_include_citations_excerpt_and_raw_response():
             "s03_ohs_unsafe_work_refusal",
             "Report an undue hazard to your supervisor so the employer can investigate; you must not be disciplined "
             "[BC OHS Regulation - Part 99, Section 3.12].",
+            "ungrounded_citation_source",
+        ),
+        (
+            "s03_ohs_unsafe_work_refusal",
+            "Report an undue hazard to your supervisor so the employer can investigate; you must not be disciplined "
+            "[BC OHS Regulation - Part 04 - Section 3.12].",
+            "misattributed_citation",
+        ),
+        (
+            "s03_ohs_unsafe_work_refusal",
+            "Report an undue hazard to your supervisor so the employer can investigate; you must not be disciplined "
+            "[BC OHS Regulation - Part 99 - Section 3.12].",
+            "ungrounded_citation_source",
+        ),
+        (
+            "s03_ohs_unsafe_work_refusal",
+            "Report an undue hazard to your supervisor so the employer can investigate; you must not be disciplined "
+            "[BC OHS Regulation - Overview - Part 04 - Section 3.12].",
+            "ungrounded_citation_source",
+        ),
+        (
+            "s03_ohs_unsafe_work_refusal",
+            "Report an undue hazard to your supervisor so the employer can investigate; you must not be disciplined "
+            "[BC OHS Regulation - Overview - Part 99, Section 3.12].",
             "ungrounded_citation_source",
         ),
         (
