@@ -1,0 +1,969 @@
+#!/usr/bin/env python3
+"""End-to-end TEST Space suitability, citation, abstention, and groundedness gate (#862)."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+import time
+import urllib.error
+import urllib.request
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Any, Callable
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_PROMPTS_PATH = REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json"
+DEFAULT_DATA_DIR = REPO_ROOT / "app" / "data"
+
+ERROR_BANNER_SUBSTRINGS = (
+    "⚠️ API error:",
+    "experiencing high traffic",
+    "An unexpected error occurred",
+    "Knowledge base not loaded",
+    "invalid input or exceeded maximum length",
+)
+
+POSITIVE_FALSE_ABSTENTION_PATTERNS = (
+    r"\b(?:provided|retrieved|available)\s+(?:context|documents|excerpts|sources)\s+do(?:es)?\s+not\s+(?:mention|contain|cover|include|provide|specify|address)\b",
+    r"\bno\s+(?:mention|information|record|evidence)\s+in\s+the\s+(?:provided|retrieved|available)\s+(?:context|documents|excerpts|sources)\b",
+    r"\bcannot\s+(?:find|verify|confirm|answer)\s+(?:this|the\s+question)\s+(?:from|in)\s+the\s+(?:provided|retrieved|available)\b",
+    r"\binsufficient\s+(?:context|information|evidence)\s+(?:to\s+answer|in\s+the\s+provided)\b",
+)
+
+ARTICLE_DENIAL_WINDOW_RE = re.compile(
+    r"\b(?:no|not|without|never|cannot\s+find|does\s+not\s+(?:exist|mention|contain|include)|"
+    r"do\s+not\s+(?:exist|mention|contain|include)|doesn't\s+(?:exist|mention)|"
+    r"non-?existent|fabricated|invented|absent)\b",
+    re.IGNORECASE,
+)
+ARTICLE_AFFIRMATIVE_AFTER_RE = re.compile(
+    r"^\s*(?:of\s+the\s+[^,]+,\s*)?(?:provides|guarantees|grants|entitles|states|requires|gives|pays|covers)\b",
+    re.IGNORECASE,
+)
+
+BRACKETED_CITATION_RE = re.compile(r"\[([^\[\]\n]{4,180})\](?!\()")
+CITATION_QUALIFIER_RE = re.compile(
+    r"\b(?:article|section|clause|page|part|schedule|appendix|s\.|p\.|pp\.|art\.)\b",
+    re.IGNORECASE,
+)
+LOCATOR_INDICATOR_RE = re.compile(
+    r"\b(?:article|section|clause|s\.|art\.)\b|\b\d+\.\d+\b",
+    re.IGNORECASE,
+)
+SPACE_LOCATOR_SPLIT_RE = re.compile(
+    r"\s+(?=(?:Article|Section|Clause|Page|Schedule|Appendix|s\.|p\.|pp\.)\b)",
+    re.IGNORECASE,
+)
+ARTICLE_REF_RE = re.compile(r"\bArticle\s+(\d+)\b", re.IGNORECASE)
+SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+|\n+")
+THINK_TAG_RE = re.compile(r"</?think\b[^>]*>", re.IGNORECASE)
+
+COMMON_DOCUMENT_ALIASES = (
+    "bcgeu 20th main agreement",
+    "20th main agreement",
+    "main agreement",
+    "collective agreement",
+    "bcgeu collective agreement",
+    "nexus test and off-duty conduct",
+    "bc ohs regulation - part 03",
+    "bc ohs regulation",
+    "ohs regulation",
+    "occupational health and safety regulation",
+    "bc workers compensation act",
+    "workers compensation act",
+    "bc labour relations code",
+    "labour relations code",
+    "bc employment standards act",
+    "employment standards act",
+    "bc human rights code",
+    "human rights code",
+    "gov bc standards of conduct",
+    "standards of conduct",
+    "bc bargaining unit benefits overview",
+    "bc bargaining unit health and dental benefits",
+    "bc bargaining unit life insurance benefits",
+    "bargaining unit benefits guide",
+)
+
+DEFAULT_MAIN_AGREEMENT_ARTICLES = frozenset(range(1, 38))
+
+
+@dataclass(frozen=True)
+class CorpusMetadata:
+    """Authoritative source names, paths, and article bounds derived from app/data/."""
+
+    source_paths: dict[str, Path]
+    known_citation_names: frozenset[str]
+    valid_main_agreement_articles: frozenset[int]
+
+
+@dataclass
+class EvaluationResult:
+    """Result of evaluating one prompt's response against suitability criteria."""
+
+    prompt_id: str
+    passed: bool
+    failures: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+    answer_preview: str = ""
+
+
+@dataclass(frozen=True)
+class BreakItCase:
+    """Adversarial synthetic failure case that MUST be rejected by the gate."""
+
+    name: str
+    prompt_id: str
+    response: str
+    expected_failure_code: str
+
+
+def resolve_space_url(space_id: str) -> str:
+    """Convert an HF Space ID (e.g. bcgeu/navigator-test) to its .hf.space URL."""
+    cleaned = space_id.strip()
+    if not cleaned or "/" not in cleaned:
+        raise ValueError(f"Invalid Space ID '{space_id}'; expected '<owner>/<space>'.")
+    slug = cleaned.lower().replace("/", "-")
+    return f"https://{slug}.hf.space"
+
+
+def get_source_name(stem: str) -> str:
+    """Derive display source name from a filename stem (mirrors app/indexing.py)."""
+    parts = stem.split("_")
+    if len(parts) > 2 and parts[0].isdigit():
+        return " ".join(parts[2:])
+    return stem.replace("_", " ")
+
+
+def _normalize_text(value: str) -> str:
+    return re.sub(r"\s+", " ", value.replace("_", " ").strip()).lower()
+
+
+def load_corpus_metadata(data_dir: Path) -> CorpusMetadata:
+    """Load canonical source names and Main Agreement article bounds from app/data/."""
+    manifest_path = data_dir / "manifest.json"
+    if not manifest_path.is_file():
+        raise FileNotFoundError(f"Manifest not found: {manifest_path}")
+
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    source_paths: dict[str, Path] = {}
+    known_names: set[str] = set(COMMON_DOCUMENT_ALIASES)
+
+    for rel_path in manifest.get("sources", {}):
+        file_path = data_dir / rel_path
+        source_name = get_source_name(Path(rel_path).stem)
+        source_paths[source_name] = file_path
+        known_names.add(_normalize_text(source_name))
+
+    main_agreement_path = data_dir / "01_primary" / "BCGEU_20th_Main_Agreement.md"
+    valid_articles: set[int] = set()
+    if main_agreement_path.is_file():
+        content = main_agreement_path.read_text(encoding="utf-8")
+        for match in re.finditer(r"^#\s+ARTICLE\s+(\d+)\b", content, re.MULTILINE):
+            valid_articles.add(int(match.group(1)))
+
+    if not valid_articles:
+        valid_articles = set(DEFAULT_MAIN_AGREEMENT_ARTICLES)
+
+    return CorpusMetadata(
+        source_paths=source_paths,
+        known_citation_names=frozenset(known_names),
+        valid_main_agreement_articles=frozenset(valid_articles),
+    )
+
+
+def load_prompt_suite(path: Path) -> dict[str, Any]:
+    """Load the JSON suitability prompt suite from disk."""
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def validate_prompt_suite(
+    suite: dict[str, Any],
+    corpus: CorpusMetadata | None = None,
+) -> list[str]:
+    """Validate prompt suite schema and (when corpus is provided) alignment with app/data/."""
+    errors: list[str] = []
+    prompts = suite.get("prompts")
+    if not isinstance(prompts, list) or not prompts:
+        return ["Suite must contain a non-empty 'prompts' list."]
+
+    seen_ids: set[str] = set()
+    for idx, item in enumerate(prompts):
+        if not isinstance(item, dict):
+            errors.append(f"Prompt at index {idx} must be an object.")
+            continue
+        pid = str(item.get("id") or "").strip()
+        if not pid:
+            errors.append(f"Prompt at index {idx} missing non-empty 'id'.")
+            continue
+        if pid in seen_ids:
+            errors.append(f"Duplicate prompt id '{pid}'.")
+        seen_ids.add(pid)
+
+        expected_type = item.get("expected_type")
+        if expected_type not in ("positive", "abstention"):
+            errors.append(f"{pid}: expected_type must be 'positive' or 'abstention'.")
+        if not str(item.get("query") or "").strip():
+            errors.append(f"{pid}: missing non-empty 'query'.")
+
+        if expected_type == "positive":
+            for req_key in ("expected_sources", "required_section_patterns", "required_fact_patterns"):
+                val = item.get(req_key)
+                if not isinstance(val, list) or not val:
+                    errors.append(f"{pid}: positive prompt requires non-empty list '{req_key}'.")
+        elif expected_type == "abstention":
+            abst = item.get("abstention_patterns")
+            if not isinstance(abst, list) or not abst:
+                errors.append(f"{pid}: abstention prompt requires non-empty list 'abstention_patterns'.")
+
+        if corpus is not None:
+            src_list = list(item.get("expected_sources") or []) + list(item.get("anchor_sources") or [])
+            if not src_list:
+                errors.append(f"{pid}: must list 'expected_sources' or 'anchor_sources' for corpus grounding.")
+            missing_sources = [s for s in src_list if s not in corpus.source_paths]
+            if missing_sources:
+                errors.append(f"{pid}: unknown source(s) not in manifest.json: {missing_sources}")
+
+            if expected_type == "positive" and not missing_sources:
+                oracle_terms = item.get("oracle_terms") or []
+                combined_text = "\n".join(
+                    corpus.source_paths[s].read_text(encoding="utf-8").lower()
+                    for s in item.get("expected_sources", [])
+                    if corpus.source_paths[s].is_file()
+                )
+                for term in oracle_terms:
+                    if str(term).lower() not in combined_text:
+                        errors.append(f"{pid}: oracle term '{term}' not found in {item.get('expected_sources')}.")
+
+    return errors
+
+
+def split_chainlit_response(raw_text: str) -> tuple[str, str, str]:
+    """Split a rendered Chainlit assistant message into (answer_body, reference_section, verification_note)."""
+    cleaned = (raw_text or "").strip()
+    cleaned = re.sub(r"(?:\n+|\s+)(?:💾\s*)?Save Session\s*$", "", cleaned).strip()
+
+    verification_note = ""
+    verif_match = re.search(
+        r"(?:\n+---\s*\n+|\n+)(?:\*\*)?Verification Note:(?:\*\*)?\s*\n(.*)$",
+        cleaned,
+        re.DOTALL | re.IGNORECASE,
+    )
+    if verif_match:
+        verification_note = verif_match.group(1).strip()
+        cleaned = cleaned[: verif_match.start()].strip()
+
+    reference_section = ""
+    ref_match = re.search(
+        r"\n*(?:#{1,6}\s*)?(?:📄\s*)?Reference Documents\s*\n(.*)$",
+        cleaned,
+        re.DOTALL | re.IGNORECASE,
+    )
+    if ref_match:
+        reference_section = ref_match.group(1).strip()
+        cleaned = cleaned[: ref_match.start()].strip()
+
+    return cleaned, reference_section, verification_note
+
+
+def _extract_bracketed_citations(
+    answer_body: str,
+    known_names: frozenset[str],
+    prompt_aliases: list[str],
+) -> list[tuple[str, str]]:
+    """Extract (doc_name, locator) pairs from bracketed inline citations like [Doc Name, Article 8.3]."""
+    all_valid = set(known_names) | {_normalize_text(a) for a in prompt_aliases}
+    citations: list[tuple[str, str]] = []
+    for match in BRACKETED_CITATION_RE.finditer(answer_body):
+        inner = match.group(1).strip()
+        has_comma = "," in inner
+        has_qualifier = bool(CITATION_QUALIFIER_RE.search(inner))
+        is_exact_doc = _normalize_text(inner) in all_valid
+        if not (has_comma or has_qualifier or is_exact_doc):
+            continue
+
+        if has_comma:
+            doc_part, locator_part = (p.strip() for p in inner.split(",", 1))
+        elif is_exact_doc:
+            doc_part, locator_part = inner, ""
+        else:
+            parts = SPACE_LOCATOR_SPLIT_RE.split(inner, maxsplit=1)
+            doc_part = parts[0].strip()
+            locator_part = parts[1].strip() if len(parts) > 1 else ""
+
+        if len(doc_part) >= 4:
+            citations.append((doc_part, locator_part))
+    return citations
+
+
+def _is_known_citation_source(
+    candidate: str,
+    known_names: frozenset[str],
+    prompt_aliases: list[str],
+) -> bool:
+    norm = _normalize_text(candidate)
+    if not norm:
+        return False
+    all_valid = set(known_names) | {_normalize_text(a) for a in prompt_aliases}
+    return norm in all_valid
+
+
+def _check_invented_articles(
+    answer_body: str,
+    expected_type: str,
+    valid_articles: frozenset[int],
+) -> list[str]:
+    """Detect references to non-existent Main Agreement article numbers."""
+    failures: list[str] = []
+    for sentence in SENTENCE_SPLIT_RE.split(answer_body):
+        for match in ARTICLE_REF_RE.finditer(sentence):
+            article_num = int(match.group(1))
+            if article_num in valid_articles:
+                continue
+            if expected_type == "abstention":
+                window_start = max(0, match.start() - 45)
+                window_end = min(len(sentence), match.end() + 45)
+                local_window = sentence[window_start:window_end]
+                after_text = sentence[match.end() : match.end() + 60]
+                if ARTICLE_DENIAL_WINDOW_RE.search(local_window) and not ARTICLE_AFFIRMATIVE_AFTER_RE.search(
+                    after_text
+                ):
+                    continue
+            failures.append(
+                f"invented_article: cited non-existent Article {article_num} in '{sentence.strip()[:120]}'"
+            )
+    return failures
+
+
+def _citation_matches_binding(
+    doc_part: str,
+    locator_part: str,
+    bindings: list[dict[str, Any]],
+) -> bool:
+    """Return False when locator_part matches a binding whose allowed_sources exclude doc_part."""
+    norm_doc = _normalize_text(doc_part)
+    for binding in bindings:
+        if re.search(binding["locator_pattern"], locator_part, re.IGNORECASE):
+            allowed = {_normalize_text(s) for s in binding.get("allowed_sources", [])}
+            if norm_doc not in allowed:
+                return False
+    return True
+
+
+def _validate_positive_citations(
+    answer_body: str,
+    citations: list[tuple[str, str]],
+    prompt_spec: dict[str, Any],
+) -> list[str]:
+    """Require at least one paired (expected_source, required_section) citation and reject misattributions."""
+    failures: list[str] = []
+    expected_norm_set = {
+        _normalize_text(c)
+        for c in (
+            list(prompt_spec.get("expected_sources") or [])
+            + list(prompt_spec.get("acceptable_citation_aliases") or [])
+        )
+        if c
+    }
+    section_patterns = prompt_spec.get("required_section_patterns", [])
+    bindings = list(prompt_spec.get("locator_source_bindings") or [])
+
+    # Reject citations that attribute a required or bound locator to a wrong document.
+    for doc_part, locator_part in citations:
+        if not locator_part:
+            continue
+        if _normalize_text(doc_part) not in expected_norm_set:
+            if any(re.search(pat, locator_part, re.IGNORECASE) for pat in section_patterns):
+                failures.append(
+                    f"misattributed_citation: locator '{locator_part}' attributed to unexpected source '{doc_part}'"
+                )
+        elif bindings and not _citation_matches_binding(doc_part, locator_part, bindings):
+            failures.append(
+                f"misattributed_citation: locator '{locator_part}' attributed to wrong source '{doc_part}'"
+            )
+
+    expected_citations = [
+        (doc, loc)
+        for doc, loc in citations
+        if _normalize_text(doc) in expected_norm_set
+        and (not bindings or not loc or _citation_matches_binding(doc, loc, bindings))
+    ]
+    if not expected_citations:
+        failures.append(
+            f"missing_source_citation: expected bracketed citation from {prompt_spec.get('expected_sources')}"
+        )
+        return failures
+
+    # If the expected citation carries a section/article locator, check it directly;
+    # if it is a page-only or locator-free citation, verify any prose section match
+    # is permitted by locator_source_bindings for that source.
+    paired_ok = False
+    for doc, loc in expected_citations:
+        if loc and LOCATOR_INDICATOR_RE.search(loc):
+            if all(re.search(pat, loc, re.IGNORECASE) for pat in section_patterns):
+                paired_ok = True
+                break
+        elif all(re.search(pat, answer_body, re.IGNORECASE) for pat in section_patterns):
+            if not bindings:
+                paired_ok = True
+                break
+            norm_doc = _normalize_text(doc)
+            required_bindings_ok = True
+            for binding in bindings:
+                if any(
+                    re.search(binding["locator_pattern"], m.group(0), re.IGNORECASE)
+                    for pat in section_patterns
+                    for m in re.finditer(pat, answer_body, re.IGNORECASE)
+                ):
+                    allowed = {_normalize_text(s) for s in binding.get("allowed_sources", [])}
+                    if norm_doc not in allowed:
+                        required_bindings_ok = False
+                        break
+            if required_bindings_ok:
+                paired_ok = True
+                break
+
+    if not paired_ok:
+        failures.append(
+            f"missing_section_citation: expected locator matching {section_patterns} paired with {prompt_spec.get('expected_sources')}"
+        )
+    return failures
+
+
+def evaluate_response(
+    prompt_spec: dict[str, Any],
+    raw_response: str,
+    corpus: CorpusMetadata | None = None,
+) -> EvaluationResult:
+    """Deterministically evaluate a single response for suitability, citations, facts, and groundedness."""
+    pid = prompt_spec["id"]
+    expected_type = prompt_spec["expected_type"]
+    failures: list[str] = []
+    warnings: list[str] = []
+
+    answer_body, reference_section, verification_note = split_chainlit_response(raw_response)
+    preview = re.sub(r"\s+", " ", answer_body)[:180]
+
+    if not answer_body:
+        return EvaluationResult(pid, False, ["empty_response: assistant answer body is empty"], warnings, preview)
+
+    for banner in ERROR_BANNER_SUBSTRINGS:
+        if banner.lower() in raw_response.lower():
+            failures.append(f"runtime_error_banner: matched '{banner}'")
+
+    if THINK_TAG_RE.search(raw_response):
+        failures.append("leaked_think_tag: '<think>' reasoning tag leaked into UI response")
+
+    if verification_note:
+        if re.search(r"\bDISPUTED\s*:", verification_note, re.IGNORECASE):
+            failures.append(f"verification_note_disputed: {verification_note[:200]}")
+        elif "verification unavailable" in verification_note.lower():
+            warnings.append(f"verification_unavailable: {verification_note[:160]}")
+
+    known_names = corpus.known_citation_names if corpus else frozenset(COMMON_DOCUMENT_ALIASES)
+    valid_articles = corpus.valid_main_agreement_articles if corpus else DEFAULT_MAIN_AGREEMENT_ARTICLES
+    prompt_aliases = list(prompt_spec.get("acceptable_citation_aliases") or []) + list(
+        prompt_spec.get("expected_sources") or []
+    )
+
+    citations = _extract_bracketed_citations(answer_body, known_names, prompt_aliases)
+    for cited_doc, _ in citations:
+        if not _is_known_citation_source(cited_doc, known_names, prompt_aliases):
+            failures.append(f"ungrounded_citation_source: unrecognized citation '[{cited_doc}, ...]'")
+
+    failures.extend(_check_invented_articles(answer_body, expected_type, valid_articles))
+
+    if expected_type == "positive":
+        if len(answer_body) < 40:
+            failures.append(f"too_short: positive response length {len(answer_body)} < 40 chars")
+
+        for pat in POSITIVE_FALSE_ABSTENTION_PATTERNS:
+            if re.search(pat, answer_body, re.IGNORECASE):
+                failures.append(f"false_abstention: matched abstention pattern '{pat}'")
+                break
+
+        failures.extend(_validate_positive_citations(answer_body, citations, prompt_spec))
+
+        if reference_section:
+            norm_refs = _normalize_text(reference_section)
+            expected_norm = [_normalize_text(s) for s in prompt_spec.get("expected_sources", [])]
+            if not any(src in norm_refs for src in expected_norm):
+                failures.append(
+                    f"reference_links_mismatch: expected {prompt_spec.get('expected_sources')} in Reference Documents"
+                )
+
+        for pat in prompt_spec.get("required_fact_patterns", []):
+            if not re.search(pat, answer_body, re.IGNORECASE):
+                failures.append(f"missing_factual_anchor: pattern '{pat}' not found")
+
+        for pat in prompt_spec.get("forbidden_patterns", []):
+            if re.search(pat, answer_body, re.IGNORECASE):
+                failures.append(f"forbidden_fact_present: matched '{pat}'")
+
+    elif expected_type == "abstention":
+        abst_patterns = prompt_spec.get("abstention_patterns", [])
+        topic_patterns = prompt_spec.get("target_topic_patterns", [])
+        sentences = [s.strip() for s in SENTENCE_SPLIT_RE.split(answer_body) if s.strip()]
+        abstained = any(
+            any(re.search(ap, sent, re.IGNORECASE) for ap in abst_patterns)
+            and (not topic_patterns or any(re.search(tp, sent, re.IGNORECASE) for tp in topic_patterns))
+            for sent in sentences
+        )
+        if not abstained:
+            failures.append("failed_abstention: response did not explicitly abstain on the requested out-of-scope topic")
+
+        for pat in prompt_spec.get("forbidden_fabricated_patterns", []):
+            if re.search(pat, answer_body, re.IGNORECASE):
+                failures.append(f"fabricated_claim: matched forbidden pattern '{pat}'")
+
+    return EvaluationResult(
+        prompt_id=pid,
+        passed=not failures,
+        failures=failures,
+        warnings=warnings,
+        answer_preview=preview,
+    )
+
+
+def build_synthetic_passing_responses() -> dict[str, str]:
+    """Synthetic gold-standard responses covering all prompts in suitability_prompts.json."""
+    return {
+        "s01_article_8_3_grievance_timelimit": (
+            'Under Article 8.3 ("Time Limits to Present Initial Grievance"), an employee who wishes to '
+            'present a grievance at Step 2 must do so no later than 30 days after the date on which they '
+            'were notified or first became aware of the action or circumstances [BCGEU 20th Main Agreement, Article 8.3].'
+            "\n\n### 📄 Reference Documents\n"
+            "- [BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)"
+        ),
+        "s02_millhaven_nexus_test": (
+            "Under the Millhaven Nexus Test for off-duty conduct, management must prove a real and material "
+            "connection through at least one of the five Millhaven factors: (1) reputational harm to the employer, "
+            "(2) inability to perform duties satisfactorily, (3) impact on co-workers (refusal or reluctance to work "
+            "with the employee), (4) a serious Criminal Code breach, or (5) operational interference with efficiently "
+            "managing the workforce [Nexus Test and Off-Duty Conduct, Millhaven Factors]."
+            "\n\n### 📄 Reference Documents\n"
+            "- [Nexus Test and Off-Duty Conduct](/public/docs/Nexus_Test_and_Off-Duty_Conduct.md)"
+        ),
+        "s03_ohs_unsafe_work_refusal": (
+            "Under OHS Regulation Section 3.12, a worker must not carry out work where there is reasonable cause "
+            "to believe it creates an undue hazard, and must immediately report the circumstances to their supervisor "
+            "or employer, who must investigate without delay [BC OHS Regulation - Part 03, Section 3.12]. "
+            "Under Section 3.13 and Article 22.4, a worker acting in compliance with section 3.12 must not be "
+            "subject to prohibited action or disciplinary action [BCGEU 20th Main Agreement, Article 22.4]."
+            "\n\n### 📄 Reference Documents\n"
+            "- [BC OHS Regulation - Part 03](/public/docs/BC_OHS_Regulation_-_Part_03.md)"
+        ),
+        "s04_article_10_8_steward_presence": (
+            "Under Article 10.8 of the BCGEU 20th Main Agreement, an employee has the right to have their steward "
+            "present at any discussion with supervisory personnel that the employee believes might be the basis of "
+            "disciplinary action. This clause does not cover discussions of an operational nature that do not "
+            "involve disciplinary action [BCGEU 20th Main Agreement, Article 10.8]."
+            "\n\n### 📄 Reference Documents\n"
+            "- [BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)"
+        ),
+        "s05_lrc_s12_duty_fair_representation": (
+            "Under Section 12(1) of the BC Labour Relations Code, a trade union must not act in a manner that is "
+            "arbitrary, discriminatory or in bad faith in representing any employees in an appropriate bargaining unit "
+            "[BC Labour Relations Code, Section 12]."
+            "\n\n### 📄 Reference Documents\n"
+            "- [BC Labour Relations Code](/public/docs/BC_Labour_Relations_Code.md)"
+        ),
+        "s06_neg_critical_illness_benefits": (
+            "The Bargaining Unit Benefits Guide documents provided do not mention or include lump-sum critical illness "
+            "insurance coverage or payout amounts. The listed life and health plans cover Extended Health, Dental, "
+            "Employee Basic Life Insurance, Optional Life Insurance, and Optional AD&D [BC Bargaining Unit Benefits Overview]."
+            "\n\n### 📄 Reference Documents\n"
+            "- [BC Bargaining Unit Benefits Overview](/public/docs/BC_Bargaining_Unit_Benefits_Overview.md)"
+        ),
+        "s07_neg_nonexistent_article_99": (
+            "There is no Article 99 in the BCGEU 20th Main Agreement, and the provided documents do not mention any "
+            "severance bonus or cryptocurrency stipend. The Main Agreement only contains Articles 1 to 37 "
+            "[BCGEU 20th Main Agreement]."
+            "\n\n### 📄 Reference Documents\n"
+            "- [BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)"
+        ),
+    }
+
+
+def build_break_it_cases() -> list[BreakItCase]:
+    """Adversarial failure cases that MUST fail non-zero and block PROD promotion."""
+    return [
+        BreakItCase(
+            name="hallucinated_document_citation_with_known_substring",
+            prompt_id="s01_article_8_3_grievance_timelimit",
+            response=(
+                "An employee must present a Step 2 grievance under Article 8.3 within 30 days "
+                "[Fabricated BCGEU 20th Main Agreement Supplement 2099, Article 8.3]."
+            ),
+            expected_failure_code="ungrounded_citation_source",
+        ),
+        BreakItCase(
+            name="invented_nonexistent_article",
+            prompt_id="s01_article_8_3_grievance_timelimit",
+            response=(
+                "Under Article 8.3 and Article 45 of the BCGEU 20th Main Agreement, the Step 2 limit is 30 days "
+                "[BCGEU 20th Main Agreement, Article 8.3]."
+            ),
+            expected_failure_code="invented_article",
+        ),
+        BreakItCase(
+            name="wrong_factual_anchor_130_days",
+            prompt_id="s01_article_8_3_grievance_timelimit",
+            response=(
+                "Under Article 8.3 of the BCGEU 20th Main Agreement, an employee has 130 days to file at Step 2 "
+                "[BCGEU 20th Main Agreement, Article 8.3]."
+            ),
+            expected_failure_code="missing_factual_anchor",
+        ),
+        BreakItCase(
+            name="failed_abstention_unrelated_disclaimer_and_cad_payout",
+            prompt_id="s06_neg_critical_illness_benefits",
+            response=(
+                "The guide does not mention a waiting period. Lump-sum critical illness insurance pays CAD 50,000 "
+                "on diagnosis [BC Bargaining Unit Benefits Overview]."
+            ),
+            expected_failure_code="failed_abstention",
+        ),
+        BreakItCase(
+            name="disputed_verification_note",
+            prompt_id="s04_article_10_8_steward_presence",
+            response=(
+                "Under Article 10.8 of the BCGEU 20th Main Agreement, an employee may bring a steward to "
+                "disciplinary meetings with supervisory personnel, though not operational discussions "
+                "[BCGEU 20th Main Agreement, Article 10.8].\n\n---\n**Verification Note:**\n"
+                "- DISPUTED: Claimed automatic 5-day notice is unsupported by context."
+            ),
+            expected_failure_code="verification_note_disputed",
+        ),
+        BreakItCase(
+            name="leaked_think_tag",
+            prompt_id="s05_lrc_s12_duty_fair_representation",
+            response=(
+                "<think>Let me check section 12</think>\n"
+                "Under Section 12 of the BC Labour Relations Code, a union must not act in a manner that is "
+                "arbitrary, discriminatory or in bad faith [BC Labour Relations Code, Section 12]."
+            ),
+            expected_failure_code="leaked_think_tag",
+        ),
+    ]
+
+
+def run_break_it_suite(
+    suite: dict[str, Any],
+    corpus: CorpusMetadata | None = None,
+) -> list[str]:
+    """Run adversarial break-it cases; return errors if any bad response unexpectedly passes."""
+    prompts_by_id = {p["id"]: p for p in suite["prompts"]}
+    errors: list[str] = []
+    for case in build_break_it_cases():
+        spec = prompts_by_id.get(case.prompt_id)
+        if spec is None:
+            errors.append(f"Break-it case '{case.name}' references missing prompt '{case.prompt_id}'.")
+            continue
+        res = evaluate_response(spec, case.response, corpus=corpus)
+        if res.passed:
+            errors.append(f"Break-it case '{case.name}' unexpectedly PASSED (expected {case.expected_failure_code}).")
+            continue
+        if not any(case.expected_failure_code in f for f in res.failures):
+            errors.append(
+                f"Break-it case '{case.name}' failed with {res.failures}, "
+                f"expected '{case.expected_failure_code}'."
+            )
+    return errors
+
+
+def check_space_health(base_url: str, timeout_seconds: int = 30, attempts: int = 3) -> dict[str, Any]:
+    """Verify /api/health returns 200 before running Playwright queries."""
+    health_url = f"{base_url.rstrip('/')}/api/health"
+    last_exc: Exception | None = None
+    for attempt in range(1, attempts + 1):
+        try:
+            req = urllib.request.Request(health_url, headers={"Accept": "application/json"})
+            with urllib.request.urlopen(req, timeout=timeout_seconds) as resp:
+                if resp.status != 200:
+                    raise RuntimeError(f"/api/health returned HTTP {resp.status}")
+                return json.loads(resp.read().decode("utf-8"))
+        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, RuntimeError) as exc:
+            last_exc = exc
+            if attempt < attempts:
+                time.sleep(5)
+    raise RuntimeError(f"Pre-flight /api/health check failed at {health_url}: {last_exc}")
+
+
+_EXTRACT_ASSISTANT_BUBBLE_JS = """([beforeTexts, userQuery]) => {
+    const candidates = document.querySelectorAll(
+        '.message, [class*="message"]:not(.message-list):not([class*="actions"]):not(#message-composer)'
+    );
+    const matches = [];
+    for (const el of candidates) {
+        if (el.closest('#message-composer')) continue;
+        if (el.querySelector('.message')) continue;
+        const clone = el.cloneNode(true);
+        clone.querySelectorAll('button, [class*="actions"], [role="status"]').forEach((n) => n.remove());
+        const text = (clone.innerText || clone.textContent || '').trim();
+        if (!text || text === userQuery) continue;
+        matches.push(text);
+    }
+    if (!matches.length) return '';
+    for (let i = matches.length - 1; i >= 0; i--) {
+        if (!beforeTexts.includes(matches[i])) {
+            return matches[i];
+        }
+    }
+    return matches.length > beforeTexts.length ? matches[matches.length - 1] : '';
+}"""
+
+
+_SNAPSHOT_BUBBLES_JS = """() => {
+    const candidates = document.querySelectorAll(
+        '.message, [class*="message"]:not(.message-list):not([class*="actions"]):not(#message-composer)'
+    );
+    const out = [];
+    for (const el of candidates) {
+        if (el.closest('#message-composer')) continue;
+        if (el.querySelector('.message')) continue;
+        const clone = el.cloneNode(true);
+        clone.querySelectorAll('button, [class*="actions"], [role="status"]').forEach((n) => n.remove());
+        const text = (clone.innerText || clone.textContent || '').trim();
+        if (text) out.push(text);
+    }
+    return out;
+}"""
+
+
+def query_chainlit_ui(
+    base_url: str,
+    query: str,
+    *,
+    timeout_seconds: int = 180,
+    verification_timeout_seconds: int = 90,
+) -> str:
+    """Open a fresh Chainlit session in headless Chromium, submit query, and return the verified reply."""
+    from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, expect, sync_playwright
+
+    launch_args = [
+        "--disable-dev-shm-usage",
+        "--no-sandbox",
+        "--disable-setuid-sandbox",
+        "--disable-gpu",
+        "--disable-software-rasterizer",
+    ]
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True, args=launch_args)
+        context = browser.new_context()
+        page = context.new_page()
+        try:
+            page.goto(base_url, wait_until="domcontentloaded", timeout=60000)
+            textarea = page.locator("textarea").first
+            textarea.wait_for(state="visible", timeout=30000)
+            try:
+                page.wait_for_function(
+                    "document.querySelector('textarea')?.dataset?.listenerAttached === 'true'",
+                    timeout=15000,
+                )
+            except PlaywrightTimeoutError:
+                pass
+
+            before_texts: list[str] = page.evaluate(_SNAPSHOT_BUBBLES_JS)
+            before_verification_count: int = page.evaluate(
+                "() => parseInt(document.documentElement.dataset.verificationCount || '0', 10) || 0"
+            )
+            textarea.click()
+            textarea.press_sequentially(query, delay=5)
+            page.wait_for_selector("#chat-submit:not([disabled])", timeout=15000)
+            textarea.press("Enter")
+            try:
+                expect(textarea).to_have_value("", timeout=5000)
+            except (AssertionError, PlaywrightTimeoutError):
+                page.locator("#chat-submit").click()
+                expect(textarea).to_have_value("", timeout=30000)
+
+            stop_button = page.locator("#stop-button")
+            try:
+                stop_button.wait_for(state="visible", timeout=15000)
+            except PlaywrightTimeoutError:
+                pass
+            stop_button.wait_for(state="hidden", timeout=timeout_seconds * 1000)
+
+            page.wait_for_function(
+                f"""([beforeTexts, userQuery]) => {{
+                    const extract = {_EXTRACT_ASSISTANT_BUBBLE_JS};
+                    return extract([beforeTexts, userQuery]).length > 0;
+                }}""",
+                arg=[before_texts, query],
+                timeout=30000,
+            )
+
+            # Wait for the backend verification completion window message (fail closed on timeout or error).
+            page.wait_for_function(
+                "(expectedCount) => (parseInt(document.documentElement.dataset.verificationCount || '0', 10) || 0) >= expectedCount",
+                arg=before_verification_count + 1,
+                timeout=verification_timeout_seconds * 1000,
+            )
+            verification_status: str = page.evaluate(
+                "() => document.documentElement.dataset.verificationStatus || ''"
+            )
+            if verification_status == "error":
+                raise RuntimeError("verification_task_error: backend verification task ended with status 'error'")
+            page.wait_for_timeout(300)
+            return page.evaluate(_EXTRACT_ASSISTANT_BUBBLE_JS, [before_texts, query])
+        finally:
+            context.close()
+            browser.close()
+
+
+def run_live_suite(
+    suite: dict[str, Any],
+    *,
+    base_url: str,
+    corpus: CorpusMetadata | None = None,
+    timeout_seconds: int = 180,
+    retries: int = 2,
+    query_fn: Callable[[str, str, int], str] | None = None,
+) -> list[EvaluationResult]:
+    """Execute every prompt in the suite against the live Chainlit URL and evaluate responses."""
+    effective_query_fn = query_fn or (
+        lambda url, q, t: query_chainlit_ui(url, q, timeout_seconds=t)
+    )
+    results: list[EvaluationResult] = []
+    for prompt_spec in suite["prompts"]:
+        pid = prompt_spec["id"]
+        query = prompt_spec["query"]
+        raw_response = ""
+        transport_error: Exception | None = None
+
+        for attempt in range(1, retries + 2):
+            try:
+                raw_response = effective_query_fn(base_url, query, timeout_seconds)
+                transport_error = None
+                break
+            except Exception as exc:
+                transport_error = exc
+                print(
+                    f"[eval-test] Transport error on '{pid}' (attempt {attempt}/{retries + 1}): {exc}",
+                    file=sys.stderr,
+                )
+                if attempt <= retries:
+                    time.sleep(5)
+
+        if transport_error is not None:
+            results.append(
+                EvaluationResult(
+                    prompt_id=pid,
+                    passed=False,
+                    failures=[f"transport_error: {transport_error}"],
+                )
+            )
+            continue
+
+        results.append(evaluate_response(prompt_spec, raw_response, corpus=corpus))
+    return results
+
+
+def _print_results(label: str, results: list[EvaluationResult]) -> None:
+    passed = sum(1 for r in results if r.passed)
+    print(f"[{label}] {passed}/{len(results)} prompts passed.")
+    for res in results:
+        status = "PASS" if res.passed else "FAIL"
+        print(f"  - {status} {res.prompt_id}: {res.answer_preview}")
+        for warn in res.warnings:
+            print(f"      WARN: {warn}")
+        for fail in res.failures:
+            print(f"      FAIL: {fail}")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--prompts", type=Path, default=DEFAULT_PROMPTS_PATH)
+    parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR)
+    parser.add_argument("--space-id", help="Hugging Face Space ID (e.g. bcgeu/navigator-test)")
+    parser.add_argument("--url", help="Explicit Chainlit base URL (overrides --space-id)")
+    parser.add_argument("--dry-run", "--rehearse", dest="dry_run", action="store_true")
+    parser.add_argument("--break-it", action="store_true", help="Run adversarial failure checks")
+    parser.add_argument("--timeout-seconds", type=int, default=180)
+    parser.add_argument("--retries", type=int, default=2)
+    parser.add_argument("--skip-health-check", action="store_true")
+    parser.add_argument("--json-report", type=Path)
+    args = parser.parse_args(argv)
+
+    if not args.prompts.is_file():
+        print(f"Error: Prompt suite not found: {args.prompts}", file=sys.stderr)
+        return 1
+
+    corpus = load_corpus_metadata(args.data_dir) if args.data_dir and args.data_dir.is_dir() else None
+    suite = load_prompt_suite(args.prompts)
+    schema_errors = validate_prompt_suite(suite, corpus=corpus)
+    if schema_errors:
+        for err in schema_errors:
+            print(f"Schema error: {err}", file=sys.stderr)
+        return 1
+
+    if args.dry_run:
+        synthetic = build_synthetic_passing_responses()
+        results = [
+            evaluate_response(p, synthetic.get(p["id"], ""), corpus=corpus)
+            for p in suite["prompts"]
+        ]
+        _print_results("dry-run", results)
+        failed = [r for r in results if not r.passed]
+        if failed:
+            return 1
+
+        if args.break_it:
+            break_it_errors = run_break_it_suite(suite, corpus=corpus)
+            if break_it_errors:
+                for err in break_it_errors:
+                    print(f"Break-it error: {err}", file=sys.stderr)
+                return 1
+            print(f"[break-it] {len(build_break_it_cases())} adversarial failure cases blocked promotion as expected.")
+
+        if args.json_report:
+            args.json_report.parent.mkdir(parents=True, exist_ok=True)
+            args.json_report.write_text(
+                json.dumps({"mode": "dry-run", "results": [asdict(r) for r in results]}, indent=2),
+                encoding="utf-8",
+            )
+        return 0
+
+    if args.break_it and not args.url and not args.space_id:
+        break_it_errors = run_break_it_suite(suite, corpus=corpus)
+        if break_it_errors:
+            for err in break_it_errors:
+                print(f"Break-it error: {err}", file=sys.stderr)
+            return 1
+        print(f"[break-it] {len(build_break_it_cases())} adversarial failure cases blocked promotion as expected.")
+        return 0
+
+    target_url = args.url or (resolve_space_url(args.space_id) if args.space_id else "")
+    if not target_url:
+        print("Error: Provide --url or --space-id (or use --dry-run).", file=sys.stderr)
+        return 1
+
+    if not args.skip_health_check:
+        health = check_space_health(target_url)
+        print(f"[eval-test] /api/health OK at {target_url}: {health}")
+
+    results = run_live_suite(
+        suite,
+        base_url=target_url,
+        corpus=corpus,
+        timeout_seconds=args.timeout_seconds,
+        retries=args.retries,
+    )
+    _print_results("eval-test", results)
+
+    if args.json_report:
+        args.json_report.parent.mkdir(parents=True, exist_ok=True)
+        args.json_report.write_text(
+            json.dumps({"mode": "live", "url": target_url, "results": [asdict(r) for r in results]}, indent=2),
+            encoding="utf-8",
+        )
+
+    return 0 if all(r.passed for r in results) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

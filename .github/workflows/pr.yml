@@ -29,6 +29,7 @@ jobs:
       container: ${{ steps.diff.outputs.container }}
       image: ${{ steps.diff.outputs.image }}
       analysis: ${{ steps.diff.outputs.analysis }}
+      suitability: ${{ steps.diff.outputs.suitability }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -61,6 +62,12 @@ jobs:
               - .github/**
               - '!app/data/**'
               - '!app/public/**'
+            suitability:
+              - .github/workflows/merge.yml
+              - .github/workflows/pr.yml
+              - .github/scripts/eval_test_space.py
+              - .github/scripts/requirements-eval-test.txt
+              - app/tests/integration/suitability_prompts.json
 
   actionlint:
     name: Lint Workflows
@@ -346,6 +353,31 @@ jobs:
       security-events: write
     uses: ./.github/workflows/reusable-analysis.yml
 
+  rehearse-eval-test:
+    name: Rehearse TEST Suitability Gate
+    needs: check
+    if: needs.check.outputs.suitability == 'true'
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+
+      - name: Rehearse TEST Suitability Gate (Dry-Run & Break-It)
+        run: |
+          python .github/scripts/eval_test_space.py \
+            --prompts app/tests/integration/suitability_prompts.json \
+            --data-dir app/data \
+            --dry-run \
+            --break-it
+
   # ==========================================================================
   # WARNING: This job acts as the required merge gate for this workflow.
   # If you add a new job to this workflow, you MUST add its ID to the 'needs'
@@ -353,7 +385,7 @@ jobs:
   # ==========================================================================
   results:
     name: PR Results
-    needs: [check, actionlint, prepare-tests, test-unit, analysis, build, test-integration-model, test-integration-app, test-ui-e2e, validate-cache]
+    needs: [check, actionlint, prepare-tests, test-unit, analysis, build, test-integration-model, test-integration-app, test-ui-e2e, validate-cache, rehearse-eval-test]
     if: always()
     runs-on: ubuntu-slim
     timeout-minutes: 1

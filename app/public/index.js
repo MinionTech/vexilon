@@ -566,6 +566,20 @@
         window.postMessage({ type: "vexilon_client_id", clientId }, window.location.origin);
     }
 
+    // ── Background verification completion signal ───────────────────────────
+    // Increments dataset.verificationCount when the backend finishes (or skips)
+    // trigger_verification_task so automated gates can wait deterministically.
+    window.addEventListener("message", (event) => {
+        if (event.source !== window || event.origin !== window.location.origin) {
+            return;
+        }
+        if (event.data && event.data.type === "vexilon_verification_done") {
+            const prev = parseInt(document.documentElement.dataset.verificationCount || "0", 10) || 0;
+            document.documentElement.dataset.verificationStatus = String(event.data.status || "unknown");
+            document.documentElement.dataset.verificationCount = String(prev + 1);
+        }
+    });
+
     // Retry briefly in case Chainlit's window-message listener hasn't
     // mounted yet on first paint.
     postClientId();
