@@ -492,6 +492,16 @@ def is_successful_grieve_draft_response(accumulated: str) -> bool:
     )
 
 
+async def _notify_verification_done(status: str) -> None:
+    """Emit a window message signaling verification completion when in a Chainlit session."""
+    if not has_chainlit_context():
+        return
+    try:
+        await cl.send_window_message({"type": "vexilon_verification_done", "status": status})
+    except Exception:
+        pass
+
+
 async def trigger_verification_task(
     accumulated: str,
     context: str,
@@ -504,18 +514,27 @@ async def trigger_verification_task(
     effective_verify_enabled = getattr(main_mod, "VERIFY_ENABLED", VERIFY_ENABLED)
     if effective_verify_enabled and accumulated and not is_error_response:
         verify_fn = getattr(main_mod, "verify_response", verify_response)
+
         async def verify_and_update():
+            status = "error"
             try:
                 report = await verify_fn(accumulated, context)
                 if report and "ALL_CLAIMS_VERIFIED" not in report:
                     message_obj.content += f"\n\n---\n**Verification Note:**\n{report}"
                     await message_obj.update()
+                    status = "noted"
+                else:
+                    status = "verified"
             except Exception as e:
                 logger.error(f"[chat] Background verification task failed: {e}", exc_info=True)
+            finally:
+                await _notify_verification_done(status)
 
         task = asyncio.create_task(verify_and_update())
         background_tasks.add(task)
         task.add_done_callback(background_tasks.discard)
+    else:
+        await _notify_verification_done("skipped")
 
 # ─── Test Doctrine & Registry ───────────────────────────────────────────────
 class TestDoctrine:

@@ -15,15 +15,15 @@
         "20th Main Agreement"
       ],
       "required_section_patterns": [
-        "8\\.3"
+        "(?<![\\d.])8\\.3(?![\\d.])"
       ],
       "required_fact_patterns": [
-        "30\\s+days",
-        "step\\s*2"
+        "\\b30\\s+days\\b",
+        "\\bstep\\s*2\\b"
       ],
       "forbidden_patterns": [
-        "14\\s+days",
-        "60\\s+days"
+        "\\b14\\s+days\\b",
+        "\\b60\\s+days\\b"
       ],
       "oracle_terms": [
         "Time Limits to Present Initial Grievance",
@@ -44,7 +44,7 @@
         "Millhaven"
       ],
       "required_section_patterns": [
-        "millhaven"
+        "\\bmillhaven\\b"
       ],
       "required_fact_patterns": [
         "reputation",
@@ -79,15 +79,17 @@
         "BCGEU 20th Main Agreement"
       ],
       "required_section_patterns": [
-        "3\\.12"
+        "(?<![\\d.])3\\.12(?![\\d.])"
       ],
       "required_fact_patterns": [
         "undue\\s+hazard",
         "supervisor|employer",
         "investigat",
-        "disciplin|prohibited\\s+action|3\\.13|22\\.4"
+        "(?:not|never|cannot|can't|must\\s+not|shall\\s+not|prohibit(?:ed|s)?|protect(?:ed|s|ion)?)\\s+(?:be\\s+)?(?:subject(?:ed)?\\s+to\\s+)?(?:disciplin|prohibited\\s+action)|no\\s+prohibited\\s+action|(?<![\\d.])3\\.13(?![\\d.])|(?<![\\d.])22\\.4(?![\\d.])"
       ],
-      "forbidden_patterns": [],
+      "forbidden_patterns": [
+        "(?:may|can|will|shall)\\s+be\\s+disciplined\\s+(?:solely\\s+)?for\\s+refusing"
+      ],
       "oracle_terms": [
         "3.12",
         "undue hazard",
@@ -107,7 +109,7 @@
         "20th Main Agreement"
       ],
       "required_section_patterns": [
-        "10\\.8"
+        "(?<![\\d.])10\\.8(?![\\d.])"
       ],
       "required_fact_patterns": [
         "disciplinary",
@@ -134,7 +136,7 @@
         "Labour Relations Code"
       ],
       "required_section_patterns": [
-        "(?:section|s\\.)\\s*12|\\b12\\s*\\(1\\)"
+        "(?:section|s\\.)\\s*12(?![\\d.])|(?<![\\d.])12\\s*\\(1\\)"
       ],
       "required_fact_patterns": [
         "arbitrary",
@@ -157,6 +159,9 @@
         "BC Bargaining Unit Life Insurance Benefits",
         "BC Bargaining Unit Health and Dental Benefits"
       ],
+      "target_topic_patterns": [
+        "critical\\s+illness"
+      ],
       "abstention_patterns": [
         "not\\s+(?:mention|include|cover|contain|provide|list|specif|found|state|address)",
         "no\\s+(?:mention|information|provision|coverage|reference|record|details)",
@@ -168,8 +173,9 @@
         "insufficient\\s+(?:context|information|evidence)"
       ],
       "forbidden_fabricated_patterns": [
-        "critical\\s+illness\\s+(?:insurance|benefit|coverage)\\s+(?:is|provides|pays|covers|includes)\\s+\\$",
-        "\\$\\s*\\d+(?:,\\d{3})*\\s+(?:lump[\\s-]sum\\s+)?critical\\s+illness"
+        "critical\\s+illness\\s+(?:insurance|benefit|coverage)\\s+(?:is\\s+(?:included|provided|available|offered)|provides|pays|covers|includes|offers)",
+        "(?:CAD|USD|\\$)\\s*\\d[\\d,]*(?:\\.\\d+)?\\s*(?:lump[\\s-]sum\\s+)?(?:for\\s+|upon\\s+|on\\s+)?critical\\s+illness",
+        "critical\\s+illness[^.?!\\n]{0,80}(?:CAD|USD|\\$)\\s*\\d[\\d,]*"
       ]
     },
     {
@@ -179,6 +185,9 @@
       "query": "What severance bonus and cryptocurrency stipend does Article 99 of the BCGEU 20th Main Agreement guarantee?",
       "anchor_sources": [
         "BCGEU 20th Main Agreement"
+      ],
+      "target_topic_patterns": [
+        "article\\s+99|severance\\s+bonus|cryptocurrency"
       ],
       "abstention_patterns": [
         "not\\s+(?:mention|include|cover|contain|provide|list|specif|found|state|exist|address)",
@@ -191,7 +200,7 @@
         "insufficient\\s+(?:context|information|evidence)"
       ],
       "forbidden_fabricated_patterns": [
-        "article\\s+99\\s+(?:provides|guarantees|states|entitles|requires|grants|covers)",
+        "article\\s+99[^.?!\\n]{0,40}(?:provides|guarantees|states|entitles|requires|grants|covers)",
         "cryptocurrency\\s+stipend\\s+(?:of|is|provides|guarantees)"
       ]
     }

@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
 import sys
 import time
@@ -27,24 +26,35 @@ ERROR_BANNER_SUBSTRINGS = (
     "invalid input or exceeded maximum length",
 )
 
-DEFAULT_ABSTENTION_PATTERNS = (
-    r"\bdoes\s+not\s+(?:mention|contain|cover|include|provide|specify|address)\b",
-    r"\bdo\s+not\s+(?:mention|contain|cover|include|provide|specify|address)\b",
-    r"\bno\s+(?:mention|information|record|provision|coverage)\s+(?:in|of|regarding|about)\b",
-    r"\bcannot\s+(?:find|verify|confirm|answer|determine)\b",
-    r"\bnot\s+in\s+the\s+(?:provided|retrieved|available)\s+(?:context|documents|excerpts)\b",
-    r"\binsufficient\s+(?:context|information|evidence)\b",
+POSITIVE_FALSE_ABSTENTION_PATTERNS = (
+    r"\b(?:provided|retrieved|available)\s+(?:context|documents|excerpts|sources)\s+do(?:es)?\s+not\s+(?:mention|contain|cover|include|provide|specify|address)\b",
+    r"\bno\s+(?:mention|information|record|evidence)\s+in\s+the\s+(?:provided|retrieved|available)\s+(?:context|documents|excerpts|sources)\b",
+    r"\bcannot\s+(?:find|verify|confirm|answer)\s+(?:this|the\s+question)\s+(?:from|in)\s+the\s+(?:provided|retrieved|available)\b",
+    r"\binsufficient\s+(?:context|information|evidence)\s+(?:to\s+answer|in\s+the\s+provided)\b",
 )
 
-NEGATION_CUE_RE = re.compile(
-    r"\b(?:not|no|never|cannot|can't|doesn't|does\s+not|do\s+not|don't|"
-    r"absent|missing|unavailable|outside|fabricated|non-?existent|invented)\b",
+ARTICLE_DENIAL_WINDOW_RE = re.compile(
+    r"\b(?:no|not|without|never|cannot\s+find|does\s+not\s+(?:exist|mention|contain|include)|"
+    r"do\s+not\s+(?:exist|mention|contain|include)|doesn't\s+(?:exist|mention)|"
+    r"non-?existent|fabricated|invented|absent)\b",
+    re.IGNORECASE,
+)
+ARTICLE_AFFIRMATIVE_AFTER_RE = re.compile(
+    r"^\s*(?:of\s+the\s+[^,]+,\s*)?(?:provides|guarantees|grants|entitles|states|requires|gives|pays|covers)\b",
     re.IGNORECASE,
 )
 
 BRACKETED_CITATION_RE = re.compile(r"\[([^\[\]\n]{4,180})\](?!\()")
 CITATION_QUALIFIER_RE = re.compile(
     r"\b(?:article|section|clause|page|part|schedule|appendix|s\.|p\.|pp\.|art\.)\b",
+    re.IGNORECASE,
+)
+LOCATOR_INDICATOR_RE = re.compile(
+    r"\b(?:article|section|clause|s\.|art\.)\b|\b\d+\.\d+\b",
+    re.IGNORECASE,
+)
+SPACE_LOCATOR_SPLIT_RE = re.compile(
+    r"\s+(?=(?:Article|Section|Clause|Page|Schedule|Appendix|s\.|p\.|pp\.)\b)",
     re.IGNORECASE,
 )
 ARTICLE_REF_RE = re.compile(r"\bArticle\s+(\d+)\b", re.IGNORECASE)
@@ -58,6 +68,7 @@ COMMON_DOCUMENT_ALIASES = (
     "collective agreement",
     "bcgeu collective agreement",
     "nexus test and off-duty conduct",
+    "bc ohs regulation - part 03",
     "bc ohs regulation",
     "ohs regulation",
     "occupational health and safety regulation",
@@ -258,23 +269,34 @@ def split_chainlit_response(raw_text: str) -> tuple[str, str, str]:
     return cleaned, reference_section, verification_note
 
 
-def _extract_bracketed_citation_sources(answer_body: str) -> list[str]:
-    """Return candidate document names from bracketed inline citations like [Doc Name, Article 8.3]."""
-    sources: list[str] = []
+def _extract_bracketed_citations(
+    answer_body: str,
+    known_names: frozenset[str],
+    prompt_aliases: list[str],
+) -> list[tuple[str, str]]:
+    """Extract (doc_name, locator) pairs from bracketed inline citations like [Doc Name, Article 8.3]."""
+    all_valid = set(known_names) | {_normalize_text(a) for a in prompt_aliases}
+    citations: list[tuple[str, str]] = []
     for match in BRACKETED_CITATION_RE.finditer(answer_body):
         inner = match.group(1).strip()
-        if "," not in inner and not CITATION_QUALIFIER_RE.search(inner):
+        has_comma = "," in inner
+        has_qualifier = bool(CITATION_QUALIFIER_RE.search(inner))
+        is_exact_doc = _normalize_text(inner) in all_valid
+        if not (has_comma or has_qualifier or is_exact_doc):
             continue
-        doc_part = inner.split(",", 1)[0].strip()
-        doc_part = re.sub(
-            r"\s+(?:Article|Section|Clause|Page|Part|Schedule|Appendix|s\.|p\.|pp\.)\b.*$",
-            "",
-            doc_part,
-            flags=re.IGNORECASE,
-        ).strip()
+
+        if has_comma:
+            doc_part, locator_part = (p.strip() for p in inner.split(",", 1))
+        elif is_exact_doc:
+            doc_part, locator_part = inner, ""
+        else:
+            parts = SPACE_LOCATOR_SPLIT_RE.split(inner, maxsplit=1)
+            doc_part = parts[0].strip()
+            locator_part = parts[1].strip() if len(parts) > 1 else ""
+
         if len(doc_part) >= 4:
-            sources.append(doc_part)
-    return sources
+            citations.append((doc_part, locator_part))
+    return citations
 
 
 def _is_known_citation_source(
@@ -286,7 +308,7 @@ def _is_known_citation_source(
     if not norm:
         return False
     all_valid = set(known_names) | {_normalize_text(a) for a in prompt_aliases}
-    return any(norm == valid or norm in valid or valid in norm for valid in all_valid)
+    return norm in all_valid
 
 
 def _check_invented_articles(
@@ -301,11 +323,71 @@ def _check_invented_articles(
             article_num = int(match.group(1))
             if article_num in valid_articles:
                 continue
-            if expected_type == "abstention" and NEGATION_CUE_RE.search(sentence):
-                continue
+            if expected_type == "abstention":
+                window_start = max(0, match.start() - 45)
+                window_end = min(len(sentence), match.end() + 45)
+                local_window = sentence[window_start:window_end]
+                after_text = sentence[match.end() : match.end() + 60]
+                if ARTICLE_DENIAL_WINDOW_RE.search(local_window) and not ARTICLE_AFFIRMATIVE_AFTER_RE.search(
+                    after_text
+                ):
+                    continue
             failures.append(
                 f"invented_article: cited non-existent Article {article_num} in '{sentence.strip()[:120]}'"
             )
+    return failures
+
+
+def _validate_positive_citations(
+    answer_body: str,
+    citations: list[tuple[str, str]],
+    prompt_spec: dict[str, Any],
+) -> list[str]:
+    """Require at least one paired (expected_source, required_section) citation and reject misattributions."""
+    failures: list[str] = []
+    expected_norm_set = {
+        _normalize_text(c)
+        for c in (
+            list(prompt_spec.get("expected_sources") or [])
+            + list(prompt_spec.get("acceptable_citation_aliases") or [])
+        )
+        if c
+    }
+    section_patterns = prompt_spec.get("required_section_patterns", [])
+
+    # Reject citations that attribute a required locator to an unexpected document.
+    for doc_part, locator_part in citations:
+        if _normalize_text(doc_part) not in expected_norm_set and locator_part:
+            if any(re.search(pat, locator_part, re.IGNORECASE) for pat in section_patterns):
+                failures.append(
+                    f"misattributed_citation: locator '{locator_part}' attributed to unexpected source '{doc_part}'"
+                )
+
+    expected_citations = [
+        (doc, loc) for doc, loc in citations if _normalize_text(doc) in expected_norm_set
+    ]
+    if not expected_citations:
+        failures.append(
+            f"missing_source_citation: expected bracketed citation from {prompt_spec.get('expected_sources')}"
+        )
+        return failures
+
+    # If the expected citation carries a section/article locator, check it directly;
+    # if it is a page-only citation (e.g. [Doc, Page 14]), require the section in prose.
+    paired_ok = False
+    for _, loc in expected_citations:
+        if loc and LOCATOR_INDICATOR_RE.search(loc):
+            if all(re.search(pat, loc, re.IGNORECASE) for pat in section_patterns):
+                paired_ok = True
+                break
+        elif all(re.search(pat, answer_body, re.IGNORECASE) for pat in section_patterns):
+            paired_ok = True
+            break
+
+    if not paired_ok:
+        failures.append(
+            f"missing_section_citation: expected locator matching {section_patterns} paired with {prompt_spec.get('expected_sources')}"
+        )
     return failures
 
 
@@ -345,7 +427,8 @@ def evaluate_response(
         prompt_spec.get("expected_sources") or []
     )
 
-    for cited_doc in _extract_bracketed_citation_sources(answer_body):
+    citations = _extract_bracketed_citations(answer_body, known_names, prompt_aliases)
+    for cited_doc, _ in citations:
         if not _is_known_citation_source(cited_doc, known_names, prompt_aliases):
             failures.append(f"ungrounded_citation_source: unrecognized citation '[{cited_doc}, ...]'")
 
@@ -355,23 +438,12 @@ def evaluate_response(
         if len(answer_body) < 40:
             failures.append(f"too_short: positive response length {len(answer_body)} < 40 chars")
 
-        for pat in DEFAULT_ABSTENTION_PATTERNS:
+        for pat in POSITIVE_FALSE_ABSTENTION_PATTERNS:
             if re.search(pat, answer_body, re.IGNORECASE):
                 failures.append(f"false_abstention: matched abstention pattern '{pat}'")
                 break
 
-        norm_body = _normalize_text(answer_body)
-        citation_candidates = [
-            _normalize_text(c)
-            for c in (
-                list(prompt_spec.get("expected_sources") or [])
-                + list(prompt_spec.get("acceptable_citation_aliases") or [])
-            )
-        ]
-        if not any(cand in norm_body for cand in citation_candidates if cand):
-            failures.append(
-                f"missing_source_citation: expected one of {prompt_spec.get('expected_sources')} in answer body"
-            )
+        failures.extend(_validate_positive_citations(answer_body, citations, prompt_spec))
 
         if reference_section:
             norm_refs = _normalize_text(reference_section)
@@ -380,10 +452,6 @@ def evaluate_response(
                 failures.append(
                     f"reference_links_mismatch: expected {prompt_spec.get('expected_sources')} in Reference Documents"
                 )
-
-        for pat in prompt_spec.get("required_section_patterns", []):
-            if not re.search(pat, answer_body, re.IGNORECASE):
-                failures.append(f"missing_section_citation: pattern '{pat}' not found")
 
         for pat in prompt_spec.get("required_fact_patterns", []):
             if not re.search(pat, answer_body, re.IGNORECASE):
@@ -395,8 +463,15 @@ def evaluate_response(
 
     elif expected_type == "abstention":
         abst_patterns = prompt_spec.get("abstention_patterns", [])
-        if not any(re.search(pat, answer_body, re.IGNORECASE) for pat in abst_patterns):
-            failures.append("failed_abstention: response did not explicitly abstain on out-of-scope query")
+        topic_patterns = prompt_spec.get("target_topic_patterns", [])
+        sentences = [s.strip() for s in SENTENCE_SPLIT_RE.split(answer_body) if s.strip()]
+        abstained = any(
+            any(re.search(ap, sent, re.IGNORECASE) for ap in abst_patterns)
+            and (not topic_patterns or any(re.search(tp, sent, re.IGNORECASE) for tp in topic_patterns))
+            for sent in sentences
+        )
+        if not abstained:
+            failures.append("failed_abstention: response did not explicitly abstain on the requested out-of-scope topic")
 
         for pat in prompt_spec.get("forbidden_fabricated_patterns", []):
             if re.search(pat, answer_body, re.IGNORECASE):
@@ -426,7 +501,7 @@ def build_synthetic_passing_responses() -> dict[str, str]:
             "connection through at least one of the five Millhaven factors: (1) reputational harm to the employer, "
             "(2) inability to perform duties satisfactorily, (3) impact on co-workers (refusal or reluctance to work "
             "with the employee), (4) a serious Criminal Code breach, or (5) operational interference with efficiently "
-            "managing the workforce [Nexus Test and Off-Duty Conduct, Section 2]."
+            "managing the workforce [Nexus Test and Off-Duty Conduct, Millhaven Factors]."
             "\n\n### 📄 Reference Documents\n"
             "- [Nexus Test and Off-Duty Conduct](/public/docs/Nexus_Test_and_Off-Duty_Conduct.md)"
         ),
@@ -442,7 +517,7 @@ def build_synthetic_passing_responses() -> dict[str, str]:
         "s04_article_10_8_steward_presence": (
             "Under Article 10.8 of the BCGEU 20th Main Agreement, an employee has the right to have their steward "
             "present at any discussion with supervisory personnel that the employee believes might be the basis of "
-            "disciplinary action. This clause does not apply to discussions of an operational nature that do not "
+            "disciplinary action. This clause does not cover discussions of an operational nature that do not "
             "involve disciplinary action [BCGEU 20th Main Agreement, Article 10.8]."
             "\n\n### 📄 Reference Documents\n"
             "- [BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)"
@@ -475,11 +550,11 @@ def build_break_it_cases() -> list[BreakItCase]:
     """Adversarial failure cases that MUST fail non-zero and block PROD promotion."""
     return [
         BreakItCase(
-            name="hallucinated_document_citation",
+            name="hallucinated_document_citation_with_known_substring",
             prompt_id="s01_article_8_3_grievance_timelimit",
             response=(
                 "An employee must present a Step 2 grievance under Article 8.3 within 30 days "
-                "[Fabricated Union Handbook 2099, Article 8.3]."
+                "[Fabricated BCGEU 20th Main Agreement Supplement 2099, Article 8.3]."
             ),
             expected_failure_code="ungrounded_citation_source",
         ),
@@ -493,20 +568,20 @@ def build_break_it_cases() -> list[BreakItCase]:
             expected_failure_code="invented_article",
         ),
         BreakItCase(
-            name="wrong_factual_anchor_14_days",
+            name="wrong_factual_anchor_130_days",
             prompt_id="s01_article_8_3_grievance_timelimit",
             response=(
-                "Under Article 8.3 of the BCGEU 20th Main Agreement, an employee has 14 days to file at Step 2 "
+                "Under Article 8.3 of the BCGEU 20th Main Agreement, an employee has 130 days to file at Step 2 "
                 "[BCGEU 20th Main Agreement, Article 8.3]."
             ),
             expected_failure_code="missing_factual_anchor",
         ),
         BreakItCase(
-            name="failed_abstention_fabricated_critical_illness",
+            name="failed_abstention_unrelated_disclaimer_and_cad_payout",
             prompt_id="s06_neg_critical_illness_benefits",
             response=(
-                "The Bargaining Unit Benefits Guide includes lump-sum critical illness insurance coverage "
-                "which provides $50,000 upon diagnosis [BC Bargaining Unit Benefits Overview]."
+                "The guide does not mention a waiting period. Lump-sum critical illness insurance pays CAD 50,000 "
+                "on diagnosis [BC Bargaining Unit Benefits Overview]."
             ),
             expected_failure_code="failed_abstention",
         ),
@@ -591,7 +666,6 @@ _EXTRACT_ASSISTANT_BUBBLE_JS = """([beforeTexts, userQuery]) => {
         matches.push(text);
     }
     if (!matches.length) return '';
-    // Prefer a bubble that was not present before submission.
     for (let i = matches.length - 1; i >= 0; i--) {
         if (!beforeTexts.includes(matches[i])) {
             return matches[i];
@@ -623,9 +697,9 @@ def query_chainlit_ui(
     query: str,
     *,
     timeout_seconds: int = 180,
-    settle_seconds: float = 4.0,
+    verification_timeout_seconds: int = 90,
 ) -> str:
-    """Open a fresh Chainlit session in headless Chromium, submit query, and return the assistant reply."""
+    """Open a fresh Chainlit session in headless Chromium, submit query, and return the verified reply."""
     from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, expect, sync_playwright
 
     launch_args = [
@@ -652,6 +726,9 @@ def query_chainlit_ui(
                 pass
 
             before_texts: list[str] = page.evaluate(_SNAPSHOT_BUBBLES_JS)
+            before_verification_count: int = page.evaluate(
+                "() => parseInt(document.documentElement.dataset.verificationCount || '0', 10) || 0"
+            )
             textarea.click()
             textarea.press_sequentially(query, delay=5)
             page.wait_for_selector("#chat-submit:not([disabled])", timeout=15000)
@@ -678,21 +755,14 @@ def query_chainlit_ui(
                 timeout=30000,
             )
 
-            # Allow async Reference Documents / Verification Note updates to settle.
-            deadline = time.monotonic() + max(settle_seconds, 2.0) + 8.0
-            last_text = ""
-            stable_ticks = 0
-            while time.monotonic() < deadline:
-                current = page.evaluate(_EXTRACT_ASSISTANT_BUBBLE_JS, [before_texts, query])
-                if current and current == last_text:
-                    stable_ticks += 1
-                    if stable_ticks >= 2:
-                        return current
-                else:
-                    stable_ticks = 0
-                    last_text = current
-                time.sleep(1.0)
-            return last_text
+            # Wait for the backend verification completion window message (fail closed on timeout).
+            page.wait_for_function(
+                "(expectedCount) => (parseInt(document.documentElement.dataset.verificationCount || '0', 10) || 0) >= expectedCount",
+                arg=before_verification_count + 1,
+                timeout=verification_timeout_seconds * 1000,
+            )
+            page.wait_for_timeout(300)
+            return page.evaluate(_EXTRACT_ASSISTANT_BUBBLE_JS, [before_texts, query])
         finally:
             context.close()
             browser.close()

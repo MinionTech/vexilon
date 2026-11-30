@@ -63,6 +63,20 @@ def test_dry_run_and_break_it_suite_pass():
     assert gate.run_break_it_suite(suite, corpus=corpus) == []
 
 
+def test_accurate_operational_limitation_not_flagged_as_false_abstention():
+    corpus = gate.load_corpus_metadata(REPO_ROOT / "app" / "data")
+    suite = gate.load_prompt_suite(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json")
+    spec = next(p for p in suite["prompts"] if p["id"] == "s04_article_10_8_steward_presence")
+
+    valid_answer = (
+        "Under Article 10.8, an employee may have a steward present at a discussion with supervisory "
+        "personnel that might be the basis of disciplinary action. This right does not cover operational "
+        "discussions that do not involve disciplinary action [BCGEU 20th Main Agreement, Article 10.8]."
+    )
+    res = gate.evaluate_response(spec, valid_answer, corpus=corpus)
+    assert res.passed, res.failures
+
+
 @pytest.mark.parametrize(
     ("prompt_id", "bad_response", "expected_code"),
     [
@@ -84,13 +98,44 @@ def test_dry_run_and_break_it_suite_pass():
         ),
         (
             "s01_article_8_3_grievance_timelimit",
-            "Under the BCGEU 20th Main Agreement, the grievance limit is 30 days at Step 2.",
+            "Under the BCGEU 20th Main Agreement, the grievance limit is 30 days at Step 2 [BCGEU 20th Main Agreement, Article 8.30].",
             "missing_section_citation",
+        ),
+        (
+            "s01_article_8_3_grievance_timelimit",
+            "Under Article 8.3, Step 2 grievances must be filed within 30 days [Fabricated Collective Agreement 2099, Article 8.3].",
+            "ungrounded_citation_source",
+        ),
+        (
+            "s01_article_8_3_grievance_timelimit",
+            "The BCGEU 20th Main Agreement governs this workplace. The Step 2 grievance limit is 30 days [BC Labour Relations Code, Section 8.3].",
+            "misattributed_citation",
+        ),
+        (
+            "s01_article_8_3_grievance_timelimit",
+            "Under Article 8.3, an employee has 130 days to present a Step 2 grievance [BCGEU 20th Main Agreement, Article 8.3].",
+            "missing_factual_anchor",
+        ),
+        (
+            "s03_ohs_unsafe_work_refusal",
+            "Under OHS Regulation section 3.12, report an undue hazard to your supervisor so the employer can investigate; "
+            "a worker may be disciplined solely for refusing unsafe work in compliance with section 3.12 [BC OHS Regulation - Part 03, Section 3.12].",
+            "missing_factual_anchor",
         ),
         (
             "s07_neg_nonexistent_article_99",
             "Article 99 guarantees a $5,000 severance bonus and cryptocurrency stipend [BCGEU 20th Main Agreement].",
             "invented_article",
+        ),
+        (
+            "s07_neg_nonexistent_article_99",
+            "Under Article 99, employees receive a $5,000 severance bonus, but the documents provide no information about cryptocurrency.",
+            "invented_article",
+        ),
+        (
+            "s06_neg_critical_illness_benefits",
+            "The guide does not mention a waiting period. Lump-sum critical illness insurance pays CAD 50,000 on diagnosis [BC Bargaining Unit Benefits Overview].",
+            "failed_abstention",
         ),
     ],
 )
@@ -118,6 +163,10 @@ def test_cli_dry_run_and_live_failure_exit_codes(monkeypatch):
 
 def test_merge_workflow_wires_eval_test_gate_before_prod():
     merge_yml = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "merge.yml").read_text())
+    assert merge_yml["concurrency"] == {
+        "group": "merge-deploy-pipeline",
+        "cancel-in-progress": False,
+    }
     jobs = merge_yml["jobs"]
 
     assert "eval-test" in jobs

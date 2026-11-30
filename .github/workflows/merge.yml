@@ -10,6 +10,12 @@ on:
         description: 'Image tag to deploy, e.g. sha-abc123def...'
         required: false
 
+# Serialize the entire TEST deploy -> suitability gate -> PROD promotion pipeline
+# so no concurrent merge overwrites TEST while eval-test is grading it.
+concurrency:
+  group: merge-deploy-pipeline
+  cancel-in-progress: false
+
 permissions: {}
 
 jobs:
