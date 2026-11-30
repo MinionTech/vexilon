@@ -49,13 +49,15 @@ CITATION_QUALIFIER_RE = re.compile(
     r"\b(?:article|section|clause|page|part|schedule|appendix|s\.|p\.|pp\.|art\.)\b",
     re.IGNORECASE,
 )
+SUBSECTION_LOCATOR_PATTERN = r"\b\d+(?:\s*\((?:\d+(?:\.\d+)?|[a-z]{1,3})\))+"
 LOCATOR_INDICATOR_RE = re.compile(
-    r"\b(?:article|section|clause|s\.|art\.)\b|\b\d+\.\d+\b|\b\d+\s*\(\d+\)",
+    rf"\b(?:article|section|clause|s\.|art\.)\b|\b\d+\.\d+\b|{SUBSECTION_LOCATOR_PATTERN}",
     re.IGNORECASE,
 )
 DASH_SEPARATOR_RE = re.compile(r"\s+[-–—]\s+")
+PART_SUFFIX_RE = re.compile(r"^Part\s+\d+\b", re.IGNORECASE)
 SPACE_LOCATOR_SPLIT_RE = re.compile(
-    r"\s+(?=(?:Article|Section|Clause|Page|Schedule|Appendix|s\.|p\.|pp\.)\b)",
+    rf"(?:\s+[-–—]\s+|\s+)(?=(?:Article|Section|Clause|Page|Schedule|Appendix|s\.|p\.|pp\.)\b|\d+\.\d+\b|{SUBSECTION_LOCATOR_PATTERN})",
     re.IGNORECASE,
 )
 ARTICLE_REF_RE = re.compile(r"\bArticle\s+(\d+)\b", re.IGNORECASE)
@@ -291,7 +293,8 @@ def _split_source_header(
     for match in DASH_SEPARATOR_RE.finditer(cleaned):
         prefix = cleaned[: match.start()].strip()
         suffix = cleaned[match.end() :].strip()
-        if prefix and suffix and _normalize_text(prefix) in all_valid:
+        # Never strip a source-identifying 'Part NN' suffix onto a shorter alias.
+        if prefix and suffix and not PART_SUFFIX_RE.match(suffix) and _normalize_text(prefix) in all_valid:
             best = (prefix, suffix)
     return best
 
@@ -321,10 +324,19 @@ def _extract_bracketed_citations(
             resolved = _split_source_header(inner, all_valid)
             if resolved is not None:
                 doc_part, locator_part = resolved
-            elif CITATION_QUALIFIER_RE.search(inner):
+            elif CITATION_QUALIFIER_RE.search(inner) or LOCATOR_INDICATOR_RE.search(inner):
                 parts = SPACE_LOCATOR_SPLIT_RE.split(inner, maxsplit=1)
-                doc_part = parts[0].strip().rstrip("-–—").strip()
-                locator_part = parts[1].strip() if len(parts) > 1 else ""
+                raw_doc = parts[0].strip().rstrip("-–—").strip()
+                raw_loc = parts[1].strip() if len(parts) > 1 else ""
+                resolved_prefix = _split_source_header(raw_doc, all_valid)
+                if resolved_prefix is not None:
+                    doc_part, header_part = resolved_prefix
+                    if header_part and raw_loc:
+                        locator_part = f"{header_part}, {raw_loc}"
+                    else:
+                        locator_part = header_part or raw_loc
+                else:
+                    doc_part, locator_part = raw_doc, raw_loc
             else:
                 continue
 

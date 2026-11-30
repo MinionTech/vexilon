@@ -130,6 +130,33 @@ def test_chunk_header_citations_and_subsection_locators_pass():
         "Procedure for refusal, 3.12(1)",
     ]
 
+    s05_dash_res = gate.evaluate_response(
+        by_id["s05_lrc_s12_duty_fair_representation"],
+        'A union must not act in a manner that is arbitrary, discriminatory or in bad faith [BC Labour Relations Code - 12(1)].',
+        corpus=corpus,
+    )
+    assert s05_dash_res.passed, s05_dash_res.failures
+    assert s05_dash_res.extracted_citations == [["BC Labour Relations Code", "12(1)"]]
+
+    s05_chained_res = gate.evaluate_response(
+        by_id["s05_lrc_s12_duty_fair_representation"],
+        'In representing employees in a bargaining unit, a union must not act in a manner that is arbitrary, discriminatory or in bad faith [BC Labour Relations Code - 12(1)(a)].',
+        corpus=corpus,
+    )
+    assert s05_chained_res.passed, s05_chained_res.failures
+    assert s05_chained_res.extracted_citations == [["BC Labour Relations Code", "12(1)(a)"]]
+    assert gate.LOCATOR_INDICATOR_RE.search("12(1)(a)").group(0) == "12(1)(a)"
+    assert gate.LOCATOR_INDICATOR_RE.search("12(1)(a)-(b)").group(0) == "12(1)(a)"
+
+    s03_dash_num_res = gate.evaluate_response(
+        by_id["s03_ohs_unsafe_work_refusal"],
+        "A worker must refuse work creating an undue hazard, report it to the supervisor so the employer can investigate, "
+        "and must not be subject to prohibited action [BC OHS Regulation - Part 03 - 3.12].",
+        corpus=corpus,
+    )
+    assert s03_dash_num_res.passed, s03_dash_num_res.failures
+    assert s03_dash_num_res.extracted_citations == [["BC OHS Regulation - Part 03", "3.12"]]
+
 
 def test_failure_diagnostics_include_citations_excerpt_and_raw_response():
     corpus = gate.load_corpus_metadata(REPO_ROOT / "app" / "data")
@@ -219,6 +246,23 @@ def test_failure_diagnostics_include_citations_excerpt_and_raw_response():
         (
             "s01_article_8_3_grievance_timelimit",
             "Under Article 8.3, Step 2 grievances must be filed within 30 days [Fabricated BCGEU 20th Main Agreement - Article 8.3].",
+            "ungrounded_citation_source",
+        ),
+        (
+            "s03_ohs_unsafe_work_refusal",
+            "Report an undue hazard to your supervisor so the employer can investigate; you must not be disciplined "
+            "[BC OHS Regulation - Part 04 Section 3.12].",
+            "misattributed_citation",
+        ),
+        (
+            "s03_ohs_unsafe_work_refusal",
+            "Report an undue hazard to your supervisor so the employer can investigate; you must not be disciplined "
+            "[BC OHS Regulation - Part 99, Section 3.12].",
+            "ungrounded_citation_source",
+        ),
+        (
+            "s05_lrc_s12_duty_fair_representation",
+            "A union must not act in a manner that is arbitrary, discriminatory or in bad faith [Fake Doc - 12(1)].",
             "ungrounded_citation_source",
         ),
         (
