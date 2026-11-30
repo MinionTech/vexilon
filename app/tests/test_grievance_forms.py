@@ -147,16 +147,52 @@ def test_skipped_articles_and_witnesses_mapped_and_reported_in_notice():
 
 def test_unmapped_facts_are_listed_rather_than_silently_dropped():
     facts = dict(SAMPLE_FACTS)
-    facts["worksite_shift"] = "Night shift 23:00-07:00"
+    facts["worksiteShift"] = "Night shift 23:00-07:00"
     facts["empty_extra"] = "skip"
 
     report = analyze_wizard_facts_mapping(facts)
-    assert report.unmapped_facts == {"worksite_shift": "Night shift 23:00-07:00"}
+    assert report.unmapped_facts == {"worksiteShift": "Night shift 23:00-07:00"}
 
     notice = build_draft_form_notice(facts)
     assert "Unmapped intake facts" in notice
-    assert "worksite_shift" in notice
+    assert "worksiteShift" in notice
     assert "Night shift 23:00-07:00" in notice
+
+
+def test_unmapped_facts_escape_markdown_and_flatten_newlines():
+    facts = dict(SAMPLE_FACTS)
+    facts["custom[key]\n## H1"] = "See [evil](https://evil.example)\n- injected bullet *bold* `code`"
+
+    notice = build_draft_form_notice(facts)
+    assert "\n## H1" not in notice
+    assert "\n- injected bullet" not in notice
+    assert "[evil](https://evil.example)" not in notice
+    assert r"custom\[key\] \#\# H1" in notice
+    assert r"See \[evil\]\(https://evil.example\) - injected bullet \*bold\* \`code\`" in notice
+
+
+def test_concise_date_supports_ordinals_and_leaves_blank_when_unparseable():
+    ordinal_facts = dict(SAMPLE_FACTS)
+    ordinal_facts["incident_date"] = "15th of March, 2026, after the Step 2 meeting"
+    ordinal_report = analyze_wizard_facts_mapping(ordinal_facts)
+    assert ordinal_report.form_fields["A"]["Date of violation"] == "15th of March, 2026"
+    assert ordinal_report.form_fields["C"]["When did the grievance occur? - Date"] == "15th of March, 2026"
+
+    month_first_facts = dict(SAMPLE_FACTS)
+    month_first_facts["incident_date"] = "March 15th, 2026, after the Step 2 meeting"
+    month_first_report = analyze_wizard_facts_mapping(month_first_facts)
+    assert month_first_report.form_fields["A"]["Date of violation"] == "March 15th, 2026"
+    assert month_first_report.form_fields["C"]["When did the grievance occur? - Date"] == "March 15th, 2026"
+
+    unparseable_facts = dict(SAMPLE_FACTS)
+    unparseable_facts["incident_date"] = "Ongoing denial starting two pay periods ago after shift change"
+    unparseable_report = analyze_wizard_facts_mapping(unparseable_facts)
+    assert unparseable_report.form_fields["A"]["Date of violation"] == ""
+    assert unparseable_report.form_fields["C"]["When did the grievance occur? - Date"] == ""
+    assert unparseable_facts["incident_date"] in unparseable_report.form_fields["C"]["Any Related Information\r"]
+    assert unparseable_facts["incident_date"] in unparseable_report.form_fields["A"]["Details of Grievance"]
+    notice = build_draft_form_notice(unparseable_facts)
+    assert "Date field was left blank" in notice
 
 
 def test_fill_acroform_pdf_preserves_editable_fields_on_all_templates():

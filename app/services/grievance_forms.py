@@ -47,7 +47,16 @@ CONCISE_DATE_PATTERNS = (
         r"\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{4})?\b",
         re.IGNORECASE,
     ),
+    re.compile(
+        r"\b\d{1,2}(?:st|nd|rd|th)?(?:\s+of)?\s+"
+        r"(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|"
+        r"Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)"
+        r"(?:,?\s+\d{4})?\b",
+        re.IGNORECASE,
+    ),
 )
+
+_MARKDOWN_ESCAPE_RE = re.compile(r"([\\`*_\[\]()<>#|~])")
 
 MAPPED_WIZARD_FACT_LABELS: dict[str, str] = {
     "issue_summary": "What happened",
@@ -125,12 +134,18 @@ def _format_articles(articles: str) -> str:
     return f"{articles}; Article 1 and all other relevant articles"
 
 
+def _escape_markdown_inline(text: str) -> str:
+    """Flatten line breaks and escape Markdown metacharacters for safe notice interpolation."""
+    flattened = " ".join(text.replace("\r\n", "\n").replace("\r", "\n").split())
+    return _MARKDOWN_ESCAPE_RE.sub(r"\\\1", flattened)
+
+
 def _fit_concise_date(
     incident: str,
     max_width: float,
     fontsize: float = 7.0,
 ) -> tuple[str, bool]:
-    """Return a date string that fits inside a narrow Date field, plus whether shortened."""
+    """Return a concise date fitting max_width (or '' if unparseable), plus whether shortened."""
     single_line = " ".join(incident.split())
     if not single_line:
         return "", False
@@ -144,18 +159,7 @@ def _fit_concise_date(
             if pymupdf.get_text_length(candidate, fontname="helv", fontsize=fontsize) <= max_width - 2.0:
                 return candidate, True
 
-    suffix = "…"
-    lo, hi = 1, len(single_line)
-    best = suffix
-    while lo <= hi:
-        mid = (lo + hi) // 2
-        candidate = single_line[:mid].rstrip() + suffix
-        if pymupdf.get_text_length(candidate, fontname="helv", fontsize=fontsize) <= max_width - 2.0:
-            best = candidate
-            lo = mid + 1
-        else:
-            hi = mid - 1
-    return best, True
+    return "", True
 
 
 def extract_draft_statement(rag_text: str) -> str:
@@ -195,8 +199,8 @@ def analyze_wizard_facts_mapping(
     date_a, date_a_shortened = _fit_concise_date(incident, FORM_A_DATE_INNER_WIDTH)
     date_c, date_c_shortened = _fit_concise_date(incident, FORM_C_DATE_INNER_WIDTH)
 
-    if date_a_shortened and details and incident not in details:
-        details = f"{details}\nKey dates: {incident}"
+    if date_a_shortened and incident and incident not in details:
+        details = f"{details}\nKey dates: {incident}".strip()
 
     part_1_parts = []
     if articles:
@@ -238,7 +242,11 @@ def analyze_wizard_facts_mapping(
             targets.insert(0, "Form A: Details of Grievance")
         mapped_facts["issue_summary"] = targets
     if incident:
-        targets = ["Form A: Date of violation", "Form C: When did the grievance occur? - Date"]
+        targets = []
+        if date_a:
+            targets.append("Form A: Date of violation")
+        if date_c:
+            targets.append("Form C: When did the grievance occur? - Date")
         if date_a_shortened or date_c_shortened:
             targets.append("Form C: Any Related Information (full timeline)")
         mapped_facts["incident_date"] = targets
@@ -268,10 +276,16 @@ def analyze_wizard_facts_mapping(
 
     overflow_notes: list[str] = []
     if date_a_shortened or date_c_shortened:
-        overflow_notes.append(
-            "Full `Key dates` text exceeded the narrow PDF Date box, so the concise date was "
-            "placed in the Date field and the full timeline was preserved on Form C (`Any Related Information`)."
-        )
+        if date_a or date_c:
+            overflow_notes.append(
+                "Full `Key dates` text exceeded the narrow PDF Date box, so the concise date was "
+                "placed in the Date field and the full timeline was preserved on Form C (`Any Related Information`)."
+            )
+        else:
+            overflow_notes.append(
+                "No concise date could be extracted for the narrow PDF Date box (Date field was left blank); "
+                "the full `Key dates` text was preserved on Form C (`Any Related Information`) and Form A (`Details of Grievance`)."
+            )
 
     return WizardFactMappingReport(
         form_fields={"A": form_a, "B": form_b, "C": form_c},
@@ -590,7 +604,8 @@ def build_draft_form_notice(
 
     if report.unmapped_facts:
         unmapped_lines = [
-            f"- `{key}`: {val}" for key, val in report.unmapped_facts.items()
+            f"- **{_escape_markdown_inline(key)}**: {_escape_markdown_inline(val)}"
+            for key, val in report.unmapped_facts.items()
         ]
         sections.append(
             "**Unmapped intake facts (no matching PDF field — kept here so nothing is dropped):**\n"
