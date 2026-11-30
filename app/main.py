@@ -238,6 +238,8 @@ async def on_message(message: cl.Message) -> None:
     persona = cl.user_session.get("persona") or cl.user_session.get("chat_profile") or DEFAULT_PERSONA
     history: list[dict] = cl.user_session.get("history") or []
     grieve_draft = False
+    draft_wizard_snapshot: dict | None = None
+    draft_facts: dict[str, str] = {}
 
     wizard = cl.user_session.get(WIZARD_SESSION_KEY)
     if wizard and wizard.get("pending_draft"):
@@ -256,11 +258,17 @@ async def on_message(message: cl.Message) -> None:
             return
         if lower in DRAFT_RETRY_COMMANDS:
             grieve_draft = True
-            sanitized = build_draft_query(wizard.get("facts") or {})
+            draft_wizard_snapshot = copy.deepcopy(wizard)
+            draft_facts = dict((draft_wizard_snapshot or {}).get("facts") or {})
+            sanitized = build_draft_query(draft_facts)
     elif wizard and wizard.get("active"):
         new_state, turn = process_wizard_message(sanitized, wizard)
         cl.user_session.set(WIZARD_SESSION_KEY, new_state)
         if turn.handled:
+            if turn.generate_draft:
+                grieve_draft = True
+                draft_wizard_snapshot = copy.deepcopy(new_state)
+                draft_facts = dict((draft_wizard_snapshot or {}).get("facts") or {})
             if turn.assistant_message:
                 await cl.Message(content=turn.assistant_message, author="System").send()
             history.append({"role": "user", "content": sanitized})
@@ -269,12 +277,15 @@ async def on_message(message: cl.Message) -> None:
             cl.user_session.set("history", history)
             if not turn.generate_draft:
                 return
-            grieve_draft = True
             sanitized = turn.draft_query
     elif should_activate_wizard(persona, sanitized, wizard):
         fresh = default_wizard_state()
         new_state, turn = process_wizard_message(sanitized, fresh)
         cl.user_session.set(WIZARD_SESSION_KEY, new_state)
+        if turn.generate_draft:
+            grieve_draft = True
+            draft_wizard_snapshot = copy.deepcopy(new_state)
+            draft_facts = dict((draft_wizard_snapshot or {}).get("facts") or {})
         if turn.assistant_message:
             await cl.Message(content=turn.assistant_message, author="System").send()
         history.append({"role": "user", "content": sanitized})
@@ -283,15 +294,12 @@ async def on_message(message: cl.Message) -> None:
         cl.user_session.set("history", history)
         if not turn.generate_draft:
             return
-        grieve_draft = True
         sanitized = turn.draft_query
 
     out = cl.Message(content="")
     await out.send()
 
     accumulated = ""
-    draft_wizard_snapshot = copy.deepcopy(cl.user_session.get(WIZARD_SESSION_KEY)) if grieve_draft else None
-    draft_facts = dict((draft_wizard_snapshot or {}).get("facts") or {}) if grieve_draft else {}
     provisional_banner_sent = False
     word_count = len(sanitized.split())
     char_count = len(sanitized)
@@ -390,10 +398,17 @@ async def on_message(message: cl.Message) -> None:
                 out.content = accumulated
             except Exception as exc:
                 logger.error(f"[grieve] Failed to build grievance PDFs: {exc}", exc_info=True)
-                err_note = (
-                    "\n\n⚠️ Could not generate editable PDF forms. "
-                    "Your intake facts are saved — type **retry draft** to try again."
-                )
+                wizard_still_matches = cl.user_session.get(WIZARD_SESSION_KEY) == draft_wizard_snapshot
+                if wizard_still_matches:
+                    err_note = (
+                        "\n\n⚠️ Could not generate editable PDF forms. "
+                        "Your intake facts are saved — type **retry draft** to try again."
+                    )
+                else:
+                    err_note = (
+                        "\n\n⚠️ Could not generate editable PDF forms for this superseded draft. "
+                        "Your newer wizard session remains active."
+                    )
                 accumulated += err_note
                 out.content = accumulated
             await out.update()
@@ -404,12 +419,18 @@ async def on_message(message: cl.Message) -> None:
                 else:
                     cl.user_session.set(WIZARD_SESSION_KEY, wizard_state_after_failed_draft(draft_facts))
                     await cl.Message(content=PENDING_DRAFT_HELP, author="System").send()
-            elif not pdf_generated:
-                await cl.Message(content=PENDING_DRAFT_HELP, author="System").send()
         else:
             if cl.user_session.get(WIZARD_SESSION_KEY) == draft_wizard_snapshot:
                 cl.user_session.set(WIZARD_SESSION_KEY, wizard_state_after_failed_draft(draft_facts))
-            await cl.Message(content=PENDING_DRAFT_HELP, author="System").send()
+                await cl.Message(content=PENDING_DRAFT_HELP, author="System").send()
+            else:
+                await cl.Message(
+                    content=(
+                        "Draft generation did not complete for the earlier request. "
+                        "Your newer wizard session remains active."
+                    ),
+                    author="System",
+                ).send()
 
     await clear_active_status_steps()
     logger.info(f"[chat] Stream completed. Total length: {len(accumulated)}")

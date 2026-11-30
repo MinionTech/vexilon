@@ -734,7 +734,7 @@ def has_required_facts(facts: dict[str, str]) -> bool:
         if step["id"] in OPTIONAL_WIZARD_STEP_IDS:
             continue
         val = (facts.get(step["id"]) or "").strip().lower()
-        if not val or val == "skip":
+        if not val or val in EMPTY_FACT_VALUES:
             return False
     return True
 
@@ -744,7 +744,7 @@ def _first_missing_required_step(facts: dict[str, str]) -> int:
         if step["id"] in OPTIONAL_WIZARD_STEP_IDS:
             continue
         val = (facts.get(step["id"]) or "").strip().lower()
-        if not val or val == "skip":
+        if not val or val in EMPTY_FACT_VALUES:
             return idx
     return 0
 
@@ -1205,7 +1205,7 @@ def process_wizard_message(
             assistant_message=_article_suggestions_prompt(suggestions),
         )
 
-    if lower == "skip" or (step_def["id"] in OPTIONAL_WIZARD_STEP_IDS and lower in EMPTY_FACT_VALUES):
+    if lower in EMPTY_FACT_VALUES:
         if step_def["id"] not in OPTIONAL_WIZARD_STEP_IDS:
             return state, WizardTurnResult(
                 handled=True,

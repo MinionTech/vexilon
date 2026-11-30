@@ -542,3 +542,31 @@ def test_wizard_treats_none_consistently_as_skip_for_optional_steps():
     assessment = app.assess_grieve_facts_completeness(raw_none_facts)
     assert "management_response" in assessment["skipped_steps"]
     assert "witnesses_evidence" in assessment["skipped_steps"]
+
+
+def test_required_steps_reject_empty_fact_values_like_unknown_and_none():
+    from services.grievance_builder import has_required_facts
+
+    state = default_wizard_state()
+    state, turn = process_wizard_message("unknown", state)
+    assert turn.handled
+    assert "required" in turn.assistant_message.lower()
+    assert state["step"] == 0
+    assert "issue_summary" not in state["facts"]
+
+    state, _ = process_wizard_message("Manager suspended employee without just cause", state)
+    state, turn = process_wizard_message("unknown", state)
+    assert turn.handled
+    assert "required" in turn.assistant_message.lower()
+    assert state["step"] == 1
+    assert "incident_date" not in state["facts"]
+
+    state, _ = process_wizard_message("2026-03-01", state, today=date(2026, 3, 10))
+    state, _ = process_wizard_message("Article 10.1", state)
+    state, _ = process_wizard_message("none", state)
+    state, _ = process_wizard_message("none", state)
+    state, turn = process_wizard_message("none", state)
+    assert turn.handled
+    assert "required" in turn.assistant_message.lower()
+    assert not state.get("reviewing")
+    assert not has_required_facts({"issue_summary": "x", "incident_date": "unknown", "remedy": "y"})

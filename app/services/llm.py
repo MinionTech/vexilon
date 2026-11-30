@@ -498,17 +498,39 @@ DRAFT_REVIEW_LABEL = "partial draft for steward and Staff Representative review,
 THIN_FACTS_DRAFT_LABEL = "thin-facts partial draft for steward and Staff Representative review, not ready to file"
 UNGROUNDED_CLAIM_FLAG = "[UNGROUNDED — needs steward input]"
 
-_UNGROUNDED_MARKER_RE = re.compile(
-    r"[ \t]*\[UNGROUNDED\s*[—–-]\s*needs steward input\](?:[ \t]*\([^)\n]+\))?",
+_UNGROUNDED_TAG_RE = re.compile(
+    r"[ \t]*\[UNGROUNDED\s*[—–-]\s*needs steward input\]",
     re.IGNORECASE,
 )
 
 
 def strip_grieve_review_markers(text: str) -> str:
-    """Strip model- or audit-emitted [UNGROUNDED — needs steward input] markers and reasons."""
+    """Strip model- or audit-emitted [UNGROUNDED — needs steward input] markers and balanced reason parens."""
     if not text:
         return ""
-    cleaned = _UNGROUNDED_MARKER_RE.sub("", text)
+    parts: list[str] = []
+    pos = 0
+    for match in _UNGROUNDED_TAG_RE.finditer(text):
+        parts.append(text[pos : match.start()])
+        cursor = match.end()
+        ws_cursor = cursor
+        while ws_cursor < len(text) and text[ws_cursor] in " \t":
+            ws_cursor += 1
+        if ws_cursor < len(text) and text[ws_cursor] == "(":
+            depth = 0
+            scan = ws_cursor
+            while scan < len(text) and text[scan] != "\n":
+                if text[scan] == "(":
+                    depth += 1
+                elif text[scan] == ")":
+                    depth -= 1
+                    if depth == 0:
+                        cursor = scan + 1
+                        break
+                scan += 1
+        pos = cursor
+    parts.append(text[pos:])
+    cleaned = "".join(parts)
     cleaned = re.sub(r"[ \t]+([.,;:!?])", r"\1", cleaned)
     cleaned = re.sub(r"[ \t]+(\r?\n|$)", r"\1", cleaned)
     return cleaned.strip()
@@ -1011,12 +1033,18 @@ def _extract_quotes_with_local_citations(
                     continue
                 if multi_on_line and line_targets:
                     combined_attr = line_targets
-                    secondary = None
+                    secondary = claim_last_target if single_group else None
+                    attr_conflict = bool(group_attr_targets) and not any(
+                        gt in line_targets
+                        or any(lt.startswith(f"{gt}.") or gt.startswith(f"{lt}.") for lt in line_targets)
+                        for gt in group_attr_targets
+                    )
                 else:
                     combined_attr = list(dict.fromkeys([*line_targets, *group_attr_targets]))
                     secondary = claim_last_target if (single_group or not combined_attr) else None
+                    attr_conflict = False
                 bound, has_conflict = _merge_bound_targets(combined_attr, secondary)
-                results.append((quote_text, bound, has_conflict or line_conflict))
+                results.append((quote_text, bound, has_conflict or line_conflict or attr_conflict))
 
     return results
 
@@ -1131,7 +1159,33 @@ def _has_existing_ungrounded_flag(unit: str) -> bool:
     return UNGROUNDED_CLAIM_FLAG.lower() in (unit or "").lower()
 
 
+_TENS_WORDS: dict[str, int] = {
+    "twenty": 20,
+    "thirty": 30,
+    "forty": 40,
+    "fifty": 50,
+    "sixty": 60,
+    "seventy": 70,
+    "eighty": 80,
+    "ninety": 90,
+}
+_UNIT_WORDS: dict[str, int] = {
+    "one": 1,
+    "two": 2,
+    "three": 3,
+    "four": 4,
+    "five": 5,
+    "six": 6,
+    "seven": 7,
+    "eight": 8,
+    "nine": 9,
+}
+_COMPOUND_NUMBER_WORD_RE = re.compile(
+    r"\b(" + "|".join(_TENS_WORDS) + r")(?:-|\s+)(" + "|".join(_UNIT_WORDS) + r")\b",
+    re.IGNORECASE,
+)
 _NUMBER_WORDS: dict[str, str] = {
+    "zero": "0",
     "one": "1",
     "two": "2",
     "three": "3",
@@ -1152,12 +1206,12 @@ _NUMBER_WORDS: dict[str, str] = {
     "eighteen": "18",
     "nineteen": "19",
     "twenty": "20",
-    "twenty-one": "21",
     "thirty": "30",
     "forty": "40",
-    "forty-five": "45",
     "fifty": "50",
     "sixty": "60",
+    "seventy": "70",
+    "eighty": "80",
     "ninety": "90",
 }
 _NUMBER_WORD_RE = re.compile(
@@ -1231,6 +1285,10 @@ _OBLIGATION_SUPPORT_CONCEPTS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...
 
 def _normalize_numbers_for_support(text: str) -> str:
     norm = _normalize_for_quote_match(text)
+    norm = _COMPOUND_NUMBER_WORD_RE.sub(
+        lambda m: str(_TENS_WORDS[m.group(1).lower()] + _UNIT_WORDS[m.group(2).lower()]),
+        norm,
+    )
     return _NUMBER_WORD_RE.sub(lambda m: _NUMBER_WORDS[m.group(1).lower()], norm)
 
 
@@ -1702,17 +1760,53 @@ def _inspect_doctrinal_audit_body(existing_body: str) -> tuple[str, int, bool, b
     )
 
 
-def _find_uncovered_element_indices(test_name: str, mapping_text: str, element_count: int) -> list[int]:
-    """Return 0-based indices of doctrinal elements not yet covered in existing mapping rows."""
+_ROW_UNCERTAIN_CUES = (
+    "uncertain",
+    "missing",
+    "incomplete",
+    "not yet established",
+    "needs verification",
+    "insufficient",
+    "no alternative",
+    "unknown",
+    "unverified",
+    "not provided",
+    "not established",
+    "pending",
+)
+
+
+def _inspect_test_element_gaps(
+    test_name: str,
+    mapping_text: str,
+    element_count: int,
+    *,
+    strict_numbered: bool = False,
+) -> tuple[list[int], list[int]]:
+    """Return (uncovered_indices, uncertain_covered_indices) for one doctrinal test against existing mapping rows."""
     cues = _ELEMENT_COVERAGE_CUES.get(test_name)
+    mapping_lines = [ln.strip() for ln in (mapping_text or "").splitlines() if ln.strip()]
     if not cues:
-        return list(range(element_count)) if not mapping_text.strip() else []
-    lower = mapping_text.lower()
+        if not mapping_lines:
+            return list(range(element_count)), []
+        return [], []
+
     uncovered: list[int] = []
+    uncertain_covered: list[int] = []
     for idx, keyword_tuple in enumerate(cues):
-        if not any(kw in lower for kw in keyword_tuple):
+        effective_cues = (
+            tuple(kw for kw in keyword_tuple if not re.fullmatch(r"\d+\.", kw))
+            if strict_numbered
+            else keyword_tuple
+        ) or keyword_tuple
+        matching_lines = [
+            ln for ln in mapping_lines if any(kw in ln.lower() for kw in effective_cues)
+        ]
+        if not matching_lines:
             uncovered.append(idx)
-    return uncovered
+        elif any(cue in ln.lower() for ln in matching_lines for cue in _ROW_UNCERTAIN_CUES):
+            uncertain_covered.append(idx)
+    return uncovered, uncertain_covered
 
 
 def _insert_rows_under_existing_heading(body: str, heading_pattern: str, rows: list[str]) -> str:
@@ -1785,8 +1879,8 @@ def _merge_missing_elements_into_body(body: str, items_to_add: list[str]) -> str
 def _build_doctrinal_audit_parts(
     facts: dict[str, str],
     existing_body: str,
-) -> tuple[str | None, str | None, list[str], list[str | None], str | None, str | None]:
-    """Build (selected_test_name, applicable_test_line, mapping_rows, incomplete_by_index, missing_line, extra_note)."""
+) -> tuple[list[tuple[str, tuple[str, ...], list[str], list[str | None]]], str | None, list[str], str | None, str | None]:
+    """Build (test_plans, applicable_test_line, all_mapping_rows, missing_line, extra_note)."""
     status, explicit_tests = _resolve_named_tests_from_audit(existing_body)
     inferred_from_facts = _infer_doctrinal_tests_from_facts(facts)
 
@@ -1823,34 +1917,47 @@ def _build_doctrinal_audit_parts(
         ]
         missing_items = assess_grieve_facts_completeness(facts)["missing_facts"]
         detail = "; ".join(missing_items) if missing_items else "Confirm contractual breach elements and management rationale with steward."
-        return None, test_line, mapping_rows, [], f"- **Missing or Uncertain Elements:** {detail}", None
+        return [], test_line, mapping_rows, f"- **Missing or Uncertain Elements:** {detail}", None
 
-    primary_name, primary_elements = selected_tests[0]
     if ambiguous:
         names = ", ".join(name for name, _ in selected_tests)
         test_line = (
             f"- **Applicable Test:** Uncertain — multiple candidate tests match intake facts ({names}); "
             "steward/Staff Representative confirmation required before locking legal framing."
         )
+        applicable_tests = [selected_tests[0]]
     else:
-        test_line = f"- **Applicable Test:** {primary_name}"
+        applicable_tests = selected_tests
+        test_line = "- **Applicable Test:** " + " + ".join(name for name, _ in applicable_tests)
 
-    mapping_rows: list[str] = []
-    incomplete_by_index: list[str | None] = []
-    incomplete_elements: list[str] = []
-    for element in primary_elements:
-        mapped_status, is_incomplete = _map_element_to_facts(element, issue, mgmt, evidence)
-        mapping_rows.append(f"  - {element}: {mapped_status}")
-        if is_incomplete:
-            incomplete_elements.append(element)
-            incomplete_by_index.append(element)
-        else:
-            incomplete_by_index.append(None)
+    multi_test = len(applicable_tests) > 1
+    test_plans: list[tuple[str, tuple[str, ...], list[str], list[str | None]]] = []
+    all_mapping_rows: list[str] = []
+    all_incomplete_elements: list[str] = []
+    for test_name, test_elements in applicable_tests:
+        t_rows: list[str] = []
+        t_incomplete: list[str | None] = []
+        for element in test_elements:
+            mapped_status, is_incomplete = _map_element_to_facts(element, issue, mgmt, evidence)
+            row = (
+                f"  - **{test_name}** — {element}: {mapped_status}"
+                if multi_test
+                else f"  - {element}: {mapped_status}"
+            )
+            t_rows.append(row)
+            all_mapping_rows.append(row)
+            if is_incomplete:
+                t_incomplete.append(element)
+                if element not in all_incomplete_elements:
+                    all_incomplete_elements.append(element)
+            else:
+                t_incomplete.append(None)
+        test_plans.append((test_name, test_elements, t_rows, t_incomplete))
 
-    if incomplete_elements:
+    if all_incomplete_elements:
         missing_line = (
             "- **Missing or Uncertain Elements:** "
-            + "; ".join(incomplete_elements)
+            + "; ".join(all_incomplete_elements)
             + " (steward must verify supporting facts and records before filing)."
         )
     else:
@@ -1867,7 +1974,7 @@ def _build_doctrinal_audit_parts(
                 + " (confirm with Staff Representative if also engaged by intake facts)."
             )
 
-    return primary_name, test_line, mapping_rows, incomplete_by_index, missing_line, extra_note
+    return test_plans, test_line, all_mapping_rows, missing_line, extra_note
 
 
 def _ensure_doctrinal_logic_audit(
@@ -1890,27 +1997,37 @@ def _ensure_doctrinal_logic_audit(
     ) = _inspect_doctrinal_audit_body(existing_body)
 
     (
-        primary_name,
+        test_plans,
         test_line,
         all_mapping_rows,
-        incomplete_by_index,
         missing_line,
         extra_note,
     ) = _build_doctrinal_audit_parts(facts, existing_body)
 
-    if primary_name is not None:
-        uncovered_indices = _find_uncovered_element_indices(
-            primary_name, mapping_text, len(all_mapping_rows)
-        )
-        rows_to_add = [all_mapping_rows[i] for i in uncovered_indices]
-        has_mapping = len(uncovered_indices) == 0 and substantive_rows >= 1
-        candidate_new_missing = [
-            incomplete_by_index[i] for i in uncovered_indices if incomplete_by_index[i]
-        ]
+    rows_to_add: list[str] = []
+    candidate_new_missing: list[str] = []
+    if test_plans:
+        strict_numbered = len(test_plans) > 1
+        all_covered = True
+        for test_name, test_elements, t_rows, t_incomplete in test_plans:
+            uncovered_indices, uncertain_covered_indices = _inspect_test_element_gaps(
+                test_name,
+                mapping_text,
+                len(t_rows),
+                strict_numbered=strict_numbered,
+            )
+            if uncovered_indices:
+                all_covered = False
+            for i in uncovered_indices:
+                rows_to_add.append(t_rows[i])
+                if t_incomplete[i]:
+                    candidate_new_missing.append(t_incomplete[i])
+            for i in uncertain_covered_indices:
+                candidate_new_missing.append(test_elements[i])
+        has_mapping = all_covered and substantive_rows >= 1
     else:
         rows_to_add = [] if substantive_rows >= 1 else all_mapping_rows
         has_mapping = substantive_rows >= 1
-        candidate_new_missing = []
 
     if has_missing_heading:
         has_missing = has_missing_entries
@@ -1993,11 +2110,15 @@ def _has_populated_articles_considered(body: str) -> bool:
                 flags=re.IGNORECASE,
             ).strip(" *:-—")
             if after_heading and any(ch.isalnum() for ch in after_heading):
-                if re.search(
-                    r"\b(?:article|art\.?|clause|clauses|section|sections|sec\.?|part|appendix|mou)\s+[a-z0-9]+",
-                    after_heading,
-                    re.IGNORECASE,
-                ) or len(after_heading.split()) >= 3:
+                without_refs = _ARTICLE_OR_SECTION_RE.sub("", after_heading)
+                without_refs = re.sub(r"\([^)]*\)", "", without_refs)
+                explanation_words = [
+                    tok
+                    for tok in re.findall(r"[A-Za-z0-9']+", without_refs)
+                    if tok.lower() not in {"and", "or", "the", "a", "an", "for", "of", "to"}
+                ]
+                has_ref = bool(_ARTICLE_OR_SECTION_RE.search(after_heading))
+                if (has_ref and len(explanation_words) >= 2) or len(explanation_words) >= 4:
                     return True
             for nxt in lines[idx + 1 :]:
                 stripped = nxt.strip()

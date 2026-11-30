@@ -1113,3 +1113,118 @@ def test_audit_grieve_draft_preserves_model_identified_missing_facts_when_not_th
     # Re-running the audit must preserve the item without duplication.
     audited_twice = app.audit_and_annotate_grieve_draft(audited, context, _detailed_facts())
     assert audited_twice.count("Specific alleged misconduct cited by management in imposing the suspension.") == 1
+
+
+def test_strip_grieve_review_markers_handles_nested_parentheses_and_bare_markers():
+    from services.llm import strip_grieve_review_markers
+
+    raw = (
+        "Management violated seniority. [UNGROUNDED — needs steward input] (not in context (Article 10.1))\n"
+        "Overtime was also denied. [UNGROUNDED — needs steward input]\n"
+        "Member note (shop steward present) remains intact."
+    )
+    cleaned = strip_grieve_review_markers(raw)
+    assert cleaned == (
+        "Management violated seniority.\n"
+        "Overtime was also denied.\n"
+        "Member note (shop steward present) remains intact."
+    )
+
+
+def test_audit_grieve_draft_multi_quote_blockquote_detects_claim_citation_conflict():
+    context = (
+        "<<< SOURCE: BCGEU_20th_Main_Agreement | Page: 28 >>>\n"
+        "10.1 Burden of Proof\n"
+        "No employee shall be disciplined or discharged except for just cause.\n\n"
+        "<<< SOURCE: BCGEU_20th_Main_Agreement | Page: 30 >>>\n"
+        "10.8 Right to Have Steward Present\n"
+        "An employee shall have the right to have their steward present."
+    )
+    draft = (
+        "### 📝 Draft Statement of Grievance\n"
+        "Article 11 sets out these rules.\n"
+        '> "No employee shall be disciplined or discharged except for just cause." [Article 10.1] '
+        'and "An employee shall have the right to have their steward present." [Article 10.8]\n\n'
+        "### 🛠️ Redress Sought\n- Make whole."
+    )
+    audited = app.audit_and_annotate_grieve_draft(draft, context, _detailed_facts())
+    assert f"Article 11 sets out these rules. {app.UNGROUNDED_CLAIM_FLAG}" in audited
+    assert "conflicting article/section citations bound to quote" in audited
+
+
+def test_audit_grieve_draft_normalizes_compound_hyphenated_number_words():
+    context = (
+        "<<< SOURCE: BCGEU_20th_Main_Agreement | Page: 12 >>>\n"
+        "Article 14.2\n"
+        "The employer must provide twenty-five days' written notice before changing shift schedules."
+    )
+    draft = (
+        "### 📝 Draft Statement of Grievance\n"
+        'Management owed 25 days\' written notice under Article 14.2: "The employer must provide twenty-five days\' written notice before changing shift schedules."\n'
+        'Management owed 5 days\' written notice under Article 14.2: "The employer must provide twenty-five days\' written notice before changing shift schedules."\n\n'
+        "### 🛠️ Redress Sought\n- Restore schedule."
+    )
+    audited = app.audit_and_annotate_grieve_draft(draft, context, _detailed_facts())
+    lines = audited.splitlines()
+    assert any("25 days' written notice" in ln and app.UNGROUNDED_CLAIM_FLAG not in ln for ln in lines)
+    assert any("5 days' written notice" in ln and app.UNGROUNDED_CLAIM_FLAG in ln for ln in lines)
+
+
+def test_audit_grieve_draft_maps_every_expressly_declared_applicable_test():
+    facts = {
+        "issue_summary": "Employer enforced a new attendance policy without communicating it and suspended the member for 3 days.",
+        "incident_date": "2026-03-01",
+        "articles": "Article 10",
+        "management_response": "Manager cited policy breach.",
+        "witnesses_evidence": "Payroll stub confirming suspension date.",
+        "remedy": "Rescind suspension and policy.",
+    }
+    draft = (
+        "### 📝 Draft Statement of Grievance\n"
+        "The Union challenges the suspension and the policy.\n\n"
+        "### ⚖️ Doctrinal Logic Audit\n"
+        "- **Applicable Test:** William Scott Test and KVP Test\n\n"
+        "### 🛠️ Redress Sought\n- Rescind suspension."
+    )
+    audited = app.audit_and_annotate_grieve_draft(draft, "ctx", facts)
+    assert "1. Has the employee given just cause for some form of discipline?" in audited
+    assert "1. Consistency with the collective agreement" in audited
+    assert "6. Consistent enforcement since introduction" in audited
+    missing_section = audited.split("**Missing or Uncertain Elements:**", 1)[1].split("### 🛠️ Redress Sought", 1)[0]
+    assert "Consistency with the collective agreement" in missing_section
+    assert "Has the employee given just cause" in missing_section
+
+
+def test_audit_grieve_draft_adds_uncertain_mapped_row_to_missing_elements_without_duplication():
+    draft = (
+        "### 📝 Draft Statement of Grievance\n"
+        "The Union grieves suspension.\n\n"
+        "### ⚖️ Doctrinal Logic Audit\n"
+        "- **Applicable Test:** William Scott Test\n"
+        "- **Fact-to-Element Mapping:**\n"
+        "  - Question 1 (Just cause): Disputed; employer burden not met.\n"
+        "  - Question 2 (Excessive penalty): Disproportionate for first offense.\n"
+        "  - Question 3 (Alternative measure): uncertain; no alternative identified.\n"
+        "- **Missing or Uncertain Elements:** Prior service record.\n\n"
+        "### 🛠️ Redress Sought\n- Rescind suspension."
+    )
+    audited = app.audit_and_annotate_grieve_draft(draft, "ctx", _detailed_facts())
+    assert audited.count("Question 3 (Alternative measure)") == 1
+    assert audited.count("**Missing or Uncertain Elements:**") == 1
+    missing_section = audited.split("**Missing or Uncertain Elements:**", 1)[1].split("### 🛠️ Redress Sought", 1)[0]
+    assert "Prior service record" in missing_section
+    assert "3. If excessive, what alternative measure is just and equitable?" in missing_section
+
+
+def test_audit_grieve_draft_requires_explanation_on_inline_articles_considered_heading():
+    facts = _detailed_facts()
+    facts["articles"] = "skip"
+    bare_draft = (
+        "### 📝 Draft Statement of Grievance\n"
+        "The Union grieves the 3-day suspension.\n\n"
+        "**Articles Considered:** Article 10\n\n"
+        "### 🛠️ Redress Sought\n- Rescind suspension."
+    )
+    audited = app.audit_and_annotate_grieve_draft(bare_draft, "ctx", facts)
+    assert "*(unconfirmed; needs steward/Staff Rep review)*" in audited
+    assert audited.lower().count("articles considered") == 1

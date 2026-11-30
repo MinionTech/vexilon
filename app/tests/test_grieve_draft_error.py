@@ -895,3 +895,169 @@ async def test_on_message_strips_model_emitted_ungrounded_markers_from_pdf_input
     assert "unwritten shift guidelines." in details
     assert "[UNGROUNDED" not in details
     assert "(not in context)" not in details
+
+
+@pytest.mark.asyncio
+async def test_on_message_retry_snapshot_taken_before_first_await(monkeypatch):
+    """Snapshot taken before await out.send() prevents mid-await restart from mixing facts or clearing new wizard."""
+    monkeypatch.setattr(app, "_ensure_startup", AsyncMock())
+    monkeypatch.setattr(app, "_rate_limiter", MagicMock(is_allowed=MagicMock(return_value=(True, ""))))
+    monkeypatch.setattr(app, "sanitize_input", lambda s: (s, False))
+    context_text = (
+        "<<< SOURCE: BCGEU_20th_Main_Agreement | Page: 28 >>>\n"
+        "10.1 Burden of Proof\n"
+        "No employee shall be disciplined or discharged except for just cause."
+    )
+    monkeypatch.setattr(app, "get_rag_context", AsyncMock(return_value=(["just cause"], context_text, [])))
+    monkeypatch.setattr(app, "trigger_verification_task", AsyncMock())
+    monkeypatch.setattr(app, "clear_active_status_steps", AsyncMock())
+    monkeypatch.setattr(app, "has_chainlit_context", lambda: False)
+    monkeypatch.setattr(
+        "chainlit.File",
+        lambda name, content, mime, display: MagicMock(name=name, content=content, mime=mime),
+    )
+
+    facts = {
+        "issue_summary": "Original 3-day suspension grievance without just cause",
+        "incident_date": "2026-03-01",
+        "articles": "Article 10.1",
+        "management_response": "Claimed insubordination",
+        "witnesses_evidence": "Steward notes",
+        "remedy": "Rescind original suspension",
+    }
+    expected_original_facts = dict(facts)
+    restarted_state = {"active": True, "step": 0, "facts": {}, "pending_draft": False}
+
+    session_store = {
+        "persona": "Grieve",
+        "history": [],
+        WIZARD_SESSION_KEY: {
+            "active": True,
+            "step": len(WIZARD_STEPS),
+            "facts": facts,
+            "pending_draft": True,
+        },
+    }
+    monkeypatch.setattr("chainlit.user_session.set", lambda k, v: session_store.__setitem__(k, v))
+    monkeypatch.setattr("chainlit.user_session.get", lambda k, default=None: session_store.get(k, default))
+
+    captured_pdf_facts: list[dict[str, str]] = []
+    orig_builder = app.build_filled_grievance_downloads_with_notice
+
+    def _spy_builder(passed_facts, rag_analysis=""):
+        captured_pdf_facts.append(dict(passed_facts))
+        return orig_builder(passed_facts, rag_analysis=rag_analysis)
+
+    monkeypatch.setattr(app, "build_filled_grievance_downloads_with_notice", _spy_builder)
+
+    async def mock_stream(*args, **kwargs):
+        assert kwargs.get("wizard_facts") == expected_original_facts
+        yield (
+            "### 📝 Draft Statement of Grievance\n"
+            'Article 10.1 states: "No employee shall be disciplined or discharged except for just cause."\n\n'
+            "### 🛠️ Redress Sought\nRescind original suspension.\n"
+        )
+
+    monkeypatch.setattr(app, "rag_review_stream", mock_stream)
+
+    mock_msg_instance = MagicMock()
+
+    async def _send_with_concurrent_restart():
+        session_store[WIZARD_SESSION_KEY] = restarted_state
+
+    mock_msg_instance.send = AsyncMock(side_effect=_send_with_concurrent_restart)
+    mock_msg_instance.stream_token = AsyncMock()
+    mock_msg_instance.update = AsyncMock()
+    mock_msg_instance.actions = []
+    mock_msg_instance.content = ""
+    monkeypatch.setattr("chainlit.Message", MagicMock(return_value=mock_msg_instance))
+
+    msg = MagicMock()
+    msg.content = "retry draft"
+    msg.elements = []
+    await app.on_message(msg)
+    await asyncio.sleep(0.01)
+
+    assert captured_pdf_facts == [expected_original_facts]
+    assert session_store[WIZARD_SESSION_KEY] == restarted_state
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failure_mode", ["stream_error", "pdf_error"])
+async def test_on_message_failure_paths_with_newer_wizard_omit_retry_help(monkeypatch, failure_mode):
+    """When a newer wizard overwrote the session, failed stream or PDF build must not offer stale retry help."""
+    monkeypatch.setattr(app, "_ensure_startup", AsyncMock())
+    monkeypatch.setattr(app, "_rate_limiter", MagicMock(is_allowed=MagicMock(return_value=(True, ""))))
+    monkeypatch.setattr(app, "sanitize_input", lambda s: (s, False))
+    monkeypatch.setattr(app, "get_rag_context", AsyncMock(return_value=(["q"], "10.1\nJust cause required.", [])))
+    monkeypatch.setattr(app, "trigger_verification_task", AsyncMock())
+    monkeypatch.setattr(app, "clear_active_status_steps", AsyncMock())
+    monkeypatch.setattr(app, "has_chainlit_context", lambda: False)
+
+    facts = _sample_facts()
+    newer_wizard = {"active": True, "step": 1, "facts": {"issue_summary": "Brand new issue"}, "pending_draft": False}
+    session_store = {
+        "persona": "Grieve",
+        "history": [],
+        WIZARD_SESSION_KEY: {
+            "active": True,
+            "step": len(WIZARD_STEPS),
+            "facts": facts,
+            "pending_draft": True,
+        },
+    }
+    monkeypatch.setattr("chainlit.user_session.set", lambda k, v: session_store.__setitem__(k, v))
+    monkeypatch.setattr("chainlit.user_session.get", lambda k, default=None: session_store.get(k, default))
+
+    async def mock_stream(*args, **kwargs):
+        if failure_mode == "stream_error":
+            session_store[WIZARD_SESSION_KEY] = newer_wizard
+            yield app.HIGH_TRAFFIC_MESSAGE
+        else:
+            yield (
+                "### 📝 Draft Statement of Grievance\n"
+                "The Union grieves that management violated Article 27 without just cause.\n\n"
+                "### 🛠️ Redress Sought\nMake whole.\n"
+            )
+            session_store[WIZARD_SESSION_KEY] = newer_wizard
+
+    monkeypatch.setattr(app, "rag_review_stream", mock_stream)
+
+    if failure_mode == "pdf_error":
+        monkeypatch.setattr(
+            app,
+            "build_filled_grievance_downloads_with_notice",
+            MagicMock(side_effect=RuntimeError("PDF broken")),
+        )
+
+    sent_system_messages: list[str] = []
+    mock_out_instance = MagicMock()
+    mock_out_instance.send = AsyncMock()
+    mock_out_instance.stream_token = AsyncMock()
+    mock_out_instance.update = AsyncMock()
+    mock_out_instance.actions = []
+    mock_out_instance.content = ""
+
+    def _message_factory(content="", author=None, **kwargs):
+        if author == "System":
+            sys_msg = MagicMock()
+
+            async def _record_send():
+                sent_system_messages.append(content)
+
+            sys_msg.send = AsyncMock(side_effect=_record_send)
+            return sys_msg
+        return mock_out_instance
+
+    monkeypatch.setattr("chainlit.Message", _message_factory)
+
+    msg = MagicMock()
+    msg.content = "retry draft"
+    msg.elements = []
+    await app.on_message(msg)
+    await asyncio.sleep(0.01)
+
+    assert session_store[WIZARD_SESSION_KEY] == newer_wizard
+    assert all("retry draft" not in m.lower() and "facts are saved" not in m.lower() for m in sent_system_messages)
+    assert "retry draft" not in mock_out_instance.content.lower()
+    assert "facts are saved" not in mock_out_instance.content.lower()
