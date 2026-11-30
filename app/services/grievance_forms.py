@@ -21,6 +21,7 @@ FILENAME_INSTRUCTIONS = "Grievance_-_0_-_Instructions.pdf"
 FILENAME_FORM_A = "Grievance_-_A_-_Grievor_Case_DRAFT.pdf"
 FILENAME_FORM_B = "Grievance_-_B_-_Notify_Designates_DRAFT.pdf"
 FILENAME_FORM_C = "Grievance_-_C_-_Steward_Case_DRAFT.pdf"
+FILENAME_CONTINUATION = "Grievance_-_Continuation_Notes_DRAFT.txt"
 
 EMPTY_FACT_VALUES = frozenset({"skip", "none", "n/a", "na", "not sure", "unknown"})
 
@@ -71,7 +72,8 @@ OPTIONAL_SKIPPABLE_STEPS: tuple[tuple[str, str, str], ...] = (
     (
         "articles",
         "Contract articles",
-        "Form A (`Article(s) Allegedly Violated`) and Form C Part 1 remain blank — verify with a Staff Representative if unsure.",
+        "Form A (`Article(s) Allegedly Violated`) is blank; Form C Part 1 includes the facts summary, "
+        "while specific contract/statutory article citations remain to be added (verify with a Staff Representative if unsure).",
     ),
     (
         "management_response",
@@ -152,12 +154,15 @@ def _fit_concise_date(
     if pymupdf.get_text_length(single_line, fontname="helv", fontsize=fontsize) <= max_width - 2.0:
         return single_line, False
 
+    matches: list[re.Match[str]] = []
     for pattern in CONCISE_DATE_PATTERNS:
-        match = pattern.search(single_line)
-        if match:
-            candidate = match.group(0)
-            if pymupdf.get_text_length(candidate, fontname="helv", fontsize=fontsize) <= max_width - 2.0:
-                return candidate, True
+        matches.extend(pattern.finditer(single_line))
+    matches.sort(key=lambda m: (m.start(), -(m.end() - m.start())))
+
+    for match in matches:
+        candidate = match.group(0)
+        if pymupdf.get_text_length(candidate, fontname="helv", fontsize=fontsize) <= max_width - 2.0:
+            return candidate, True
 
     return "", True
 
@@ -402,7 +407,7 @@ def _trim_value_to_fit(
     fontsize: float,
 ) -> str:
     """Trim overflowing text at a clean word boundary so it fits inside widget.rect."""
-    suffix = "…" if widget.rect.width < 150 else " … [continued]"
+    suffix = "…" if widget.rect.width < 150 else " … [continued in Continuation Notes]"
     words = value.split(" ")
 
     # First binary-search on word boundaries for clean readability.
@@ -543,10 +548,36 @@ def count_pdf_form_fields(pdf_bytes: bytes) -> int:
     return count
 
 
+def _build_continuation_notes_text(
+    overflow_sections: list[tuple[str, str, str]],
+    unmapped_facts: dict[str, str] | None = None,
+) -> str:
+    """Render full untruncated overflow text for attachment when any PDF field was trimmed."""
+    lines = [
+        "BCGEU Grievance Builder — Continuation Notes (DRAFT — steward review required, not ready to file)",
+        "",
+        "One or more fields exceeded the fixed PDF box size and were trimmed in the PDF.",
+        "Complete untruncated text is preserved below:",
+        "",
+    ]
+    for form_label, field_name, full_text in overflow_sections:
+        clean_field = field_name.strip()
+        lines.append(f"=== {form_label}: {clean_field} ===")
+        lines.append(full_text)
+        lines.append("")
+    if unmapped_facts:
+        lines.append("=== Unmapped Intake Facts ===")
+        for key, val in unmapped_facts.items():
+            lines.append(f"- {key}: {val}")
+        lines.append("")
+    return "\n".join(lines).rstrip() + "\n"
+
+
 def build_draft_form_notice(
     facts: dict[str, str],
     rag_analysis: str = "",
     overflow_notes: list[str] | None = None,
+    has_continuation: bool = False,
 ) -> str:
     """Build a phone-friendly download notice distinguishing blank, skipped, and Staff Rep fields."""
     report = analyze_wizard_facts_mapping(facts, rag_analysis=rag_analysis)
@@ -562,12 +593,19 @@ def build_draft_form_notice(
         order_lines.append(
             f"4. `{FILENAME_FORM_C}` — Form C: Confidential Steward Fact Sheet (draft — union use only)"
         )
+        next_num = 5
     else:
         order_lines.append(
             f"3. `{FILENAME_FORM_C}` — Form C: Confidential Steward Fact Sheet (draft — union use only)"
         )
         order_lines.append(
             f"   *(Form B `{FILENAME_FORM_B}` was omitted because no management response was provided.)*"
+        )
+        next_num = 4
+
+    if has_continuation:
+        order_lines.append(
+            f"{next_num}. `{FILENAME_CONTINUATION}` — Continuation Notes (draft — full untruncated text for trimmed PDF fields)"
         )
 
     skipped_lines = [
@@ -639,37 +677,48 @@ def build_filled_grievance_downloads_with_notice(
     mapped = report.form_fields
     downloads: list[tuple[str, str, bytes]] = []
     overflow_notes: list[str] = []
+    overflow_sections: list[tuple[str, str, str]] = []
 
     instructions = TEMPLATE_INSTRUCTIONS.read_bytes()
     downloads.append((FILENAME_INSTRUCTIONS, "application/pdf", instructions))
 
-    pdf_a, overflow_a = fill_acroform_pdf_with_report(TEMPLATE_A, mapped["A"])
-    downloads.append((FILENAME_FORM_A, "application/pdf", pdf_a))
-    for field_name in overflow_a:
-        overflow_notes.append(
-            f"Form A `{field_name}` exceeded box capacity and was trimmed to fit; full text is in the chat draft above."
-        )
-
-    if report.include_form_b:
-        pdf_b, overflow_b = fill_acroform_pdf_with_report(TEMPLATE_B, mapped["B"])
-        downloads.append((FILENAME_FORM_B, "application/pdf", pdf_b))
-        for field_name in overflow_b:
+    form_specs: list[tuple[str, Path, dict[str, str], bool]] = [
+        ("Form A", TEMPLATE_A, mapped["A"], True),
+        ("Form B", TEMPLATE_B, mapped["B"], report.include_form_b),
+        ("Form C", TEMPLATE_C, mapped["C"], True),
+    ]
+    filename_by_label = {
+        "Form A": FILENAME_FORM_A,
+        "Form B": FILENAME_FORM_B,
+        "Form C": FILENAME_FORM_C,
+    }
+    for form_label, template, fields, enabled in form_specs:
+        if not enabled:
+            continue
+        pdf_bytes, overflow_fields = fill_acroform_pdf_with_report(template, fields)
+        downloads.append((filename_by_label[form_label], "application/pdf", pdf_bytes))
+        for field_name, full_text in overflow_fields.items():
+            clean_name = field_name.strip()
+            overflow_sections.append((form_label, clean_name, full_text))
             overflow_notes.append(
-                f"Form B `{field_name}` exceeded box capacity and was trimmed to fit; full text is in the chat draft above."
+                f"{form_label} `{clean_name}` exceeded box capacity and was trimmed to fit; "
+                f"full text is preserved in `{FILENAME_CONTINUATION}`."
             )
 
-    pdf_c, overflow_c = fill_acroform_pdf_with_report(TEMPLATE_C, mapped["C"])
-    downloads.append((FILENAME_FORM_C, "application/pdf", pdf_c))
-    for field_name in overflow_c:
-        clean_name = field_name.strip()
-        overflow_notes.append(
-            f"Form C `{clean_name}` exceeded box capacity and was trimmed to fit; full text is in the chat draft above."
+    if overflow_sections:
+        continuation_text = _build_continuation_notes_text(
+            overflow_sections,
+            unmapped_facts=report.unmapped_facts,
+        )
+        downloads.append(
+            (FILENAME_CONTINUATION, "text/plain; charset=utf-8", continuation_text.encode("utf-8"))
         )
 
     notice = build_draft_form_notice(
         facts,
         rag_analysis=rag_analysis,
         overflow_notes=overflow_notes,
+        has_continuation=bool(overflow_sections),
     )
     return downloads, notice
 

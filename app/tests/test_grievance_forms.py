@@ -6,6 +6,7 @@ import pymupdf
 
 from services.grievance_forms import (
     ARTICLE_ONE_PATTERN,
+    FILENAME_CONTINUATION,
     FILENAME_FORM_A,
     FILENAME_FORM_B,
     FILENAME_FORM_C,
@@ -140,6 +141,8 @@ def test_skipped_articles_and_witnesses_mapped_and_reported_in_notice():
 
     notice = build_draft_form_notice(facts)
     assert "Contract articles" in notice
+    assert "Form C Part 1 includes the facts summary" in notice
+    assert "Form A (`Article(s) Allegedly Violated`) is blank" in notice
     assert "Management response" in notice
     assert "Witnesses & evidence" in notice
     assert "omitted because no management response was provided" in notice
@@ -183,6 +186,12 @@ def test_concise_date_supports_ordinals_and_leaves_blank_when_unparseable():
     month_first_report = analyze_wizard_facts_mapping(month_first_facts)
     assert month_first_report.form_fields["A"]["Date of violation"] == "March 15th, 2026"
     assert month_first_report.form_fields["C"]["When did the grievance occur? - Date"] == "March 15th, 2026"
+
+    mixed_facts = dict(SAMPLE_FACTS)
+    mixed_facts["incident_date"] = "Incident March 15, 2026; Step 2 deadline 2026-04-14"
+    mixed_report = analyze_wizard_facts_mapping(mixed_facts)
+    assert mixed_report.form_fields["A"]["Date of violation"] == "March 15, 2026"
+    assert mixed_report.form_fields["C"]["When did the grievance occur? - Date"] == "March 15, 2026"
 
     unparseable_facts = dict(SAMPLE_FACTS)
     unparseable_facts["incident_date"] = "Ongoing denial starting two pay periods ago after shift change"
@@ -241,21 +250,29 @@ def test_mobile_readability_and_no_overflow_on_long_and_deadline_inputs():
             assert row["do_not_scroll"] is False, f"DoNotScroll still set in {filename}: {row}"
             assert row["fontsize"] >= MIN_READABLE_FONT_SIZE
 
-    values_c = _read_widget_values(downloads[-1][2])
+    by_name = dict((name, data) for name, _, data in downloads)
+    assert FILENAME_CONTINUATION not in by_name
+    values_c = _read_widget_values(by_name[FILENAME_FORM_C])
     assert values_c["When did the grievance occur? - Date"] == "2026-03-15"
     assert "April 14, 2026" in values_c["Any Related Information\r"]
     assert "narrow PDF Date box" in notice
 
 
-def test_extreme_overflow_trims_cleanly_and_records_overflow_notice():
+def test_extreme_overflow_trims_cleanly_and_attaches_continuation_notes():
     facts = dict(SAMPLE_FACTS)
     facts["remedy"] = " ".join(f"Remedy item {i} restoring pay and leave." for i in range(1, 35))
     downloads, notice = build_filled_grievance_downloads_with_notice(facts)
-    form_a_bytes = dict((name, data) for name, _, data in downloads)[FILENAME_FORM_A]
+    by_name = dict((name, data) for name, _, data in downloads)
+    form_a_bytes = by_name[FILENAME_FORM_A]
     for row in inspect_pdf_field_fit(form_a_bytes):
         assert row["fits_rect"] is True
-    assert "[continued]" in _read_widget_values(form_a_bytes)["Remedy Sought"]
+    assert "[continued in Continuation Notes]" in _read_widget_values(form_a_bytes)["Remedy Sought"]
+    assert FILENAME_CONTINUATION in by_name
+    continuation_text = by_name[FILENAME_CONTINUATION].decode("utf-8")
+    assert "Form A: Remedy Sought" in continuation_text
+    assert facts["remedy"] in continuation_text
     assert "Remedy Sought" in notice
+    assert FILENAME_CONTINUATION in notice
 
 
 def test_build_filled_grievance_downloads_order_draft_labels_and_form_b_gating():
