@@ -23,10 +23,17 @@ class StarterSpec:
 
 
 GRIEVANCE_BUILDER_GUIDE = (
-    "You selected **Grievance Builder** for strategic grievance guidance and "
-    "forensic auditing—not a generic lookup.\n\n"
-    "Describe what happened, which agreement articles may apply, and the remedy you "
-    "are seeking."
+    "You selected **Grievance Builder**—a 6-step guided intake with a review screen:\n"
+    "1. What happened *(required)*\n"
+    "2. Key dates *(required — checks Step 1 / Step 2 timelines)*\n"
+    "3. Contract articles *(optional — suggests candidate articles if skipped)*\n"
+    "4. Management response *(optional)*\n"
+    "5. Witnesses & evidence *(optional)*\n"
+    "6. Remedy sought *(required)*\n\n"
+    "**What you'll need:** incident summary, date of incident/notification, any known articles, "
+    "management response and evidence if available, and desired remedy.\n\n"
+    "**Important:** Any generated analysis and editable PDFs are **drafts for human steward and "
+    "Staff Representative review only**—they are not ready to file."
 )
 
 STARTER_SPECS: tuple[StarterSpec, ...] = (

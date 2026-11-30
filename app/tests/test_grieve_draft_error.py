@@ -308,3 +308,54 @@ def test_exit_wizard_clears_pending_draft():
     assert turn.handled
     assert state.get("pending_draft") is False
     assert state.get("active") is False
+
+
+@pytest.mark.asyncio
+async def test_review_confirm_triggers_draft_and_preserves_facts_on_failure(monkeypatch):
+    """Confirming on review screen triggers draft generation and preserves facts on failure."""
+    monkeypatch.setattr(app, "_ensure_startup", AsyncMock())
+    monkeypatch.setattr(app, "_rate_limiter", MagicMock(is_allowed=MagicMock(return_value=(True, ""))))
+    monkeypatch.setattr(app, "sanitize_input", lambda s: (s, False))
+    monkeypatch.setattr(app, "get_rag_context", AsyncMock(return_value=(["query"], "ctx", [])))
+    monkeypatch.setattr(app, "trigger_verification_task", AsyncMock())
+    monkeypatch.setattr(app, "clear_active_status_steps", AsyncMock())
+    monkeypatch.setattr(app, "has_chainlit_context", lambda: False)
+
+    async def mock_error_stream(*args, **kwargs):
+        yield app.HIGH_TRAFFIC_MESSAGE
+
+    monkeypatch.setattr(app, "rag_review_stream", mock_error_stream)
+
+    facts = _sample_facts()
+    session_store = {
+        "persona": "Lookup",
+        "history": [],
+        WIZARD_SESSION_KEY: {
+            "active": True,
+            "step": len(WIZARD_STEPS),
+            "facts": facts,
+            "pending_draft": False,
+            "reviewing": True,
+        },
+    }
+    monkeypatch.setattr("chainlit.user_session.set", lambda k, v: session_store.__setitem__(k, v))
+    monkeypatch.setattr("chainlit.user_session.get", lambda k, default=None: session_store.get(k, default))
+
+    mock_msg_instance = MagicMock()
+    mock_msg_instance.send = AsyncMock()
+    mock_msg_instance.stream_token = AsyncMock()
+    mock_msg_instance.update = AsyncMock()
+    mock_msg_instance.actions = []
+    mock_msg_instance.content = ""
+    monkeypatch.setattr("chainlit.Message", MagicMock(return_value=mock_msg_instance))
+
+    msg = MagicMock()
+    msg.content = "confirm"
+    msg.elements = []
+    await app.on_message(msg)
+    await asyncio.sleep(0.01)
+
+    saved = session_store[WIZARD_SESSION_KEY]
+    assert saved["facts"] == facts
+    assert saved["pending_draft"] is True
+    assert saved["active"] is True

@@ -1,18 +1,37 @@
 """Unit tests for Grievance Builder wizard (Grieve persona)."""
 
+from datetime import date
+
 import main as app
 from services.grievance_builder import (
     WIZARD_STEPS,
+    build_deadline_help,
     build_draft_query,
     default_wizard_state,
     format_facts_block,
     is_builder_kickoff,
+    parse_incident_date,
     process_wizard_message,
     should_activate_wizard,
+    suggest_candidate_articles,
     wizard_intro_message,
     wizard_state_after_failed_draft,
     wizard_state_after_successful_draft,
 )
+
+
+def _complete_six_steps(*, today: date | None = None) -> dict:
+    state = default_wizard_state()
+    for answer in (
+        "Manager suspended member for 3 days without just cause",
+        "2026-03-01",
+        "Article 10",
+        "Supervisor upheld warning at Step 1",
+        "Shop steward notes and suspension letter",
+        "Rescind suspension and make member whole",
+    ):
+        state, _ = process_wizard_message(answer, state, today=today)
+    return state
 
 
 def test_is_builder_kickoff():
@@ -23,39 +42,261 @@ def test_is_builder_kickoff():
     assert not is_builder_kickoff("What is Article 14 for filing a grievance?")
 
 
-def test_wizard_intro_lists_step_one():
+def test_wizard_intro_lists_steps_requirements_and_draft_notice():
     intro = wizard_intro_message()
     assert "Grievance Builder" in intro
-    assert "steward review" in intro.lower()
-    assert "Step 1 of" in intro
+    assert "steward" in intro.lower()
+    assert "staff representative" in intro.lower()
+    assert "not** ready to file" in intro.lower() or "not ready to file" in intro.lower()
+    assert "What you'll need" in intro
+    assert "Step 1 of 6" in intro
+    assert "Remaining" in intro
+    assert "Review & Confirm" in intro
 
 
-def test_process_wizard_advances_through_steps():
+def test_process_wizard_advances_to_review_then_confirm():
     state = default_wizard_state()
-    for i, answer in enumerate(
-        [
-            "Manager denied vacation without cause",
-            "2026-03-01",
-            "Article 27",
-            "skip",
-            "skip",
-            "Make the member whole",
-        ]
-    ):
-        state, turn = process_wizard_message(answer, state)
+    answers = [
+        "Manager denied vacation without cause",
+        "2026-03-01",
+        "Article 18",
+        "skip",
+        "skip",
+        "Make the member whole",
+    ]
+    for i, answer in enumerate(answers):
+        state, turn = process_wizard_message(answer, state, today=date(2026, 3, 10))
         assert turn.handled
+        assert not turn.generate_draft
         if i < len(WIZARD_STEPS) - 1:
-            assert not turn.generate_draft
+            assert f"Step {i + 2} of {len(WIZARD_STEPS)}" in turn.assistant_message
+            assert "Remaining" in turn.assistant_message
         else:
-            assert turn.generate_draft
-            assert "Draft Statement" in turn.draft_query or "BCGEU PDF" in turn.draft_query
-            assert "Make the member whole" in turn.draft_query
+            assert state.get("reviewing") is True
+            assert state.get("active") is True
+            assert "Review & Confirm" in turn.assistant_message
+            assert "Manager denied vacation without cause" in turn.assistant_message
+            assert "2026-03-01" in turn.assistant_message
+            assert "Article 18" in turn.assistant_message
+            assert "*(skipped)*" in turn.assistant_message
+            assert "Make the member whole" in turn.assistant_message
+            assert "not ready to file" in turn.assistant_message.lower()
+
+    # Unrecognized input on review screen must not generate draft.
+    state, bad_turn = process_wizard_message("maybe later", state, today=date(2026, 3, 10))
+    assert bad_turn.handled
+    assert not bad_turn.generate_draft
+    assert state.get("reviewing") is True
+    assert "confirm" in bad_turn.assistant_message.lower()
+
+    # Explicit confirm generates the draft.
+    state, confirm_turn = process_wizard_message("confirm", state, today=date(2026, 3, 10))
+    assert confirm_turn.handled
+    assert confirm_turn.generate_draft
+    assert state.get("active") is False
+    assert state.get("reviewing") is False
+    assert "Draft Statement" in confirm_turn.draft_query or "BCGEU PDF" in confirm_turn.draft_query
+    assert "Make the member whole" in confirm_turn.draft_query
 
 
-def test_exit_wizard_deactivates():
+def test_back_navigation_preserves_facts_and_allows_keep():
     state = default_wizard_state()
-    state, turn = process_wizard_message("exit wizard", state)
+    state, _ = process_wizard_message("Denied overtime shift", state)
+    state, _ = process_wizard_message("2026-03-05", state, today=date(2026, 3, 10))
+    assert state["step"] == 2
+
+    state, back_turn = process_wizard_message("back", state)
+    assert back_turn.handled
+    assert not back_turn.generate_draft
+    assert state["step"] == 1
+    assert "Step 2 of 6" in back_turn.assistant_message
+    assert "Current answer: 2026-03-05" in back_turn.assistant_message
+    assert state["facts"]["issue_summary"] == "Denied overtime shift"
+
+    # Keep preserves the existing date and returns to Step 3.
+    state, keep_turn = process_wizard_message("keep", state, today=date(2026, 3, 10))
+    assert keep_turn.handled
+    assert state["step"] == 2
+    assert state["facts"]["incident_date"] == "2026-03-05"
+
+    # Going back from Step 1 stays on Step 1.
+    state, _ = process_wizard_message("back", state)
+    state, _ = process_wizard_message("back", state)
+    assert state["step"] == 1 - 1
+    state, first_back = process_wizard_message("back", state)
+    assert state["step"] == 0
+    assert "already on **Step 1 of 6**" in first_back.assistant_message
+
+
+def test_edit_step_from_review_preserves_other_facts_and_returns_to_review():
+    today = date(2026, 3, 10)
+    state = _complete_six_steps(today=today)
+    assert state["reviewing"] is True
+
+    # Edit step 2 by number.
+    state, edit_turn = process_wizard_message("edit 2", state, today=today)
+    assert edit_turn.handled
+    assert state["reviewing"] is False
+    assert state["step"] == 1
+    assert state["return_to_review"] is True
+    assert "Current answer: 2026-03-01" in edit_turn.assistant_message
+
+    state, updated_turn = process_wizard_message("2026-03-04", state, today=today)
+    assert updated_turn.handled
+    assert not updated_turn.generate_draft
+    assert state["reviewing"] is True
+    assert state["facts"]["incident_date"] == "2026-03-04"
+    # Other facts remained intact.
+    assert state["facts"]["issue_summary"] == "Manager suspended member for 3 days without just cause"
+    assert state["facts"]["articles"] == "Article 10"
+    assert state["facts"]["remedy"] == "Rescind suspension and make member whole"
+    assert "Review & Confirm" in updated_turn.assistant_message
+
+    # Edit by step name alias (e.g. "edit remedy") also returns to review.
+    state, edit_remedy = process_wizard_message("edit remedy", state, today=today)
+    assert state["step"] == 5
+    state, back_to_review = process_wizard_message("Full back pay and clean file", state, today=today)
+    assert state["reviewing"] is True
+    assert state["facts"]["remedy"] == "Full back pay and clean file"
+    assert "Full back pay and clean file" in back_to_review.assistant_message
+
+    # Back from review goes to Step 6 without wiping facts.
+    state, rev_back = process_wizard_message("back", state, today=today)
+    assert state["reviewing"] is False
+    assert state["step"] == 5
+    assert state["facts"]["issue_summary"] == "Manager suspended member for 3 days without just cause"
+
+
+def test_edit_step_mid_wizard_returns_to_origin_step():
+    state = default_wizard_state()
+    state, _ = process_wizard_message("Initial issue", state)
+    state, _ = process_wizard_message("2026-03-01", state, today=date(2026, 3, 10))
+    state, _ = process_wizard_message("Article 10", state)
+    assert state["step"] == 3  # Step 4
+
+    state, edit_turn = process_wizard_message("edit 1", state)
+    assert state["step"] == 0
+    assert state["return_step"] == 3
+    assert "Return to **Step 4 of 6**" in edit_turn.assistant_message
+
+    state, after_edit = process_wizard_message("Updated issue summary", state)
+    assert state["step"] == 3
+    assert state["return_step"] is None
+    assert state["facts"]["issue_summary"] == "Updated issue summary"
+    assert state["facts"]["articles"] == "Article 10"
+    assert "Step 4 of 6" in after_edit.assistant_message
+
+
+def test_edit_invalid_step_number_does_not_corrupt_state():
+    state = _complete_six_steps(today=date(2026, 3, 10))
+    state, turn = process_wizard_message("edit 99", state, today=date(2026, 3, 10))
     assert turn.handled
+    assert state["reviewing"] is True
+    assert "1 to 6" in turn.assistant_message
+
+
+def test_deadline_help_calculations_and_staff_rep_note():
+    assert parse_incident_date("2026-03-01") == date(2026, 3, 1)
+    assert parse_incident_date("Notified on March 1, 2026") == date(2026, 3, 1)
+    assert parse_incident_date("15 March 2026") == date(2026, 3, 15)
+    assert parse_incident_date("last Tuesday") is None
+
+    # Well within window (5 days elapsed).
+    ok_help = build_deadline_help("2026-03-01", today=date(2026, 3, 6))
+    assert "2026-03-31" in ok_help  # 30-day Step 2 limit
+    assert "Step 1" in ok_help
+    assert "Step 2" in ok_help
+    assert "Staff Representative" in ok_help
+    assert "not legal advice" in ok_help.lower()
+
+    # Near limit (25 days elapsed -> 5 days left to 30-day limit).
+    near_help = build_deadline_help("2026-03-01", today=date(2026, 3, 26))
+    assert "limit near" in near_help.lower()
+    assert "5 day(s)" in near_help
+    assert "Staff Representative" in near_help
+
+    # Passed limit (35 days elapsed).
+    passed_help = build_deadline_help("2026-03-01", today=date(2026, 4, 5))
+    assert "may have passed" in passed_help.lower()
+    assert "Clause 8.6" in passed_help
+    assert "Staff Representative" in passed_help
+
+    # Unparseable text falls back without guessing a calculated date.
+    unknown_help = build_deadline_help("about two weeks ago", today=date(2026, 3, 20))
+    assert "within 30 days" in unknown_help.lower()
+    assert "Staff Representative" in unknown_help
+    assert "not legal advice" in unknown_help.lower()
+
+
+def test_deadline_help_shown_on_incident_date_step_without_polluting_fact():
+    state = default_wizard_state()
+    state, _ = process_wizard_message("Denied vacation", state)
+    state, turn = process_wizard_message("2026-02-01", state, today=date(2026, 3, 10))
+    assert state["facts"]["incident_date"] == "2026-02-01"
+    assert "may have passed" in turn.assistant_message.lower()
+    assert "Staff Representative" in turn.assistant_message
+    assert "Step 3 of 6" in turn.assistant_message
+
+
+def test_candidate_article_suggestions_confirm_and_reject():
+    # Confirming suggested articles from facts.
+    state = default_wizard_state()
+    state, _ = process_wizard_message("Manager denied vacation and imposed a written warning", state)
+    state, _ = process_wizard_message("2026-03-05", state, today=date(2026, 3, 10))
+    state, suggest_turn = process_wizard_message("skip", state)
+    assert suggest_turn.handled
+    assert state["step"] == 2  # Still on Step 3 awaiting confirm/reject
+    assert len(state["pending_article_suggestions"]) >= 2
+    assert "Article 10" in suggest_turn.assistant_message
+    assert "Article 18" in suggest_turn.assistant_message
+
+    state, accept_turn = process_wizard_message("confirm", state)
+    assert accept_turn.handled
+    assert state["step"] == 3
+    assert state["pending_article_suggestions"] == []
+    assert "Article 10" in state["facts"]["articles"]
+    assert "Step 4 of 6" in accept_turn.assistant_message
+
+    # Rejecting suggested articles leaves field skipped and advances.
+    state2 = default_wizard_state()
+    state2, _ = process_wizard_message("Overtime callout was skipped", state2)
+    state2, _ = process_wizard_message("2026-03-05", state2, today=date(2026, 3, 10))
+    state2, suggest2 = process_wizard_message("not sure", state2)
+    assert "Article 16" in suggest2.assistant_message
+    state2, reject_turn = process_wizard_message("reject", state2)
+    assert reject_turn.handled
+    assert state2["step"] == 3
+    assert state2["facts"]["articles"] == "skip"
+    assert "**Contract articles:**" not in format_facts_block(state2["facts"])
+
+    # Selecting specific suggestion numbers (e.g. "1").
+    state3 = default_wizard_state()
+    state3, _ = process_wizard_message("Overtime callout was skipped", state3)
+    state3, _ = process_wizard_message("2026-03-05", state3, today=date(2026, 3, 10))
+    state3, _ = process_wizard_message("skip", state3)
+    state3, pick_turn = process_wizard_message("1", state3)
+    assert state3["step"] == 3
+    assert "Article 16" in state3["facts"]["articles"]
+    assert "Step 4 of 6" in pick_turn.assistant_message
+
+
+def test_suggest_candidate_articles_sparse_facts_still_provides_candidates():
+    suggestions = suggest_candidate_articles({"issue_summary": "Unfair treatment by supervisor"})
+    assert len(suggestions) >= 2
+
+
+def test_exit_and_restart_wizard_commands():
+    state = _complete_six_steps(today=date(2026, 3, 10))
+    state, restart_turn = process_wizard_message("restart", state)
+    assert restart_turn.handled
+    assert state["active"] is True
+    assert state["step"] == 0
+    assert state["facts"] == {}
+    assert state["reviewing"] is False
+    assert "Step 1 of 6" in restart_turn.assistant_message
+
+    state, exit_turn = process_wizard_message("exit wizard", state)
+    assert exit_turn.handled
     assert state["active"] is False
 
 
@@ -101,3 +342,12 @@ def test_build_draft_query_includes_pdf_attachment_hint():
     facts = {step["id"]: f"value-{step['id']}" for step in WIZARD_STEPS}
     query = build_draft_query(facts)
     assert "PDF" in query
+
+
+def test_wizard_state_helpers_reset_review_flags():
+    failed = wizard_state_after_failed_draft({"issue_summary": "Test"})
+    assert failed["pending_draft"] is True
+    assert failed["reviewing"] is False
+    succeeded = wizard_state_after_successful_draft()
+    assert succeeded["active"] is False
+    assert succeeded["reviewing"] is False
