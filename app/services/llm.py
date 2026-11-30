@@ -2484,10 +2484,10 @@ def _find_matched_doctrine_tests(
     message: str,
     queries: list[str] | None = None,
 ) -> list[TestDoctrine]:
-    """Return TestDoctrine fixtures matching the user message and first search query."""
+    """Return TestDoctrine fixtures matching the user message and all retrieval queries."""
     registry = _get_active_test_registry()
-    query_tail = f" {queries[0]}" if queries else ""
-    return registry.find_matches((message or "") + query_tail)
+    search_text = " ".join(part for part in (message, *(queries or [])) if part)
+    return registry.find_matches(search_text)
 
 def build_verification_context(
     rag_context: str,
