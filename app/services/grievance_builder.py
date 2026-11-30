@@ -475,10 +475,6 @@ def parse_incident_date(text: str) -> date | None:
     if not matches:
         return None
 
-    distinct_all = {d for _, _, d in matches}
-    if len(distinct_all) == 1:
-        return matches[0][2]
-
     triggered: list[date] = []
     non_excluded: list[date] = []
     for start, _, d in matches:
@@ -512,22 +508,22 @@ def build_deadline_help(incident_text: str, *, today: date | None = None) -> str
         "component agreement with a BCGEU **Staff Representative**—it is not legal advice.*"
     )
     route_note = (
-        "Under **Clause 8.9(a)/(c)**, dismissals, probationary rejections, and suspensions over 20 days "
-        "(or pending investigation) may go directly to arbitration within 30 days, and other suspensions "
-        "may start at Step 2 within 30 days."
+        "For standard grievances, raise **Step 1** orally with the designated local supervisor (Clause 8.2) "
+        "before presenting **Step 2** in writing within 30 days (Clause 8.3); however, under **Clause 8.9(a)** "
+        "dismissals, probationary rejections, and suspensions over 20 days (or pending investigation) may go "
+        "directly to arbitration within 30 days, and under **Clause 8.9(c)** other suspensions may start at "
+        "Step 2 within 30 days."
     )
 
     if parsed is None:
         return (
             "📅 **Grievance Timeline Reference (BCGEU 20th Main Agreement, Article 8):**\n"
-            "- **Step 1 & Step 2 (Clauses 8.2 & 8.3):** Raise the dispute orally with the designated local "
-            "supervisor (Clause 8.2), and present a written Step 2 grievance **within 30 days** of notification "
-            "or first awareness (Clause 8.3; some component agreements use shorter windows such as 21 days).\n"
-            f"- **Direct / Step 2 exceptions:** {route_note}\n"
+            f"- **Routes & initial limits (Clauses 8.2, 8.3 & 8.9(a)/(c)):** {route_note} "
+            "(Some component agreements use shorter windows such as 21 days.)\n"
             "- **Extensions & advancement (Clauses 8.14 & 8.6):** Time limits may be altered only **by mutual "
             "consent of both parties in writing** (Clause 8.14). Once filed, advancing to the next level is "
             "governed by Clause 8.6.\n"
-            "- If multiple dates were entered, list a single clear `YYYY-MM-DD` incident or awareness date for an estimate.\n"
+            "- If multiple dates or only a deadline were entered, list a single clear `YYYY-MM-DD` incident or awareness date for an estimate.\n"
             f"{disclaimer}"
         )
 
@@ -544,10 +540,10 @@ def build_deadline_help(incident_text: str, *, today: date | None = None) -> str
     elif days_elapsed > 30:
         status_line = (
             f"⚠️ **Timeline warning (limit may have passed):** {days_elapsed} days have elapsed since "
-            f"{parsed.isoformat()}. The Main Agreement **30-day initial filing limit** "
-            f"(**{step2_deadline.isoformat()}**, Clauses 8.3 / 8.9) may have passed "
-            f"(a 21-day component window would have ended {component_21.isoformat()}). "
-            "Missing the Clause 8.3 / 8.9 limit can bar initial filing unless extended **by mutual consent "
+            f"{parsed.isoformat()}. Depending on grievance type, route, and any component agreement, the Main Agreement "
+            f"**30-day initial filing limit** (**{step2_deadline.isoformat()}**, Clauses 8.3 / 8.9) may have passed "
+            f"(and a 21-day component window ended {component_21.isoformat()}). "
+            "Missing the applicable 30-day limit can bar initial filing unless extended **by mutual consent "
             "in writing** (Clause 8.14) or measured from a later notification/awareness date (Clause 8.3(b)); "
             f"Clause 8.6 separately governs advancing existing grievances. {route_note}"
         )
@@ -555,30 +551,31 @@ def build_deadline_help(incident_text: str, *, today: date | None = None) -> str
         status_line = (
             f"⚠️ **Timeline warning (deadline today):** 30 days have elapsed since "
             f"{parsed.isoformat()}. Today (**{step2_deadline.isoformat()}**) is the Main Agreement "
-            f"**30-day initial filing limit** (Clauses 8.3 / 8.9; a 21-day component window ended {component_21.isoformat()}). "
-            "File today or confirm an extension **by mutual consent in writing** (Clause 8.14) or a later "
-            f"notification/awareness date (Clause 8.3(b)). {route_note}"
+            f"**30-day initial filing limit** (Clauses 8.3 / 8.9; a 21-day component window ended {component_21.isoformat()}, "
+            "depending on grievance type, route, and component agreement). File via the applicable route today or confirm "
+            "an extension **by mutual consent in writing** (Clause 8.14) or a later notification/awareness date "
+            f"(Clause 8.3(b)). {route_note}"
         )
     elif days_elapsed >= 21:
         status_line = (
             f"⚠️ **Timeline warning (limit near):** {days_elapsed} days have elapsed since "
             f"{parsed.isoformat()}. **{days_remaining_30} day(s)** remain until the Main Agreement "
             f"**30-day initial filing limit** (**{step2_deadline.isoformat()}**, Clauses 8.3 / 8.9), and a 21-day "
-            f"component window ({component_21.isoformat()}) is already reached or passed. "
-            f"Act promptly on **Step 1** (Clause 8.2) and Step 2 filing. {route_note}"
+            f"component window ({component_21.isoformat()}) is reached or passed—exact limits depend on grievance "
+            f"type, route, and any component agreement. Act promptly via the applicable route: {route_note}"
         )
     elif days_elapsed >= 14:
         status_line = (
             f"⏳ **Timeline heads-up:** {days_elapsed} days have elapsed since {parsed.isoformat()}. "
             f"**{days_remaining_30} days** remain until the Main Agreement **30-day initial filing limit** "
             f"(**{step2_deadline.isoformat()}**, Clauses 8.3 / 8.9); a 21-day component window would fall on "
-            f"**{component_21.isoformat()}**. Raise **Step 1** (Clause 8.2) with the supervisor right away. {route_note}"
+            f"**{component_21.isoformat()}**, depending on grievance type, route, and any component agreement. {route_note}"
         )
     else:
         status_line = (
-            f"📅 **Timeline estimate ({parsed.isoformat()}):** Under the Main Agreement, raise **Step 1** "
-            "orally with the local supervisor promptly (Clause 8.2), and file within **30 days** "
-            f"(**{step2_deadline.isoformat()}**, Clauses 8.3 / 8.9; a 21-day component window would be "
+            f"📅 **Timeline estimate ({parsed.isoformat()}):** Depending on grievance type, route, and any "
+            "component agreement, the Main Agreement **30-day initial filing limit** falls around "
+            f"**{step2_deadline.isoformat()}** (Clauses 8.3 / 8.9; a 21-day component window would be "
             f"**{component_21.isoformat()}**). {route_note}"
         )
 

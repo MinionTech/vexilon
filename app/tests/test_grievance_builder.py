@@ -271,6 +271,13 @@ def test_deadline_help_calculations_and_staff_rep_note():
         parse_incident_date("Incident and first awareness March 1, 2026; follow-up response 2026-03-20")
         == date(2026, 3, 1)
     )
+    # Identical date where one is incident-labeled succeeds; deadline-only or all-non-incident returns None.
+    assert (
+        parse_incident_date("Incident March 1, 2026; known filing deadline 2026-03-01")
+        == date(2026, 3, 1)
+    )
+    assert parse_incident_date("known filing deadline 2026-03-01") is None
+    assert parse_incident_date("known filing deadline 2026-03-01; response due March 1, 2026") is None
     # Ambiguous multi-date strings fall back to None instead of guessing.
     assert parse_incident_date("2026-03-01 and 2026-03-15") is None
     assert parse_incident_date("Incident 2026-03-01; notified 2026-03-05") is None
@@ -278,9 +285,11 @@ def test_deadline_help_calculations_and_staff_rep_note():
     # Well within window (5 days elapsed).
     ok_help = build_deadline_help("2026-03-01", today=date(2026, 3, 6))
     assert "2026-03-31" in ok_help  # 30-day Step 2 limit
+    assert "For standard grievances" in ok_help
     assert "Step 1" in ok_help
     assert "Clauses 8.3 / 8.9" in ok_help
-    assert "Clause 8.9(a)/(c)" in ok_help
+    assert "Clause 8.9(a)" in ok_help
+    assert "Clause 8.9(c)" in ok_help
     assert "Staff Representative" in ok_help
     assert "not legal advice" in ok_help.lower()
 
@@ -288,7 +297,9 @@ def test_deadline_help_calculations_and_staff_rep_note():
     near_help = build_deadline_help("2026-03-01", today=date(2026, 3, 26))
     assert "limit near" in near_help.lower()
     assert "5 day(s)" in near_help
-    assert "Clause 8.9(a)/(c)" in near_help
+    assert "depending on grievance type" in near_help.lower() or "depend on grievance type" in near_help.lower()
+    assert "Clause 8.9(a)" in near_help
+    assert "Clause 8.9(c)" in near_help
     assert "Staff Representative" in near_help
 
     # Exact deadline day (30 days elapsed -> due today, not "0 day(s) remain").
@@ -308,13 +319,15 @@ def test_deadline_help_calculations_and_staff_rep_note():
     assert "Clause 8.14" in passed_help
     assert "mutual consent" in passed_help.lower()
     assert "advancing existing grievances" in passed_help.lower()
-    assert "Clause 8.9(a)/(c)" in passed_help
+    assert "Clause 8.9(a)" in passed_help
+    assert "Clause 8.9(c)" in passed_help
     assert "Staff Representative" in passed_help
 
     # Unparseable or ambiguous multi-date text falls back cleanly with Clause 8.9/8.14/8.6 accuracy.
     unknown_help = build_deadline_help("about two weeks ago", today=date(2026, 3, 20))
     assert "within 30 days" in unknown_help.lower()
-    assert "Clause 8.9(a)/(c)" in unknown_help
+    assert "Clause 8.9(a)" in unknown_help
+    assert "Clause 8.9(c)" in unknown_help
     assert "mutual consent" in unknown_help.lower()
     assert "Clause 8.14" in unknown_help
     assert "Staff Representative" in unknown_help
