@@ -859,18 +859,18 @@ def _extract_last_citation_before(
     return _extract_single_citation_target(matches[-1].group(0))
 
 
-def _extract_trailing_citation_targets(text: str, pos: int) -> list[str]:
-    """Extract citation identifiers from an immediate post-quote [...] or (...) annotation."""
-    match = re.match(r"^\s*(?:\[([^\]]+)\]|\(([^)]+)\))", text[pos:])
+def _extract_trailing_citation_targets(text: str, pos: int) -> tuple[list[str], int]:
+    """Extract citation identifiers and consumed offset from an immediate post-quote [...] or (...) annotation."""
+    match = re.match(r"^\s*[.,;:!?]?\s*(?:\[([^\]]+)\]|\(([^)]+)\))", text[pos:])
     if not match:
-        return []
+        return [], 0
     inner = match.group(1) if match.group(1) is not None else match.group(2)
     targets: list[str] = []
     for cit in _ARTICLE_OR_SECTION_RE.finditer(inner):
         target = _extract_single_citation_target(cit.group(0))
         if target and target not in targets:
             targets.append(target)
-    return targets
+    return targets, match.end()
 
 
 def _merge_bound_targets(
@@ -889,6 +889,55 @@ def _merge_bound_targets(
     if secondary_target:
         return [secondary_target], False
     return [], False
+
+
+def _extract_blockquote_quote_and_targets(body: str) -> tuple[str, list[str]]:
+    """Extract clean quote text and any inline/trailing citation targets from one '>' blockquote line."""
+    line_targets: list[str] = []
+    inline_m = _INLINE_QUOTE_RE.search(body)
+    if inline_m:
+        quote_text = inline_m.group(1).strip()
+        line_targets, _ = _extract_trailing_citation_targets(body, inline_m.end())
+        if not line_targets:
+            pre_bq = _extract_last_citation_before(body, _mask_quoted_spans(body), inline_m.start(), 0)
+            if pre_bq:
+                line_targets = [pre_bq]
+        return quote_text, line_targets
+
+    trail_m = re.search(r"\s*[.,;:!?]?\s*(?:\[([^\]]+)\]|\(([^)]+)\))\s*$", body)
+    if trail_m:
+        inner_trail = trail_m.group(1) if trail_m.group(1) is not None else trail_m.group(2)
+        for cit in _ARTICLE_OR_SECTION_RE.finditer(inner_trail):
+            t = _extract_single_citation_target(cit.group(0))
+            if t and t not in line_targets:
+                line_targets.append(t)
+        if line_targets:
+            body = body[: trail_m.start()]
+    return body.strip().strip('"').strip(), line_targets
+
+
+def _group_support_blockquotes(support_lines: list[str]) -> list[tuple[list[str], list[str]]]:
+    """Group contiguous '>' blockquote lines with their immediately following '—' attribution targets."""
+    groups: list[tuple[list[str], list[str]]] = []
+    idx = 0
+    while idx < len(support_lines):
+        stripped = support_lines[idx].strip()
+        if not stripped.startswith(">"):
+            idx += 1
+            continue
+        bq_lines: list[str] = []
+        while idx < len(support_lines) and support_lines[idx].strip().startswith(">"):
+            bq_lines.append(support_lines[idx].strip().lstrip(">").strip())
+            idx += 1
+        attr_targets: list[str] = []
+        while idx < len(support_lines) and support_lines[idx].strip().startswith("—"):
+            for cit in _ARTICLE_OR_SECTION_RE.finditer(support_lines[idx]):
+                t = _extract_single_citation_target(cit.group(0))
+                if t and t not in attr_targets:
+                    attr_targets.append(t)
+            idx += 1
+        groups.append((bq_lines, attr_targets))
+    return groups
 
 
 def _extract_quotes_with_local_citations(
@@ -914,53 +963,23 @@ def _extract_quotes_with_local_citations(
     for match in _INLINE_QUOTE_RE.finditer(norm_claim):
         quote = match.group(1).strip()
         pre_target = _extract_last_citation_before(norm_claim, masked_claim, match.start(), prev_quote_end)
-        post_targets = _extract_trailing_citation_targets(norm_claim, match.end())
-        prev_quote_end = match.end()
+        post_targets, post_consumed = _extract_trailing_citation_targets(norm_claim, match.end())
+        prev_quote_end = match.end() + post_consumed
         bound, has_conflict = _merge_bound_targets(post_targets, pre_target)
         results.append((quote, bound, has_conflict))
 
-    support_lines = norm_support.splitlines()
-    support_attr_targets: list[str] = []
-    for sline in support_lines:
-        if sline.strip().startswith("—"):
-            for cit in _ARTICLE_OR_SECTION_RE.finditer(sline):
-                t = _extract_single_citation_target(cit.group(0))
-                if t and t not in support_attr_targets:
-                    support_attr_targets.append(t)
-
+    bq_groups = _group_support_blockquotes(norm_support.splitlines())
     claim_last_target = _extract_last_citation_before(norm_claim, masked_claim, len(norm_claim), 0)
-    for sline in support_lines:
-        stripped = sline.strip()
-        if not stripped.startswith(">"):
-            continue
-        body = stripped.lstrip(">").strip()
-        line_targets: list[str] = []
-        inline_m = _INLINE_QUOTE_RE.search(body)
-        if inline_m:
-            quote_text = inline_m.group(1).strip()
-            line_targets = _extract_trailing_citation_targets(body, inline_m.end())
-            if not line_targets:
-                pre_bq = _extract_last_citation_before(body, _mask_quoted_spans(body), inline_m.start(), 0)
-                if pre_bq:
-                    line_targets = [pre_bq]
-        else:
-            trail_m = re.search(r"\s*(?:\[([^\]]+)\]|\(([^)]+)\))\s*$", body)
-            if trail_m:
-                inner_trail = trail_m.group(1) if trail_m.group(1) is not None else trail_m.group(2)
-                for cit in _ARTICLE_OR_SECTION_RE.finditer(inner_trail):
-                    t = _extract_single_citation_target(cit.group(0))
-                    if t and t not in line_targets:
-                        line_targets.append(t)
-                if line_targets:
-                    body = body[: trail_m.start()]
-            quote_text = body.strip().strip('"').strip()
-
-        if len(quote_text) < 8:
-            continue
-
-        combined_attr = list(dict.fromkeys([*line_targets, *support_attr_targets]))
-        bound, has_conflict = _merge_bound_targets(combined_attr, claim_last_target)
-        results.append((quote_text, bound, has_conflict))
+    single_group = len(bq_groups) == 1
+    for bq_lines, group_attr_targets in bq_groups:
+        for body in bq_lines:
+            quote_text, line_targets = _extract_blockquote_quote_and_targets(body)
+            if len(quote_text) < 8:
+                continue
+            combined_attr = list(dict.fromkeys([*line_targets, *group_attr_targets]))
+            secondary = claim_last_target if (single_group or not combined_attr) else None
+            bound, has_conflict = _merge_bound_targets(combined_attr, secondary)
+            results.append((quote_text, bound, has_conflict))
 
     return results
 

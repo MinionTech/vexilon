@@ -927,3 +927,27 @@ def test_audit_grieve_draft_doctrinal_declaration_only_none_applies_partial_elem
     assert "Question 2 (Excessive penalty): Disproportionate" in audited_ws
     assert "3. If excessive, what alternative measure is just and equitable?" in audited_ws
     assert audited_ws.count("**Fact-to-Element Mapping:**") == 1
+
+
+def test_audit_grieve_draft_trailing_citation_after_period_multi_quotes_and_consecutive_blockquotes():
+    context = (
+        "<<< SOURCE: BCGEU_20th_Main_Agreement | Page: 28 >>>\n"
+        "10.1 Burden of Proof\n"
+        "No employee shall be disciplined or discharged except for just cause.\n\n"
+        "<<< SOURCE: BCGEU_20th_Main_Agreement | Page: 30 >>>\n"
+        "10.8 Right to Have Steward Present\n"
+        "An employee shall have the right to have their steward present."
+    )
+    draft = (
+        "### 📝 Draft Statement of Grievance\n"
+        'The agreement provides "No employee shall be disciplined or discharged except for just cause". [Article 10.1]\n'
+        '"No employee shall be disciplined or discharged except for just cause." [Article 10.1] and "An employee shall have the right to have their steward present." [Article 10.8]\n'
+        "Management violated both just cause and representation rights.\n"
+        '> "No employee shall be disciplined or discharged except for just cause."\n'
+        "— BCGEU 20th Main Agreement, Article 10.1, p. 28\n"
+        '> "An employee shall have the right to have their steward present."\n'
+        "— BCGEU 20th Main Agreement, Article 10.8, p. 30\n\n"
+        "### 🛠️ Redress Sought\n- Make whole."
+    )
+    audited = app.audit_and_annotate_grieve_draft(draft, context, _detailed_facts())
+    assert app.UNGROUNDED_CLAIM_FLAG not in audited
