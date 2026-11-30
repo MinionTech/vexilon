@@ -359,3 +359,187 @@ async def test_review_confirm_triggers_draft_and_preserves_facts_on_failure(monk
     assert saved["facts"] == facts
     assert saved["pending_draft"] is True
     assert saved["active"] is True
+
+
+def test_case_builder_prompt_contains_draft_quality_and_grounding_rules(monkeypatch):
+    monkeypatch.setattr("services.llm._case_builder_instructions_cache", None)
+    prompt = app.get_case_builder_instructions()
+    lower = prompt.lower()
+    assert "partial draft for steward and staff representative review, not ready to file" in lower
+    assert "[ungrounded — needs steward input]" in lower
+    assert "articles considered" in lower
+    assert "none applies" in lower
+    assert "missing or uncertain elements" in lower
+    assert "thin-facts partial draft" in lower
+
+
+@pytest.mark.asyncio
+async def test_rag_review_stream_grieve_draft_injects_skipped_article_and_thin_fact_guidance(monkeypatch):
+    captured_systems: list[str] = []
+
+    async def mock_chat_stream(model, messages, system=None, max_tokens=2048):
+        captured_systems.append(system or "")
+        yield "### 📝 Draft Statement of Grievance\nDraft body."
+
+    monkeypatch.setattr(app, "unified_chat_stream", mock_chat_stream)
+    monkeypatch.setattr("services.llm.unified_chat_stream", mock_chat_stream)
+
+    thin_facts = {
+        "issue_summary": "Suspended 3 days",
+        "incident_date": "2026-03-01",
+        "articles": "skip",
+        "management_response": "skip",
+        "witnesses_evidence": "skip",
+        "remedy": "Rescind suspension",
+    }
+
+    chunks = []
+    async for chunk in app.rag_review_stream(
+        "Grievance Builder",
+        [],
+        persona_mode="Grieve",
+        context="<<< SOURCE: BCGEU_20th_Main_Agreement | Page: 28 >>>\n10.1 Just cause required.",
+        queries=["suspension just cause"],
+        grieve_draft=True,
+        wizard_facts=thin_facts,
+    ):
+        chunks.append(chunk)
+
+    assert len(captured_systems) == 1
+    sys_prompt = captured_systems[0]
+    assert "Contract Articles Skipped at Intake" in sys_prompt
+    assert "Article 10" in sys_prompt
+    assert "Thin-Facts Checkpoint Triggered" in sys_prompt
+    assert app.THIN_FACTS_DRAFT_LABEL in sys_prompt
+
+
+@pytest.mark.asyncio
+async def test_on_message_annotates_thin_facts_skipped_articles_and_ungrounded_claims(monkeypatch):
+    monkeypatch.setattr(app, "_ensure_startup", AsyncMock())
+    monkeypatch.setattr(app, "_rate_limiter", MagicMock(is_allowed=MagicMock(return_value=(True, ""))))
+    monkeypatch.setattr(app, "sanitize_input", lambda s: (s, False))
+    context_text = (
+        "<<< SOURCE: BCGEU_20th_Main_Agreement | Page: 28 >>>\n"
+        "No employee shall be disciplined or discharged except for just cause."
+    )
+    monkeypatch.setattr(app, "get_rag_context", AsyncMock(return_value=(["just cause"], context_text, [])))
+    monkeypatch.setattr(app, "trigger_verification_task", AsyncMock())
+    monkeypatch.setattr(app, "clear_active_status_steps", AsyncMock())
+    monkeypatch.setattr(app, "has_chainlit_context", lambda: False)
+    monkeypatch.setattr(
+        "chainlit.File",
+        lambda name, content, mime, display: MagicMock(name=name, content=content, mime=mime),
+    )
+
+    facts = {
+        "issue_summary": "Disciplined unfairly",
+        "incident_date": "2026-03-01",
+        "articles": "skip",
+        "management_response": "skip",
+        "witnesses_evidence": "skip",
+        "remedy": "Remove discipline",
+    }
+
+    async def mock_draft_stream(*args, **kwargs):
+        assert kwargs.get("wizard_facts") == facts
+        yield (
+            "### 📝 Draft Statement of Grievance\n"
+            'Under Article 10.1, "No employee shall be disciplined or discharged except for just cause."\n'
+            "Management also violated unnamed local practice by giving no written notice.\n\n"
+            "### 🛡️ Rebuttal of Management Claims\n"
+            "No management response was provided at intake; no management claims to rebut yet.\n\n"
+            "### 🛠️ Redress Sought\nRemove discipline.\n"
+        )
+
+    monkeypatch.setattr(app, "rag_review_stream", mock_draft_stream)
+
+    session_store = {
+        "persona": "Lookup",
+        "history": [],
+        WIZARD_SESSION_KEY: {
+            "active": True,
+            "step": len(WIZARD_STEPS),
+            "facts": facts,
+            "pending_draft": False,
+            "reviewing": True,
+        },
+    }
+    monkeypatch.setattr("chainlit.user_session.set", lambda k, v: session_store.__setitem__(k, v))
+    monkeypatch.setattr("chainlit.user_session.get", lambda k, default=None: session_store.get(k, default))
+
+    mock_msg_instance = MagicMock()
+    mock_msg_instance.send = AsyncMock()
+    mock_msg_instance.stream_token = AsyncMock()
+    mock_msg_instance.update = AsyncMock()
+    mock_msg_instance.actions = []
+    mock_msg_instance.content = ""
+    monkeypatch.setattr("chainlit.Message", MagicMock(return_value=mock_msg_instance))
+
+    msg = MagicMock()
+    msg.content = "confirm"
+    msg.elements = []
+    await app.on_message(msg)
+    await asyncio.sleep(0.01)
+
+    rendered = mock_msg_instance.content
+    assert app.THIN_FACTS_DRAFT_LABEL in rendered
+    assert app.DRAFT_REVIEW_LABEL in rendered
+    assert "Thin-Facts Checkpoint — Missing or Incomplete Facts:" in rendered
+    assert "Articles Considered" in rendered
+    assert 'Under Article 10.1, "No employee shall be disciplined or discharged except for just cause." [UNGROUNDED' not in rendered
+    assert "no written notice. [UNGROUNDED — needs steward input" in rendered
+    assert "Doctrinal Logic Audit" in rendered
+    assert "William Scott Test" in rendered
+    assert "Missing or Uncertain Elements" in rendered
+    assert "not ready to file" in rendered.lower()
+    assert session_store[WIZARD_SESSION_KEY]["facts"] == {}
+
+
+@pytest.mark.asyncio
+async def test_on_message_heading_only_draft_skips_audit_and_preserves_facts(monkeypatch):
+    monkeypatch.setattr(app, "_ensure_startup", AsyncMock())
+    monkeypatch.setattr(app, "_rate_limiter", MagicMock(is_allowed=MagicMock(return_value=(True, ""))))
+    monkeypatch.setattr(app, "sanitize_input", lambda s: (s, False))
+    monkeypatch.setattr(app, "get_rag_context", AsyncMock(return_value=(["query"], "ctx", [])))
+    monkeypatch.setattr(app, "trigger_verification_task", AsyncMock())
+    monkeypatch.setattr(app, "clear_active_status_steps", AsyncMock())
+    monkeypatch.setattr(app, "has_chainlit_context", lambda: False)
+
+    facts = _sample_facts()
+
+    async def mock_heading_only(*args, **kwargs):
+        yield "### 📝 Draft Statement of Grievance\n\n### 🛠️ Redress Sought\n"
+
+    monkeypatch.setattr(app, "rag_review_stream", mock_heading_only)
+
+    session_store = {
+        "persona": "Grieve",
+        "history": [],
+        WIZARD_SESSION_KEY: {
+            "active": True,
+            "step": len(WIZARD_STEPS),
+            "facts": facts,
+            "pending_draft": True,
+        },
+    }
+    monkeypatch.setattr("chainlit.user_session.set", lambda k, v: session_store.__setitem__(k, v))
+    monkeypatch.setattr("chainlit.user_session.get", lambda k, default=None: session_store.get(k, default))
+
+    mock_msg_instance = MagicMock()
+    mock_msg_instance.send = AsyncMock()
+    mock_msg_instance.stream_token = AsyncMock()
+    mock_msg_instance.update = AsyncMock()
+    mock_msg_instance.actions = []
+    mock_msg_instance.content = ""
+    monkeypatch.setattr("chainlit.Message", MagicMock(return_value=mock_msg_instance))
+
+    msg = MagicMock()
+    msg.content = "retry draft"
+    msg.elements = []
+    await app.on_message(msg)
+    await asyncio.sleep(0.01)
+
+    saved = session_store[WIZARD_SESSION_KEY]
+    assert saved["facts"] == facts
+    assert saved["pending_draft"] is True
+    assert saved["active"] is True

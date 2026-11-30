@@ -289,6 +289,7 @@ async def on_message(message: cl.Message) -> None:
     await out.send()
 
     accumulated = ""
+    draft_facts = dict((cl.user_session.get(WIZARD_SESSION_KEY) or {}).get("facts") or {}) if grieve_draft else {}
     word_count = len(sanitized.split())
     char_count = len(sanitized)
     logger.info(f"[chat] Starting stream for {persona} mode (Words: {word_count}, Chars: {char_count})")
@@ -298,13 +299,18 @@ async def on_message(message: cl.Message) -> None:
         out.elements = []
 
         first_token_received = False
+        stream_kwargs: dict = {
+            "context": context,
+            "queries": queries,
+            "grieve_draft": grieve_draft,
+        }
+        if grieve_draft:
+            stream_kwargs["wizard_facts"] = draft_facts
         async for chunk in rag_review_stream(
             sanitized,
             history,
             "Grieve" if grieve_draft else persona,
-            context=context,
-            queries=queries,
-            grieve_draft=grieve_draft,
+            **stream_kwargs,
         ):
             if not chunk:
                 continue
@@ -322,6 +328,14 @@ async def on_message(message: cl.Message) -> None:
     except Exception as exc:
         logger.error(f"[chat] Unexpected error: {exc}", exc_info=True)
         accumulated = f"⚠️ API error: {exc}"
+        out.content = accumulated
+
+    if grieve_draft and is_successful_grieve_draft_response(accumulated):
+        accumulated = audit_and_annotate_grieve_draft(
+            accumulated,
+            context if "context" in locals() else "",
+            draft_facts,
+        )
         out.content = accumulated
 
     out.actions = [
@@ -358,6 +372,7 @@ async def on_message(message: cl.Message) -> None:
                 pdf_generated = True
                 form_section = f"\n\n{form_notice}"
                 accumulated += form_section
+                out.content = accumulated
                 await out.stream_token(form_section)
             except Exception as exc:
                 logger.error(f"[grieve] Failed to build grievance PDFs: {exc}", exc_info=True)
