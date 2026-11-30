@@ -83,7 +83,7 @@ SIMILARITY_TOP_K = int(os.getenv("SIMILARITY_TOP_K", 40))
 TIER1_BOOST = float(os.getenv("AGNAV_TIER1_BOOST", "1.2"))
 TIER3_BOOST = float(os.getenv("AGNAV_TIER3_BOOST", "0.8"))
 # Hybrid BM25 + RRF retrieval parameters
-_BM25_TOKEN_RE = re.compile(r"[a-z0-9]+(?:\.[a-z0-9]+)*")
+_BM25_TOKEN_RE = re.compile(r"\d+(?:\.\d+)+|[a-z0-9]+")
 _BM25_K1 = 1.5
 _BM25_B = 0.75
 _RRF_K = 60

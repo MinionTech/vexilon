@@ -207,9 +207,10 @@ def test_search_index_boosts_tier_1_documents(monkeypatch):
 
 
 def test_tokenize_bm25_preserves_dotted_section_numbers():
-    """Tokenization should preserve dotted section/article numbers and lowercase words."""
-    tokens = indexing._tokenize_bm25("Under Article 32.14(a), s. 21 and 8.3.")
-    assert tokens == ["under", "article", "32.14", "a", "s", "21", "and", "8.3"]
+    """Tokenization should preserve dotted section/article numbers and split s.10 like s. 10."""
+    tokens = indexing._tokenize_bm25("Under Article 32.14(a), s. 21 and 8.3(a) or 32.04.")
+    assert tokens == ["under", "article", "32.14", "a", "s", "21", "and", "8.3", "a", "or", "32.04"]
+    assert indexing._tokenize_bm25("s.10") == indexing._tokenize_bm25("s. 10") == ["s", "10"]
 
 
 def test_search_index_hybrid_rrf_boosts_lexical_match(monkeypatch):
