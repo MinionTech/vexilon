@@ -366,3 +366,28 @@ async def test_on_message_skips_verification_on_midstream_error(monkeypatch):
 
     await asyncio.sleep(0.01)
     mock_verify.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_trigger_verification_task_notifies_window_on_completion(monkeypatch):
+    """trigger_verification_task emits vexilon_verification_done in Chainlit sessions."""
+    import services.llm as llm_mod
+
+    sent_messages = []
+    monkeypatch.setattr(llm_mod, "has_chainlit_context", lambda: True)
+    monkeypatch.setattr(
+        "chainlit.send_window_message",
+        AsyncMock(side_effect=lambda payload: sent_messages.append(payload)),
+    )
+    monkeypatch.setattr(app, "VERIFY_ENABLED", True)
+    monkeypatch.setattr(app, "verify_response", AsyncMock(return_value="ALL_CLAIMS_VERIFIED"))
+
+    msg_obj = MagicMock()
+    msg_obj.content = "Valid answer."
+    msg_obj.update = AsyncMock()
+    tasks = set()
+
+    await llm_mod.trigger_verification_task("Valid answer.", "Context", msg_obj, tasks)
+    await asyncio.gather(*tasks)
+
+    assert sent_messages == [{"type": "vexilon_verification_done", "status": "verified"}]

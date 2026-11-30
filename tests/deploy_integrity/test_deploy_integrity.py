@@ -437,7 +437,7 @@ def test_pr_workflow_selects_jobs_by_changed_files():
     assert "ready_for_review" not in types.group(1)
 
     filters = _pr_workflow_filters()
-    assert set(filters) == {"workflows", "unit", "container", "image", "analysis"}
+    assert set(filters) == {"workflows", "unit", "container", "image", "analysis", "suitability"}
     assert "app/**" in filters["unit"]
     assert "app/**" in filters["image"]
     assert filters["analysis"] == [
@@ -448,15 +448,25 @@ def test_pr_workflow_selects_jobs_by_changed_files():
         "!app/data/**",
         "!app/public/**",
     ]
+    assert filters["suitability"] == [
+        ".github/workflows/merge.yml",
+        ".github/workflows/pr.yml",
+        ".github/scripts/eval_test_space.py",
+        ".github/scripts/requirements-eval-test.txt",
+        "app/tests/integration/suitability_prompts.json",
+    ]
     assert "!app/data/sources.yaml" in filters["container"]
     assert ".github/workflows/**" not in filters["container"]
 
     container_files = _git_pathspec_files(filters["container"])
     unit_files = _git_pathspec_files(filters["unit"])
     image_files = _git_pathspec_files(filters["image"])
+    suitability_files = _git_pathspec_files(filters["suitability"])
     assert "app/data/sources.yaml" not in container_files
     assert "app/indexing.py" in container_files
     assert "app/data/sources.yaml" in unit_files
     assert "app/data/sources.yaml" in image_files
+    assert ".github/workflows/merge.yml" in suitability_files
+    assert "app/data/sources.yaml" not in suitability_files
 
 

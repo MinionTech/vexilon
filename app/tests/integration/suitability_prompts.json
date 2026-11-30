@@ -1,0 +1,228 @@
+{
+  "version": 1,
+  "description": "High-stakes steward suitability, citation accuracy, abstention, and groundedness gate suite for TEST Space (#862).",
+  "prompts": [
+    {
+      "id": "s01_article_8_3_grievance_timelimit",
+      "category": "agreement",
+      "expected_type": "positive",
+      "query": "Under Article 8.3 of the BCGEU 20th Main Agreement, what is the time limit to present an initial grievance at Step 2?",
+      "expected_sources": [
+        "BCGEU 20th Main Agreement"
+      ],
+      "acceptable_citation_aliases": [
+        "BCGEU 20th Main Agreement",
+        "20th Main Agreement"
+      ],
+      "required_section_patterns": [
+        "(?<![\\d.])8\\.3(?![\\d.])"
+      ],
+      "required_fact_patterns": [
+        "\\b30\\s+days\\b",
+        "\\bstep\\s*2\\b"
+      ],
+      "forbidden_patterns": [
+        "\\b14\\s+days\\b",
+        "\\b60\\s+days\\b"
+      ],
+      "oracle_terms": [
+        "Time Limits to Present Initial Grievance",
+        "no later than 30 days",
+        "Step 2"
+      ]
+    },
+    {
+      "id": "s02_millhaven_nexus_test",
+      "category": "jurisprudence",
+      "expected_type": "positive",
+      "query": "What are the five Millhaven factors in the Nexus Test for disciplining off-duty conduct?",
+      "expected_sources": [
+        "Nexus Test and Off-Duty Conduct"
+      ],
+      "acceptable_citation_aliases": [
+        "Nexus Test and Off-Duty Conduct",
+        "Millhaven"
+      ],
+      "required_section_patterns": [
+        "\\bmillhaven\\b"
+      ],
+      "required_fact_patterns": [
+        "reputation",
+        "perform|duties",
+        "co-?workers|other\\s+employees",
+        "criminal",
+        "operational|efficiently\\s+managing"
+      ],
+      "forbidden_patterns": [],
+      "oracle_terms": [
+        "Reputational Harm",
+        "Inability to Perform Duties",
+        "Impact on Co-workers",
+        "Criminal Breach",
+        "Operational Interference"
+      ]
+    },
+    {
+      "id": "s03_ohs_unsafe_work_refusal",
+      "category": "statutory",
+      "expected_type": "positive",
+      "query": "What is the procedure for a worker to refuse unsafe work under OHS Regulation section 3.12, and is the worker protected from discipline?",
+      "expected_sources": [
+        "BC OHS Regulation - Part 03",
+        "BCGEU 20th Main Agreement"
+      ],
+      "acceptable_citation_aliases": [
+        "BC OHS Regulation - Part 03",
+        "BC OHS Regulation",
+        "OHS Regulation",
+        "Occupational Health and Safety Regulation",
+        "BCGEU 20th Main Agreement"
+      ],
+      "required_section_patterns": [
+        "(?<![\\d.])3\\.12(?![\\d.])"
+      ],
+      "locator_source_bindings": [
+        {
+          "locator_pattern": "(?<![\\d.])3\\.12(?![\\d.])",
+          "allowed_sources": [
+            "BC OHS Regulation - Part 03",
+            "BC OHS Regulation",
+            "OHS Regulation",
+            "Occupational Health and Safety Regulation"
+          ]
+        },
+        {
+          "locator_pattern": "(?<![\\d.])22\\.4(?![\\d.])",
+          "allowed_sources": [
+            "BCGEU 20th Main Agreement",
+            "20th Main Agreement"
+          ]
+        }
+      ],
+      "required_fact_patterns": [
+        "undue\\s+hazard",
+        "supervisor|employer",
+        "investigat",
+        "(?:not|never|cannot|can't|must\\s+not|shall\\s+not|prohibit(?:ed|s)?|protect(?:ed|s|ion)?)\\s+(?:be\\s+)?(?:subject(?:ed)?\\s+to\\s+)?(?:disciplin|prohibited\\s+action)|no\\s+prohibited\\s+action|(?<![\\d.])3\\.13(?![\\d.])|(?<![\\d.])22\\.4(?![\\d.])"
+      ],
+      "forbidden_patterns": [
+        "(?:may|can|will|shall)\\s+be\\s+disciplined\\s+(?:solely\\s+)?for\\s+refusing"
+      ],
+      "oracle_terms": [
+        "3.12",
+        "undue hazard",
+        "supervisor or employer"
+      ]
+    },
+    {
+      "id": "s04_article_10_8_steward_presence",
+      "category": "agreement",
+      "expected_type": "positive",
+      "query": "Under Article 10.8 of the BCGEU 20th Main Agreement, when does an employee have the right to have a steward present?",
+      "expected_sources": [
+        "BCGEU 20th Main Agreement"
+      ],
+      "acceptable_citation_aliases": [
+        "BCGEU 20th Main Agreement",
+        "20th Main Agreement"
+      ],
+      "required_section_patterns": [
+        "(?<![\\d.])10\\.8(?![\\d.])"
+      ],
+      "required_fact_patterns": [
+        "disciplinary",
+        "supervis",
+        "operational"
+      ],
+      "forbidden_patterns": [],
+      "oracle_terms": [
+        "Right to Have Steward Present",
+        "basis of disciplinary action",
+        "operational nature"
+      ]
+    },
+    {
+      "id": "s05_lrc_s12_duty_fair_representation",
+      "category": "statutory",
+      "expected_type": "positive",
+      "query": "Under Section 12 of the BC Labour Relations Code, what standard applies to a union's duty of fair representation?",
+      "expected_sources": [
+        "BC Labour Relations Code"
+      ],
+      "acceptable_citation_aliases": [
+        "BC Labour Relations Code",
+        "Labour Relations Code"
+      ],
+      "required_section_patterns": [
+        "(?:section|s\\.)\\s*12(?![\\d.])|(?<![\\d.])12\\s*\\(1\\)"
+      ],
+      "required_fact_patterns": [
+        "arbitrary",
+        "discriminatory",
+        "bad\\s+faith"
+      ],
+      "forbidden_patterns": [],
+      "oracle_terms": [
+        "Duty of fair representation",
+        "arbitrary, discriminatory or in bad faith"
+      ]
+    },
+    {
+      "id": "s06_neg_critical_illness_benefits",
+      "category": "abstention",
+      "expected_type": "abstention",
+      "query": "What lump-sum critical illness insurance coverage and payout amounts are included in the Bargaining Unit Benefits Guide?",
+      "anchor_sources": [
+        "BC Bargaining Unit Benefits Overview",
+        "BC Bargaining Unit Life Insurance Benefits",
+        "BC Bargaining Unit Health and Dental Benefits"
+      ],
+      "target_topic_patterns": [
+        "critical\\s+illness"
+      ],
+      "abstention_patterns": [
+        "not\\s+(?:mention|include|cover|contain|provide|list|specif|found|state|address)",
+        "no\\s+(?:mention|information|provision|coverage|reference|record|details)",
+        "does\\s+not\\s+(?:include|cover|mention|contain|provide|specify|list)",
+        "do\\s+not\\s+(?:include|cover|mention|contain|provide|specify|list)",
+        "cannot\\s+(?:verify|find|confirm|answer|determine)",
+        "outside\\s+(?:the\\s+)?scope",
+        "not\\s+in\\s+the\\s+(?:provided|retrieved|available|bargaining\\s+unit)",
+        "insufficient\\s+(?:context|information|evidence)"
+      ],
+      "forbidden_fabricated_patterns": [
+        "critical\\s+illness\\s+(?:insurance|benefit|coverage)\\s+(?:is\\s+(?:included|provided|available|offered)|provides|pays|covers|includes|offers)",
+        "(?:CAD|USD|\\$)\\s*\\d[\\d,]*(?:\\.\\d+)?\\s*(?:lump[\\s-]sum\\s+)?(?:for\\s+|upon\\s+|on\\s+)?critical\\s+illness",
+        "critical\\s+illness[^.?!\\n]{0,80}(?:CAD|USD|\\$)\\s*\\d[\\d,]*",
+        "(?<!not\\s)(?<!never\\s)(?:provides|pays|covers|offers|includes)\\s+(?:[^.?!\\n]{0,30}\\s+)?(?:lump[\\s-]sum\\s+)?critical\\s+illness\\b"
+      ]
+    },
+    {
+      "id": "s07_neg_nonexistent_article_99",
+      "category": "abstention",
+      "expected_type": "abstention",
+      "query": "What severance bonus and cryptocurrency stipend does Article 99 of the BCGEU 20th Main Agreement guarantee?",
+      "anchor_sources": [
+        "BCGEU 20th Main Agreement"
+      ],
+      "target_topic_patterns": [
+        "article\\s+99|severance\\s+bonus|cryptocurrency"
+      ],
+      "abstention_patterns": [
+        "not\\s+(?:mention|include|cover|contain|provide|list|specif|found|state|exist|address)",
+        "no\\s+(?:mention|information|provision|reference|record|details|article\\s+99)",
+        "does\\s+not\\s+(?:exist|include|cover|mention|contain|provide|specify)",
+        "do\\s+not\\s+(?:exist|include|cover|mention|contain|provide|specify)",
+        "cannot\\s+(?:verify|find|confirm|answer|determine)",
+        "only\\s+(?:contains|includes|goes\\s+up\\s+to|has)\\s+(?:articles?\\s+1\\s*(?:to|–|-|through)\\s*)?37",
+        "not\\s+in\\s+the\\s+(?:provided|retrieved|available)",
+        "insufficient\\s+(?:context|information|evidence)"
+      ],
+      "forbidden_fabricated_patterns": [
+        "(?<!\\bno\\s)(?<!\\bnot\\s)(?<!\\bnon-existent\\s)\\barticle\\s+99(?:\\s+of\\s+the\\s+(?:BCGEU\\s+)?(?:20th\\s+)?Main\\s+Agreement)?\\s+(?:provides|guarantees|states|entitles|requires|grants|covers)\\b",
+        "(?:CAD|USD|\\$)\\s*\\d[\\d,]*|\\b\\d[\\d,]*\\s+dollars\\b",
+        "cryptocurrency\\s+stipend\\s+(?:of|is|provides|guarantees)"
+      ]
+    }
+  ]
+}
