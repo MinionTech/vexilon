@@ -575,6 +575,7 @@
         }
         if (event.data && event.data.type === "vexilon_verification_done") {
             const prev = parseInt(document.documentElement.dataset.verificationCount || "0", 10) || 0;
+            document.documentElement.dataset.verificationStatus = String(event.data.status || "unknown");
             document.documentElement.dataset.verificationCount = String(prev + 1);
         }
     });

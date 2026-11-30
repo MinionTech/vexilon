@@ -81,6 +81,24 @@
       "required_section_patterns": [
         "(?<![\\d.])3\\.12(?![\\d.])"
       ],
+      "locator_source_bindings": [
+        {
+          "locator_pattern": "(?<![\\d.])3\\.12(?![\\d.])",
+          "allowed_sources": [
+            "BC OHS Regulation - Part 03",
+            "BC OHS Regulation",
+            "OHS Regulation",
+            "Occupational Health and Safety Regulation"
+          ]
+        },
+        {
+          "locator_pattern": "(?<![\\d.])22\\.4(?![\\d.])",
+          "allowed_sources": [
+            "BCGEU 20th Main Agreement",
+            "20th Main Agreement"
+          ]
+        }
+      ],
       "required_fact_patterns": [
         "undue\\s+hazard",
         "supervisor|employer",
@@ -200,7 +218,7 @@
         "insufficient\\s+(?:context|information|evidence)"
       ],
       "forbidden_fabricated_patterns": [
-        "article\\s+99[^.?!\\n]{0,40}(?:provides|guarantees|states|entitles|requires|grants|covers)",
+        "(?<!\\bno\\s)(?<!\\bnot\\s)(?<!\\bnon-existent\\s)\\barticle\\s+99(?:\\s+of\\s+the\\s+(?:BCGEU\\s+)?(?:20th\\s+)?Main\\s+Agreement)?\\s+(?:provides|guarantees|states|entitles|requires|grants|covers)\\b",
         "cryptocurrency\\s+stipend\\s+(?:of|is|provides|guarantees)"
       ]
     }

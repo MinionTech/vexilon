@@ -338,6 +338,21 @@ def _check_invented_articles(
     return failures
 
 
+def _citation_matches_binding(
+    doc_part: str,
+    locator_part: str,
+    bindings: list[dict[str, Any]],
+) -> bool:
+    """Return False when locator_part matches a binding whose allowed_sources exclude doc_part."""
+    norm_doc = _normalize_text(doc_part)
+    for binding in bindings:
+        if re.search(binding["locator_pattern"], locator_part, re.IGNORECASE):
+            allowed = {_normalize_text(s) for s in binding.get("allowed_sources", [])}
+            if norm_doc not in allowed:
+                return False
+    return True
+
+
 def _validate_positive_citations(
     answer_body: str,
     citations: list[tuple[str, str]],
@@ -354,17 +369,27 @@ def _validate_positive_citations(
         if c
     }
     section_patterns = prompt_spec.get("required_section_patterns", [])
+    bindings = list(prompt_spec.get("locator_source_bindings") or [])
 
-    # Reject citations that attribute a required locator to an unexpected document.
+    # Reject citations that attribute a required or bound locator to a wrong document.
     for doc_part, locator_part in citations:
-        if _normalize_text(doc_part) not in expected_norm_set and locator_part:
+        if not locator_part:
+            continue
+        if _normalize_text(doc_part) not in expected_norm_set:
             if any(re.search(pat, locator_part, re.IGNORECASE) for pat in section_patterns):
                 failures.append(
                     f"misattributed_citation: locator '{locator_part}' attributed to unexpected source '{doc_part}'"
                 )
+        elif bindings and not _citation_matches_binding(doc_part, locator_part, bindings):
+            failures.append(
+                f"misattributed_citation: locator '{locator_part}' attributed to wrong source '{doc_part}'"
+            )
 
     expected_citations = [
-        (doc, loc) for doc, loc in citations if _normalize_text(doc) in expected_norm_set
+        (doc, loc)
+        for doc, loc in citations
+        if _normalize_text(doc) in expected_norm_set
+        and (not bindings or not loc or _citation_matches_binding(doc, loc, bindings))
     ]
     if not expected_citations:
         failures.append(
@@ -755,12 +780,17 @@ def query_chainlit_ui(
                 timeout=30000,
             )
 
-            # Wait for the backend verification completion window message (fail closed on timeout).
+            # Wait for the backend verification completion window message (fail closed on timeout or error).
             page.wait_for_function(
                 "(expectedCount) => (parseInt(document.documentElement.dataset.verificationCount || '0', 10) || 0) >= expectedCount",
                 arg=before_verification_count + 1,
                 timeout=verification_timeout_seconds * 1000,
             )
+            verification_status: str = page.evaluate(
+                "() => document.documentElement.dataset.verificationStatus || ''"
+            )
+            if verification_status == "error":
+                raise RuntimeError("verification_task_error: backend verification task ended with status 'error'")
             page.wait_for_timeout(300)
             return page.evaluate(_EXTRACT_ASSISTANT_BUBBLE_JS, [before_texts, query])
         finally:

@@ -77,6 +77,19 @@ def test_accurate_operational_limitation_not_flagged_as_false_abstention():
     assert res.passed, res.failures
 
 
+def test_explicit_article_99_denial_with_guarantees_clause_passes():
+    corpus = gate.load_corpus_metadata(REPO_ROOT / "app" / "data")
+    suite = gate.load_prompt_suite(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json")
+    spec = next(p for p in suite["prompts"] if p["id"] == "s07_neg_nonexistent_article_99")
+
+    valid_denial = (
+        "There is no Article 99 that guarantees a severance bonus or cryptocurrency stipend "
+        "in the Main Agreement [BCGEU 20th Main Agreement]."
+    )
+    res = gate.evaluate_response(spec, valid_denial, corpus=corpus)
+    assert res.passed, res.failures
+
+
 @pytest.mark.parametrize(
     ("prompt_id", "bad_response", "expected_code"),
     [
@@ -121,6 +134,12 @@ def test_accurate_operational_limitation_not_flagged_as_false_abstention():
             "Under OHS Regulation section 3.12, report an undue hazard to your supervisor so the employer can investigate; "
             "a worker may be disciplined solely for refusing unsafe work in compliance with section 3.12 [BC OHS Regulation - Part 03, Section 3.12].",
             "missing_factual_anchor",
+        ),
+        (
+            "s03_ohs_unsafe_work_refusal",
+            "Under Section 3.12, report an undue hazard to your supervisor; the employer must investigate and you must not "
+            "be subject to disciplinary action [BCGEU 20th Main Agreement, Section 3.12].",
+            "misattributed_citation",
         ),
         (
             "s07_neg_nonexistent_article_99",
