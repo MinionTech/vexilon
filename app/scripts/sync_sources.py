@@ -921,11 +921,12 @@ def extract_substantive_body(markdown_text: str) -> str:
 # drift issue. The line stays in the synced markdown; only the hash omits it.
 # Optional leading "**" is the markdown bold wrapper on the consolidation stamp.
 # A regulation stamp spans three lines and repeats the date on its last line,
-# "amendments effective after <Month> <day>, <year>.**". That whole line is the
-# stamp, so it is omitted only when it is exactly that.
+# either "amendments effective after <Month> <day>, <year>.**" or wrapped as
+# "effective after <Month> <day>, <year>.**". That whole line is the stamp, so
+# it is omitted only when it matches one of those exact forms.
 _BCLAWS_CURRENCY_LINE_RE = re.compile(
     r"^(?:\*\*)?(?:This Act is current to|This regulation is current to|This consolidation is current to)\b"
-    r"|^amendments effective after [A-Z][a-z]+ \d{1,2}, \d{4}\.(?:\*\*)?$"
+    r"|^(?:amendments )?effective after [A-Z][a-z]+ \d{1,2}, \d{4}\.(?:\*\*)?$"
 )
 
 
@@ -944,7 +945,7 @@ def compute_content_hash(text: str) -> str:
     A line is omitted when, after stripping surrounding whitespace, it is
     optional leading markdown bold plus "This Act is current to",
     "This regulation is current to", or "This consolidation is current to",
-    or it is exactly "amendments effective after <Month> <day>, <year>."
+    or it is exactly "(amendments )?effective after <Month> <day>, <year>."
     with optional trailing markdown bold. Any other text remains in the hash.
     """
     normalized = re.sub(r"\s+", " ", _omit_bclaws_currency_lines(text)).strip()
