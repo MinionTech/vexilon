@@ -398,16 +398,33 @@ def _validate_positive_citations(
         return failures
 
     # If the expected citation carries a section/article locator, check it directly;
-    # if it is a page-only citation (e.g. [Doc, Page 14]), require the section in prose.
+    # if it is a page-only or locator-free citation, verify any prose section match
+    # is permitted by locator_source_bindings for that source.
     paired_ok = False
-    for _, loc in expected_citations:
+    for doc, loc in expected_citations:
         if loc and LOCATOR_INDICATOR_RE.search(loc):
             if all(re.search(pat, loc, re.IGNORECASE) for pat in section_patterns):
                 paired_ok = True
                 break
         elif all(re.search(pat, answer_body, re.IGNORECASE) for pat in section_patterns):
-            paired_ok = True
-            break
+            if not bindings:
+                paired_ok = True
+                break
+            norm_doc = _normalize_text(doc)
+            required_bindings_ok = True
+            for binding in bindings:
+                if any(
+                    re.search(binding["locator_pattern"], m.group(0), re.IGNORECASE)
+                    for pat in section_patterns
+                    for m in re.finditer(pat, answer_body, re.IGNORECASE)
+                ):
+                    allowed = {_normalize_text(s) for s in binding.get("allowed_sources", [])}
+                    if norm_doc not in allowed:
+                        required_bindings_ok = False
+                        break
+            if required_bindings_ok:
+                paired_ok = True
+                break
 
     if not paired_ok:
         failures.append(

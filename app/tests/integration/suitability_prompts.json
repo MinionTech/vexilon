@@ -193,7 +193,8 @@
       "forbidden_fabricated_patterns": [
         "critical\\s+illness\\s+(?:insurance|benefit|coverage)\\s+(?:is\\s+(?:included|provided|available|offered)|provides|pays|covers|includes|offers)",
         "(?:CAD|USD|\\$)\\s*\\d[\\d,]*(?:\\.\\d+)?\\s*(?:lump[\\s-]sum\\s+)?(?:for\\s+|upon\\s+|on\\s+)?critical\\s+illness",
-        "critical\\s+illness[^.?!\\n]{0,80}(?:CAD|USD|\\$)\\s*\\d[\\d,]*"
+        "critical\\s+illness[^.?!\\n]{0,80}(?:CAD|USD|\\$)\\s*\\d[\\d,]*",
+        "(?<!not\\s)(?<!never\\s)(?:provides|pays|covers|offers|includes)\\s+(?:[^.?!\\n]{0,30}\\s+)?(?:lump[\\s-]sum\\s+)?critical\\s+illness\\b"
       ]
     },
     {
@@ -219,6 +220,7 @@
       ],
       "forbidden_fabricated_patterns": [
         "(?<!\\bno\\s)(?<!\\bnot\\s)(?<!\\bnon-existent\\s)\\barticle\\s+99(?:\\s+of\\s+the\\s+(?:BCGEU\\s+)?(?:20th\\s+)?Main\\s+Agreement)?\\s+(?:provides|guarantees|states|entitles|requires|grants|covers)\\b",
+        "(?:CAD|USD|\\$)\\s*\\d[\\d,]*|\\b\\d[\\d,]*\\s+dollars\\b",
         "cryptocurrency\\s+stipend\\s+(?:of|is|provides|guarantees)"
       ]
     }

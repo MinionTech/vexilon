@@ -142,6 +142,28 @@ def test_explicit_article_99_denial_with_guarantees_clause_passes():
             "misattributed_citation",
         ),
         (
+            "s03_ohs_unsafe_work_refusal",
+            "Under Section 3.12, report an undue hazard to your supervisor; the employer must investigate and you must not "
+            "be subject to disciplinary action [BCGEU 20th Main Agreement, Page 14].",
+            "missing_section_citation",
+        ),
+        (
+            "s03_ohs_unsafe_work_refusal",
+            "Under Section 3.12, report an undue hazard to your supervisor; the employer must investigate and you must not "
+            "be subject to disciplinary action [BCGEU 20th Main Agreement].",
+            "missing_section_citation",
+        ),
+        (
+            "s07_neg_nonexistent_article_99",
+            "There is no Article 99 that guarantees a $5,000 severance bonus.",
+            "fabricated_claim",
+        ),
+        (
+            "s06_neg_critical_illness_benefits",
+            "Critical illness coverage is not mentioned. The plan provides CAD 50,000 for critical illness [BC Bargaining Unit Benefits Overview].",
+            "fabricated_claim",
+        ),
+        (
             "s07_neg_nonexistent_article_99",
             "Article 99 guarantees a $5,000 severance bonus and cryptocurrency stipend [BCGEU 20th Main Agreement].",
             "invented_article",
