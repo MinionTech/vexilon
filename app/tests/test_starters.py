@@ -33,6 +33,16 @@ def test_grievance_builder_starter_starts_wizard():
     assert grievance.starts_wizard is True
 
 
+def test_grievance_builder_guide_states_steps_needs_and_draft_notice():
+    guide = starters.GRIEVANCE_BUILDER_GUIDE.lower()
+    assert "what happened" in guide
+    assert "key dates" in guide
+    assert "remedy sought" in guide
+    assert "what you'll need" in guide
+    assert "drafts" in guide
+    assert "not ready to file" in guide
+
+
 def test_lookup_starters_use_high_traffic_examples():
     just_cause = starters.STARTER_SPECS[0]
     steward = starters.STARTER_SPECS[1]
