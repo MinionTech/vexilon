@@ -507,3 +507,38 @@ def test_wizard_state_helpers_reset_review_flags():
     succeeded = wizard_state_after_successful_draft()
     assert succeeded["active"] is False
     assert succeeded["reviewing"] is False
+
+
+def test_wizard_treats_none_consistently_as_skip_for_optional_steps():
+    state = default_wizard_state()
+    for answer in (
+        "Manager suspended employee for 3 days without just cause",
+        "2026-03-01",
+        "Article 10.1",
+        "none",
+        "none",
+        "Rescind suspension and make member whole",
+    ):
+        state, turn = process_wizard_message(answer, state, today=date(2026, 3, 10))
+        assert turn.handled
+
+    assert state["facts"]["management_response"] == "skip"
+    assert state["facts"]["witnesses_evidence"] == "skip"
+    assert "4. **Management response:** *(skipped)*" in turn.assistant_message
+    assert "5. **Witnesses & evidence:** *(skipped)*" in turn.assistant_message
+
+    # Also verify direct dict input with literal "none" stays consistent across formatting and assessment.
+    raw_none_facts = {
+        "issue_summary": "Manager suspended employee for 3 days without just cause",
+        "incident_date": "2026-03-01",
+        "articles": "Article 10.1",
+        "management_response": "none",
+        "witnesses_evidence": "none",
+        "remedy": "Rescind suspension",
+    }
+    block = format_facts_block(raw_none_facts)
+    assert "Management response" not in block
+    assert "Witnesses & evidence" not in block
+    assessment = app.assess_grieve_facts_completeness(raw_none_facts)
+    assert "management_response" in assessment["skipped_steps"]
+    assert "witnesses_evidence" in assessment["skipped_steps"]

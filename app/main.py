@@ -1,4 +1,5 @@
 import os
+import copy
 import asyncio
 import logging
 
@@ -289,7 +290,8 @@ async def on_message(message: cl.Message) -> None:
     await out.send()
 
     accumulated = ""
-    draft_facts = dict((cl.user_session.get(WIZARD_SESSION_KEY) or {}).get("facts") or {}) if grieve_draft else {}
+    draft_wizard_snapshot = copy.deepcopy(cl.user_session.get(WIZARD_SESSION_KEY)) if grieve_draft else None
+    draft_facts = dict((draft_wizard_snapshot or {}).get("facts") or {}) if grieve_draft else {}
     provisional_banner_sent = False
     word_count = len(sanitized.split())
     char_count = len(sanitized)
@@ -371,13 +373,12 @@ async def on_message(message: cl.Message) -> None:
     cl.user_session.set("last_assistant_message", out)
 
     if grieve_draft:
-        wiz = cl.user_session.get(WIZARD_SESSION_KEY) or {}
-        facts = dict(wiz.get("facts") or {})
         if is_successful_grieve_draft_response(accumulated):
             pdf_generated = False
+            clean_forms_draft = strip_grieve_review_markers(raw_draft_for_forms)
             try:
                 downloads, form_notice = build_filled_grievance_downloads_with_notice(
-                    facts, rag_analysis=raw_draft_for_forms
+                    draft_facts, rag_analysis=clean_forms_draft
                 )
                 out.elements = [
                     cl.File(name=filename, content=content, mime=mime, display="inline")
@@ -396,13 +397,18 @@ async def on_message(message: cl.Message) -> None:
                 accumulated += err_note
                 out.content = accumulated
             await out.update()
-            if pdf_generated:
-                cl.user_session.set(WIZARD_SESSION_KEY, wizard_state_after_successful_draft())
-            else:
-                cl.user_session.set(WIZARD_SESSION_KEY, wizard_state_after_failed_draft(facts))
+            wizard_unchanged = cl.user_session.get(WIZARD_SESSION_KEY) == draft_wizard_snapshot
+            if wizard_unchanged:
+                if pdf_generated:
+                    cl.user_session.set(WIZARD_SESSION_KEY, wizard_state_after_successful_draft())
+                else:
+                    cl.user_session.set(WIZARD_SESSION_KEY, wizard_state_after_failed_draft(draft_facts))
+                    await cl.Message(content=PENDING_DRAFT_HELP, author="System").send()
+            elif not pdf_generated:
                 await cl.Message(content=PENDING_DRAFT_HELP, author="System").send()
         else:
-            cl.user_session.set(WIZARD_SESSION_KEY, wizard_state_after_failed_draft(facts))
+            if cl.user_session.get(WIZARD_SESSION_KEY) == draft_wizard_snapshot:
+                cl.user_session.set(WIZARD_SESSION_KEY, wizard_state_after_failed_draft(draft_facts))
             await cl.Message(content=PENDING_DRAFT_HELP, author="System").send()
 
     await clear_active_status_steps()

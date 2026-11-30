@@ -498,6 +498,22 @@ DRAFT_REVIEW_LABEL = "partial draft for steward and Staff Representative review,
 THIN_FACTS_DRAFT_LABEL = "thin-facts partial draft for steward and Staff Representative review, not ready to file"
 UNGROUNDED_CLAIM_FLAG = "[UNGROUNDED — needs steward input]"
 
+_UNGROUNDED_MARKER_RE = re.compile(
+    r"[ \t]*\[UNGROUNDED\s*[—–-]\s*needs steward input\](?:[ \t]*\([^)\n]+\))?",
+    re.IGNORECASE,
+)
+
+
+def strip_grieve_review_markers(text: str) -> str:
+    """Strip model- or audit-emitted [UNGROUNDED — needs steward input] markers and reasons."""
+    if not text:
+        return ""
+    cleaned = _UNGROUNDED_MARKER_RE.sub("", text)
+    cleaned = re.sub(r"[ \t]+([.,;:!?])", r"\1", cleaned)
+    cleaned = re.sub(r"[ \t]+(\r?\n|$)", r"\1", cleaned)
+    return cleaned.strip()
+
+
 _EMPTY_WIZARD_VALUES = frozenset({"", "skip", "none", "n/a", "na", "not sure", "unknown"})
 _OPTIONAL_WIZARD_STEPS = frozenset({"articles", "management_response", "witnesses_evidence"})
 _ARTICLE_OR_SECTION_RE = re.compile(
@@ -890,19 +906,23 @@ def _merge_bound_targets(
     return [], False
 
 
-def _extract_blockquote_quote_and_targets(body: str) -> tuple[str, list[str]]:
-    """Extract clean quote text and any inline/trailing citation targets from one '>' blockquote line."""
-    line_targets: list[str] = []
-    inline_m = _INLINE_QUOTE_RE.search(body)
-    if inline_m:
-        quote_text = inline_m.group(1).strip()
-        line_targets, _ = _extract_trailing_citation_targets(body, inline_m.end())
-        if not line_targets:
-            pre_bq = _extract_last_citation_before(body, _mask_quoted_spans(body), inline_m.start(), 0)
-            if pre_bq:
-                line_targets = [pre_bq]
-        return quote_text, line_targets
+def _extract_blockquote_quote_and_targets(body: str) -> list[tuple[str, list[str], bool]]:
+    """Extract every quote (or full unquoted body) and its bound citation targets from one '>' blockquote line."""
+    inline_matches = list(_INLINE_QUOTE_RE.finditer(body))
+    if inline_matches:
+        masked_body = _mask_quoted_spans(body)
+        prev_quote_end = 0
+        extracted: list[tuple[str, list[str], bool]] = []
+        for match in inline_matches:
+            quote_text = match.group(1).strip()
+            pre_target = _extract_last_citation_before(body, masked_body, match.start(), prev_quote_end)
+            post_targets, post_consumed = _extract_trailing_citation_targets(body, match.end())
+            prev_quote_end = match.end() + post_consumed
+            line_targets, line_conflict = _merge_bound_targets(post_targets, pre_target)
+            extracted.append((quote_text, line_targets, line_conflict))
+        return extracted
 
+    line_targets: list[str] = []
     trail_m = re.search(r"\s*[.,;:!?]?\s*(?:\[([^\]]+)\]|\(([^)]+)\))\s*$", body)
     if trail_m:
         inner_trail = trail_m.group(1) if trail_m.group(1) is not None else trail_m.group(2)
@@ -912,7 +932,7 @@ def _extract_blockquote_quote_and_targets(body: str) -> tuple[str, list[str]]:
                 line_targets.append(t)
         if line_targets:
             body = body[: trail_m.start()]
-    return body.strip().strip('"').strip(), line_targets
+    return [(body.strip().strip('"').strip(), line_targets, False)]
 
 
 def _group_support_blockquotes(support_lines: list[str]) -> list[tuple[list[str], list[str]]]:
@@ -929,12 +949,24 @@ def _group_support_blockquotes(support_lines: list[str]) -> list[tuple[list[str]
             bq_lines.append(support_lines[idx].strip().lstrip(">").strip())
             idx += 1
         attr_targets: list[str] = []
-        while idx < len(support_lines) and support_lines[idx].strip().startswith("—"):
-            for cit in _ARTICLE_OR_SECTION_RE.finditer(support_lines[idx]):
-                t = _extract_single_citation_target(cit.group(0))
-                if t and t not in attr_targets:
-                    attr_targets.append(t)
-            idx += 1
+        while idx < len(support_lines):
+            cur = support_lines[idx].strip()
+            if cur.startswith("—"):
+                for cit in _ARTICLE_OR_SECTION_RE.finditer(support_lines[idx]):
+                    t = _extract_single_citation_target(cit.group(0))
+                    if t and t not in attr_targets:
+                        attr_targets.append(t)
+                idx += 1
+            elif not cur:
+                lookahead = idx + 1
+                while lookahead < len(support_lines) and not support_lines[lookahead].strip():
+                    lookahead += 1
+                if lookahead < len(support_lines) and support_lines[lookahead].strip().startswith("—"):
+                    idx = lookahead
+                else:
+                    break
+            else:
+                break
         groups.append((bq_lines, attr_targets))
     return groups
 
@@ -972,13 +1004,19 @@ def _extract_quotes_with_local_citations(
     single_group = len(bq_groups) == 1
     for bq_lines, group_attr_targets in bq_groups:
         for body in bq_lines:
-            quote_text, line_targets = _extract_blockquote_quote_and_targets(body)
-            if len(quote_text) < 8:
-                continue
-            combined_attr = list(dict.fromkeys([*line_targets, *group_attr_targets]))
-            secondary = claim_last_target if (single_group or not combined_attr) else None
-            bound, has_conflict = _merge_bound_targets(combined_attr, secondary)
-            results.append((quote_text, bound, has_conflict))
+            bq_items = _extract_blockquote_quote_and_targets(body)
+            multi_on_line = len(bq_items) > 1
+            for quote_text, line_targets, line_conflict in bq_items:
+                if len(quote_text) < 8:
+                    continue
+                if multi_on_line and line_targets:
+                    combined_attr = line_targets
+                    secondary = None
+                else:
+                    combined_attr = list(dict.fromkeys([*line_targets, *group_attr_targets]))
+                    secondary = claim_last_target if (single_group or not combined_attr) else None
+                bound, has_conflict = _merge_bound_targets(combined_attr, secondary)
+                results.append((quote_text, bound, has_conflict or line_conflict))
 
     return results
 
@@ -1019,7 +1057,7 @@ def _split_prose_sentence_spans(line: str) -> list[tuple[int, int]]:
                 end_pos = _consume_trailing_annotations(text, idx + 1)
                 tail = text[end_pos:].lstrip()
                 if end_pos > idx + 1 or (idx + 1 < n and normalized[idx + 1] in " \t"):
-                    if tail and (tail[0].isupper() or tail[0] in "\"'([*"):
+                    if tail and (tail[0].isupper() or tail[0] in "\"'([*_"):
                         spans.append((start, end_pos))
                         start = end_pos
                         skip_until = end_pos
@@ -1033,7 +1071,7 @@ def _split_prose_sentence_spans(line: str) -> list[tuple[int, int]]:
             continue
         end_pos = _consume_trailing_annotations(text, idx + 1)
         tail = text[end_pos:].lstrip()
-        if tail and not tail[0].isupper() and tail[0] not in "\"'([*":
+        if tail and not tail[0].isupper() and tail[0] not in "\"'([*_":
             continue
         spans.append((start, end_pos))
         start = end_pos
@@ -1093,6 +1131,156 @@ def _has_existing_ungrounded_flag(unit: str) -> bool:
     return UNGROUNDED_CLAIM_FLAG.lower() in (unit or "").lower()
 
 
+_NUMBER_WORDS: dict[str, str] = {
+    "one": "1",
+    "two": "2",
+    "three": "3",
+    "four": "4",
+    "five": "5",
+    "six": "6",
+    "seven": "7",
+    "eight": "8",
+    "nine": "9",
+    "ten": "10",
+    "eleven": "11",
+    "twelve": "12",
+    "thirteen": "13",
+    "fourteen": "14",
+    "fifteen": "15",
+    "sixteen": "16",
+    "seventeen": "17",
+    "eighteen": "18",
+    "nineteen": "19",
+    "twenty": "20",
+    "twenty-one": "21",
+    "thirty": "30",
+    "forty": "40",
+    "forty-five": "45",
+    "fifty": "50",
+    "sixty": "60",
+    "ninety": "90",
+}
+_NUMBER_WORD_RE = re.compile(
+    r"\b(" + "|".join(sorted(_NUMBER_WORDS, key=len, reverse=True)) + r")\b",
+    re.IGNORECASE,
+)
+_NUMERIC_REQUIREMENT_RE = re.compile(
+    r"(\d+(?:\.\d+)?)\s*(?:-|\s+)?(?:(?:calendar|working|business)\s+)?(day|week|month|year|hour|minute|percent|%)(?:s)?(?:(?:'s|’s|'|’)?\s+([a-z]+))?",
+    re.IGNORECASE,
+)
+_INCIDENT_FACT_NOUNS = frozenset(
+    {
+        "suspension",
+        "suspensions",
+        "warning",
+        "warnings",
+        "discipline",
+        "employee",
+        "employees",
+        "member",
+        "members",
+        "service",
+        "tenure",
+        "absence",
+        "absences",
+        "incident",
+        "shift",
+        "shifts",
+    }
+)
+_REQUIREMENT_CONTEXT_CUES = (
+    "owed",
+    "owe",
+    "owes",
+    "require",
+    "requires",
+    "required",
+    "must",
+    "shall",
+    "entitled",
+    "entitlement",
+    "within",
+    "at least",
+    "minimum",
+    "maximum",
+    "prior",
+    "advance",
+    "notice",
+    "deadline",
+    "limit",
+    "waiting",
+)
+_OBLIGATION_SUPPORT_CONCEPTS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
+    (re.compile(r"\b(?:written\s+|advance\s+|prior\s+)?notice\b|\bnotify\b|\bnotification\b"), ("notice", "notify", "notified", "notification", "advise", "inform")),
+    (re.compile(r"\b(?:union\s+)?(?:consent|approval)\b"), ("consent", "approval", "approve", "agree", "agreement", "concur")),
+    (re.compile(r"\bin writing\b|\bwritten\s+(?:notice|approval|consent|warning|reasons|response)\b"), ("written", "writing")),
+    (re.compile(r"\bjust cause\b"), ("just cause", "cause")),
+    (re.compile(r"\b(?:steward|representation)\b"), ("steward", "represent", "representation", "representative")),
+    (re.compile(r"\b(?:overtime|callout|call-out)\b"), ("overtime", "callout", "call-out", "cto")),
+    (re.compile(r"\bseniority\b"), ("seniority", "senior")),
+    (re.compile(r"\bvacation\b"), ("vacation", "annual leave")),
+    (re.compile(r"\bbereavement\b"), ("bereavement",)),
+    (re.compile(r"\baccommodat(?:e|ion)\b"), ("accommodate", "accommodation", "disability", "bfor")),
+    (re.compile(r"\bcontracting out\b"), ("contracting out", "contractor")),
+    (re.compile(r"\bseverance\b"), ("severance",)),
+    (re.compile(r"\bbump(?:ing)?\b"), ("bump", "bumping")),
+    (re.compile(r"\bconsult(?:ation)?\b"), ("consult", "consultation")),
+    (re.compile(r"\b(?:shift\s+schedule|schedule\s+change|shift\s+notice)\b"), ("schedule", "schedules", "shift", "shifts", "hours of work")),
+)
+
+
+def _normalize_numbers_for_support(text: str) -> str:
+    norm = _normalize_for_quote_match(text)
+    return _NUMBER_WORD_RE.sub(lambda m: _NUMBER_WORDS[m.group(1).lower()], norm)
+
+
+def _assertion_supported_by_excerpts(
+    claim_text: str,
+    matched_quotes_and_excerpts: list[tuple[str, list[tuple[str, set[str]]]]],
+) -> bool:
+    """Verify substantive assertions outside quotes (numeric/time limits and key obligations) align with matched quotes/excerpts."""
+    norm_claim = (
+        (claim_text or "")
+        .replace("\u201c", '"')
+        .replace("\u201d", '"')
+        .replace("\u2018", "'")
+        .replace("\u2019", "'")
+    )
+    outside = _mask_quoted_spans(norm_claim)
+    outside = re.sub(r"\[[^\]]*\]|\([^)]*\)", " ", outside)
+    outside_norm = _normalize_numbers_for_support(outside)
+    if not outside_norm:
+        return True
+
+    support_parts: list[str] = []
+    for quote, excerpt_hits in matched_quotes_and_excerpts:
+        support_parts.append(_normalize_numbers_for_support(quote))
+        for excerpt_norm, _ in excerpt_hits:
+            support_parts.append(_normalize_numbers_for_support(excerpt_norm))
+    support_corpus = " ".join(support_parts)
+
+    for match in _NUMERIC_REQUIREMENT_RE.finditer(outside_norm):
+        num = match.group(1)
+        unit = match.group(2).lower()
+        followed_by = (match.group(3) or "").lower()
+        pre_window = outside_norm[max(0, match.start() - 40) : match.start()]
+        if followed_by in _INCIDENT_FACT_NOUNS and not any(cue in pre_window for cue in _REQUIREMENT_CONTEXT_CUES):
+            continue
+        if unit in ("%", "percent"):
+            pattern = rf"(?:\b{re.escape(num)}\s*(?:%|percent)\b|{re.escape(num)}%)"
+        else:
+            pattern = rf"\b{re.escape(num)}\s*(?:-|\s+)?(?:(?:calendar|working|business)\s+)?{re.escape(unit)}s?\b"
+        if not re.search(pattern, support_corpus):
+            return False
+
+    for concept_re, support_tokens in _OBLIGATION_SUPPORT_CONCEPTS:
+        if concept_re.search(outside_norm):
+            if not any(tok in support_corpus for tok in support_tokens):
+                return False
+
+    return True
+
+
 def _evaluate_claim_grounding(
     claim_text: str,
     support_text: str,
@@ -1104,6 +1292,7 @@ def _evaluate_claim_grounding(
         return "no retrieved context available to verify quote"
     if not bound_quotes:
         return "missing verbatim quote with article/section from retrieved context"
+    matched_quotes_and_excerpts: list[tuple[str, list[tuple[str, set[str]]]]] = []
     for quote, local_targets, has_conflict in bound_quotes:
         matching_excerpts = [
             (norm_text, ids)
@@ -1119,13 +1308,21 @@ def _evaluate_claim_grounding(
             for t in local_targets
         ):
             return "conflicting article/section citations bound to quote"
-        if not any(_citation_matches_excerpt(local_targets, ids) for _, ids in matching_excerpts):
+        citation_matching_excerpts = [
+            (norm_text, ids)
+            for norm_text, ids in matching_excerpts
+            if _citation_matches_excerpt(local_targets, ids)
+        ]
+        if not citation_matching_excerpts:
             return "quoted text does not match the cited article/section in retrieved context"
+        matched_quotes_and_excerpts.append((quote, citation_matching_excerpts))
+    if not _assertion_supported_by_excerpts(claim_text, matched_quotes_and_excerpts):
+        return "quoted text does not support the claim's stated requirement or obligation"
     return None
 
 
 def _collect_adjacent_quote_block(lines: list[str], idx: int) -> tuple[str, int]:
-    """Collect any immediately following blockquote (> ...) and attribution (— ...) lines."""
+    """Collect any immediately following blockquote (> ...) and attribution (— ...) lines, looking past blank lines."""
     support: list[str] = []
     cursor = idx + 1
     while cursor < len(lines):
@@ -1133,6 +1330,16 @@ def _collect_adjacent_quote_block(lines: list[str], idx: int) -> tuple[str, int]
         if nxt.startswith((">", "—")):
             support.append(lines[cursor])
             cursor += 1
+        elif not nxt:
+            lookahead = cursor + 1
+            while lookahead < len(lines) and not lines[lookahead].strip():
+                lookahead += 1
+            if lookahead < len(lines) and lines[lookahead].strip().startswith((">", "—")):
+                while cursor < lookahead:
+                    support.append(lines[cursor])
+                    cursor += 1
+            else:
+                break
         else:
             break
     return "\n".join(support), cursor
@@ -1383,9 +1590,39 @@ def _map_element_to_facts(element: str, issue: str, mgmt: str, evidence: str) ->
             )
     if any(tok in el_lower for tok in ("burden", "unilateral", "conduct", "just cause", "discrimination")):
         if issue or mgmt:
+            ev_lower = evidence.lower()
+            is_addressed = False
+            if evidence:
+                if "just cause" in el_lower or "burden" in el_lower or "conduct" in el_lower:
+                    conduct_cues = (
+                        "incident report",
+                        "investigation",
+                        "witness statement",
+                        "admission",
+                        "email",
+                        "video",
+                        "log",
+                        "misconduct",
+                        "insubordination",
+                        "performance",
+                        "written warning",
+                        "disciplinary",
+                    )
+                    is_addressed = any(cue in ev_lower for cue in conduct_cues)
+                elif "unilateral" in el_lower:
+                    is_addressed = any(
+                        cue in ev_lower
+                        for cue in ("memo", "directive", "announcement", "email", "letter", "notice", "policy", "schedule")
+                    )
+                elif "discrimination" in el_lower:
+                    is_addressed = any(
+                        cue in ev_lower
+                        for cue in ("medical", "doctor", "accommodation", "witness", "email", "comparator", "complaint")
+                    )
+            status_prefix = "" if is_addressed else "Incomplete — "
             return (
-                f"Raised by intake summary ({issue or 'missing'}); management rationale: {mgmt or 'skipped/missing — uncertain'}; corroborating evidence: {evidence_note}",
-                not bool(evidence),
+                f"{status_prefix}Raised by intake summary ({issue or 'missing'}); management rationale: {mgmt or 'skipped/missing — uncertain'}; corroborating evidence: {evidence_note}",
+                not is_addressed,
             )
     if any(tok in el_lower for tok in ("proportionality", "mitigating", "alternative", "excessive")):
         if issue or mgmt:
@@ -1401,14 +1638,16 @@ def _map_element_to_facts(element: str, issue: str, mgmt: str, evidence: str) ->
     return "Incomplete / Uncertain — no intake facts supplied; steward verification required", True
 
 
-def _inspect_doctrinal_audit_body(existing_body: str) -> tuple[str, int, bool, bool, bool]:
+def _inspect_doctrinal_audit_body(existing_body: str) -> tuple[str, int, bool, bool, bool, str]:
     """Inspect Doctrinal Logic Audit body for mapping text, row count, headings, and missing-element entries."""
     has_mapping_heading = False
     has_missing_heading = False
     has_missing_entries = False
     substantive_rows = 0
     mapping_parts: list[str] = []
+    missing_parts: list[str] = []
     in_missing_section = False
+    placeholder_tokens = {"unknown", "none", "n/a", "na", "tbd"}
 
     for raw_line in (existing_body or "").splitlines():
         stripped = raw_line.strip()
@@ -1427,8 +1666,9 @@ def _inspect_doctrinal_audit_body(existing_body: str) -> tuple[str, int, bool, b
                 stripped,
                 flags=re.IGNORECASE,
             ).strip()
-            if any(ch.isalnum() for ch in after_missing):
+            if any(ch.isalnum() for ch in after_missing) and after_missing.lower().strip(".") not in placeholder_tokens:
                 has_missing_entries = True
+                missing_parts.append(after_missing)
             continue
         if re.match(r"^(?:[-*]\s*)?\*\*fact-to-element mapping:\*\*", lower):
             has_mapping_heading = True
@@ -1444,14 +1684,22 @@ def _inspect_doctrinal_audit_body(existing_body: str) -> tuple[str, int, bool, b
                 mapping_parts.append(after_label)
             continue
         if in_missing_section:
-            if any(ch.isalnum() for ch in stripped):
+            if any(ch.isalnum() for ch in stripped) and stripped.lstrip("-* ").lower().strip(".") not in placeholder_tokens:
                 has_missing_entries = True
+                missing_parts.append(stripped)
             continue
         if stripped.startswith(("-", "*")) or re.match(r"^\d+\.", stripped):
             substantive_rows += 1
             mapping_parts.append(stripped)
 
-    return "\n".join(mapping_parts), substantive_rows, has_mapping_heading, has_missing_heading, has_missing_entries
+    return (
+        "\n".join(mapping_parts),
+        substantive_rows,
+        has_mapping_heading,
+        has_missing_heading,
+        has_missing_entries,
+        "\n".join(missing_parts),
+    )
 
 
 def _find_uncovered_element_indices(test_name: str, mapping_text: str, element_count: int) -> list[int]:
@@ -1498,11 +1746,47 @@ def _replace_empty_heading_line(body: str, heading_pattern: str, replacement_lin
     return "\n".join(out).strip()
 
 
+def _merge_missing_elements_into_body(body: str, items_to_add: list[str]) -> str:
+    """Merge newly identified missing elements into an existing Missing or Uncertain Elements block."""
+    if not items_to_add:
+        return body
+    heading_re = re.compile(r"^((?:[-*]\s*)?\*\*missing or uncertain elements:\*\*)(.*)$", re.IGNORECASE)
+    lines = body.splitlines()
+    out: list[str] = []
+    idx = 0
+    merged = False
+    while idx < len(lines):
+        line = lines[idx]
+        m = heading_re.match(line.strip())
+        if not merged and m:
+            merged = True
+            prefix = line[: len(line) - len(line.lstrip())] + m.group(1)
+            inline_rest = m.group(2).strip()
+            if inline_rest:
+                joined_new = "; ".join(items_to_add)
+                out.append(f"{prefix} {inline_rest.rstrip('. ')}; {joined_new}")
+                idx += 1
+                continue
+            out.append(line)
+            idx += 1
+            while idx < len(lines) and (lines[idx].strip().startswith(("-", "*")) or re.match(r"^\d+\.", lines[idx].strip())):
+                if re.match(r"^(?:[-*]\s*)?\*\*", lines[idx].strip()):
+                    break
+                out.append(lines[idx])
+                idx += 1
+            for item in items_to_add:
+                out.append(f"  - {item}")
+            continue
+        out.append(line)
+        idx += 1
+    return "\n".join(out).strip()
+
+
 def _build_doctrinal_audit_parts(
     facts: dict[str, str],
     existing_body: str,
-) -> tuple[str | None, str | None, list[str], str | None, str | None]:
-    """Build (selected_test_name, applicable_test_line, mapping_rows, missing_line, extra_note)."""
+) -> tuple[str | None, str | None, list[str], list[str | None], str | None, str | None]:
+    """Build (selected_test_name, applicable_test_line, mapping_rows, incomplete_by_index, missing_line, extra_note)."""
     status, explicit_tests = _resolve_named_tests_from_audit(existing_body)
     inferred_from_facts = _infer_doctrinal_tests_from_facts(facts)
 
@@ -1539,7 +1823,7 @@ def _build_doctrinal_audit_parts(
         ]
         missing_items = assess_grieve_facts_completeness(facts)["missing_facts"]
         detail = "; ".join(missing_items) if missing_items else "Confirm contractual breach elements and management rationale with steward."
-        return None, test_line, mapping_rows, f"- **Missing or Uncertain Elements:** {detail}", None
+        return None, test_line, mapping_rows, [], f"- **Missing or Uncertain Elements:** {detail}", None
 
     primary_name, primary_elements = selected_tests[0]
     if ambiguous:
@@ -1552,12 +1836,16 @@ def _build_doctrinal_audit_parts(
         test_line = f"- **Applicable Test:** {primary_name}"
 
     mapping_rows: list[str] = []
+    incomplete_by_index: list[str | None] = []
     incomplete_elements: list[str] = []
     for element in primary_elements:
         mapped_status, is_incomplete = _map_element_to_facts(element, issue, mgmt, evidence)
         mapping_rows.append(f"  - {element}: {mapped_status}")
         if is_incomplete:
             incomplete_elements.append(element)
+            incomplete_by_index.append(element)
+        else:
+            incomplete_by_index.append(None)
 
     if incomplete_elements:
         missing_line = (
@@ -1579,7 +1867,7 @@ def _build_doctrinal_audit_parts(
                 + " (confirm with Staff Representative if also engaged by intake facts)."
             )
 
-    return primary_name, test_line, mapping_rows, missing_line, extra_note
+    return primary_name, test_line, mapping_rows, incomplete_by_index, missing_line, extra_note
 
 
 def _ensure_doctrinal_logic_audit(
@@ -1598,11 +1886,17 @@ def _ensure_doctrinal_logic_audit(
         has_mapping_heading,
         has_missing_heading,
         has_missing_entries,
+        missing_section_text,
     ) = _inspect_doctrinal_audit_body(existing_body)
 
-    primary_name, test_line, all_mapping_rows, missing_line, extra_note = _build_doctrinal_audit_parts(
-        facts, existing_body
-    )
+    (
+        primary_name,
+        test_line,
+        all_mapping_rows,
+        incomplete_by_index,
+        missing_line,
+        extra_note,
+    ) = _build_doctrinal_audit_parts(facts, existing_body)
 
     if primary_name is not None:
         uncovered_indices = _find_uncovered_element_indices(
@@ -1610,9 +1904,13 @@ def _ensure_doctrinal_logic_audit(
         )
         rows_to_add = [all_mapping_rows[i] for i in uncovered_indices]
         has_mapping = len(uncovered_indices) == 0 and substantive_rows >= 1
+        candidate_new_missing = [
+            incomplete_by_index[i] for i in uncovered_indices if incomplete_by_index[i]
+        ]
     else:
         rows_to_add = [] if substantive_rows >= 1 else all_mapping_rows
         has_mapping = substantive_rows >= 1
+        candidate_new_missing = []
 
     if has_missing_heading:
         has_missing = has_missing_entries
@@ -1622,7 +1920,15 @@ def _ensure_doctrinal_logic_audit(
             for token in ("missing", "uncertain", "not yet established", "needs verification", "insufficient facts")
         )
 
-    if idx is not None and has_test_named and has_mapping and has_missing:
+    existing_missing_lower = missing_section_text.lower()
+    to_merge_missing: list[str] = []
+    if has_missing and candidate_new_missing:
+        for item in candidate_new_missing:
+            item_norm = item.lower().strip()
+            if item_norm not in existing_missing_lower and item_norm not in (m.lower() for m in to_merge_missing):
+                to_merge_missing.append(item)
+
+    if idx is not None and has_test_named and has_mapping and has_missing and not to_merge_missing:
         return sections
 
     updated_sections = list(sections)
@@ -1661,6 +1967,12 @@ def _ensure_doctrinal_logic_audit(
             )
         else:
             new_body = f"{new_body}\n{missing_line}".strip() if new_body else missing_line
+    elif to_merge_missing:
+        if has_missing_heading:
+            new_body = _merge_missing_elements_into_body(new_body, to_merge_missing)
+        else:
+            merged_line = "- **Missing or Uncertain Elements:** " + "; ".join(to_merge_missing)
+            new_body = f"{new_body}\n{merged_line}".strip() if new_body else merged_line
     if extra_note and extra_note.lower() not in new_body.lower():
         new_body = f"{new_body}\n{extra_note}".strip()
 
@@ -1674,6 +1986,19 @@ def _has_populated_articles_considered(body: str) -> bool:
     for idx, line in enumerate(lines):
         lower = line.lower()
         if "articles considered" in lower:
+            after_heading = re.sub(
+                r"^.*?articles considered(?:\s*\([^)]*\))?\s*\*{0,2}\s*:?\s*\*{0,2}\s*",
+                "",
+                line.strip(),
+                flags=re.IGNORECASE,
+            ).strip(" *:-—")
+            if after_heading and any(ch.isalnum() for ch in after_heading):
+                if re.search(
+                    r"\b(?:article|art\.?|clause|clauses|section|sections|sec\.?|part|appendix|mou)\s+[a-z0-9]+",
+                    after_heading,
+                    re.IGNORECASE,
+                ) or len(after_heading.split()) >= 3:
+                    return True
             for nxt in lines[idx + 1 :]:
                 stripped = nxt.strip()
                 if not stripped:
@@ -1727,12 +2052,14 @@ def _ensure_skipped_articles_rationale(
     return updated
 
 
-def _strip_existing_status_preamble(existing_preamble: str) -> str:
-    """Remove any previously emitted draft status / thin-facts checkpoint lines from preamble."""
+def _strip_existing_status_preamble(existing_preamble: str) -> tuple[str, list[str]]:
+    """Strip draft-status labels from preamble and return (remaining_preamble, extracted_missing_facts)."""
     kept: list[str] = []
+    extracted_missing: list[str] = []
     in_checkpoint_list = False
     for line in (existing_preamble or "").splitlines():
-        lower = line.lower().strip()
+        stripped = line.strip()
+        lower = stripped.lower()
         if (
             DRAFT_REVIEW_LABEL in lower
             or "draft status:" in lower
@@ -1742,15 +2069,27 @@ def _strip_existing_status_preamble(existing_preamble: str) -> str:
             continue
         if lower.startswith("**thin-facts checkpoint"):
             in_checkpoint_list = True
+            after_cp = re.sub(
+                r"^\*\*thin-facts checkpoint[^*]*\*\*\s*:?\s*",
+                "",
+                stripped,
+                flags=re.IGNORECASE,
+            ).strip(" -*:")
+            if after_cp and any(ch.isalnum() for ch in after_cp):
+                extracted_missing.append(after_cp)
             continue
         if in_checkpoint_list:
-            if lower.startswith("- "):
+            bullet_m = re.match(r"^(?:[-*]|\d+\.)\s+(.+)$", stripped)
+            if bullet_m:
+                item = bullet_m.group(1).strip()
+                if item and item.lower() not in {"none", "n/a", "na"}:
+                    extracted_missing.append(item)
                 continue
             if not lower:
                 continue
             in_checkpoint_list = False
         kept.append(line)
-    return "\n".join(kept).strip()
+    return "\n".join(kept).strip(), extracted_missing
 
 
 def _build_draft_status_banner(
@@ -1759,20 +2098,30 @@ def _build_draft_status_banner(
     existing_preamble: str,
 ) -> str:
     """Build visible draft status and thin-facts checkpoint banner."""
+    remaining_pre, model_missing_facts = _strip_existing_status_preamble(existing_preamble)
+    merged_missing: list[str] = []
+    seen_missing: set[str] = set()
+    for item in [*(assessment.get("missing_facts") or []), *model_missing_facts]:
+        norm_item = " ".join(item.lower().split())
+        if norm_item and norm_item not in seen_missing:
+            seen_missing.add(norm_item)
+            merged_missing.append(item)
+
     if assessment["is_thin"]:
         lines = [
             f"> **DRAFT STATUS:** This is a **{THIN_FACTS_DRAFT_LABEL}**.",
             "> Key intake facts are missing or brief. Supply the missing facts below rather than relying on generic assumptions.",
         ]
-        if assessment["missing_facts"]:
-            lines.append("")
-            lines.append("**Thin-Facts Checkpoint — Missing or Incomplete Facts:**")
-            for item in assessment["missing_facts"]:
-                lines.append(f"- {item}")
     else:
         lines = [
             f"> **DRAFT STATUS:** This is a **{DRAFT_REVIEW_LABEL}**."
         ]
+
+    if merged_missing:
+        lines.append("")
+        lines.append("**Thin-Facts Checkpoint — Missing or Incomplete Facts:**")
+        for item in merged_missing:
+            lines.append(f"- {item}")
 
     if ungrounded_count > 0:
         lines.append(
@@ -1782,7 +2131,6 @@ def _build_draft_status_banner(
         )
 
     banner = "\n".join(lines)
-    remaining_pre = _strip_existing_status_preamble(existing_preamble)
     return f"{banner}\n\n{remaining_pre}".strip() if remaining_pre else banner
 
 

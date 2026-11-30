@@ -603,6 +603,7 @@ async def test_on_message_midstream_failure_after_partial_prose_keeps_incomplete
     monkeypatch.setattr(app, "has_chainlit_context", lambda: False)
 
     facts = _sample_facts()
+    expected_facts = dict(facts)
 
     async def mock_partial_then_error(*args, **kwargs):
         yield "### 📝 Draft Statement of Grievance\nManagement violated Article 27 during scheduling. "
@@ -639,7 +640,7 @@ async def test_on_message_midstream_failure_after_partial_prose_keeps_incomplete
 
     assert "Incomplete draft" in mock_msg_instance.content
     assert app.DRAFT_REVIEW_LABEL in mock_msg_instance.content
-    assert session_store[WIZARD_SESSION_KEY]["facts"] == facts
+    assert session_store[WIZARD_SESSION_KEY]["facts"] == expected_facts
     assert session_store[WIZARD_SESSION_KEY]["pending_draft"] is True
 
 
@@ -684,6 +685,9 @@ async def test_on_message_heading_only_draft_skips_audit_and_preserves_facts(mon
     monkeypatch.setattr(app, "has_chainlit_context", lambda: False)
 
     facts = _sample_facts()
+    expected_facts = dict(facts)
+    audit_spy = MagicMock(wraps=app.audit_and_annotate_grieve_draft)
+    monkeypatch.setattr(app, "audit_and_annotate_grieve_draft", audit_spy)
 
     async def mock_heading_only(*args, **kwargs):
         yield "### 📝 Draft Statement of Grievance\n\n### 🛠️ Redress Sought\n"
@@ -718,6 +722,176 @@ async def test_on_message_heading_only_draft_skips_audit_and_preserves_facts(mon
     await asyncio.sleep(0.01)
 
     saved = session_store[WIZARD_SESSION_KEY]
-    assert saved["facts"] == facts
+    audit_spy.assert_not_called()
+    assert saved["facts"] == expected_facts
     assert saved["pending_draft"] is True
     assert saved["active"] is True
+
+
+@pytest.mark.asyncio
+async def test_on_message_midstream_wizard_change_uses_snapshot_and_preserves_new_state(monkeypatch):
+    """Concurrent restart/exit during streaming must not mix PDF facts or clobber new wizard state."""
+    monkeypatch.setattr(app, "_ensure_startup", AsyncMock())
+    monkeypatch.setattr(app, "_rate_limiter", MagicMock(is_allowed=MagicMock(return_value=(True, ""))))
+    monkeypatch.setattr(app, "sanitize_input", lambda s: (s, False))
+    context_text = (
+        "<<< SOURCE: BCGEU_20th_Main_Agreement | Page: 28 >>>\n"
+        "10.1 Burden of Proof\n"
+        "No employee shall be disciplined or discharged except for just cause."
+    )
+    monkeypatch.setattr(app, "get_rag_context", AsyncMock(return_value=(["just cause"], context_text, [])))
+    monkeypatch.setattr(app, "trigger_verification_task", AsyncMock())
+    monkeypatch.setattr(app, "clear_active_status_steps", AsyncMock())
+    monkeypatch.setattr(app, "has_chainlit_context", lambda: False)
+    monkeypatch.setattr(
+        "chainlit.File",
+        lambda name, content, mime, display: MagicMock(name=name, content=content, mime=mime),
+    )
+
+    facts = {
+        "issue_summary": "Original intake summary about 3-day suspension without just cause",
+        "incident_date": "2026-03-01",
+        "articles": "Article 10.1",
+        "management_response": "Claimed insubordination",
+        "witnesses_evidence": "Steward notes",
+        "remedy": "Rescind original suspension",
+    }
+    expected_original_facts = dict(facts)
+    restarted_state = {
+        "active": True,
+        "step": 1,
+        "facts": {"issue_summary": "New restarted grievance intake"},
+        "pending_draft": False,
+    }
+
+    session_store = {
+        "persona": "Grieve",
+        "history": [],
+        WIZARD_SESSION_KEY: {
+            "active": True,
+            "step": len(WIZARD_STEPS),
+            "facts": facts,
+            "pending_draft": True,
+        },
+    }
+    monkeypatch.setattr("chainlit.user_session.set", lambda k, v: session_store.__setitem__(k, v))
+    monkeypatch.setattr("chainlit.user_session.get", lambda k, default=None: session_store.get(k, default))
+
+    captured_pdf_facts: list[dict[str, str]] = []
+    orig_builder = app.build_filled_grievance_downloads_with_notice
+
+    def _spy_builder(passed_facts, rag_analysis=""):
+        captured_pdf_facts.append(dict(passed_facts))
+        return orig_builder(passed_facts, rag_analysis=rag_analysis)
+
+    monkeypatch.setattr(app, "build_filled_grievance_downloads_with_notice", _spy_builder)
+
+    async def mock_stream_with_concurrent_restart(*args, **kwargs):
+        yield (
+            "### 📝 Draft Statement of Grievance\n"
+            'Article 10.1 states: "No employee shall be disciplined or discharged except for just cause."\n\n'
+            "### 🛠️ Redress Sought\nRescind original suspension.\n"
+        )
+        # Simulate user typing 'restart' and entering Step 1 in another turn while stream runs.
+        session_store[WIZARD_SESSION_KEY] = restarted_state
+
+    monkeypatch.setattr(app, "rag_review_stream", mock_stream_with_concurrent_restart)
+
+    mock_msg_instance = MagicMock()
+    mock_msg_instance.send = AsyncMock()
+    mock_msg_instance.stream_token = AsyncMock()
+    mock_msg_instance.update = AsyncMock()
+    mock_msg_instance.actions = []
+    mock_msg_instance.content = ""
+    monkeypatch.setattr("chainlit.Message", MagicMock(return_value=mock_msg_instance))
+
+    msg = MagicMock()
+    msg.content = "retry draft"
+    msg.elements = []
+    await app.on_message(msg)
+    await asyncio.sleep(0.01)
+
+    assert captured_pdf_facts == [expected_original_facts]
+    assert session_store[WIZARD_SESSION_KEY] == restarted_state
+
+
+@pytest.mark.asyncio
+async def test_on_message_strips_model_emitted_ungrounded_markers_from_pdf_input(monkeypatch):
+    """Model-emitted [UNGROUNDED — needs steward input] markers must be stripped from Form A PDF input."""
+    monkeypatch.setattr(app, "_ensure_startup", AsyncMock())
+    monkeypatch.setattr(app, "_rate_limiter", MagicMock(is_allowed=MagicMock(return_value=(True, ""))))
+    monkeypatch.setattr(app, "sanitize_input", lambda s: (s, False))
+    context_text = (
+        "<<< SOURCE: BCGEU_20th_Main_Agreement | Page: 28 >>>\n"
+        "10.1 Burden of Proof\n"
+        "No employee shall be disciplined or discharged except for just cause."
+    )
+    monkeypatch.setattr(app, "get_rag_context", AsyncMock(return_value=(["just cause"], context_text, [])))
+    monkeypatch.setattr(app, "trigger_verification_task", AsyncMock())
+    monkeypatch.setattr(app, "clear_active_status_steps", AsyncMock())
+    monkeypatch.setattr(app, "has_chainlit_context", lambda: False)
+    captured_files: list[tuple[str, bytes]] = []
+
+    def _capture_file(name, content, mime, display):
+        captured_files.append((name, content))
+        return MagicMock(name=name, content=content, mime=mime)
+
+    monkeypatch.setattr("chainlit.File", _capture_file)
+
+    facts = _sample_facts()
+
+    async def mock_stream_with_model_marker(*args, **kwargs):
+        yield (
+            "### 📝 Draft Statement of Grievance\n"
+            'Article 10.1 states: "No employee shall be disciplined or discharged except for just cause."\n'
+            "Management also violated unwritten shift guidelines. [UNGROUNDED — needs steward input] (not in context)\n\n"
+            "### 🛠️ Redress Sought\nMake whole.\n"
+        )
+
+    monkeypatch.setattr(app, "rag_review_stream", mock_stream_with_model_marker)
+
+    session_store = {
+        "persona": "Grieve",
+        "history": [],
+        WIZARD_SESSION_KEY: {
+            "active": True,
+            "step": len(WIZARD_STEPS),
+            "facts": facts,
+            "pending_draft": True,
+        },
+    }
+    monkeypatch.setattr("chainlit.user_session.set", lambda k, v: session_store.__setitem__(k, v))
+    monkeypatch.setattr("chainlit.user_session.get", lambda k, default=None: session_store.get(k, default))
+
+    mock_msg_instance = MagicMock()
+    mock_msg_instance.send = AsyncMock()
+    mock_msg_instance.stream_token = AsyncMock()
+    mock_msg_instance.update = AsyncMock()
+    mock_msg_instance.actions = []
+    mock_msg_instance.content = ""
+    monkeypatch.setattr("chainlit.Message", MagicMock(return_value=mock_msg_instance))
+
+    msg = MagicMock()
+    msg.content = "retry draft"
+    msg.elements = []
+    await app.on_message(msg)
+    await asyncio.sleep(0.01)
+
+    assert app.UNGROUNDED_CLAIM_FLAG in mock_msg_instance.content
+
+    import pymupdf
+    from services.grievance_forms import FILENAME_FORM_A
+
+    form_a_bytes = next(content for name, content in captured_files if name == FILENAME_FORM_A)
+    doc = pymupdf.open(stream=form_a_bytes, filetype="pdf")
+    form_a_values = {
+        w.field_name: w.field_value
+        for page in doc
+        for w in (page.widgets() or [])
+        if w.field_name
+    }
+    doc.close()
+    details = form_a_values["Details of Grievance"]
+    assert "unwritten shift guidelines." in details
+    assert "[UNGROUNDED" not in details
+    assert "(not in context)" not in details
