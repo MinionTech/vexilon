@@ -6,14 +6,23 @@ import pymupdf
 
 from services.grievance_forms import (
     ARTICLE_ONE_PATTERN,
+    FILENAME_FORM_A,
+    FILENAME_FORM_B,
+    FILENAME_FORM_C,
+    FILENAME_INSTRUCTIONS,
+    MIN_READABLE_FONT_SIZE,
     TEMPLATE_A,
     TEMPLATE_B,
     TEMPLATE_C,
     _format_articles,
+    analyze_wizard_facts_mapping,
+    build_draft_form_notice,
     build_filled_grievance_downloads,
+    build_filled_grievance_downloads_with_notice,
     count_pdf_form_fields,
     extract_draft_statement,
     fill_acroform_pdf,
+    inspect_pdf_field_fit,
     map_wizard_facts_to_pdf_fields,
 )
 
@@ -25,6 +34,17 @@ SAMPLE_FACTS = {
     "witnesses_evidence": "Coworker on shift saw the denial; timesheet for that week",
     "remedy": "Make the member whole for the denied leave.",
 }
+
+
+def _read_widget_values(pdf_bytes: bytes) -> dict[str, str]:
+    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    values: dict[str, str] = {}
+    for page in doc:
+        for widget in page.widgets() or []:
+            if widget.field_name:
+                values[widget.field_name] = widget.field_value
+    doc.close()
+    return values
 
 
 def test_format_articles_does_not_match_article_10_as_article_1():
@@ -46,16 +66,40 @@ def test_extract_draft_statement_empty_section_falls_back():
     assert extract_draft_statement(rag) == ""
 
 
+def test_every_mapped_wizard_fact_populates_expected_pdf_fields():
+    rag = (
+        "### 📝 Draft Statement of Grievance\n"
+        "The Union grieves that management violated **Article 27** on March 15.\n\n"
+        "### 🛠️ Redress Sought\nMake whole."
+    )
+    downloads = build_filled_grievance_downloads(SAMPLE_FACTS, rag_analysis=rag)
+    by_name = {name: content for name, _, content in downloads}
+
+    values_a = _read_widget_values(by_name[FILENAME_FORM_A])
+    assert values_a["Date of violation"] == "2026-03-15"
+    assert "Article 27" in values_a["Article(s) Allegedly Violated"]
+    assert "Article 1" in values_a["Article(s) Allegedly Violated"]
+    assert "**" not in values_a["Details of Grievance"]
+    assert "The Union grieves that management violated Article 27" in values_a["Details of Grievance"]
+    assert values_a["Remedy Sought"] == SAMPLE_FACTS["remedy"]
+    assert not values_a["Name"]
+
+    values_b = _read_widget_values(by_name[FILENAME_FORM_B])
+    assert values_b["Verbal response at Step 1"] == SAMPLE_FACTS["management_response"]
+
+    values_c = _read_widget_values(by_name[FILENAME_FORM_C])
+    assert "Article 27" in values_c["Part 1 - Why is this considered a grievance?"]
+    assert SAMPLE_FACTS["issue_summary"] in values_c["Part 1 - Why is this considered a grievance?"]
+    assert values_c["When did the grievance occur? - Date"] == "2026-03-15"
+    assert values_c["What are the facts of the grievance?"] == SAMPLE_FACTS["issue_summary"]
+    assert values_c["Part 2 - Employer response to grievance:\r"] == SAMPLE_FACTS["management_response"]
+    assert values_c["Any Related Information\r"] == SAMPLE_FACTS["witnesses_evidence"]
+
+
 def test_form_c_includes_management_response_in_pdf():
     mapped = map_wizard_facts_to_pdf_fields(SAMPLE_FACTS)
     filled = fill_acroform_pdf(TEMPLATE_C, mapped["C"])
-    doc = pymupdf.open(stream=filled, filetype="pdf")
-    values = {}
-    for page in doc:
-        for widget in page.widgets() or []:
-            if widget.field_name:
-                values[widget.field_name] = widget.field_value
-    doc.close()
+    values = _read_widget_values(filled)
     assert values.get("Part 2 - Employer response to grievance:\r") == SAMPLE_FACTS["management_response"]
 
 
@@ -64,6 +108,7 @@ def test_map_wizard_facts_to_form_a_fields():
     assert mapped["A"]["Date of violation"] == "2026-03-15"
     assert "Article 27" in mapped["A"]["Article(s) Allegedly Violated"]
     assert "Article 1" in mapped["A"]["Article(s) Allegedly Violated"]
+    assert mapped["A"]["Details of Grievance"] == SAMPLE_FACTS["issue_summary"]
     assert mapped["A"]["Remedy Sought"] == SAMPLE_FACTS["remedy"]
     assert "Name" not in mapped["A"]
 
@@ -80,42 +125,143 @@ def test_map_wizard_facts_omits_form_b_when_management_skipped():
     assert mapped["B"] == {}
 
 
-def test_fill_acroform_pdf_preserves_editable_fields():
+def test_skipped_articles_and_witnesses_mapped_and_reported_in_notice():
+    facts = dict(SAMPLE_FACTS)
+    facts["articles"] = "skip"
+    facts["witnesses_evidence"] = "skip"
+    facts["management_response"] = "skip"
+
+    report = analyze_wizard_facts_mapping(facts)
+    assert set(report.skipped_steps) == {"articles", "management_response", "witnesses_evidence"}
+    assert report.form_fields["A"]["Article(s) Allegedly Violated"] == ""
+    assert report.form_fields["C"]["Part 1 - Why is this considered a grievance?"] == facts["issue_summary"]
+    assert report.form_fields["C"]["Any Related Information\r"] == ""
+    assert report.include_form_b is False
+
+    notice = build_draft_form_notice(facts)
+    assert "Contract articles" in notice
+    assert "Management response" in notice
+    assert "Witnesses & evidence" in notice
+    assert "omitted because no management response was provided" in notice
+
+
+def test_unmapped_facts_are_listed_rather_than_silently_dropped():
+    facts = dict(SAMPLE_FACTS)
+    facts["worksite_shift"] = "Night shift 23:00-07:00"
+    facts["empty_extra"] = "skip"
+
+    report = analyze_wizard_facts_mapping(facts)
+    assert report.unmapped_facts == {"worksite_shift": "Night shift 23:00-07:00"}
+
+    notice = build_draft_form_notice(facts)
+    assert "Unmapped intake facts" in notice
+    assert "worksite_shift" in notice
+    assert "Night shift 23:00-07:00" in notice
+
+
+def test_fill_acroform_pdf_preserves_editable_fields_on_all_templates():
     mapped = map_wizard_facts_to_pdf_fields(SAMPLE_FACTS)
-    template_count = count_pdf_form_fields(TEMPLATE_A.read_bytes())
-    filled = fill_acroform_pdf(TEMPLATE_A, mapped["A"])
-    assert count_pdf_form_fields(filled) == template_count
-    doc = pymupdf.open(stream=filled, filetype="pdf")
-    values = {}
-    for page in doc:
-        for widget in page.widgets() or []:
-            if widget.field_name:
-                values[widget.field_name] = widget.field_value
-    doc.close()
+    for template, key in ((TEMPLATE_A, "A"), (TEMPLATE_B, "B"), (TEMPLATE_C, "C")):
+        template_count = count_pdf_form_fields(template.read_bytes())
+        filled = fill_acroform_pdf(template, mapped[key])
+        assert count_pdf_form_fields(filled) == template_count
+
+    values = _read_widget_values(fill_acroform_pdf(TEMPLATE_A, mapped["A"]))
     assert values.get("Remedy Sought") == SAMPLE_FACTS["remedy"]
     assert not values.get("Name")
 
 
-def test_build_filled_grievance_downloads_includes_a_and_c_always():
-    downloads = build_filled_grievance_downloads(SAMPLE_FACTS)
-    names = [name for name, _, _ in downloads]
-    assert "Grievance_-_A_-_Grievor_Case_DRAFT.pdf" in names
-    assert "Grievance_-_C_-_Steward_Case_DRAFT.pdf" in names
-    assert "Grievance_-_0_-_Instructions.pdf" in names
+def test_mobile_readability_and_no_overflow_on_long_and_deadline_inputs():
+    facts = {
+        "issue_summary": (
+            "Supervisor arbitrarily revoked pre-approved annual leave on short notice "
+            "without operational justification, creating non-refundable travel costs."
+        ),
+        "incident_date": "2026-03-15 (30-day Step 2 deadline: April 14, 2026)",
+        "articles": "Article 12.1, Article 14.3, Article 18.2, Article 27.1",
+        "management_response": (
+            "Manager stated during Step 1 discussion that staffing was tight, "
+            "but refused to check relief availability or provide overtime records."
+        ),
+        "witnesses_evidence": "Coworker Jane Doe; signed leave approval email; flight receipts.",
+        "remedy": (
+            "Reinstate approved vacation leave, reimburse all non-refundable travel costs, "
+            "and make the member whole in all respects."
+        ),
+    }
+    rag = (
+        "### 📝 Draft Statement of Grievance\n"
+        + " ".join(["The Union grieves this violation of the collective agreement."] * 16)
+    )
+    downloads, notice = build_filled_grievance_downloads_with_notice(facts, rag_analysis=rag)
+
+    for filename, _, content in downloads:
+        if filename == FILENAME_INSTRUCTIONS:
+            continue
+        fit_rows = inspect_pdf_field_fit(content)
+        assert fit_rows
+        for row in fit_rows:
+            assert row["fits_rect"] is True, f"Overflow in {filename}: {row}"
+            assert row["do_not_scroll"] is False, f"DoNotScroll still set in {filename}: {row}"
+            assert row["fontsize"] >= MIN_READABLE_FONT_SIZE
+
+    values_c = _read_widget_values(downloads[-1][2])
+    assert values_c["When did the grievance occur? - Date"] == "2026-03-15"
+    assert "April 14, 2026" in values_c["Any Related Information\r"]
+    assert "narrow PDF Date box" in notice
 
 
-def test_build_filled_grievance_downloads_skips_b_without_data():
+def test_extreme_overflow_trims_cleanly_and_records_overflow_notice():
     facts = dict(SAMPLE_FACTS)
-    facts["management_response"] = "skip"
-    downloads = build_filled_grievance_downloads(facts)
-    names = [name for name, _, _ in downloads]
-    assert "Grievance_-_B_-_Notify_Designates_DRAFT.pdf" not in names
+    facts["remedy"] = " ".join(f"Remedy item {i} restoring pay and leave." for i in range(1, 35))
+    downloads, notice = build_filled_grievance_downloads_with_notice(facts)
+    form_a_bytes = dict((name, data) for name, _, data in downloads)[FILENAME_FORM_A]
+    for row in inspect_pdf_field_fit(form_a_bytes):
+        assert row["fits_rect"] is True
+    assert "[continued]" in _read_widget_values(form_a_bytes)["Remedy Sought"]
+    assert "Remedy Sought" in notice
 
 
-def test_build_filled_grievance_downloads_includes_b_with_data():
-    downloads = build_filled_grievance_downloads(SAMPLE_FACTS)
+def test_build_filled_grievance_downloads_order_draft_labels_and_form_b_gating():
+    downloads, notice = build_filled_grievance_downloads_with_notice(SAMPLE_FACTS)
     names = [name for name, _, _ in downloads]
-    assert "Grievance_-_B_-_Notify_Designates_DRAFT.pdf" in names
+    assert names == [
+        FILENAME_INSTRUCTIONS,
+        FILENAME_FORM_A,
+        FILENAME_FORM_B,
+        FILENAME_FORM_C,
+    ]
+    assert "DRAFT" in FILENAME_FORM_A
+    assert "DRAFT" in FILENAME_FORM_B
+    assert "DRAFT" in FILENAME_FORM_C
+    assert "not ready to file" in notice.lower()
+    assert "human steward review required" in notice.lower()
+    assert notice.index(FILENAME_INSTRUCTIONS) < notice.index(FILENAME_FORM_A)
+    assert notice.index(FILENAME_FORM_A) < notice.index(FILENAME_FORM_B)
+    assert notice.index(FILENAME_FORM_B) < notice.index(FILENAME_FORM_C)
+
+    facts_no_mgmt = dict(SAMPLE_FACTS)
+    facts_no_mgmt["management_response"] = "skip"
+    downloads_no_b, notice_no_b = build_filled_grievance_downloads_with_notice(facts_no_mgmt)
+    assert [name for name, _, _ in downloads_no_b] == [
+        FILENAME_INSTRUCTIONS,
+        FILENAME_FORM_A,
+        FILENAME_FORM_C,
+    ]
+    assert notice_no_b.index(FILENAME_INSTRUCTIONS) < notice_no_b.index(FILENAME_FORM_A)
+    assert notice_no_b.index(FILENAME_FORM_A) < notice_no_b.index(FILENAME_FORM_C)
+
+
+def test_download_notice_distinguishes_blank_skipped_and_staff_rep_categories():
+    facts = dict(SAMPLE_FACTS)
+    facts["articles"] = "skip"
+    notice = build_draft_form_notice(facts)
+
+    assert "Blank on purpose" in notice
+    assert "Missing because a wizard step was skipped" in notice
+    assert "To be completed with a Staff Representative" in notice
+    assert "Contract articles" in notice
+    assert "https://www.bcgeu.ca/full_contact" in notice
 
 
 def test_is_successful_grieve_draft_rejects_heading_only():
