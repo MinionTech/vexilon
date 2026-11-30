@@ -709,16 +709,28 @@ def test_content_hash_ignores_bclaws_currency_date_line():
             f"amendments effective after {date}.**\n\n"
         )
 
-    earlier = stamp("September 29, 2026") + statute
-    later = stamp("October 6, 2026") + statute
-    assert compute_content_hash(earlier) == compute_content_hash(later)
-    assert compute_content_hash(later) != compute_content_hash(stamp("October 6, 2026") + amended)
-    for bold in ("**", ""):
-        assert compute_content_hash(
-            f"amendments effective after September 29, 2026.{bold}\n{statute}"
-        ) == compute_content_hash(f"amendments effective after October 6, 2026.{bold}\n{statute}")
-    prose = "Notice of amendments effective after October 6, 2026. must be posted."
-    assert compute_content_hash(prose) != compute_content_hash(prose.replace("October", "November"))
+    def wrapped_stamp(date: str) -> str:
+        return (
+            f"**This consolidation is current to {date}.\n"
+            "See \u201cAmendments Not in Force\u201d for amendments\n"
+            f"effective after {date}.**\n\n"
+        )
+
+    for build_stamp in (stamp, wrapped_stamp):
+        earlier = build_stamp("September 29, 2026") + statute
+        later = build_stamp("October 6, 2026") + statute
+        assert compute_content_hash(earlier) == compute_content_hash(later)
+        assert compute_content_hash(later) != compute_content_hash(build_stamp("October 6, 2026") + amended)
+    for prefix in ("amendments ", ""):
+        for bold in ("**", ""):
+            assert compute_content_hash(
+                f"{prefix}effective after September 29, 2026.{bold}\n{statute}"
+            ) == compute_content_hash(f"{prefix}effective after October 6, 2026.{bold}\n{statute}")
+    for prose in (
+        "Notice of amendments effective after October 6, 2026. must be posted.",
+        "effective after October 6, 2026. applies to all workers.",
+    ):
+        assert compute_content_hash(prose) != compute_content_hash(prose.replace("October", "November"))
 
     charge = (
         "minimize the potential for an electrical charge or current to "

@@ -137,54 +137,54 @@ sources:
   type: bclaws
   selector: '#contentsscroll'
   category: statutory
-  content_hash: 70075d3686f474e0dd95e16380dd76919ba4b4f910a5c5651789bb18672f560f
+  content_hash: 1bf5d7a27d8416e1d0a98806fad7bf5422ded677ee4dd2c381708e69f2c47ea0
   last_synced: '2026-11-30'
-  upstream_last_modified: Mon, 30 Nov 2026 00:00:02 GMT
+  upstream_last_modified: Mon, 30 Nov 2026 00:08:54 GMT
   extraction_fingerprint: 1ac3df8c0dc8aaebd57f82d3c9056e74912c4005f5415e7917f5d3d24e1e3c1e
 - path: app/data/02_statutory/BC_OHS_Regulation_-_Part_05.md
   url: https://www.bclaws.gov.bc.ca/civix/document/id/complete/statreg/296_97_03
   type: bclaws
   selector: '#contentsscroll'
   category: statutory
-  content_hash: b4b5e114b73feb69483f2af318184d53262440dad1752f767e37c582f1583c2d
+  content_hash: c5e709399cf30d6b0641add12976ae1a51b3022958e2edef8eca0b4e15b75769
   last_synced: '2026-11-30'
-  upstream_last_modified: Mon, 30 Nov 2026 00:00:03 GMT
+  upstream_last_modified: Mon, 30 Nov 2026 00:08:54 GMT
   extraction_fingerprint: fcd76bd389cb55f4924dcc663c6d2f8e57f8af359c4fade419d1453831a8a82a
 - path: app/data/02_statutory/BC_OHS_Regulation_-_Part_06.md
   url: https://www.bclaws.gov.bc.ca/civix/document/id/complete/statreg/296_97_04
   type: bclaws
   selector: '#contentsscroll'
   category: statutory
-  content_hash: be91eb4efb0d73257c34d6380136e85a8207a54cc11dac6b6e96766d962512ad
+  content_hash: 541aa106016a00e205359a8b9f9dc8f581b566a644271e5b6f540bf62658d58a
   last_synced: '2026-11-30'
-  upstream_last_modified: Mon, 30 Nov 2026 00:00:03 GMT
+  upstream_last_modified: Mon, 30 Nov 2026 00:08:55 GMT
   extraction_fingerprint: cea9830e72ebc21be22c9a3a4d904deb33ab9f8198733948de1a18c58440d093
 - path: app/data/02_statutory/BC_OHS_Regulation_-_Part_07.md
   url: https://www.bclaws.gov.bc.ca/civix/document/id/complete/statreg/296_97_05
   type: bclaws
   selector: '#contentsscroll'
   category: statutory
-  content_hash: 817a1b4785ad51a58a548a0a54d4da9031af07c232c5ea3ffa21ace83971a26a
+  content_hash: 7d7ad83b8d53c7dc9803972d9ed9a730162d67fabb7e226c93b96ce5f182fdfa
   last_synced: '2026-11-30'
-  upstream_last_modified: Mon, 30 Nov 2026 00:00:04 GMT
+  upstream_last_modified: Mon, 30 Nov 2026 00:08:55 GMT
   extraction_fingerprint: a6550342028b747e965eb343376e1b5e472afc6cd523b0e6008a658857939dd2
 - path: app/data/02_statutory/BC_OHS_Regulation_-_Part_08.md
   url: https://www.bclaws.gov.bc.ca/civix/document/id/complete/statreg/296_97_06
   type: bclaws
   selector: '#contentsscroll'
   category: statutory
-  content_hash: 19fb55bcd21a4b840b915490e79ea801afc51ab52fd37cfca15b41270c300970
+  content_hash: 166df3023426f6aa56a17ea9c8021ce353c723c10361d975d6f49bb3329ef646
   last_synced: '2026-11-30'
-  upstream_last_modified: Mon, 30 Nov 2026 00:00:04 GMT
+  upstream_last_modified: Mon, 30 Nov 2026 00:08:55 GMT
   extraction_fingerprint: 09aef88957fb7e2dc4cd1db13a195b1be2813e3555f65b5b46d5f83cba8fbfb8
 - path: app/data/02_statutory/BC_OHS_Regulation_-_Part_09.md
   url: https://www.bclaws.gov.bc.ca/civix/document/id/complete/statreg/296_97_07
   type: bclaws
   selector: '#contentsscroll'
   category: statutory
-  content_hash: 1eb24294e18a7a4fc1267eae8df1c0cd5a476efc7d6b7c498523c67203d17a6f
+  content_hash: 825c592caf05658a0021b2be813c98f98d54e8dc45f1294aea6c90644a581174
   last_synced: '2026-11-30'
-  upstream_last_modified: Mon, 30 Nov 2026 00:00:04 GMT
+  upstream_last_modified: Mon, 30 Nov 2026 00:08:55 GMT
   extraction_fingerprint: 15e7bf2aa800a748504092f0250fc29b24d82d947edb4fb0c61ad630c7d640b2
 - path: app/data/02_statutory/BC_OHS_Regulation_-_Part_10.md
   url: https://www.bclaws.gov.bc.ca/civix/document/id/complete/statreg/296_97_08
@@ -211,45 +211,45 @@ sources:
   type: bclaws
   selector: '#contentsscroll'
   category: statutory
-  content_hash: 77bb96a9f28758878f5708e42bfa7dd6ad59b92332008d080e871c24f3fb06c6
+  content_hash: 5a9ea9152b0108870df357031940b91a2789066b896c6b1216858bf8473a697d
   last_synced: '2026-11-30'
-  upstream_last_modified: Mon, 30 Nov 2026 00:00:05 GMT
+  upstream_last_modified: Mon, 30 Nov 2026 00:08:56 GMT
   extraction_fingerprint: c1735ec5ad3249bc89ff18a198670f3b5d3552184d8e830dd735d6502edcd229
 - path: app/data/02_statutory/BC_OHS_Regulation_-_Part_13.md
   url: https://www.bclaws.gov.bc.ca/civix/document/id/complete/statreg/296_97_10
   type: bclaws
   selector: '#contentsscroll'
   category: statutory
-  content_hash: 375db7ab92a3940abdca42771bc17b7b397db01c12d9368d7f9aa2d6ffb229bb
+  content_hash: 12a0fafa9eb656749f1255384a6ee906c8e063899206580efc5625c0451a0345
   last_synced: '2026-11-30'
-  upstream_last_modified: Mon, 30 Nov 2026 00:00:05 GMT
+  upstream_last_modified: Mon, 30 Nov 2026 00:08:56 GMT
   extraction_fingerprint: 640a0d5358923afa045dc8d7b68ceefb8242a9801c297f632c289fecdbe66ceb
 - path: app/data/02_statutory/BC_OHS_Regulation_-_Part_14.md
   url: https://www.bclaws.gov.bc.ca/civix/document/id/complete/statreg/296_97_11
   type: bclaws
   selector: '#contentsscroll'
   category: statutory
-  content_hash: 1d46387181370a9122cb58cd85282238a51cd98c0856c9f89b50a4807405188b
+  content_hash: e9550d89e75da8ab0b470c9842da86eee0a8136a80f3364d07c0ae80484d62de
   last_synced: '2026-11-30'
-  upstream_last_modified: Mon, 30 Nov 2026 00:00:05 GMT
+  upstream_last_modified: Mon, 30 Nov 2026 00:08:56 GMT
   extraction_fingerprint: 2c2a4bf6d6c46e7d84125e5e1f379dcb455bf181eab2f386013eb8a3daf3a763
 - path: app/data/02_statutory/BC_OHS_Regulation_-_Part_15.md
   url: https://www.bclaws.gov.bc.ca/civix/document/id/complete/statreg/296_97_12
   type: bclaws
   selector: '#contentsscroll'
   category: statutory
-  content_hash: ac9dd4b2614882ce0c57529b8a3f81a6e896c1b56c8664a17426c86ad1171d0b
+  content_hash: 963b1bab3e3a86efa8101bc974eb93904daed63fdb953e1de329ae53b94ebce6
   last_synced: '2026-11-30'
-  upstream_last_modified: Mon, 30 Nov 2026 00:00:06 GMT
+  upstream_last_modified: Mon, 30 Nov 2026 00:08:57 GMT
   extraction_fingerprint: 50d05cee157ff3725f34fa5b6fbd4b15015eecb769ce30d2d023a7e1bb4090b9
 - path: app/data/02_statutory/BC_OHS_Regulation_-_Part_16.md
   url: https://www.bclaws.gov.bc.ca/civix/document/id/complete/statreg/296_97_13
   type: bclaws
   selector: '#contentsscroll'
   category: statutory
-  content_hash: ba7deb82825f69050bcc9ff059e987a306e4b2b677252e4ac7431f9b71d58082
+  content_hash: 776a71134b77bb92a470ac23e1d1c8786d774cdfba4020d23dade55b5c853e02
   last_synced: '2026-11-30'
-  upstream_last_modified: Mon, 30 Nov 2026 00:00:06 GMT
+  upstream_last_modified: Mon, 30 Nov 2026 00:08:57 GMT
   extraction_fingerprint: 850c686d68d0fef7aaf80fce3de27418fcedf80a4bd14e0aa22f2b79ea573e59
 - path: app/data/02_statutory/BC_OHS_Regulation_-_Part_17.md
   url: https://www.bclaws.gov.bc.ca/civix/document/id/complete/statreg/296_97_14
@@ -276,54 +276,54 @@ sources:
   type: bclaws
   selector: '#contentsscroll'
   category: statutory
-  content_hash: e1d1312bddd5d397486f1e2c260d92b463e5f99abce8ecfc82c3697d61ae781a
+  content_hash: 8075b1b32c48d6e289e342a0b77e3abdbf2e7b506065762789e9b4c2afbdb810
   last_synced: '2026-11-30'
-  upstream_last_modified: Mon, 30 Nov 2026 00:00:06 GMT
+  upstream_last_modified: Mon, 30 Nov 2026 00:08:57 GMT
   extraction_fingerprint: 67dfaa900f24560e9914be33dca170893efc7354bdced6e33c103afe254aa734
 - path: app/data/02_statutory/BC_OHS_Regulation_-_Part_20.md
   url: https://www.bclaws.gov.bc.ca/civix/document/id/complete/statreg/296_97_16
   type: bclaws
   selector: '#contentsscroll'
   category: statutory
-  content_hash: 7acada7bc81cffdd86fbe35161cabd26b6d6ee457e62a234eb558a3fbf5fc7dd
+  content_hash: 61404f3a470ac5767499e9fadeaab3eef5da6f5c12fa916ee48e3e68f2e4112e
   last_synced: '2026-11-30'
-  upstream_last_modified: Mon, 30 Nov 2026 00:00:07 GMT
+  upstream_last_modified: Mon, 30 Nov 2026 00:08:58 GMT
   extraction_fingerprint: 5dfbb0f8f7c73dc9a1740de31428cf5daf492332be1f16b1545ad84a21203ffd
 - path: app/data/02_statutory/BC_OHS_Regulation_-_Part_21.md
   url: https://www.bclaws.gov.bc.ca/civix/document/id/complete/statreg/296_97_17
   type: bclaws
   selector: '#contentsscroll'
   category: statutory
-  content_hash: 8332250f6dbcf75f8dd9cecb145fe095b5b579d26c9e845834ca732f92d641c0
+  content_hash: fbbc00e03279099371ad4e6d6c53b510ab429777c9b3a4da07fc21406434c247
   last_synced: '2026-11-30'
-  upstream_last_modified: Mon, 30 Nov 2026 00:00:07 GMT
+  upstream_last_modified: Mon, 30 Nov 2026 00:08:58 GMT
   extraction_fingerprint: 3f0e6c1ea6dff239406707d0a644d68536913789bb50e8ea573931103555b52b
 - path: app/data/02_statutory/BC_OHS_Regulation_-_Part_22.md
   url: https://www.bclaws.gov.bc.ca/civix/document/id/complete/statreg/296_97_18
   type: bclaws
   selector: '#contentsscroll'
   category: statutory
-  content_hash: 56b2f293a8ce5e614c89458186c5eff3cfd09f354809e3263ee74c9e58e152d8
+  content_hash: d5603264ee3d8a4bc886fc0aa1c41375f874ed88ef91c1465599760c321c7df1
   last_synced: '2026-11-30'
-  upstream_last_modified: Mon, 30 Nov 2026 00:00:08 GMT
+  upstream_last_modified: Mon, 30 Nov 2026 00:08:58 GMT
   extraction_fingerprint: 43b5cc106a4e67b08bc8020f37a1f496a955749f1c4d5ebf5199ebb586f8d88f
 - path: app/data/02_statutory/BC_OHS_Regulation_-_Part_23.md
   url: https://www.bclaws.gov.bc.ca/civix/document/id/complete/statreg/296_97_19
   type: bclaws
   selector: '#contentsscroll'
   category: statutory
-  content_hash: dcc19a7cc0f431dccfac68fa45ce3243783b848d7ef19998e84ac6de43b2f513
+  content_hash: 86fa510a00815ebcaadbccad3ceabf28ff5d84af7b314aa84c8bb785ec480a62
   last_synced: '2026-11-30'
-  upstream_last_modified: Mon, 30 Nov 2026 00:00:08 GMT
+  upstream_last_modified: Mon, 30 Nov 2026 00:08:59 GMT
   extraction_fingerprint: 05218ff100a6fee2fce1fa03470dbe98f00cf7dcc220616445a5ef8c2e4252f4
 - path: app/data/02_statutory/BC_OHS_Regulation_-_Part_24.md
   url: https://www.bclaws.gov.bc.ca/civix/document/id/complete/statreg/296_97_20
   type: bclaws
   selector: '#contentsscroll'
   category: statutory
-  content_hash: 4a47d9128bef330ea2c27406b9d0a16b37327e2d81d3851b6542cf66c09bb0d7
+  content_hash: 783f9ab7b721b3495ee1f58365b3b9b48d4e02f5265de8b4d91710cd94ff7d3d
   last_synced: '2026-11-30'
-  upstream_last_modified: Mon, 30 Nov 2026 00:00:08 GMT
+  upstream_last_modified: Mon, 30 Nov 2026 00:08:59 GMT
   extraction_fingerprint: 1cc0e18f7fef5193dd1ec473204a1fb005e4ef4b605dd1a9c8d2e4b33838a24c
 - path: app/data/02_statutory/BC_OHS_Regulation_-_Part_25.md
   url: https://www.bclaws.gov.bc.ca/civix/document/id/complete/statreg/296_97_21
@@ -350,18 +350,18 @@ sources:
   type: bclaws
   selector: '#contentsscroll'
   category: statutory
-  content_hash: 11930277fa97cf5f5d95a56d268bdebe2a2b2946a38810faeacc62793bdce44c
+  content_hash: 89a727ede219d03e69c7f4efd8e4f453d0d09f1879a39aed72765356bdfa3d81
   last_synced: '2026-11-30'
-  upstream_last_modified: Mon, 30 Nov 2026 00:00:09 GMT
+  upstream_last_modified: Mon, 30 Nov 2026 00:08:59 GMT
   extraction_fingerprint: 34aa57d31f1473f583af3cc8cf11028931606921713db2a655a194bb0f60a61b
 - path: app/data/02_statutory/BC_OHS_Regulation_-_Part_28.md
   url: https://www.bclaws.gov.bc.ca/civix/document/id/complete/statreg/296_97_23
   type: bclaws
   selector: '#contentsscroll'
   category: statutory
-  content_hash: 7a6ebc2c940c5805edfb66e489cad3a43d034e020804c6c650700bc08bad53b1
+  content_hash: 2da0715b7ba9b943ce2f8a77d184b9c283b257992a76ec14b3fb760a78da866a
   last_synced: '2026-11-30'
-  upstream_last_modified: Mon, 30 Nov 2026 00:00:10 GMT
+  upstream_last_modified: Mon, 30 Nov 2026 00:08:59 GMT
   extraction_fingerprint: f5f0455fb40ee0beb631deeb5e47eaa09b5a218590b9846acffc255a098b9582
 - path: app/data/02_statutory/BC_OHS_Regulation_-_Part_29.md
   url: https://www.bclaws.gov.bc.ca/civix/document/id/complete/statreg/296_97_24
