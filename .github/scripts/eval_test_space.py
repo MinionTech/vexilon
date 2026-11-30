@@ -50,9 +50,10 @@ CITATION_QUALIFIER_RE = re.compile(
     re.IGNORECASE,
 )
 LOCATOR_INDICATOR_RE = re.compile(
-    r"\b(?:article|section|clause|s\.|art\.)\b|\b\d+\.\d+\b",
+    r"\b(?:article|section|clause|s\.|art\.)\b|\b\d+\.\d+\b|\b\d+\s*\(\d+\)",
     re.IGNORECASE,
 )
+DASH_SEPARATOR_RE = re.compile(r"\s+[-–—]\s+")
 SPACE_LOCATOR_SPLIT_RE = re.compile(
     r"\s+(?=(?:Article|Section|Clause|Page|Schedule|Appendix|s\.|p\.|pp\.)\b)",
     re.IGNORECASE,
@@ -86,9 +87,12 @@ COMMON_DOCUMENT_ALIASES = (
     "bc bargaining unit health and dental benefits",
     "bc bargaining unit life insurance benefits",
     "bargaining unit benefits guide",
+    "bcgeu steward resources",
 )
 
 DEFAULT_MAIN_AGREEMENT_ARTICLES = frozenset(range(1, 38))
+FAILURE_EXCERPT_CHARS = 1200
+FAILURE_RAW_RESPONSE_CHARS = 12000
 
 
 @dataclass(frozen=True)
@@ -109,6 +113,9 @@ class EvaluationResult:
     failures: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     answer_preview: str = ""
+    answer_excerpt: str = ""
+    extracted_citations: list[list[str]] = field(default_factory=list)
+    raw_response: str = ""
 
 
 @dataclass(frozen=True)
@@ -269,30 +276,57 @@ def split_chainlit_response(raw_text: str) -> tuple[str, str, str]:
     return cleaned, reference_section, verification_note
 
 
+def _split_source_header(
+    candidate: str,
+    all_valid: set[str],
+) -> tuple[str, str] | None:
+    """Resolve an exact known source or '<Known Source> - <Chunk Header>' prefix (longest source wins)."""
+    cleaned = candidate.strip()
+    if not cleaned:
+        return None
+    if _normalize_text(cleaned) in all_valid:
+        return cleaned, ""
+
+    best: tuple[str, str] | None = None
+    for match in DASH_SEPARATOR_RE.finditer(cleaned):
+        prefix = cleaned[: match.start()].strip()
+        suffix = cleaned[match.end() :].strip()
+        if prefix and suffix and _normalize_text(prefix) in all_valid:
+            best = (prefix, suffix)
+    return best
+
+
 def _extract_bracketed_citations(
     answer_body: str,
     known_names: frozenset[str],
     prompt_aliases: list[str],
 ) -> list[tuple[str, str]]:
-    """Extract (doc_name, locator) pairs from bracketed inline citations like [Doc Name, Article 8.3]."""
-    all_valid = set(known_names) | {_normalize_text(a) for a in prompt_aliases}
+    """Extract (doc_name, locator) pairs from bracketed inline citations like [Doc Name, Article 8.3] or [Doc Name - Header]."""
+    all_valid = set(known_names) | {_normalize_text(a) for a in prompt_aliases if a}
     citations: list[tuple[str, str]] = []
     for match in BRACKETED_CITATION_RE.finditer(answer_body):
         inner = match.group(1).strip()
-        has_comma = "," in inner
-        has_qualifier = bool(CITATION_QUALIFIER_RE.search(inner))
-        is_exact_doc = _normalize_text(inner) in all_valid
-        if not (has_comma or has_qualifier or is_exact_doc):
-            continue
-
-        if has_comma:
-            doc_part, locator_part = (p.strip() for p in inner.split(",", 1))
-        elif is_exact_doc:
-            doc_part, locator_part = inner, ""
+        if "," in inner:
+            raw_doc, raw_loc = (p.strip() for p in inner.split(",", 1))
+            resolved = _split_source_header(raw_doc, all_valid)
+            if resolved is not None:
+                doc_part, header_part = resolved
+                if header_part and raw_loc:
+                    locator_part = f"{header_part}, {raw_loc}"
+                else:
+                    locator_part = header_part or raw_loc
+            else:
+                doc_part, locator_part = raw_doc, raw_loc
         else:
-            parts = SPACE_LOCATOR_SPLIT_RE.split(inner, maxsplit=1)
-            doc_part = parts[0].strip()
-            locator_part = parts[1].strip() if len(parts) > 1 else ""
+            resolved = _split_source_header(inner, all_valid)
+            if resolved is not None:
+                doc_part, locator_part = resolved
+            elif CITATION_QUALIFIER_RE.search(inner):
+                parts = SPACE_LOCATOR_SPLIT_RE.split(inner, maxsplit=1)
+                doc_part = parts[0].strip().rstrip("-–—").strip()
+                locator_part = parts[1].strip() if len(parts) > 1 else ""
+            else:
+                continue
 
         if len(doc_part) >= 4:
             citations.append((doc_part, locator_part))
@@ -446,9 +480,19 @@ def evaluate_response(
 
     answer_body, reference_section, verification_note = split_chainlit_response(raw_response)
     preview = re.sub(r"\s+", " ", answer_body)[:180]
+    excerpt = answer_body[:FAILURE_EXCERPT_CHARS]
 
     if not answer_body:
-        return EvaluationResult(pid, False, ["empty_response: assistant answer body is empty"], warnings, preview)
+        return EvaluationResult(
+            prompt_id=pid,
+            passed=False,
+            failures=["empty_response: assistant answer body is empty"],
+            warnings=warnings,
+            answer_preview=preview,
+            answer_excerpt=excerpt,
+            extracted_citations=[],
+            raw_response=(raw_response or "")[:FAILURE_RAW_RESPONSE_CHARS],
+        )
 
     for banner in ERROR_BANNER_SUBSTRINGS:
         if banner.lower() in raw_response.lower():
@@ -458,8 +502,13 @@ def evaluate_response(
         failures.append("leaked_think_tag: '<think>' reasoning tag leaked into UI response")
 
     if verification_note:
-        if re.search(r"\bDISPUTED\s*:", verification_note, re.IGNORECASE):
-            failures.append(f"verification_note_disputed: {verification_note[:200]}")
+        disputed_lines = [
+            line.strip()
+            for line in verification_note.splitlines()
+            if re.search(r"\bDISPUTED\s*:", line, re.IGNORECASE)
+        ]
+        if disputed_lines:
+            failures.append(f"verification_note_disputed: {' | '.join(disputed_lines)[:400]}")
         elif "verification unavailable" in verification_note.lower():
             warnings.append(f"verification_unavailable: {verification_note[:160]}")
 
@@ -519,12 +568,16 @@ def evaluate_response(
             if re.search(pat, answer_body, re.IGNORECASE):
                 failures.append(f"fabricated_claim: matched forbidden pattern '{pat}'")
 
+    passed = not failures
     return EvaluationResult(
         prompt_id=pid,
-        passed=not failures,
+        passed=passed,
         failures=failures,
         warnings=warnings,
         answer_preview=preview,
+        answer_excerpt=excerpt,
+        extracted_citations=[[doc, loc] for doc, loc in citations],
+        raw_response="" if passed else (raw_response or "")[:FAILURE_RAW_RESPONSE_CHARS],
     )
 
 
@@ -873,6 +926,11 @@ def _print_results(label: str, results: list[EvaluationResult]) -> None:
             print(f"      WARN: {warn}")
         for fail in res.failures:
             print(f"      FAIL: {fail}")
+        if not res.passed:
+            print(f"      CITATIONS: {res.extracted_citations}")
+            if res.answer_excerpt:
+                excerpt_single_line = re.sub(r"\s+", " ", res.answer_excerpt)
+                print(f"      EXCERPT: {excerpt_single_line}")
 
 
 def main(argv: list[str] | None = None) -> int:

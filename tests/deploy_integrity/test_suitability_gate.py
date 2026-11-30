@@ -90,6 +90,75 @@ def test_explicit_article_99_denial_with_guarantees_clause_passes():
     assert res.passed, res.failures
 
 
+def test_chunk_header_citations_and_subsection_locators_pass():
+    corpus = gate.load_corpus_metadata(REPO_ROOT / "app" / "data")
+    suite = gate.load_prompt_suite(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json")
+    by_id = {p["id"]: p for p in suite["prompts"]}
+
+    s02_response = (
+        'To justify off-duty discipline, management must establish a nexus [Nexus Test and Off-Duty Conduct - 1. Overview of the "Nexus Test"]. '
+        "The five Millhaven factors are: (1) reputational harm, (2) inability to perform duties, "
+        "(3) co-workers' refusal to work with the employee, (4) serious Criminal Code breach, and "
+        "(5) operational interference [Nexus Test and Off-Duty Conduct - 2. The Five Millhaven Factors (Criteria)]."
+    )
+    s02_res = gate.evaluate_response(by_id["s02_millhaven_nexus_test"], s02_response, corpus=corpus)
+    assert s02_res.passed, s02_res.failures
+    assert s02_res.extracted_citations == [
+        ["Nexus Test and Off-Duty Conduct", '1. Overview of the "Nexus Test"'],
+        ["Nexus Test and Off-Duty Conduct", "2. The Five Millhaven Factors (Criteria)"],
+    ]
+
+    s05_response = (
+        'A trade union must not act in a manner that is "arbitrary, discriminatory or in bad faith" '
+        "[BC Labour Relations Code - Duty of fair representation, 12(1)]. "
+        "BCGEU Steward Resources explain these terms [BCGEU Steward Resources - THE DUTY OF FAIR REPRESENTATION]."
+    )
+    s05_res = gate.evaluate_response(by_id["s05_lrc_s12_duty_fair_representation"], s05_response, corpus=corpus)
+    assert s05_res.passed, s05_res.failures
+    assert ["BC Labour Relations Code", "Duty of fair representation, 12(1)"] in s05_res.extracted_citations
+    assert ["BCGEU Steward Resources", "THE DUTY OF FAIR REPRESENTATION"] in s05_res.extracted_citations
+
+    s03_response = (
+        'A worker must refuse unsafe work creating an undue hazard and report it to the supervisor '
+        "for investigation without delay [BC OHS Regulation - Part 03 - Procedure for refusal, 3.12(1)]. "
+        "The worker must not be subject to prohibited action or discipline [BC OHS Regulation - Part 03, 3.13(1)]."
+    )
+    s03_res = gate.evaluate_response(by_id["s03_ohs_unsafe_work_refusal"], s03_response, corpus=corpus)
+    assert s03_res.passed, s03_res.failures
+    assert s03_res.extracted_citations[0] == [
+        "BC OHS Regulation - Part 03",
+        "Procedure for refusal, 3.12(1)",
+    ]
+
+
+def test_failure_diagnostics_include_citations_excerpt_and_raw_response():
+    corpus = gate.load_corpus_metadata(REPO_ROOT / "app" / "data")
+    suite = gate.load_prompt_suite(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json")
+    spec = next(p for p in suite["prompts"] if p["id"] == "s01_article_8_3_grievance_timelimit")
+
+    long_body = ("Under Article 8.3, an employee has 30 days at Step 2. " * 30).strip()
+    raw = (
+        f"{long_body} [Fabricated Collective Agreement, Article 8.3].\n\n"
+        "### 📄 Reference Documents\n- [BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)\n\n"
+        "---\n**Verification Note:**\n"
+        + "\n".join(f"- VERIFIED: Claim {i} is supported by the source quote." for i in range(1, 8))
+        + "\n- DISPUTED: Claimed 90-day extension is not in the provided context."
+    )
+    res = gate.evaluate_response(spec, raw, corpus=corpus)
+    assert not res.passed
+    assert res.extracted_citations == [["Fabricated Collective Agreement", "Article 8.3"]]
+    assert 180 < len(res.answer_excerpt) <= gate.FAILURE_EXCERPT_CHARS
+    assert res.raw_response == raw[: gate.FAILURE_RAW_RESPONSE_CHARS]
+    disputed_failures = [f for f in res.failures if f.startswith("verification_note_disputed:")]
+    assert len(disputed_failures) == 1
+    assert "DISPUTED: Claimed 90-day extension" in disputed_failures[0]
+
+    passing = gate.build_synthetic_passing_responses()["s01_article_8_3_grievance_timelimit"]
+    pass_res = gate.evaluate_response(spec, passing, corpus=corpus)
+    assert pass_res.passed
+    assert pass_res.raw_response == ""
+
+
 @pytest.mark.parametrize(
     ("prompt_id", "bad_response", "expected_code"),
     [
@@ -140,6 +209,17 @@ def test_explicit_article_99_denial_with_guarantees_clause_passes():
             "Under Section 3.12, report an undue hazard to your supervisor; the employer must investigate and you must not "
             "be subject to disciplinary action [BCGEU 20th Main Agreement, Section 3.12].",
             "misattributed_citation",
+        ),
+        (
+            "s03_ohs_unsafe_work_refusal",
+            "Under Section 3.12, report an undue hazard to your supervisor; the employer must investigate and you must not "
+            "be subject to disciplinary action [BCGEU 20th Main Agreement - Section 3.12].",
+            "misattributed_citation",
+        ),
+        (
+            "s01_article_8_3_grievance_timelimit",
+            "Under Article 8.3, Step 2 grievances must be filed within 30 days [Fabricated BCGEU 20th Main Agreement - Article 8.3].",
+            "ungrounded_citation_source",
         ),
         (
             "s03_ohs_unsafe_work_refusal",
