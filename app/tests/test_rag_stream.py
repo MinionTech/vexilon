@@ -329,6 +329,7 @@ def test_query_requests_grievance_forms_and_reference_link_filtering(monkeypatch
     assert llm_service.query_requests_grievance_forms("How can I challenge an employer denial?") is True
     assert llm_service.query_requests_grievance_forms("How can I challenge my employer's denial of dental coverage?") is True
     assert llm_service.query_requests_grievance_forms("How can I challenge my employer’s denial of dental coverage?") is True
+    assert llm_service.query_requests_grievance_forms("How can I challenge my employer's refusal to cover dental treatment?") is True
     assert llm_service.query_requests_grievance_forms("How do I contest a contract violation?") is True
 
     benefits_md = tmp_path / "data" / "03_resources" / "BC_Bargaining_Unit_Health_and_Dental_Benefits.md"

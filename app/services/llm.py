@@ -2697,7 +2697,7 @@ _GRIEVANCE_FORM_REQUEST_RE = re.compile(
     r"|\bhow\s+(?:do\s+i|can\s+i|to)\s+grieve\b"
     r"|\b(?:challenge|challenging|contest|contesting|dispute|disputing|appeal|appealing|grieve|grieving)\s+"
     r"(?:(?:a|an|the|my|our)\s+)?(?:(?:employer|management|supervisor)(?:['’]s)?\s+|contract\s+)?"
-    r"(?:denial|decision|violation|breach|discipline|suspension|dismissal)\b"
+    r"(?:denial|refusal|decision|violation|breach|discipline|suspension|dismissal)\b"
     r")",
     re.IGNORECASE,
 )
