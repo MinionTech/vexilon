@@ -322,9 +322,14 @@ def test_query_requests_grievance_forms_and_reference_link_filtering(monkeypatch
 
     assert llm_service.query_requests_grievance_forms("What are my dental benefits?") is False
     assert llm_service.query_requests_grievance_forms("What is the unsafe work refusal procedure?") is False
+    assert llm_service.query_requests_grievance_forms("How do I submit an unsafe work refusal report?") is False
+    assert llm_service.query_requests_grievance_forms("What does contract violation mean?") is False
     assert llm_service.query_requests_grievance_forms("How do I file a grievance?") is True
     assert llm_service.query_requests_grievance_forms("Where are the grievance forms?") is True
     assert llm_service.query_requests_grievance_forms("How can I challenge an employer denial?") is True
+    assert llm_service.query_requests_grievance_forms("How can I challenge my employer's denial of dental coverage?") is True
+    assert llm_service.query_requests_grievance_forms("How can I challenge my employer’s denial of dental coverage?") is True
+    assert llm_service.query_requests_grievance_forms("How do I contest a contract violation?") is True
 
     benefits_md = tmp_path / "data" / "03_resources" / "BC_Bargaining_Unit_Health_and_Dental_Benefits.md"
     forms_md = tmp_path / "data" / "forms" / "BCGEU_Grievance_Form_Guide.md"

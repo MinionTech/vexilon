@@ -240,7 +240,7 @@
         "\\bdental\\b"
       ],
       "required_fact_patterns": [
-        "(?:\\blifetime\\b(?:(?!\\bannual\\b|\\byear\\b|[.!?\\n]).){0,40}\\$3,?500(?!\\d)|\\$3,?500(?!\\d)(?:(?!\\bannual\\b|\\byear\\b|[.!?\\n]).){0,40}\\blifetime\\b)",
+        "(?:\\blifetime\\b(?:(?!\\bannual\\b|\\byear\\b|[.!?\\n]).){0,40}\\$3,?500(?:\\.00)?(?!\\d)|\\$3,?500(?:\\.00)?(?!\\d)(?:(?!\\bannual\\b|\\byear\\b|[.!?\\n]).){0,40}\\blifetime\\b)",
         "(?:\\bbasic\\b(?:(?!(?:major|orthodontic|%|\\n|[.!?])).){0,120}(?<!\\d)100%|(?<!\\d)100%(?:(?!(?:major|orthodontic|%|\\n|[.!?])).){0,40}\\bbasic\\b)",
         "(?:\\bmajor\\b(?:(?!(?:basic|orthodontic|%|\\n|[.!?])).){0,120}(?<!\\d)65%|(?<!\\d)65%(?:(?!(?:basic|orthodontic|%|\\n|[.!?])).){0,40}\\bmajor\\b)",
         "(?:\\borthodontic(?:s)?\\b(?:(?!(?:basic|major|%|\\n|[.!?])).){0,120}(?<!\\d)55%|(?<!\\d)55%(?:(?!(?:basic|major|%|\\n|[.!?])).){0,40}\\borthodontic(?:s)?\\b)"

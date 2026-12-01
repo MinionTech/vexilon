@@ -184,6 +184,13 @@ def test_s08_live_gold_response_and_link_preservation():
     assert "getAttribute('href')" in gate._EXTRACT_ASSISTANT_BUBBLE_JS
     assert "[${label}](${href})" in gate._EXTRACT_ASSISTANT_BUBBLE_JS
 
+    cents_variant = (
+        "Basic services are 100%, Major services are 65%, and Orthodontic services are 55% "
+        "up to a $3,500.00 lifetime maximum [BC Bargaining Unit Health and Dental Benefits]."
+    )
+    cents_res = gate.evaluate_response(spec, cents_variant, corpus=corpus)
+    assert cents_res.passed, cents_res.failures
+
 
 def test_failure_diagnostics_include_citations_excerpt_and_raw_response():
     corpus = gate.load_corpus_metadata(REPO_ROOT / "app" / "data")

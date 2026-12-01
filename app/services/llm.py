@@ -2694,9 +2694,10 @@ _GRIEVANCE_FORM_REQUEST_RE = re.compile(
     r"|\b(?:form|forms)\s+(?:for|to\s+file)\s+(?:a\s+)?grievance\b"
     r"|\bgrievance\s*-\s*[0abc]\b"
     r"|\b(?:file|filing|submit|submitting|start|starting|initiate|initiating|lodge|lodging|present|presenting|draft|drafting)\s+(?:a\s+|an\s+|the\s+|my\s+)?grievance\b"
-    r"|\bhow\s+(?:do\s+i|can\s+i|to)\s+(?:file|submit|start|initiate|grieve)\b"
-    r"|\b(?:challenge|challenging|contest|contesting|appeal|appealing|grieve|grieving)\s+(?:an?\s+)?(?:employer|management|supervisor)?\s*(?:denial|decision|violation|breach|discipline|suspension|dismissal)\b"
-    r"|\b(?:employer\s+(?:denial|violation|breach)|contract\s+violation)\b"
+    r"|\bhow\s+(?:do\s+i|can\s+i|to)\s+grieve\b"
+    r"|\b(?:challenge|challenging|contest|contesting|dispute|disputing|appeal|appealing|grieve|grieving)\s+"
+    r"(?:(?:a|an|the|my|our)\s+)?(?:(?:employer|management|supervisor)(?:['’]s)?\s+|contract\s+)?"
+    r"(?:denial|decision|violation|breach|discipline|suspension|dismissal)\b"
     r")",
     re.IGNORECASE,
 )
