@@ -347,6 +347,7 @@ async def on_message(message: cl.Message) -> None:
         out.content = accumulated
 
     effective_context = effective_context if "effective_context" in locals() else ""
+    effective_queries = effective_queries if "effective_queries" in locals() else []
     raw_draft_for_forms = accumulated
     if grieve_draft and is_successful_grieve_draft_response(accumulated):
         accumulated = audit_and_annotate_grieve_draft(
@@ -373,7 +374,8 @@ async def on_message(message: cl.Message) -> None:
     ]
     await out.update()
 
-    await trigger_verification_task(accumulated, effective_context, out, _background_tasks)
+    verification_context = build_verification_context(effective_context, sanitized, effective_queries)
+    await trigger_verification_task(accumulated, verification_context, out, _background_tasks)
 
     history.append({"role": "user", "content": sanitized})
     history.append({"role": "assistant", "content": accumulated})
