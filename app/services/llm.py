@@ -141,6 +141,7 @@ For each claim in the response:
 
 NOTE: Static system resources (such as official grievance form links like /public/docs/forms/...) are official application assets provided by the platform. Do NOT flag official form links or document downloads as DISPUTED or unsupported claims.
 Also do NOT flag explicit steward review labels, thin-facts missing-info lists, or claims already tagged "[UNGROUNDED — needs steward input]" as DISPUTED.
+Blocks labeled "<<< SOURCE: Platform Mandatory Guidance — ... >>>" in CONTEXT are authoritative platform-injected referral and audit instructions (such as WorkSafeBC Prevention Line, JOHS Committee, and WCA filing timelines); verify referral claims against those blocks rather than flagging them as missing from retrieved RAG excerpts.
 
 Respond in this format:
 - VERIFIED: [claim summary] — the quote supports the claim
@@ -2479,6 +2480,32 @@ def _get_active_test_registry():
         return main_mod._test_registry
     return _test_registry
 
+def _find_matched_doctrine_tests(
+    message: str,
+    queries: list[str] | None = None,
+) -> list[TestDoctrine]:
+    """Return TestDoctrine fixtures matching the user message and all retrieval queries."""
+    registry = _get_active_test_registry()
+    search_text = " ".join(part for part in (message, *(queries or [])) if part)
+    return registry.find_matches(search_text)
+
+def build_verification_context(
+    rag_context: str,
+    message: str,
+    queries: list[str] | None = None,
+) -> str:
+    """Append matched platform guidance blocks to RAG context for claim verification only."""
+    base = rag_context or ""
+    matched_tests = _find_matched_doctrine_tests(message, queries)
+    guidance_blocks = [
+        f"<<< SOURCE: Platform Mandatory Guidance — {test.name} >>>\n{test.content}"
+        for test in matched_tests
+    ]
+    if not guidance_blocks:
+        return base
+    parts = [base, *guidance_blocks] if base else guidance_blocks
+    return "\n\n".join(parts)
+
 async def get_rag_context(message: str, history: list[dict]) -> tuple[list[str], str, list[dict]]:
     if history and (not IS_DEV or os.getenv("AGNAV_FORCE_CONDENSE") == "true"):
         async with status_step("context synthesis...") as step:
@@ -2582,9 +2609,7 @@ async def rag_review_stream(
             draft_guidance = build_grieve_draft_prompt_guidance(message, wizard_facts=wizard_facts)
             if draft_guidance:
                 audit_rules += f"\n\n{draft_guidance}\n"
-        registry = _get_active_test_registry()
-        query_tail = f" {queries[0]}" if queries else ""
-        matched_tests = registry.find_matches(message + query_tail)
+        matched_tests = _find_matched_doctrine_tests(message, queries)
         for test in matched_tests:
             audit_rules += f"\n\n--- MANDATORY LOGIC CHECK: {test.name.upper()} ---\n"
             audit_rules += f"This case involves potential issues related to {test.name}. You MUST follow the EXPLAIN/QUESTION/APPLY/CITE pattern (Explain the principle, ask the relevant Question, Apply it to the facts, and Cite the source).\n"

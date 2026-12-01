@@ -1228,3 +1228,290 @@ def test_audit_grieve_draft_requires_explanation_on_inline_articles_considered_h
     audited = app.audit_and_annotate_grieve_draft(bare_draft, "ctx", facts)
     assert "*(unconfirmed; needs steward/Staff Rep review)*" in audited
     assert audited.lower().count("articles considered") == 1
+
+
+def test_build_verification_context_includes_ohs_referral_for_ohs_query():
+    """OHS queries include matched ohs_safety_referral guidance in verification context."""
+    app._test_registry.load(app.TESTS_DIR)
+    rag_ctx = "<<< SOURCE: BC OHS Regulation - Part 03 >>>\nSection 3.12 procedure."
+
+    ctx = app.build_verification_context(
+        rag_ctx,
+        "What is the procedure to refuse unsafe work under section 3.12?",
+        ["refuse unsafe work section 3.12"],
+    )
+
+    assert "Section 3.12 procedure." in ctx
+    assert "<<< SOURCE: Platform Mandatory Guidance — Ohs Safety Referral >>>" in ctx
+    assert "1-888-621-7233" in ctx
+    assert "Platform Mandatory Guidance" in app.VERIFY_SYSTEM_PROMPT
+
+
+def test_build_verification_context_includes_wca_referral_for_wca_query():
+    """WCA queries include matched wca_claims_referral guidance in verification context."""
+    app._test_registry.load(app.TESTS_DIR)
+    rag_ctx = "<<< SOURCE: BC Workers Compensation Act >>>\nWCA adjudication excerpt."
+
+    ctx = app.build_verification_context(
+        rag_ctx,
+        "I had a back injury at work and need to file a WCB claim.",
+        ["back injury WCB claim"],
+    )
+
+    assert "WCA adjudication excerpt." in ctx
+    assert "<<< SOURCE: Platform Mandatory Guidance — Wca Claims Referral >>>" in ctx
+    assert "Form 6" in ctx
+    assert "90 days" in ctx
+    assert "Review Division" in ctx
+
+
+@pytest.mark.asyncio
+async def test_unrelated_query_excludes_referral_guidance_and_preserves_phone_disputes(monkeypatch):
+    """Unrelated queries omit OHS/WCA referral guidance so hallucinated phone claims are still disputed."""
+    app._test_registry.load(app.TESTS_DIR)
+    rag_ctx = "<<< SOURCE: BCGEU 20th Main Agreement >>>\nOvertime and vacation rules."
+
+    ctx = app.build_verification_context(
+        rag_ctx,
+        "What are my overtime and vacation entitlements?",
+        ["overtime vacation entitlements"],
+    )
+
+    assert ctx == rag_ctx
+    assert "Platform Mandatory Guidance" not in ctx
+    assert "1-888-621-7233" not in ctx
+    assert "Form 6" not in ctx
+
+    mock_client = MagicMock()
+    disputed_report = "- DISPUTED: Claimed Prevention Line 1-888-621-7233 is unsupported by the provided overtime/vacation context."
+    mock_completion = MagicMock()
+    mock_completion.choices = [MagicMock(message=MagicMock(content=disputed_report))]
+    mock_client.chat.completions.create = AsyncMock(return_value=mock_completion)
+    monkeypatch.setattr(app, "get_llm_client", lambda: mock_client)
+
+    result = await app.verify_response(
+        "Call WorkSafeBC Prevention Line 1-888-621-7233 for vacation pay.",
+        ctx,
+    )
+
+    assert "DISPUTED:" in result
+    assert "1-888-621-7233" in result
+    verifier_user_prompt = mock_client.chat.completions.create.call_args.kwargs["messages"][1]["content"]
+    assert "Platform Mandatory Guidance" not in verifier_user_prompt
+
+
+@pytest.mark.asyncio
+async def test_on_message_keeps_grieve_audit_context_rag_only_while_augmenting_verifier(monkeypatch):
+    """Grievance Builder audit gets RAG-only context while verifier gets matched platform guidance."""
+    app._test_registry.load(app.TESTS_DIR)
+    monkeypatch.setattr(app, "_ensure_startup", AsyncMock())
+    monkeypatch.setattr(app, "_rate_limiter", MagicMock(is_allowed=MagicMock(return_value=(True, ""))))
+    monkeypatch.setattr(app, "sanitize_input", lambda s: (s, False))
+    monkeypatch.setattr(
+        app,
+        "get_rag_context",
+        AsyncMock(return_value=(["unsafe work refusal"], "RAG_ONLY_CTX", [])),
+    )
+    monkeypatch.setattr(app, "clear_active_status_steps", AsyncMock())
+    monkeypatch.setattr(app, "has_chainlit_context", lambda: False)
+    monkeypatch.setattr(
+        app,
+        "build_filled_grievance_downloads_with_notice",
+        lambda facts, rag_analysis="": ([], "Forms notice"),
+    )
+
+    async def mock_draft_stream(*args, **kwargs):
+        yield (
+            "### 📝 Draft Statement of Grievance\n"
+            "Member exercised right to refuse unsafe work.\n\n"
+            "### 🛡️ Rebuttal of Management Claims\n"
+            "No management claims provided.\n\n"
+            "### 🛠️ Redress Sought\n- Rescind discipline."
+        )
+
+    monkeypatch.setattr(app, "rag_review_stream", mock_draft_stream)
+
+    audit_contexts: list[str] = []
+    real_audit = app.audit_and_annotate_grieve_draft
+
+    def spy_audit(draft, ctx, facts):
+        audit_contexts.append(ctx)
+        return real_audit(draft, ctx, facts)
+
+    monkeypatch.setattr(app, "audit_and_annotate_grieve_draft", spy_audit)
+
+    verify_contexts: list[str] = []
+
+    async def spy_verify(response_text, ctx):
+        verify_contexts.append(ctx)
+        return "ALL_CLAIMS_VERIFIED"
+
+    monkeypatch.setattr(app, "verify_response", spy_verify)
+
+    from services.grievance_builder import WIZARD_SESSION_KEY, WIZARD_STEPS
+
+    session_store = {
+        "persona": "Lookup",
+        "history": [],
+        WIZARD_SESSION_KEY: {
+            "active": True,
+            "step": len(WIZARD_STEPS),
+            "facts": {
+                "issue_summary": "Supervisor disciplined member for unsafe work refusal under OHS.",
+                "incident_date": "2026-03-01",
+                "articles": "Article 22.4",
+                "management_response": "skip",
+                "witnesses_evidence": "skip",
+                "remedy": "Rescind discipline.",
+            },
+            "pending_draft": True,
+        },
+    }
+    monkeypatch.setattr("chainlit.user_session.set", lambda k, v: session_store.__setitem__(k, v))
+    monkeypatch.setattr("chainlit.user_session.get", lambda k, default=None: session_store.get(k, default))
+
+    mock_msg_instance = MagicMock()
+    mock_msg_instance.send = AsyncMock()
+    mock_msg_instance.stream_token = AsyncMock()
+    mock_msg_instance.update = AsyncMock()
+    mock_msg_instance.actions = []
+    mock_msg_instance.content = ""
+    monkeypatch.setattr("chainlit.Message", MagicMock(return_value=mock_msg_instance))
+
+    msg = MagicMock()
+    msg.content = "retry draft"
+    msg.elements = []
+    await app.on_message(msg)
+    await asyncio.sleep(0.01)
+
+    assert audit_contexts == ["RAG_ONLY_CTX"]
+    assert len(verify_contexts) == 1
+    assert verify_contexts[0].startswith("RAG_ONLY_CTX")
+    assert "<<< SOURCE: Platform Mandatory Guidance — Ohs Safety Referral >>>" in verify_contexts[0]
+    assert "1-888-621-7233" in verify_contexts[0]
+
+
+@pytest.mark.asyncio
+async def test_doctrine_matching_checks_message_and_all_queries_when_first_query_is_condensed(monkeypatch):
+    """Triggers in message or secondary queries still match when queries[0] is condensed without them."""
+    app._test_registry.load(app.TESTS_DIR)
+    rag_ctx = "<<< SOURCE: BCGEU 20th Main Agreement >>>\nArticle 22 excerpt."
+
+    # Trigger in user message only (condensed queries[0] drops it).
+    ctx_from_msg = app.build_verification_context(
+        rag_ctx,
+        "Can my supervisor discipline me for refusing unsafe work?",
+        ["Article 22 discipline rules"],
+    )
+    assert "<<< SOURCE: Platform Mandatory Guidance — Ohs Safety Referral >>>" in ctx_from_msg
+    assert "1-888-621-7233" in ctx_from_msg
+
+    # Trigger in queries[1] only (message and queries[0] lack it).
+    ctx_from_secondary_query = app.build_verification_context(
+        rag_ctx,
+        "What timelines apply to my appeal?",
+        ["appeal filing deadlines", "back injury WCB claim review"],
+    )
+    assert "<<< SOURCE: Platform Mandatory Guidance — Wca Claims Referral >>>" in ctx_from_secondary_query
+    assert "Review Division" in ctx_from_secondary_query
+
+    # rag_review_stream uses the same matching logic across message + all queries.
+    captured_systems: list[str] = []
+
+    async def fake_stream(model, messages, system=None, max_tokens=2048):
+        captured_systems.append(system or "")
+        yield "Ok"
+
+    monkeypatch.setattr(app, "unified_chat_stream", fake_stream)
+    chunks = [
+        chunk
+        async for chunk in app.rag_review_stream(
+            "What timelines apply to my appeal?",
+            [],
+            context=rag_ctx,
+            queries=["appeal filing deadlines", "back injury WCB claim review"],
+        )
+    ]
+    assert chunks == ["Ok"]
+    assert "WCA CLAIMS REFERRAL" in captured_systems[0]
+
+
+@pytest.mark.asyncio
+async def test_on_message_grieve_confirm_uses_draft_query_for_verification_context(monkeypatch):
+    """When wizard review receives 'confirm', verification context matches against draft_query."""
+    app._test_registry.load(app.TESTS_DIR)
+    monkeypatch.setattr(app, "_ensure_startup", AsyncMock())
+    monkeypatch.setattr(app, "_rate_limiter", MagicMock(is_allowed=MagicMock(return_value=(True, ""))))
+    monkeypatch.setattr(app, "sanitize_input", lambda s: (s, False))
+    monkeypatch.setattr(
+        app,
+        "get_rag_context",
+        AsyncMock(return_value=(["Article 22 discipline timeline"], "RAG_ONLY_CTX", [])),
+    )
+    monkeypatch.setattr(app, "clear_active_status_steps", AsyncMock())
+    monkeypatch.setattr(app, "has_chainlit_context", lambda: False)
+    monkeypatch.setattr(
+        app,
+        "build_filled_grievance_downloads_with_notice",
+        lambda facts, rag_analysis="": ([], "Forms notice"),
+    )
+
+    async def mock_draft_stream(*args, **kwargs):
+        yield (
+            "### 📝 Draft Statement of Grievance\n"
+            "Member exercised right to refuse unsafe work.\n\n"
+            "### 🛡️ Rebuttal of Management Claims\n"
+            "No management claims provided.\n\n"
+            "### 🛠️ Redress Sought\n- Rescind discipline."
+        )
+
+    monkeypatch.setattr(app, "rag_review_stream", mock_draft_stream)
+
+    verify_contexts: list[str] = []
+
+    async def spy_verify(response_text, ctx):
+        verify_contexts.append(ctx)
+        return "ALL_CLAIMS_VERIFIED"
+
+    monkeypatch.setattr(app, "verify_response", spy_verify)
+
+    from services.grievance_builder import WIZARD_SESSION_KEY, WIZARD_STEPS
+
+    session_store = {
+        "persona": "Lookup",
+        "history": [],
+        WIZARD_SESSION_KEY: {
+            "active": True,
+            "step": len(WIZARD_STEPS),
+            "reviewing": True,
+            "facts": {
+                "issue_summary": "Supervisor disciplined member for unsafe work refusal.",
+                "incident_date": "2026-03-01",
+                "articles": "Article 22.4",
+                "management_response": "skip",
+                "witnesses_evidence": "skip",
+                "remedy": "Rescind discipline.",
+            },
+        },
+    }
+    monkeypatch.setattr("chainlit.user_session.set", lambda k, v: session_store.__setitem__(k, v))
+    monkeypatch.setattr("chainlit.user_session.get", lambda k, default=None: session_store.get(k, default))
+
+    mock_msg_instance = MagicMock()
+    mock_msg_instance.send = AsyncMock()
+    mock_msg_instance.stream_token = AsyncMock()
+    mock_msg_instance.update = AsyncMock()
+    mock_msg_instance.actions = []
+    mock_msg_instance.content = ""
+    monkeypatch.setattr("chainlit.Message", MagicMock(return_value=mock_msg_instance))
+
+    msg = MagicMock()
+    msg.content = "confirm"
+    msg.elements = []
+    await app.on_message(msg)
+    await asyncio.sleep(0.01)
+
+    assert len(verify_contexts) == 1
+    assert verify_contexts[0].startswith("RAG_ONLY_CTX")
+    assert "<<< SOURCE: Platform Mandatory Guidance — Ohs Safety Referral >>>" in verify_contexts[0]
+    assert "1-888-621-7233" in verify_contexts[0]
