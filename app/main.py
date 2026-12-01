@@ -308,7 +308,16 @@ async def on_message(message: cl.Message) -> None:
         queries, context, snippets = await get_rag_context(sanitized, history)
         effective_context = context if context is not None else ""
         effective_queries = queries if queries is not None else []
-        ref_links = build_reference_links(snippets)
+        include_grievance_forms = (
+            persona == "Grieve"
+            or grieve_draft
+            or query_requests_grievance_forms(sanitized)
+        )
+        ref_links = (
+            build_reference_links(snippets)
+            if include_grievance_forms
+            else build_reference_links(snippets, include_grievance_forms=False)
+        )
         out.elements = []
 
         first_token_received = False

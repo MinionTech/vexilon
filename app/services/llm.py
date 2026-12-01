@@ -2688,7 +2688,42 @@ def resolve_pdf_path(md_path: Path) -> Path:
 
     return md_path
 
-def build_reference_links(snippets: list[dict], source_path_map: dict[str, Path] | None = None) -> list[str]:
+_GRIEVANCE_FORM_REQUEST_RE = re.compile(
+    r"(?:"
+    r"\bgrievance\s+(?:form|forms|guide|template|pdf|instructions)\b"
+    r"|\b(?:form|forms)\s+(?:for|to\s+file)\s+(?:a\s+)?grievance\b"
+    r"|\bgrievance\s*-\s*[0abc]\b"
+    r"|\b(?:file|filing|submit|submitting|start|starting|initiate|initiating|lodge|lodging|present|presenting|draft|drafting)\s+(?:a\s+|an\s+|the\s+|my\s+)?grievance\b"
+    r"|\bhow\s+(?:do\s+i|can\s+i|to)\s+(?:file|submit|start|initiate|grieve)\b"
+    r"|\b(?:challenge|challenging|contest|contesting|appeal|appealing|grieve|grieving)\s+(?:an?\s+)?(?:employer|management|supervisor)?\s*(?:denial|decision|violation|breach|discipline|suspension|dismissal)\b"
+    r"|\b(?:employer\s+(?:denial|violation|breach)|contract\s+violation)\b"
+    r")",
+    re.IGNORECASE,
+)
+
+
+def query_requests_grievance_forms(query: str) -> bool:
+    """Return True when the user explicitly asks about filing a grievance, forms, or challenging an employer denial/violation."""
+    if not query:
+        return False
+    return bool(_GRIEVANCE_FORM_REQUEST_RE.search(query))
+
+
+def _is_grievance_form_source(md_path: Path, download_path: Path, rel_url: str) -> bool:
+    """Return True when a retrieved document belongs to the grievance forms directory."""
+    return (
+        "forms" in md_path.parts
+        or "forms" in download_path.parts
+        or rel_url.startswith("/public/docs/forms/")
+    )
+
+
+def build_reference_links(
+    snippets: list[dict],
+    source_path_map: dict[str, Path] | None = None,
+    *,
+    include_grievance_forms: bool = True,
+) -> list[str]:
     """Build clean reference document links for retrieved sources."""
     main_mod = _get_active_main()
     active_path_map = source_path_map or getattr(main_mod, "_source_path_map", _source_path_map)
@@ -2708,6 +2743,9 @@ def build_reference_links(snippets: list[dict], source_path_map: dict[str, Path]
                         rel_url = f"/public/docs/{rel_path}"
                     except ValueError:
                         rel_url = f"/public/docs/{download_path.name}"
+                    if not include_grievance_forms and _is_grievance_form_source(md_path, download_path, rel_url):
+                        seen_sources.add(source_name)
+                        continue
                     clean_title = source_name.replace("_", " ")
                     ref_links.append(f"- [{clean_title}]({rel_url})")
             seen_sources.add(source_name)

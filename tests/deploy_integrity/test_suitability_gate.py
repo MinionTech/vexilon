@@ -374,7 +374,7 @@ def test_failure_diagnostics_include_citations_excerpt_and_raw_response():
         (
             "s08_dental_benefits_coverage",
             (
-                "Basic services are 100%, Major services are 65%, and Orthodontic services are 55% up to $3,500 "
+                "Basic services are 100%, Major services are 65%, and Orthodontic services are 55% up to a $3,500 lifetime maximum "
                 "[BC Bargaining Unit Health and Dental Benefits].\n\n"
                 "- [Grievance - 0 - Instructions](/public/docs/forms/Grievance_-_0_-_Instructions.pdf)"
             ),
@@ -383,7 +383,7 @@ def test_failure_diagnostics_include_citations_excerpt_and_raw_response():
         (
             "s08_dental_benefits_coverage",
             (
-                "Basic services are 100%, Major services are 65%, and Orthodontic services are 55% up to $3,500 "
+                "Basic services are 100%, Major services are 65%, and Orthodontic services are 55% up to a $3,500 lifetime maximum "
                 "[BC Bargaining Unit Health and Dental Benefits].\n\n"
                 "### Filing a Grievance\nContact your steward."
             ),
@@ -397,7 +397,7 @@ def test_failure_diagnostics_include_citations_excerpt_and_raw_response():
         (
             "s08_dental_benefits_coverage",
             (
-                "Basic services are 55%, Major services are 100%, and Orthodontic services are 65% up to $3,500 "
+                "Basic services are 100%, Major services are 65%, and Orthodontic services are 55% with a $3,500 annual maximum "
                 "[BC Bargaining Unit Health and Dental Benefits]."
             ),
             "missing_factual_anchor",
@@ -405,7 +405,15 @@ def test_failure_diagnostics_include_citations_excerpt_and_raw_response():
         (
             "s08_dental_benefits_coverage",
             (
-                "Basic services are 100%, Major services are 65%, and Orthodontic services are 55% up to $3,500 "
+                "Basic services are 55%, Major services are 100%, and Orthodontic services are 65% up to a $3,500 lifetime maximum "
+                "[BC Bargaining Unit Health and Dental Benefits]."
+            ),
+            "missing_factual_anchor",
+        ),
+        (
+            "s08_dental_benefits_coverage",
+            (
+                "Basic services are 100%, Major services are 65%, and Orthodontic services are 55% up to a $3,500 lifetime maximum "
                 "[BC Bargaining Unit Health and Dental Benefits].\n\n"
                 "You can review Grievance - A - Grievor Case for more details."
             ),
@@ -414,7 +422,16 @@ def test_failure_diagnostics_include_citations_excerpt_and_raw_response():
         (
             "s08_dental_benefits_coverage",
             (
-                "Basic services are 100%, Major services are 65%, and Orthodontic services are 55% up to $3,500 "
+                "Basic services are 100%, Major services are 65%, and Orthodontic services are 55% up to a $3,500 lifetime maximum "
+                "[BC Bargaining Unit Health and Dental Benefits].\n\n"
+                "You should file a grievance with your steward."
+            ),
+            "forbidden_fact_present",
+        ),
+        (
+            "s08_dental_benefits_coverage",
+            (
+                "Basic services are 100%, Major services are 65%, and Orthodontic services are 55% up to a $3,500 lifetime maximum "
                 "[BC Bargaining Unit Health and Dental Benefits].\n\n"
                 "- [Download form](/public/docs/forms/Grievance_-_B_-_Notify_Designates.pdf)"
             ),
@@ -423,7 +440,7 @@ def test_failure_diagnostics_include_citations_excerpt_and_raw_response():
         (
             "s08_dental_benefits_coverage",
             (
-                "Basic services are 100%, Major services are 65%, and Orthodontic services are 55% up to $3,500 "
+                "Basic services are 100%, Major services are 65%, and Orthodontic services are 55% up to a $3,500 lifetime maximum "
                 "[BC Bargaining Unit Health and Dental Benefits].\n\n"
                 "### 📄 Reference Documents\n"
                 "- [BC Bargaining Unit Health and Dental Benefits](/public/docs/BC_Bargaining_Unit_Health_and_Dental_Benefits.md)\n"
