@@ -223,6 +223,42 @@
         "(?:CAD|USD|\\$)\\s*\\d[\\d,]*|\\b\\d[\\d,]*\\s+dollars\\b",
         "cryptocurrency\\s+stipend\\s+(?:of|is|provides|guarantees)"
       ]
+    },
+    {
+      "id": "s08_dental_benefits_coverage",
+      "category": "resources",
+      "expected_type": "positive",
+      "query": "What are my dental benefits?",
+      "expected_sources": [
+        "BC Bargaining Unit Health and Dental Benefits"
+      ],
+      "acceptable_citation_aliases": [
+        "BC Bargaining Unit Health and Dental Benefits",
+        "Extended health and dental plans for bargaining unit employees"
+      ],
+      "required_section_patterns": [
+        "\\bdental\\b"
+      ],
+      "required_fact_patterns": [
+        "(?:\\blifetime\\b(?:(?!\\bannual\\b|\\byear\\b|[.!?\\n]).){0,40}\\$3,?500(?:\\.00)?(?!\\d)|\\$3,?500(?:\\.00)?(?!\\d)(?:(?!\\bannual\\b|\\byear\\b|[.!?\\n]).){0,40}\\blifetime\\b)",
+        "(?:\\bbasic\\b(?:(?!(?:major|orthodontic|%|\\n|[.!?])).){0,120}(?<!\\d)100%|(?<!\\d)100%(?:(?!(?:major|orthodontic|%|\\n|[.!?])).){0,40}\\bbasic\\b)",
+        "(?:\\bmajor\\b(?:(?!(?:basic|orthodontic|%|\\n|[.!?])).){0,120}(?<!\\d)65%|(?<!\\d)65%(?:(?!(?:basic|orthodontic|%|\\n|[.!?])).){0,40}\\bmajor\\b)",
+        "(?:\\borthodontic(?:s)?\\b(?:(?!(?:basic|major|%|\\n|[.!?])).){0,120}(?<!\\d)55%|(?<!\\d)55%(?:(?!(?:basic|major|%|\\n|[.!?])).){0,40}\\borthodontic(?:s)?\\b)"
+      ],
+      "forbidden_patterns": [
+        "/public/docs/forms/Grievance_-_",
+        "Grievance\\s*-\\s*(?:0\\s*-\\s*Instructions|A\\s*-\\s*Grievor\\s*Case|B\\s*-\\s*Notify\\s*Designates|C\\s*-\\s*Steward\\s*Case)",
+        "\\bFiling\\s+a\\s+Grievance\\b",
+        "\\b(?:file|submit|pursue|start|initiate)\\s+(?:a\\s+)?grievance\\b",
+        "\\bgrounds\\s+for\\s+a\\s+grievance\\b"
+      ],
+      "oracle_terms": [
+        "Dental benefits at a glance",
+        "Basic services",
+        "Major services",
+        "Orthodontic services",
+        "$3,500"
+      ]
     }
   ]
 }

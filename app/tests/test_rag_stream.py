@@ -288,3 +288,167 @@ def test_compute_retry_delay(monkeypatch):
     # Test default exponential delay without Retry-After
     d0 = app.compute_retry_delay(attempt=0, exc=None)
     assert 0.0 < d0 <= app.LLM_RETRY_MAX_DELAY
+
+
+def test_lookup_persona_suppresses_unsolicited_grievance_forms():
+    """Lookup and Grieve prompts must align request categories without conflicting with Grieve mode."""
+    from services.llm import get_persona_prompt
+
+    expected_clause = (
+        "ONLY when the user explicitly asks about filing a grievance, grievance forms, "
+        "or challenging an employer denial or contract violation"
+    )
+    lookup_prompt = get_persona_prompt("Lookup")
+    assert "Facilitate the filing process" not in lookup_prompt
+    assert "grievance documentation" not in lookup_prompt
+    assert "In Lookup mode, do NOT suggest filing a grievance" in lookup_prompt
+    assert lookup_prompt.count(expected_clause) == 3
+    for form_name in (
+        "/public/docs/forms/Grievance_-_0_-_Instructions.pdf",
+        "/public/docs/forms/Grievance_-_A_-_Grievor_Case.pdf",
+        "/public/docs/forms/Grievance_-_B_-_Notify_Designates.pdf",
+        "/public/docs/forms/Grievance_-_C_-_Steward_Case.pdf",
+    ):
+        assert form_name in lookup_prompt
+
+    grieve_prompt = get_persona_prompt("Grieve")
+    assert "suggest a strategic grievance path" in grieve_prompt
+    assert "In Lookup mode, do NOT suggest filing a grievance" in grieve_prompt
+
+
+def test_query_requests_grievance_forms_and_reference_link_filtering(monkeypatch, tmp_path):
+    """Lookup queries omit forms/ reference links unless the user explicitly asks about grievance forms or filing."""
+    import services.llm as llm_service
+
+    assert llm_service.query_requests_grievance_forms("What are my dental benefits?") is False
+    assert llm_service.query_requests_grievance_forms("What is the unsafe work refusal procedure?") is False
+    assert llm_service.query_requests_grievance_forms("How do I submit an unsafe work refusal report?") is False
+    assert llm_service.query_requests_grievance_forms("What does contract violation mean?") is False
+    assert llm_service.query_requests_grievance_forms("How do I file a grievance?") is True
+    assert llm_service.query_requests_grievance_forms("Where are the grievance forms?") is True
+    assert llm_service.query_requests_grievance_forms("How can I challenge an employer denial?") is True
+    assert llm_service.query_requests_grievance_forms("How can I challenge my employer's denial of dental coverage?") is True
+    assert llm_service.query_requests_grievance_forms("How can I challenge my employer’s denial of dental coverage?") is True
+    assert llm_service.query_requests_grievance_forms("How can I challenge my employer's refusal to cover dental treatment?") is True
+    assert llm_service.query_requests_grievance_forms("How do I contest a contract violation?") is True
+
+    benefits_md = tmp_path / "data" / "03_resources" / "BC_Bargaining_Unit_Health_and_Dental_Benefits.md"
+    forms_md = tmp_path / "data" / "forms" / "BCGEU_Grievance_Form_Guide.md"
+    benefits_md.parent.mkdir(parents=True)
+    forms_md.parent.mkdir(parents=True)
+    benefits_md.write_text("# Benefits", encoding="utf-8")
+    forms_md.write_text("# Forms", encoding="utf-8")
+
+    public_docs = tmp_path / "public" / "docs"
+    (public_docs / "forms").mkdir(parents=True)
+    (public_docs / "BC_Bargaining_Unit_Health_and_Dental_Benefits.md").write_text("# Benefits", encoding="utf-8")
+    forms_public = public_docs / "forms" / "BCGEU_Grievance_Form_Guide.md"
+    forms_public.write_text("# Forms", encoding="utf-8")
+
+    monkeypatch.setattr(llm_service, "PUBLIC_DOCS_DIR", public_docs)
+    active_main = llm_service._get_active_main()
+    if active_main:
+        monkeypatch.setattr(active_main, "PUBLIC_DOCS_DIR", public_docs, raising=False)
+
+    path_map = {
+        "BC Bargaining Unit Health and Dental Benefits": benefits_md,
+        "BCGEU Grievance Form Guide": forms_public,
+    }
+    snippets = [
+        {"source": "BC Bargaining Unit Health and Dental Benefits", "text": "Dental"},
+        {"source": "BCGEU Grievance Form Guide", "text": "Form guide"},
+    ]
+
+    filtered = llm_service.build_reference_links(snippets, source_path_map=path_map, include_grievance_forms=False)
+    assert filtered == [
+        "- [BC Bargaining Unit Health and Dental Benefits](/public/docs/BC_Bargaining_Unit_Health_and_Dental_Benefits.md)"
+    ]
+
+    unfiltered = llm_service.build_reference_links(snippets, source_path_map=path_map)
+    assert unfiltered == [
+        "- [BC Bargaining Unit Health and Dental Benefits](/public/docs/BC_Bargaining_Unit_Health_and_Dental_Benefits.md)",
+        "- [BCGEU Grievance Form Guide](/public/docs/forms/BCGEU_Grievance_Form_Guide.md)",
+    ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("persona", "query", "expect_form_ref"),
+    [
+        ("Lookup", "What are my dental benefits?", False),
+        ("Lookup", "How do I file a grievance?", True),
+        ("Grieve", "What are my dental benefits?", True),
+    ],
+)
+async def test_on_message_filters_form_reference_links_by_mode_and_intent(
+    monkeypatch, tmp_path, persona, query, expect_form_ref
+):
+    """on_message omits forms/ Reference Documents for general Lookup queries while keeping them for grievance/Grieve mode."""
+    import services.llm as llm_service
+
+    benefits_md = tmp_path / "data" / "03_resources" / "BC_Bargaining_Unit_Health_and_Dental_Benefits.md"
+    forms_md = tmp_path / "data" / "forms" / "BCGEU_Grievance_Form_Guide.md"
+    benefits_md.parent.mkdir(parents=True)
+    forms_md.parent.mkdir(parents=True)
+    benefits_md.write_text("# Benefits", encoding="utf-8")
+    forms_md.write_text("# Forms", encoding="utf-8")
+
+    public_docs = tmp_path / "public" / "docs"
+    (public_docs / "forms").mkdir(parents=True)
+    (public_docs / "BC_Bargaining_Unit_Health_and_Dental_Benefits.md").write_text("# Benefits", encoding="utf-8")
+    (public_docs / "forms" / "BCGEU_Grievance_Form_Guide.md").write_text("# Forms", encoding="utf-8")
+
+    path_map = {
+        "BC Bargaining Unit Health and Dental Benefits": benefits_md,
+        "BCGEU Grievance Form Guide": forms_md,
+    }
+    monkeypatch.setattr(app, "PUBLIC_DOCS_DIR", public_docs, raising=False)
+    monkeypatch.setattr(llm_service, "PUBLIC_DOCS_DIR", public_docs)
+    monkeypatch.setattr(app, "_source_path_map", path_map, raising=False)
+    monkeypatch.setattr(llm_service, "_source_path_map", path_map)
+    monkeypatch.setattr(app, "_ensure_startup", AsyncMock())
+    monkeypatch.setattr(app, "_rate_limiter", MagicMock(is_allowed=MagicMock(return_value=(True, ""))))
+    monkeypatch.setattr(app, "sanitize_input", lambda s: (s, False))
+    monkeypatch.setattr(
+        app,
+        "get_rag_context",
+        AsyncMock(
+            return_value=(
+                [query],
+                "ctx",
+                [
+                    {"source": "BC Bargaining Unit Health and Dental Benefits", "text": "Dental"},
+                    {"source": "BCGEU Grievance Form Guide", "text": "Form guide"},
+                ],
+            )
+        ),
+    )
+
+    async def mock_stream(*args, **kwargs):
+        yield "Dental coverage summary."
+
+    monkeypatch.setattr(app, "rag_review_stream", mock_stream)
+    monkeypatch.setattr(app, "trigger_verification_task", AsyncMock())
+    monkeypatch.setattr(app, "clear_active_status_steps", AsyncMock())
+    monkeypatch.setattr(app, "has_chainlit_context", lambda: False)
+
+    session_store = {"persona": persona, "history": []}
+    monkeypatch.setattr("chainlit.user_session.set", lambda k, v: session_store.__setitem__(k, v))
+    monkeypatch.setattr("chainlit.user_session.get", lambda k, default=None: session_store.get(k, default))
+
+    streamed = []
+    mock_msg = MagicMock()
+    mock_msg.send = AsyncMock()
+    mock_msg.stream_token = AsyncMock(side_effect=lambda tok: streamed.append(tok))
+    mock_msg.update = AsyncMock()
+    mock_msg.actions = []
+    mock_msg.content = ""
+    monkeypatch.setattr("chainlit.Message", MagicMock(return_value=mock_msg))
+
+    await app.on_message(MagicMock(content=query))
+
+    rendered = "".join(streamed)
+    assert "BC Bargaining Unit Health and Dental Benefits" in rendered
+    assert ("BCGEU Grievance Form Guide" in rendered) is expect_form_ref
+
+

@@ -100,12 +100,14 @@ def has_chainlit_context() -> bool:
 # ─── Prompts & Operational Rules ────────────────────────────────────────────
 UNION_MANDATORY_RULES = """--- MANDATORY OPERATIONAL RULES (UNION) ---
 1. ANSWER FROM EXCERPTS ONLY: Base your answer strictly on the provided excerpts.
-   EXCEPTION: When asked for grievance forms, filing a grievance, or grievance documentation, you MUST provide the official form download links listed in Rule 5 below.
+   EXCEPTION: ONLY when the user explicitly asks about filing a grievance, grievance forms, or challenging an employer denial or contract violation, you MUST provide the official form download links listed in Rule 5 below.
 2. STRICT CITATIONS: Every claim MUST be supported by a verbatim quote followed by its citation.
    EXAMPLE: > "verbatim text" [Document Name, Page X]
 3. STRUCTURE: Use clear headings, bullet points, and numbered lists to organize complex answers.
 4. NO MERIT ASSESSMENT: Do NOT judge the merit or likelihood of success of a grievance.
-5. GRIEVANCE FILING & FORMS: Facilitate the filing process by identifying potential contract violations. When asked about grievance forms or filing a grievance, ALWAYS provide a brief forensic analysis of the user's situation and relevant contract provisions FIRST, followed by informing the user that official forms are available and providing these exact links:
+5. GRIEVANCE FILING & FORMS:
+   - In Lookup mode, do NOT suggest filing a grievance, add a "Filing a Grievance" section, or output grievance form links on general benefits, policy, or statutory questions.
+   - ONLY when the user explicitly asks about filing a grievance, grievance forms, or challenging an employer denial or contract violation, provide a brief forensic analysis of the user's situation and relevant contract provisions FIRST, followed by informing the user that official forms are available and providing these exact links:
    - [Grievance - 0 - Instructions](/public/docs/forms/Grievance_-_0_-_Instructions.pdf)
    - [Grievance - A - Grievor Case](/public/docs/forms/Grievance_-_A_-_Grievor_Case.pdf)
    - [Grievance - B - Notify Designates](/public/docs/forms/Grievance_-_B_-_Notify_Designates.pdf)
@@ -126,8 +128,9 @@ def get_persona_prompt(persona_key: str, *, grieve_draft: bool = False) -> str:
             persona = GRIEVE_FREEFORM_PERSONA
     else:
         persona = (
-            "You are a forensic labor law expert. Your goal is to provide precise, fact-based answers using the provided context.\n"
-            "If asked for grievance forms or how to file a grievance, assist the user by providing the official form links listed in the rules."
+            "You are a forensic labor law expert in Lookup mode. Your goal is to provide precise, fact-based answers using the provided context.\n"
+            "Do NOT suggest filing a grievance or output grievance form links unless the user explicitly asks about filing a grievance, grievance forms, or challenging an employer denial or contract violation.\n"
+            "ONLY when the user explicitly asks about filing a grievance, grievance forms, or challenging an employer denial or contract violation, assist the user by providing the official form links listed in the rules."
         )
 
     return f"{rules}\n\nROLE: {persona}"
@@ -2685,7 +2688,43 @@ def resolve_pdf_path(md_path: Path) -> Path:
 
     return md_path
 
-def build_reference_links(snippets: list[dict], source_path_map: dict[str, Path] | None = None) -> list[str]:
+_GRIEVANCE_FORM_REQUEST_RE = re.compile(
+    r"(?:"
+    r"\bgrievance\s+(?:form|forms|guide|template|pdf|instructions)\b"
+    r"|\b(?:form|forms)\s+(?:for|to\s+file)\s+(?:a\s+)?grievance\b"
+    r"|\bgrievance\s*-\s*[0abc]\b"
+    r"|\b(?:file|filing|submit|submitting|start|starting|initiate|initiating|lodge|lodging|present|presenting|draft|drafting)\s+(?:a\s+|an\s+|the\s+|my\s+)?grievance\b"
+    r"|\bhow\s+(?:do\s+i|can\s+i|to)\s+grieve\b"
+    r"|\b(?:challenge|challenging|contest|contesting|dispute|disputing|appeal|appealing|grieve|grieving)\s+"
+    r"(?:(?:a|an|the|my|our)\s+)?(?:(?:employer|management|supervisor)(?:['’]s)?\s+|contract\s+)?"
+    r"(?:denial|refusal|decision|violation|breach|discipline|suspension|dismissal)\b"
+    r")",
+    re.IGNORECASE,
+)
+
+
+def query_requests_grievance_forms(query: str) -> bool:
+    """Return True when the user explicitly asks about filing a grievance, forms, or challenging an employer denial/violation."""
+    if not query:
+        return False
+    return bool(_GRIEVANCE_FORM_REQUEST_RE.search(query))
+
+
+def _is_grievance_form_source(md_path: Path, download_path: Path, rel_url: str) -> bool:
+    """Return True when a retrieved document belongs to the grievance forms directory."""
+    return (
+        "forms" in md_path.parts
+        or "forms" in download_path.parts
+        or rel_url.startswith("/public/docs/forms/")
+    )
+
+
+def build_reference_links(
+    snippets: list[dict],
+    source_path_map: dict[str, Path] | None = None,
+    *,
+    include_grievance_forms: bool = True,
+) -> list[str]:
     """Build clean reference document links for retrieved sources."""
     main_mod = _get_active_main()
     active_path_map = source_path_map or getattr(main_mod, "_source_path_map", _source_path_map)
@@ -2705,6 +2744,9 @@ def build_reference_links(snippets: list[dict], source_path_map: dict[str, Path]
                         rel_url = f"/public/docs/{rel_path}"
                     except ValueError:
                         rel_url = f"/public/docs/{download_path.name}"
+                    if not include_grievance_forms and _is_grievance_form_source(md_path, download_path, rel_url):
+                        seen_sources.add(source_name)
+                        continue
                     clean_title = source_name.replace("_", " ")
                     ref_links.append(f"- [{clean_title}]({rel_url})")
             seen_sources.add(source_name)

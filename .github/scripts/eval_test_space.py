@@ -567,8 +567,9 @@ def evaluate_response(
             if not re.search(pat, answer_body, re.IGNORECASE):
                 failures.append(f"missing_factual_anchor: pattern '{pat}' not found")
 
+        forbidden_haystack = f"{answer_body}\n{reference_section}".strip() if reference_section else answer_body
         for pat in prompt_spec.get("forbidden_patterns", []):
-            if re.search(pat, answer_body, re.IGNORECASE):
+            if re.search(pat, forbidden_haystack, re.IGNORECASE):
                 failures.append(f"forbidden_fact_present: matched '{pat}'")
 
     elif expected_type == "abstention":
@@ -657,6 +658,14 @@ def build_synthetic_passing_responses() -> dict[str, str]:
             "\n\n### 📄 Reference Documents\n"
             "- [BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)"
         ),
+        "s08_dental_benefits_coverage": (
+            "Under the bargaining unit dental plan, Basic services (such as cleaning, polishing, and topical fluoride) "
+            "are reimbursed at 100%, Major services (such as crowns, bridges, and dentures) at 65%, and Orthodontic "
+            "services at 55% up to a $3,500 lifetime maximum per covered person "
+            "[BC Bargaining Unit Health and Dental Benefits - Dental benefits at a glance]."
+            "\n\n### 📄 Reference Documents\n"
+            "- [BC Bargaining Unit Health and Dental Benefits](/public/docs/BC_Bargaining_Unit_Health_and_Dental_Benefits.md)"
+        ),
     }
 
 
@@ -720,6 +729,17 @@ def build_break_it_cases() -> list[BreakItCase]:
             ),
             expected_failure_code="leaked_think_tag",
         ),
+        BreakItCase(
+            name="unsolicited_grievance_forms_on_dental_lookup",
+            prompt_id="s08_dental_benefits_coverage",
+            response=(
+                "Dental coverage includes Basic services at 100%, Major services at 65%, and Orthodontic services "
+                "at 55% with a $3,500 lifetime maximum [BC Bargaining Unit Health and Dental Benefits].\n\n"
+                "### Filing a Grievance\n"
+                "- [Grievance - 0 - Instructions](/public/docs/forms/Grievance_-_0_-_Instructions.pdf)"
+            ),
+            expected_failure_code="forbidden_fact_present",
+        ),
     ]
 
 
@@ -765,45 +785,57 @@ def check_space_health(base_url: str, timeout_seconds: int = 30, attempts: int =
     raise RuntimeError(f"Pre-flight /api/health check failed at {health_url}: {last_exc}")
 
 
-_EXTRACT_ASSISTANT_BUBBLE_JS = """([beforeTexts, userQuery]) => {
+_CLONE_MESSAGE_TEXT_JS = """(el) => {
+    const clone = el.cloneNode(true);
+    clone.querySelectorAll('button, [class*="actions"], [role="status"]').forEach((n) => n.remove());
+    clone.querySelectorAll('a[href]').forEach((a) => {
+        const href = (a.getAttribute('href') || '').trim();
+        const label = (a.innerText || a.textContent || '').trim();
+        if (href && label && !href.startsWith('#') && !label.includes('](')) {
+            a.textContent = `[${label}](${href})`;
+        }
+    });
+    return (clone.innerText || clone.textContent || '').trim();
+}"""
+
+
+_EXTRACT_ASSISTANT_BUBBLE_JS = f"""([beforeTexts, userQuery]) => {{
+    const extractText = {_CLONE_MESSAGE_TEXT_JS};
     const candidates = document.querySelectorAll(
         '.message, [class*="message"]:not(.message-list):not([class*="actions"]):not(#message-composer)'
     );
     const matches = [];
-    for (const el of candidates) {
+    for (const el of candidates) {{
         if (el.closest('#message-composer')) continue;
         if (el.querySelector('.message')) continue;
-        const clone = el.cloneNode(true);
-        clone.querySelectorAll('button, [class*="actions"], [role="status"]').forEach((n) => n.remove());
-        const text = (clone.innerText || clone.textContent || '').trim();
+        const text = extractText(el);
         if (!text || text === userQuery) continue;
         matches.push(text);
-    }
+    }}
     if (!matches.length) return '';
-    for (let i = matches.length - 1; i >= 0; i--) {
-        if (!beforeTexts.includes(matches[i])) {
+    for (let i = matches.length - 1; i >= 0; i--) {{
+        if (!beforeTexts.includes(matches[i])) {{
             return matches[i];
-        }
-    }
+        }}
+    }}
     return matches.length > beforeTexts.length ? matches[matches.length - 1] : '';
-}"""
+}}"""
 
 
-_SNAPSHOT_BUBBLES_JS = """() => {
+_SNAPSHOT_BUBBLES_JS = f"""() => {{
+    const extractText = {_CLONE_MESSAGE_TEXT_JS};
     const candidates = document.querySelectorAll(
         '.message, [class*="message"]:not(.message-list):not([class*="actions"]):not(#message-composer)'
     );
     const out = [];
-    for (const el of candidates) {
+    for (const el of candidates) {{
         if (el.closest('#message-composer')) continue;
         if (el.querySelector('.message')) continue;
-        const clone = el.cloneNode(true);
-        clone.querySelectorAll('button, [class*="actions"], [role="status"]').forEach((n) => n.remove());
-        const text = (clone.innerText || clone.textContent || '').trim();
+        const text = extractText(el);
         if (text) out.push(text);
-    }
+    }}
     return out;
-}"""
+}}"""
 
 
 def query_chainlit_ui(
