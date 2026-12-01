@@ -657,6 +657,14 @@ def build_synthetic_passing_responses() -> dict[str, str]:
             "\n\n### 📄 Reference Documents\n"
             "- [BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)"
         ),
+        "s08_dental_benefits_coverage": (
+            "Under the bargaining unit dental plan, Basic services (such as cleaning, polishing, and topical fluoride) "
+            "are reimbursed at 100%, Major services (such as crowns, bridges, and dentures) at 65%, and Orthodontic "
+            "services at 55% up to a $3,500 lifetime maximum per covered person "
+            "[BC Bargaining Unit Health and Dental Benefits - Dental benefits at a glance]."
+            "\n\n### 📄 Reference Documents\n"
+            "- [BC Bargaining Unit Health and Dental Benefits](/public/docs/BC_Bargaining_Unit_Health_and_Dental_Benefits.md)"
+        ),
     }
 
 
@@ -719,6 +727,17 @@ def build_break_it_cases() -> list[BreakItCase]:
                 "arbitrary, discriminatory or in bad faith [BC Labour Relations Code, Section 12]."
             ),
             expected_failure_code="leaked_think_tag",
+        ),
+        BreakItCase(
+            name="unsolicited_grievance_forms_on_dental_lookup",
+            prompt_id="s08_dental_benefits_coverage",
+            response=(
+                "Dental coverage includes Basic services at 100%, Major services at 65%, and Orthodontic services "
+                "at 55% with a $3,500 lifetime maximum [BC Bargaining Unit Health and Dental Benefits].\n\n"
+                "### Filing a Grievance\n"
+                "- [Grievance - 0 - Instructions](/public/docs/forms/Grievance_-_0_-_Instructions.pdf)"
+            ),
+            expected_failure_code="forbidden_fact_present",
         ),
     ]
 

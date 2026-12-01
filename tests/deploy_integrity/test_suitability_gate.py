@@ -351,6 +351,29 @@ def test_failure_diagnostics_include_citations_excerpt_and_raw_response():
             "The guide does not mention a waiting period. Lump-sum critical illness insurance pays CAD 50,000 on diagnosis [BC Bargaining Unit Benefits Overview].",
             "failed_abstention",
         ),
+        (
+            "s08_dental_benefits_coverage",
+            (
+                "Basic services are 100%, Major services are 65%, and Orthodontic services are 55% up to $3,500 "
+                "[BC Bargaining Unit Health and Dental Benefits].\n\n"
+                "- [Grievance - 0 - Instructions](/public/docs/forms/Grievance_-_0_-_Instructions.pdf)"
+            ),
+            "forbidden_fact_present",
+        ),
+        (
+            "s08_dental_benefits_coverage",
+            (
+                "Basic services are 100%, Major services are 65%, and Orthodontic services are 55% up to $3,500 "
+                "[BC Bargaining Unit Health and Dental Benefits].\n\n"
+                "### Filing a Grievance\nContact your steward."
+            ),
+            "forbidden_fact_present",
+        ),
+        (
+            "s08_dental_benefits_coverage",
+            "Basic services are 100%, Major services are 65%, and Orthodontic services are 55% [BC Bargaining Unit Health and Dental Benefits].",
+            "missing_factual_anchor",
+        ),
     ],
 )
 def test_evaluate_response_fails_closed_on_bad_outputs(prompt_id, bad_response, expected_code):

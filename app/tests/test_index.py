@@ -308,3 +308,77 @@ def test_search_index_batch_per_query_top_ks_and_empty_inputs(monkeypatch):
     assert [len(r) for r in batch_res] == [2, 1]
     assert batch_res[0][0] == chunks[1]
     assert batch_res[1][0] == chunks[3]
+
+
+def test_bm25_search_filters_conversational_stopwords():
+    """Conversational stopwords must not outrank domain terms in BM25 search."""
+    texts = [
+        "what are my social media guidelines when i post online",
+        "what are my work hours",
+        "dental benefits coverage table",
+        "general collective agreement provisions",
+        "unrelated policy document",
+    ]
+    bm25 = indexing._BM25Index(texts)
+    # Without stopword filtering, high-IDF 'social'/'media' filler shares 'what'/'are'/'my'
+    # and can compete; with stopword filtering, only 'dental' and 'benefits' match doc 2.
+    hits = bm25.search("What are my dental benefits?", top_k=5)
+    assert hits == [2]
+
+
+def test_bm25_search_preserves_section_marker_and_stopword_fallback():
+    """Stopword filtering must preserve 's' in 's. 21' and fall back when all tokens are stopwords."""
+    texts = [
+        "employer general duties under s. 21 of the Act",
+        "section 210 unrelated reference",
+        "what is it about",
+    ]
+    bm25 = indexing._BM25Index(texts)
+    # 's' is preserved so 's. 21' matches doc 0 specifically
+    assert bm25.search("What does s. 21 require?", top_k=2)[0] == 0
+    # Query consisting solely of stopwords falls back to unfiltered tokens instead of returning []
+    assert bm25.search("what is it", top_k=2) == [2]
+
+
+def test_search_index_distant_tier1_does_not_beat_rank1_tier3(monkeypatch):
+    """A Tier 1 chunk ranked #4-#31 in FAISS must not beat a #1 Tier 3 benefits/statutory chunk."""
+    chunks = [
+        {
+            "text": "dental coverage summary",
+            "source": "BC Bargaining Unit Health and Dental Benefits",
+            "path": "03_resources/BC_Bargaining_Unit_Health_and_Dental_Benefits.md",
+            "chunk_index": 0,
+        }
+    ]
+    for i in range(1, 31):
+        is_tier2 = i in (1, 2)
+        chunks.append(
+            {
+                "text": f"unrelated clause {i}",
+                "source": "Nexus Test and Off-Duty Conduct" if is_tier2 else "BCGEU 20th Main Agreement",
+                "path": (
+                    "04_jurisprudence/Nexus_Test_and_Off-Duty_Conduct.md"
+                    if is_tier2
+                    else "01_primary/BCGEU_20th_Main_Agreement.md"
+                ),
+                "chunk_index": i,
+            }
+        )
+
+    q = np.zeros((1, indexing.EMBED_DIM), dtype=np.float32)
+    q[0, 0] = 1.0
+
+    vecs = np.zeros((len(chunks), indexing.EMBED_DIM), dtype=np.float32)
+    # Chunk 0 (Tier 3) is closest to query; chunks 1..30 descend in cosine similarity.
+    for idx in range(len(chunks)):
+        sim = 0.98 - idx * 0.01
+        vecs[idx, 0] = sim
+        vecs[idx, 1] = np.sqrt(1.0 - sim**2)
+
+    monkeypatch.setattr(indexing, "embed_texts", _make_embed_fn(vecs))
+    index = indexing.build_index(chunks)
+    monkeypatch.setattr(indexing, "embed_texts", lambda _texts: q.copy())
+
+    results = indexing.search_index(index, chunks, "xyzzy", top_k=5)
+    assert results[0] == chunks[0]
+

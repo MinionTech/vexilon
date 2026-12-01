@@ -288,3 +288,21 @@ def test_compute_retry_delay(monkeypatch):
     # Test default exponential delay without Retry-After
     d0 = app.compute_retry_delay(attempt=0, exc=None)
     assert 0.0 < d0 <= app.LLM_RETRY_MAX_DELAY
+
+
+def test_lookup_persona_suppresses_unsolicited_grievance_forms():
+    """Lookup prompt must forbid unsolicited grievance advice/links while preserving explicit form links."""
+    from services.llm import get_persona_prompt
+
+    prompt = get_persona_prompt("Lookup")
+    assert "Facilitate the filing process" not in prompt
+    assert "Do NOT suggest filing a grievance" in prompt
+    assert "ONLY when the user explicitly asks" in prompt
+    for form_name in (
+        "/public/docs/forms/Grievance_-_0_-_Instructions.pdf",
+        "/public/docs/forms/Grievance_-_A_-_Grievor_Case.pdf",
+        "/public/docs/forms/Grievance_-_B_-_Notify_Designates.pdf",
+        "/public/docs/forms/Grievance_-_C_-_Steward_Case.pdf",
+    ):
+        assert form_name in prompt
+

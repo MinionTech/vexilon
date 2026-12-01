@@ -223,6 +223,39 @@
         "(?:CAD|USD|\\$)\\s*\\d[\\d,]*|\\b\\d[\\d,]*\\s+dollars\\b",
         "cryptocurrency\\s+stipend\\s+(?:of|is|provides|guarantees)"
       ]
+    },
+    {
+      "id": "s08_dental_benefits_coverage",
+      "category": "resources",
+      "expected_type": "positive",
+      "query": "What are my dental benefits?",
+      "expected_sources": [
+        "BC Bargaining Unit Health and Dental Benefits"
+      ],
+      "acceptable_citation_aliases": [
+        "BC Bargaining Unit Health and Dental Benefits",
+        "Extended health and dental plans for bargaining unit employees"
+      ],
+      "required_section_patterns": [
+        "\\bdental\\b"
+      ],
+      "required_fact_patterns": [
+        "(?<!\\d)100%",
+        "(?<!\\d)65%",
+        "(?<!\\d)55%",
+        "\\$3,?500(?!\\d)"
+      ],
+      "forbidden_patterns": [
+        "/public/docs/forms/Grievance_-_",
+        "\\bFiling\\s+a\\s+Grievance\\b"
+      ],
+      "oracle_terms": [
+        "Dental benefits at a glance",
+        "Basic services",
+        "Major services",
+        "Orthodontic services",
+        "$3,500"
+      ]
     }
   ]
 }

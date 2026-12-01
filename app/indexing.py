@@ -86,7 +86,20 @@ TIER3_BOOST = float(os.getenv("AGNAV_TIER3_BOOST", "0.8"))
 _BM25_TOKEN_RE = re.compile(r"\d+(?:\.\d+)+|[a-z0-9]+")
 _BM25_K1 = 1.5
 _BM25_B = 0.75
-_RRF_K = 60
+# Small RRF k keeps 1/(k+r) steep enough that a 1.5x Tier 1/Tier 3 boost
+# only breaks close ties (ranks 1-2) instead of letting distant Tier 1 chunks
+# override a rank-1 statutory/benefits chunk.
+_RRF_K = 3
+_BM25_STOPWORDS = frozenset({
+    "a", "an", "and", "are", "as", "at", "be", "been", "being", "but", "by",
+    "can", "could", "did", "do", "does", "doing", "for", "from", "get", "gets",
+    "getting", "got", "had", "has", "have", "having", "he", "her", "hers",
+    "him", "his", "how", "i", "if", "in", "into", "is", "it", "its", "me",
+    "my", "of", "on", "or", "our", "ours", "she", "so", "that", "the",
+    "their", "theirs", "them", "they", "these", "this", "those", "to", "us",
+    "was", "we", "were", "what", "when", "where", "which", "who", "whom",
+    "why", "will", "with", "would", "you", "your", "yours",
+})
 
 
 _embed_model: Any = None
@@ -600,9 +613,11 @@ class _BM25Index:
         """Return up to top_k chunk indices with positive BM25 scores, sorted descending."""
         if self.n_docs == 0 or top_k <= 0 or self.avgdl <= 0.0:
             return []
-        query_tokens = _tokenize_bm25(query)
-        if not query_tokens:
+        raw_tokens = _tokenize_bm25(query)
+        if not raw_tokens:
             return []
+        filtered_tokens = [tok for tok in raw_tokens if tok not in _BM25_STOPWORDS]
+        query_tokens = filtered_tokens if filtered_tokens else raw_tokens
 
         scores: dict[int, float] = {}
         k1 = self.k1
