@@ -291,18 +291,27 @@ def test_compute_retry_delay(monkeypatch):
 
 
 def test_lookup_persona_suppresses_unsolicited_grievance_forms():
-    """Lookup prompt must forbid unsolicited grievance advice/links while preserving explicit form links."""
+    """Lookup and Grieve prompts must align request categories without conflicting with Grieve mode."""
     from services.llm import get_persona_prompt
 
-    prompt = get_persona_prompt("Lookup")
-    assert "Facilitate the filing process" not in prompt
-    assert "Do NOT suggest filing a grievance" in prompt
-    assert "ONLY when the user explicitly asks" in prompt
+    expected_clause = (
+        "ONLY when the user explicitly asks about filing a grievance, grievance forms, "
+        "or challenging an employer denial or contract violation"
+    )
+    lookup_prompt = get_persona_prompt("Lookup")
+    assert "Facilitate the filing process" not in lookup_prompt
+    assert "grievance documentation" not in lookup_prompt
+    assert "In Lookup mode, do NOT suggest filing a grievance" in lookup_prompt
+    assert lookup_prompt.count(expected_clause) == 3
     for form_name in (
         "/public/docs/forms/Grievance_-_0_-_Instructions.pdf",
         "/public/docs/forms/Grievance_-_A_-_Grievor_Case.pdf",
         "/public/docs/forms/Grievance_-_B_-_Notify_Designates.pdf",
         "/public/docs/forms/Grievance_-_C_-_Steward_Case.pdf",
     ):
-        assert form_name in prompt
+        assert form_name in lookup_prompt
+
+    grieve_prompt = get_persona_prompt("Grieve")
+    assert "suggest a strategic grievance path" in grieve_prompt
+    assert "In Lookup mode, do NOT suggest filing a grievance" in grieve_prompt
 

@@ -165,6 +165,26 @@ def test_chunk_header_citations_and_subsection_locators_pass():
     assert form_cits == [("BCGEU Grievance Form Guide", "1. Instructions to Stewards (Part 0)")]
 
 
+def test_s08_live_gold_response_and_link_preservation():
+    corpus = gate.load_corpus_metadata(REPO_ROOT / "app" / "data")
+    suite = gate.load_prompt_suite(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json")
+    spec = next(p for p in suite["prompts"] if p["id"] == "s08_dental_benefits_coverage")
+
+    live_gold = (
+        "Your dental plan covers:\n"
+        "- **Basic Services (100% coverage):** Cleaning, polishing, and topical fluoride.\n"
+        "- **Major Services (65% coverage):** Crowns, bridges, and dentures.\n"
+        "- **Orthodontic Services (55% coverage):** Lifetime maximum is $3,500 per covered person "
+        "[BC Bargaining Unit Health and Dental Benefits - Dental benefits at a glance]."
+        "\n\n### 📄 Reference Documents\n"
+        "- [BC Bargaining Unit Health and Dental Benefits](/public/docs/BC_Bargaining_Unit_Health_and_Dental_Benefits.md)"
+    )
+    res = gate.evaluate_response(spec, live_gold, corpus=corpus)
+    assert res.passed, res.failures
+    assert "getAttribute('href')" in gate._EXTRACT_ASSISTANT_BUBBLE_JS
+    assert "[${label}](${href})" in gate._EXTRACT_ASSISTANT_BUBBLE_JS
+
+
 def test_failure_diagnostics_include_citations_excerpt_and_raw_response():
     corpus = gate.load_corpus_metadata(REPO_ROOT / "app" / "data")
     suite = gate.load_prompt_suite(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json")
@@ -373,6 +393,43 @@ def test_failure_diagnostics_include_citations_excerpt_and_raw_response():
             "s08_dental_benefits_coverage",
             "Basic services are 100%, Major services are 65%, and Orthodontic services are 55% [BC Bargaining Unit Health and Dental Benefits].",
             "missing_factual_anchor",
+        ),
+        (
+            "s08_dental_benefits_coverage",
+            (
+                "Basic services are 55%, Major services are 100%, and Orthodontic services are 65% up to $3,500 "
+                "[BC Bargaining Unit Health and Dental Benefits]."
+            ),
+            "missing_factual_anchor",
+        ),
+        (
+            "s08_dental_benefits_coverage",
+            (
+                "Basic services are 100%, Major services are 65%, and Orthodontic services are 55% up to $3,500 "
+                "[BC Bargaining Unit Health and Dental Benefits].\n\n"
+                "You can review Grievance - A - Grievor Case for more details."
+            ),
+            "forbidden_fact_present",
+        ),
+        (
+            "s08_dental_benefits_coverage",
+            (
+                "Basic services are 100%, Major services are 65%, and Orthodontic services are 55% up to $3,500 "
+                "[BC Bargaining Unit Health and Dental Benefits].\n\n"
+                "- [Download form](/public/docs/forms/Grievance_-_B_-_Notify_Designates.pdf)"
+            ),
+            "forbidden_fact_present",
+        ),
+        (
+            "s08_dental_benefits_coverage",
+            (
+                "Basic services are 100%, Major services are 65%, and Orthodontic services are 55% up to $3,500 "
+                "[BC Bargaining Unit Health and Dental Benefits].\n\n"
+                "### 📄 Reference Documents\n"
+                "- [BC Bargaining Unit Health and Dental Benefits](/public/docs/BC_Bargaining_Unit_Health_and_Dental_Benefits.md)\n"
+                "- [Grievance - A - Grievor Case](/public/docs/forms/Grievance_-_A_-_Grievor_Case.pdf)"
+            ),
+            "forbidden_fact_present",
         ),
     ],
 )
