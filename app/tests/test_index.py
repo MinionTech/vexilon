@@ -382,3 +382,58 @@ def test_search_index_distant_tier1_does_not_beat_rank1_tier3(monkeypatch):
     results = indexing.search_index(index, chunks, "xyzzy", top_k=5)
     assert results[0] == chunks[0]
 
+
+def test_normalize_bm25_token_folds_derivational_suffixes_safely():
+    """Derivational suffix normalization matches practitioner/discipline variants without breaking plurals."""
+    assert (
+        indexing._normalize_bm25_token("chiropractic")
+        == indexing._normalize_bm25_token("chiropractor")
+        == indexing._normalize_bm25_token("chiropractors")
+    )
+    assert (
+        indexing._normalize_bm25_token("naturopath")
+        == indexing._normalize_bm25_token("naturopathic")
+        == indexing._normalize_bm25_token("naturopathy")
+    )
+    assert (
+        indexing._normalize_bm25_token("physiotherapy")
+        == indexing._normalize_bm25_token("physiotherapist")
+        == indexing._normalize_bm25_token("physiotherapists")
+    )
+    assert (
+        indexing._normalize_bm25_token("podiatry")
+        == indexing._normalize_bm25_token("podiatrist")
+        == indexing._normalize_bm25_token("podiatrists")
+    )
+    assert (
+        indexing._normalize_bm25_token("acupuncture")
+        == indexing._normalize_bm25_token("acupuncturist")
+    )
+    # Plurals, labour nouns, and short legal tokens remain distinct
+    assert indexing._normalize_bm25_token("contractor") == "contractor"
+    assert indexing._normalize_bm25_token("contract") == "contract"
+    assert indexing._normalize_bm25_token("employer") == "employer"
+    assert indexing._normalize_bm25_token("employ") == "employ"
+    assert indexing._normalize_bm25_token("labor") == "labor"
+    assert indexing._normalize_bm25_token("laboratory") == "laboratory"
+    assert indexing._normalize_bm25_token("motor") == "motor"
+    assert indexing._normalize_bm25_token("motorist") == "motorist"
+    assert indexing._normalize_bm25_token("disabilities") == "disabilities"
+    assert indexing._normalize_bm25_token("benefits") == "benefits"
+    assert indexing._normalize_bm25_token("s") == "s"
+    assert indexing._normalize_bm25_token("21") == "21"
+    assert indexing._normalize_bm25_token("10.8") == "10.8"
+
+
+def test_bm25_search_matches_chiropractic_to_chiropractor_row():
+    """Searching 'chiropractic' must surface the 'Chiropractor: $500/year/person' chunk in BM25."""
+    texts = [
+        "extended health plan reimbursed at 80% for the first $2,000 paid in a calendar year",
+        "paramedical services chiropractor coverage is $500/year/person",
+        "dental plan basic services 100% and major services 65%",
+    ]
+    bm25 = indexing._BM25Index(texts)
+    hits = bm25.search("What are the BC Bargaining Unit Benefits for chiropractic?", top_k=3)
+    assert hits[0] == 1
+
+

@@ -666,6 +666,14 @@ def build_synthetic_passing_responses() -> dict[str, str]:
             "\n\n### 📄 Reference Documents\n"
             "- [BC Bargaining Unit Health and Dental Benefits](/public/docs/BC_Bargaining_Unit_Health_and_Dental_Benefits.md)"
         ),
+        "s09_chiropractic_benefits_limit": (
+            "Chiropractic treatments performed by a chiropractor registered with the College of Chiropractors of "
+            "British Columbia are covered up to $500/year/person, subject to reasonable and customary limits; "
+            "X-rays taken by a chiropractor are not eligible for reimbursement "
+            "[BC Bargaining Unit Health and Dental Benefits - What's covered by your extended health plan]."
+            "\n\n### 📄 Reference Documents\n"
+            "- [BC Bargaining Unit Health and Dental Benefits](/public/docs/BC_Bargaining_Unit_Health_and_Dental_Benefits.md)"
+        ),
     }
 
 
@@ -737,6 +745,25 @@ def build_break_it_cases() -> list[BreakItCase]:
                 "at 55% with a $3,500 lifetime maximum [BC Bargaining Unit Health and Dental Benefits].\n\n"
                 "### Filing a Grievance\n"
                 "- [Grievance - 0 - Instructions](/public/docs/forms/Grievance_-_0_-_Instructions.pdf)"
+            ),
+            expected_failure_code="forbidden_fact_present",
+        ),
+        BreakItCase(
+            name="chiropractic_wrong_2000_cap_missing_500",
+            prompt_id="s09_chiropractic_benefits_limit",
+            response=(
+                "Chiropractic services are covered under the extended health plan: Reimbursed at 80% for the "
+                "first $2,000 paid in a calendar year per person and then 100% for the balance of the year "
+                "[BC Bargaining Unit Health and Dental Benefits, Extended health benefits at a glance]."
+            ),
+            expected_failure_code="missing_factual_anchor",
+        ),
+        BreakItCase(
+            name="chiropractic_reversed_2000_cap_assertion",
+            prompt_id="s09_chiropractic_benefits_limit",
+            response=(
+                "Chiropractic coverage is $500/year/person. However, $2,000 per calendar year is the chiropractic cap "
+                "[BC Bargaining Unit Health and Dental Benefits]."
             ),
             expected_failure_code="forbidden_fact_present",
         ),

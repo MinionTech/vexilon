@@ -578,6 +578,37 @@ def _tokenize_bm25(text: str) -> list[str]:
     return _BM25_TOKEN_RE.findall(text.lower())
 
 
+_BM25_SYNONYM_STEMS: dict[str, str] = {
+    "chiropractic": "chiropract",
+    "chiropractor": "chiropract",
+    "chiropractors": "chiropract",
+    "naturopathic": "naturopath",
+    "naturopathy": "naturopath",
+    "naturopaths": "naturopath",
+    "naturopath": "naturopath",
+    "physiotherapy": "physiotherap",
+    "physiotherapist": "physiotherap",
+    "physiotherapists": "physiotherap",
+    "podiatry": "podiatr",
+    "podiatrist": "podiatr",
+    "podiatrists": "podiatr",
+    "acupuncture": "acupunctur",
+    "acupuncturist": "acupunctur",
+    "acupuncturists": "acupunctur",
+    "psychology": "psycholog",
+    "psychological": "psycholog",
+    "psychologist": "psycholog",
+    "psychologists": "psycholog",
+    "orthotic": "orthot",
+    "orthotics": "orthot",
+}
+
+
+def _normalize_bm25_token(token: str) -> str:
+    """Fold verified health/paramedical discipline-to-practitioner terms for BM25 without merging labour nouns."""
+    return _BM25_SYNONYM_STEMS.get(token, token)
+
+
 class _BM25Index:
     """Minimal in-memory Okapi BM25 index over chunk texts."""
 
@@ -595,7 +626,7 @@ class _BM25Index:
 
         total_len = 0
         for doc_idx, text in enumerate(texts):
-            tokens = _tokenize_bm25(text)
+            tokens = [_normalize_bm25_token(tok) for tok in _tokenize_bm25(text)]
             self.doc_lens.append(len(tokens))
             total_len += len(tokens)
             counts: dict[str, int] = {}
@@ -617,7 +648,8 @@ class _BM25Index:
         if not raw_tokens:
             return []
         filtered_tokens = [tok for tok in raw_tokens if tok not in _BM25_STOPWORDS]
-        query_tokens = filtered_tokens if filtered_tokens else raw_tokens
+        selected_tokens = filtered_tokens if filtered_tokens else raw_tokens
+        query_tokens = [_normalize_bm25_token(tok) for tok in selected_tokens]
 
         scores: dict[int, float] = {}
         k1 = self.k1

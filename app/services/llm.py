@@ -2431,6 +2431,36 @@ async def clear_active_status_steps() -> None:
             logger.error(f"[chat] Failed to remove step: {e}")
     cl.user_session.set("steps_to_remove", [])
 
+_CONDENSE_REFERENCE_SECTION_RE = re.compile(
+    r"\n*###\s*(?:📄\s*)?Reference Documents[\s\S]*$",
+    re.IGNORECASE,
+)
+_CONDENSE_BRACKET_SPAN_RE = re.compile(r"\s*\[([^\]\n]{4,160})\](?!\()")
+_CONDENSE_DOC_LINK_RE = re.compile(r"(\s*)\[([^\]]+)\]\(/public/docs/[^)]+\)")
+_CONDENSE_MARKDOWN_LINK_RE = re.compile(r"\[([^\]]+)\]\([^)]+\)")
+_CONDENSE_CITATION_PREFIXES = ("BC ", "BCGEU ", "Gov BC ", "Nexus Test")
+_CONDENSE_ASSISTANT_MAX_CHARS = 1200
+
+
+def _is_condense_citation_label(label: str) -> bool:
+    inner = label.strip()
+    if "," in inner or " - " in inner or inner.startswith(_CONDENSE_CITATION_PREFIXES):
+        return True
+    return any(chunk.get("source") == inner for chunk in (_get_active_chunks() or ()))
+
+
+def _strip_condense_citation_match(match: re.Match[str]) -> str:
+    if _is_condense_citation_label(match.group(1)):
+        return ""
+    return match.group(0)
+
+
+def _strip_condense_doc_link_match(match: re.Match[str]) -> str:
+    if _is_condense_citation_label(match.group(2)):
+        return ""
+    return f"{match.group(1)}{match.group(2)}"
+
+
 def _format_history(history: list[dict]) -> str:
     """Format conversation history list into a standardized string for LLM prompts."""
     history_text = ""
@@ -2442,13 +2472,46 @@ def _format_history(history: list[dict]) -> str:
         history_text += f"{role}: {content}\n"
     return history_text
 
+
+def _format_history_for_condense(history: list[dict]) -> str:
+    """Format recent turns for query condensation, stripping citations and Reference Documents."""
+    lines: list[str] = []
+    for turn in history[-5:]:
+        raw_role = (turn["role"] if isinstance(turn, dict) else turn.role).strip()
+        role = raw_role.capitalize()
+        content = turn["content"] if isinstance(turn, dict) else turn.content
+        if isinstance(content, list):
+            content = "".join([p.get("text", "") if isinstance(p, dict) else str(p) for p in content])
+        content_str = str(content or "")
+        if raw_role.lower() == "assistant":
+            cleaned = _CONDENSE_REFERENCE_SECTION_RE.sub("", content_str)
+            cleaned = _CONDENSE_BRACKET_SPAN_RE.sub(_strip_condense_citation_match, cleaned)
+            cleaned = _CONDENSE_DOC_LINK_RE.sub(_strip_condense_doc_link_match, cleaned)
+            cleaned = _CONDENSE_MARKDOWN_LINK_RE.sub(r"\1", cleaned)
+            cleaned = " ".join(cleaned.split())
+            if len(cleaned) > _CONDENSE_ASSISTANT_MAX_CHARS:
+                head_len = _CONDENSE_ASSISTANT_MAX_CHARS // 2
+                tail_len = _CONDENSE_ASSISTANT_MAX_CHARS - head_len - 5
+                cleaned = f"{cleaned[:head_len]} ... {cleaned[-tail_len:]}"
+            content_str = cleaned
+        lines.append(f"{role}: {content_str}")
+    return "\n".join(lines) + ("\n" if lines else "")
+
+
 async def condense_query(message: str, history: list[dict]) -> str:
     """Turn the conversation history and new message into a standalone search query."""
     if not history:
         return message
 
-    history_text = _format_history(history)
-    prompt = f"CONVERSATION HISTORY:\n{history_text}\nUSER MESSAGE: {message}\n\nTask: Condense into a standalone search query."
+    history_text = _format_history_for_condense(history)
+    prompt = (
+        f"CONVERSATION HISTORY:\n{history_text}\n"
+        f"USER MESSAGE: {message}\n\n"
+        "Task: Rewrite the USER MESSAGE as a concise standalone search query. "
+        "Keep only the user's current topic and necessary context from prior turns. "
+        "Do not copy document titles, reference document lists, or unrelated details from prior answers. "
+        "Return only the search query."
+    )
     try:
         resp_text = await unified_chat_create(
             model=CONDENSE_MODEL,
