@@ -236,6 +236,14 @@ def test_s09_chiropractic_benefits_response_variants():
             "* **Annual Limit:** > \"Coverage is $500/year/person.\" "
             "[BC Bargaining Unit Health and Dental Benefits, WHAT'S COVERED BY YOUR EXTENDED HEALTH PLAN]"
         ),
+        (
+            "Chiropractic coverage is $500/year/person, with a separate annual entitlement for each covered family member "
+            "[BC Bargaining Unit Health and Dental Benefits]."
+        ),
+        (
+            "Chiropractic coverage is $500/year/person, and it is not a shared family cap "
+            "[BC Bargaining Unit Health and Dental Benefits]."
+        ),
     ]
     for variant in valid_variants:
         res = gate.evaluate_response(spec, variant, corpus=corpus)
@@ -579,6 +587,31 @@ def test_failure_diagnostics_include_citations_excerpt_and_raw_response():
                 "[BC Bargaining Unit Health and Dental Benefits]."
             ),
             "forbidden_fact_present",
+        ),
+        (
+            "s09_chiropractic_benefits_limit",
+            (
+                "Chiropractic benefits:\n"
+                "$500/year\n"
+                "Shared across the entire family [BC Bargaining Unit Health and Dental Benefits]."
+            ),
+            "forbidden_fact_present",
+        ),
+        (
+            "s09_chiropractic_benefits_limit",
+            (
+                "Chiropractic benefits:\n"
+                "Physical therapy: $500/year/person [BC Bargaining Unit Health and Dental Benefits]."
+            ),
+            "missing_factual_anchor",
+        ),
+        (
+            "s09_chiropractic_benefits_limit",
+            (
+                "Chiropractic services are not covered\n"
+                "The annual allowance is $500/year/person [BC Bargaining Unit Health and Dental Benefits]."
+            ),
+            "missing_factual_anchor",
         ),
         (
             "s09_chiropractic_benefits_limit",
