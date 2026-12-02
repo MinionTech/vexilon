@@ -259,6 +259,38 @@
         "Orthodontic services",
         "$3,500"
       ]
+    },
+    {
+      "id": "s09_chiropractic_benefits_limit",
+      "category": "resources",
+      "expected_type": "positive",
+      "query": "What are my chiropractic benefits?",
+      "expected_sources": [
+        "BC Bargaining Unit Health and Dental Benefits"
+      ],
+      "acceptable_citation_aliases": [
+        "BC Bargaining Unit Health and Dental Benefits",
+        "Extended health and dental plans for bargaining unit employees"
+      ],
+      "required_section_patterns": [
+        "\\bchiropract(?:ic|or)\\b"
+      ],
+      "required_fact_patterns": [
+        "(?:\\$500(?:\\.00)?(?!\\d)(?:(?!\\$2,?000|[.!?\\n]).){0,50}(?:/\\s*year|\\bper\\s+(?:calendar\\s+)?year\\b|\\bannual(?:ly)?\\b)|(?:\\bannual(?:\\s+(?:limit|maximum|cap))?\\b|\\bper\\s+(?:calendar\\s+)?year\\b)(?:(?!\\$2,?000|[.!?\\n]).){0,50}\\$500(?:\\.00)?(?!\\d))"
+      ],
+      "forbidden_patterns": [
+        "/public/docs/forms/Grievance_-_",
+        "Grievance\\s*-\\s*(?:0\\s*-\\s*Instructions|A\\s*-\\s*Grievor\\s*Case|B\\s*-\\s*Notify\\s*Designates|C\\s*-\\s*Steward\\s*Case)",
+        "\\bFiling\\s+a\\s+Grievance\\b",
+        "\\b(?:file|submit|pursue|start|initiate)\\s+(?:a\\s+)?grievance\\b",
+        "\\bgrounds\\s+for\\s+a\\s+grievance\\b",
+        "\\bchiropract(?:ic|or)s?(?:(?![.!?\\n]).){0,80}(?:\\b(?:cap|limit|maximum|max)\\b(?:(?![.!?\\n]).){0,30}\\$2,?000(?:\\.00)?(?!\\d)|\\$2,?000(?:\\.00)?(?!\\d)(?:(?![.!?\\n]).){0,20}(?:/\\s*year|\\bper\\s+(?:calendar\\s+)?year\\b|\\bannual|\\bcap\\b|\\blimit\\b|\\bmaximum\\b))"
+      ],
+      "oracle_terms": [
+        "Chiropractor",
+        "Chiropractic treatments",
+        "$500/year/person"
+      ]
     }
   ]
 }

@@ -69,3 +69,48 @@ async def test_condense_query_handles_api_failure_gracefully():
             condensed = await app.condense_query(message, history)
             
     assert condensed == message
+
+
+@pytest.mark.asyncio
+async def test_condense_query_strips_citations_and_reference_documents():
+    """Assistant citations and Reference Documents footers must not leak into condensation history."""
+    history = [
+        {"role": "user", "content": "What are my dental benefits?"},
+        {
+            "role": "assistant",
+            "content": (
+                "Basic services are 100% [BC Bargaining Unit Health and Dental Benefits, DENTAL BENEFITS AT A GLANCE]. "
+                "Submit via [My Canada Life at Work](https://my.canadalife.com/sign-in). "
+                + ("Details about annual claims. " * 20)
+                + "\n\n### 📄 Reference Documents\n"
+                "- [BC Bargaining Unit Health and Dental Benefits](/public/docs/BC_Bargaining_Unit_Health_and_Dental_Benefits.md)\n"
+                "- [BC Bargaining Unit Benefits Overview](/public/docs/BC_Bargaining_Unit_Benefits_Overview.md)\n"
+                "- [BC Bargaining Unit Benefits Glossary](/public/docs/BC_Bargaining_Unit_Benefits_Glossary.md)"
+            ),
+        },
+    ]
+    message = "What about chiropractic?"
+
+    mock_client = MagicMock()
+    mock_completion = MagicMock()
+    mock_completion.choices = [MagicMock(message=MagicMock(content="What are my chiropractic benefits?"))]
+    mock_client.chat.completions.create = AsyncMock(return_value=mock_completion)
+
+    with patch("main.get_llm_client", return_value=mock_client):
+        with patch("main.get_embed_model"):
+            condensed = await app.condense_query(message, history)
+
+    assert condensed == "What are my chiropractic benefits?"
+    args, kwargs = mock_client.chat.completions.create.call_args
+    prompt = kwargs["messages"][0]["content"]
+    assert "User: What are my dental benefits?" in prompt
+    assert "Reference Documents" not in prompt
+    assert "DENTAL BENEFITS AT A GLANCE" not in prompt
+    assert "/public/docs/" not in prompt
+    assert "https://my.canadalife.com/sign-in" not in prompt
+    assert "My Canada Life at Work" in prompt
+    assert "Do not copy document titles" in prompt
+    assistant_line = next(line for line in prompt.splitlines() if line.startswith("Assistant: "))
+    assert assistant_line.endswith("...")
+    assert len(assistant_line) <= len("Assistant: ") + 303
+

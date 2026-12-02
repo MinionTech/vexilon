@@ -578,6 +578,18 @@ def _tokenize_bm25(text: str) -> list[str]:
     return _BM25_TOKEN_RE.findall(text.lower())
 
 
+def _normalize_bm25_token(token: str) -> str:
+    """Fold common derivational suffixes for BM25 matching without collapsing plurals."""
+    if len(token) <= 5 or not token.isalpha():
+        return token
+    for suffix in ("ists", "ical", "ors", "ist", "ic", "or", "y"):
+        if token.endswith(suffix) and len(token) - len(suffix) >= 5:
+            return token[: -len(suffix)]
+    if token.endswith("ure") and len(token) >= 7:
+        return token[:-1]
+    return token
+
+
 class _BM25Index:
     """Minimal in-memory Okapi BM25 index over chunk texts."""
 
@@ -595,7 +607,7 @@ class _BM25Index:
 
         total_len = 0
         for doc_idx, text in enumerate(texts):
-            tokens = _tokenize_bm25(text)
+            tokens = [_normalize_bm25_token(tok) for tok in _tokenize_bm25(text)]
             self.doc_lens.append(len(tokens))
             total_len += len(tokens)
             counts: dict[str, int] = {}
@@ -617,7 +629,8 @@ class _BM25Index:
         if not raw_tokens:
             return []
         filtered_tokens = [tok for tok in raw_tokens if tok not in _BM25_STOPWORDS]
-        query_tokens = filtered_tokens if filtered_tokens else raw_tokens
+        selected_tokens = filtered_tokens if filtered_tokens else raw_tokens
+        query_tokens = [_normalize_bm25_token(tok) for tok in selected_tokens]
 
         scores: dict[int, float] = {}
         k1 = self.k1
