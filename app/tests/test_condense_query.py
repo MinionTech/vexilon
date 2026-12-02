@@ -81,7 +81,8 @@ async def test_condense_query_strips_citations_and_reference_documents():
             "content": (
                 "Basic services are 100% [BC Bargaining Unit Health and Dental Benefits, DENTAL BENEFITS AT A GLANCE]. "
                 "The recommended practitioner is [chiropractor]. "
-                "See [Chiropractor](/public/docs/BC_Bargaining_Unit_Health_and_Dental_Benefits.md) or "
+                "See [BC Bargaining Unit Health and Dental Benefits](/public/docs/BC_Bargaining_Unit_Health_and_Dental_Benefits.md) "
+                "or consult a [licensed chiropractor](/public/docs/BC_Bargaining_Unit_Health_and_Dental_Benefits.md) or "
                 "submit via [My Canada Life at Work](https://my.canadalife.com/sign-in). "
                 + ("Details about annual claims. " * 60)
                 + "FINAL RECOMMENDATION: confirm the $500 chiropractic annual limit."
@@ -110,6 +111,8 @@ async def test_condense_query_strips_citations_and_reference_documents():
     assert "Reference Documents" not in prompt
     assert "DENTAL BENEFITS AT A GLANCE" not in prompt
     assert "/public/docs/" not in prompt
+    assert "BC Bargaining Unit Health and Dental Benefits" not in prompt
+    assert "licensed chiropractor" in prompt
     assert "[chiropractor]" in prompt
     assert "https://my.canadalife.com/sign-in" not in prompt
     assert "My Canada Life at Work" in prompt

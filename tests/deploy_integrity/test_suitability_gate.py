@@ -216,6 +216,14 @@ def test_s09_chiropractic_benefits_response_variants():
             "Chiropractic treatments are covered up to $500 a year per person, and the chiropractic cap is not $2,000 "
             "[BC Bargaining Unit Health and Dental Benefits]."
         ),
+        (
+            "Chiropractic treatments have an annual maximum of $500 per person "
+            "[BC Bargaining Unit Health and Dental Benefits]."
+        ),
+        (
+            "An annual limit of $500 applies to chiropractic services "
+            "[BC Bargaining Unit Health and Dental Benefits]."
+        ),
     ]
     for variant in valid_variants:
         res = gate.evaluate_response(spec, variant, corpus=corpus)
@@ -526,6 +534,22 @@ def test_failure_diagnostics_include_citations_excerpt_and_raw_response():
                 "[BC Bargaining Unit Health and Dental Benefits]."
             ),
             "missing_factual_anchor",
+        ),
+        (
+            "s09_chiropractic_benefits_limit",
+            (
+                "Chiropractic coverage is not $500/year/person; it is $300/year/person "
+                "[BC Bargaining Unit Health and Dental Benefits]."
+            ),
+            "missing_factual_anchor",
+        ),
+        (
+            "s09_chiropractic_benefits_limit",
+            (
+                "Chiropractic coverage is $500/year for the entire family "
+                "[BC Bargaining Unit Health and Dental Benefits]."
+            ),
+            "forbidden_fact_present",
         ),
         (
             "s09_chiropractic_benefits_limit",
