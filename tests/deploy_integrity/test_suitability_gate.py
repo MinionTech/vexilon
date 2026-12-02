@@ -224,6 +224,18 @@ def test_s09_chiropractic_benefits_response_variants():
             "An annual limit of $500 applies to chiropractic services "
             "[BC Bargaining Unit Health and Dental Benefits]."
         ),
+        (
+            "Based on the provided documentation, your chiropractic benefits are as follows:\n"
+            "Coverage Amount: Coverage is \"$500/year/person\" "
+            "[BC Bargaining Unit Health and Dental Benefits - WHAT'S COVERED BY YOUR EXTENDED HEALTH PLAN].\n"
+            "Eligible Provider: Services must be performed by a registered chiropractor."
+        ),
+        (
+            "Based on the provided documents, the correct coverage for chiropractic services is as follows:\n\n"
+            "**Coverage and Limits**\n"
+            "* **Annual Limit:** > \"Coverage is $500/year/person.\" "
+            "[BC Bargaining Unit Health and Dental Benefits, WHAT'S COVERED BY YOUR EXTENDED HEALTH PLAN]"
+        ),
     ]
     for variant in valid_variants:
         res = gate.evaluate_response(spec, variant, corpus=corpus)
@@ -547,6 +559,23 @@ def test_failure_diagnostics_include_citations_excerpt_and_raw_response():
             "s09_chiropractic_benefits_limit",
             (
                 "Chiropractic coverage is $500/year for the entire family "
+                "[BC Bargaining Unit Health and Dental Benefits]."
+            ),
+            "forbidden_fact_present",
+        ),
+        (
+            "s09_chiropractic_benefits_limit",
+            (
+                "Chiropractic coverage: $300/year\n"
+                "Acupuncture: $500/year/person "
+                "[BC Bargaining Unit Health and Dental Benefits]."
+            ),
+            "missing_factual_anchor",
+        ),
+        (
+            "s09_chiropractic_benefits_limit",
+            (
+                "Chiropractic has a $500 annual maximum, and that limit is shared across the entire family "
                 "[BC Bargaining Unit Health and Dental Benefits]."
             ),
             "forbidden_fact_present",
