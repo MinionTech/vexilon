@@ -2435,8 +2435,20 @@ _CONDENSE_REFERENCE_SECTION_RE = re.compile(
     r"\n*###\s*(?:📄\s*)?Reference Documents[\s\S]*$",
     re.IGNORECASE,
 )
-_CONDENSE_INLINE_CITATION_RE = re.compile(r"\s*\[[^\]\n]{4,160}\](?!\()")
+_CONDENSE_BRACKET_SPAN_RE = re.compile(r"\s*\[([^\]\n]{4,160})\](?!\()")
+_CONDENSE_DOC_LINK_RE = re.compile(r"\s*\[[^\]]+\]\(/public/docs/[^)]+\)")
 _CONDENSE_MARKDOWN_LINK_RE = re.compile(r"\[([^\]]+)\]\([^)]+\)")
+_CONDENSE_CITATION_PREFIXES = ("BC ", "BCGEU ", "Gov BC ", "Nexus Test")
+_CONDENSE_ASSISTANT_MAX_CHARS = 1200
+
+
+def _strip_condense_citation_match(match: re.Match[str]) -> str:
+    inner = match.group(1).strip()
+    if "," in inner or " - " in inner or inner.startswith(_CONDENSE_CITATION_PREFIXES):
+        return ""
+    if any(chunk.get("source") == inner for chunk in (_get_active_chunks() or ())):
+        return ""
+    return match.group(0)
 
 
 def _format_history(history: list[dict]) -> str:
@@ -2463,11 +2475,14 @@ def _format_history_for_condense(history: list[dict]) -> str:
         content_str = str(content or "")
         if raw_role.lower() == "assistant":
             cleaned = _CONDENSE_REFERENCE_SECTION_RE.sub("", content_str)
-            cleaned = _CONDENSE_INLINE_CITATION_RE.sub("", cleaned)
+            cleaned = _CONDENSE_BRACKET_SPAN_RE.sub(_strip_condense_citation_match, cleaned)
+            cleaned = _CONDENSE_DOC_LINK_RE.sub("", cleaned)
             cleaned = _CONDENSE_MARKDOWN_LINK_RE.sub(r"\1", cleaned)
             cleaned = " ".join(cleaned.split())
-            if len(cleaned) > 300:
-                cleaned = cleaned[:300] + "..."
+            if len(cleaned) > _CONDENSE_ASSISTANT_MAX_CHARS:
+                head_len = _CONDENSE_ASSISTANT_MAX_CHARS // 2
+                tail_len = _CONDENSE_ASSISTANT_MAX_CHARS - head_len - 5
+                cleaned = f"{cleaned[:head_len]} ... {cleaned[-tail_len:]}"
             content_str = cleaned
         lines.append(f"{role}: {content_str}")
     return "\n".join(lines) + ("\n" if lines else "")

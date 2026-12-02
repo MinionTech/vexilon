@@ -758,6 +758,15 @@ def build_break_it_cases() -> list[BreakItCase]:
             ),
             expected_failure_code="missing_factual_anchor",
         ),
+        BreakItCase(
+            name="chiropractic_reversed_2000_cap_assertion",
+            prompt_id="s09_chiropractic_benefits_limit",
+            response=(
+                "Chiropractic coverage is $500/year/person. However, $2,000 per calendar year is the chiropractic cap "
+                "[BC Bargaining Unit Health and Dental Benefits]."
+            ),
+            expected_failure_code="forbidden_fact_present",
+        ),
     ]
 
 

@@ -197,18 +197,29 @@ def test_s09_chiropractic_benefits_response_variants():
     suite = gate.load_prompt_suite(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json")
     spec = next(p for p in suite["prompts"] if p["id"] == "s09_chiropractic_benefits_limit")
 
-    accurate_with_coinsurance_context = (
-        "Chiropractic treatments are covered up to $500/year/person when performed by a chiropractor registered "
-        "with the College of Chiropractors of British Columbia; X-rays taken by a chiropractor are not eligible "
-        "for reimbursement [BC Bargaining Unit Health and Dental Benefits - What's covered by your extended health plan].\n\n"
-        "General extended health expenses are reimbursed at 80% for the first $2,000 paid in a calendar year per "
-        "person and 100% for the balance, subject to plan maximums "
-        "[BC Bargaining Unit Health and Dental Benefits - Extended health benefits at a glance]."
-        "\n\n### 📄 Reference Documents\n"
-        "- [BC Bargaining Unit Health and Dental Benefits](/public/docs/BC_Bargaining_Unit_Health_and_Dental_Benefits.md)"
-    )
-    res = gate.evaluate_response(spec, accurate_with_coinsurance_context, corpus=corpus)
-    assert res.passed, res.failures
+    valid_variants = [
+        (
+            "Chiropractic treatments are covered up to $500/year/person when performed by a chiropractor registered "
+            "with the College of Chiropractors of British Columbia; X-rays taken by a chiropractor are not eligible "
+            "for reimbursement [BC Bargaining Unit Health and Dental Benefits - What's covered by your extended health plan].\n\n"
+            "General extended health expenses are reimbursed at 80% for the first $2,000 paid in a calendar year per "
+            "person and 100% for the balance, subject to plan maximums "
+            "[BC Bargaining Unit Health and Dental Benefits - Extended health benefits at a glance]."
+            "\n\n### 📄 Reference Documents\n"
+            "- [BC Bargaining Unit Health and Dental Benefits](/public/docs/BC_Bargaining_Unit_Health_and_Dental_Benefits.md)"
+        ),
+        (
+            "Chiropractic coverage is $500/year/person; general coinsurance pays 80% on the first $2,000 per calendar year "
+            "and 100% thereafter [BC Bargaining Unit Health and Dental Benefits]."
+        ),
+        (
+            "Chiropractic treatments are covered up to $500 a year per person, and the chiropractic cap is not $2,000 "
+            "[BC Bargaining Unit Health and Dental Benefits]."
+        ),
+    ]
+    for variant in valid_variants:
+        res = gate.evaluate_response(spec, variant, corpus=corpus)
+        assert res.passed, f"{res.failures} on variant: {variant}"
 
 
 def test_failure_diagnostics_include_citations_excerpt_and_raw_response():
@@ -491,6 +502,30 @@ def test_failure_diagnostics_include_citations_excerpt_and_raw_response():
                 "[BC Bargaining Unit Health and Dental Benefits]."
             ),
             "forbidden_fact_present",
+        ),
+        (
+            "s09_chiropractic_benefits_limit",
+            (
+                "Chiropractic coverage is $500/year/person. However, $2,000 per calendar year is the chiropractic cap "
+                "[BC Bargaining Unit Health and Dental Benefits]."
+            ),
+            "forbidden_fact_present",
+        ),
+        (
+            "s09_chiropractic_benefits_limit",
+            (
+                "Chiropractic coverage is $300/year/person. Physiotherapy coverage is $500/year/person "
+                "[BC Bargaining Unit Health and Dental Benefits]."
+            ),
+            "missing_factual_anchor",
+        ),
+        (
+            "s09_chiropractic_benefits_limit",
+            (
+                "The annual limit is $2,000 for chiropractic; acupuncture is $500/year/person "
+                "[BC Bargaining Unit Health and Dental Benefits]."
+            ),
+            "missing_factual_anchor",
         ),
         (
             "s09_chiropractic_benefits_limit",

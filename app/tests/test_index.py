@@ -409,7 +409,15 @@ def test_normalize_bm25_token_folds_derivational_suffixes_safely():
         indexing._normalize_bm25_token("acupuncture")
         == indexing._normalize_bm25_token("acupuncturist")
     )
-    # Plurals and short legal tokens remain distinct
+    # Plurals, labour nouns, and short legal tokens remain distinct
+    assert indexing._normalize_bm25_token("contractor") == "contractor"
+    assert indexing._normalize_bm25_token("contract") == "contract"
+    assert indexing._normalize_bm25_token("employer") == "employer"
+    assert indexing._normalize_bm25_token("employ") == "employ"
+    assert indexing._normalize_bm25_token("labor") == "labor"
+    assert indexing._normalize_bm25_token("laboratory") == "laboratory"
+    assert indexing._normalize_bm25_token("motor") == "motor"
+    assert indexing._normalize_bm25_token("motorist") == "motorist"
     assert indexing._normalize_bm25_token("disabilities") == "disabilities"
     assert indexing._normalize_bm25_token("benefits") == "benefits"
     assert indexing._normalize_bm25_token("s") == "s"

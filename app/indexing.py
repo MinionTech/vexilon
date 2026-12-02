@@ -578,16 +578,35 @@ def _tokenize_bm25(text: str) -> list[str]:
     return _BM25_TOKEN_RE.findall(text.lower())
 
 
+_BM25_SYNONYM_STEMS: dict[str, str] = {
+    "chiropractic": "chiropract",
+    "chiropractor": "chiropract",
+    "chiropractors": "chiropract",
+    "naturopathic": "naturopath",
+    "naturopathy": "naturopath",
+    "naturopaths": "naturopath",
+    "naturopath": "naturopath",
+    "physiotherapy": "physiotherap",
+    "physiotherapist": "physiotherap",
+    "physiotherapists": "physiotherap",
+    "podiatry": "podiatr",
+    "podiatrist": "podiatr",
+    "podiatrists": "podiatr",
+    "acupuncture": "acupunctur",
+    "acupuncturist": "acupunctur",
+    "acupuncturists": "acupunctur",
+    "psychology": "psycholog",
+    "psychological": "psycholog",
+    "psychologist": "psycholog",
+    "psychologists": "psycholog",
+    "orthotic": "orthot",
+    "orthotics": "orthot",
+}
+
+
 def _normalize_bm25_token(token: str) -> str:
-    """Fold common derivational suffixes for BM25 matching without collapsing plurals."""
-    if len(token) <= 5 or not token.isalpha():
-        return token
-    for suffix in ("ists", "ical", "ors", "ist", "ic", "or", "y"):
-        if token.endswith(suffix) and len(token) - len(suffix) >= 5:
-            return token[: -len(suffix)]
-    if token.endswith("ure") and len(token) >= 7:
-        return token[:-1]
-    return token
+    """Fold verified health/paramedical discipline-to-practitioner terms for BM25 without merging labour nouns."""
+    return _BM25_SYNONYM_STEMS.get(token, token)
 
 
 class _BM25Index:

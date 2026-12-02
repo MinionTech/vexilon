@@ -73,15 +73,18 @@ async def test_condense_query_handles_api_failure_gracefully():
 
 @pytest.mark.asyncio
 async def test_condense_query_strips_citations_and_reference_documents():
-    """Assistant citations and Reference Documents footers must not leak into condensation history."""
+    """Assistant citations and Reference Documents footers are stripped while substantive context remains."""
     history = [
         {"role": "user", "content": "What are my dental benefits?"},
         {
             "role": "assistant",
             "content": (
                 "Basic services are 100% [BC Bargaining Unit Health and Dental Benefits, DENTAL BENEFITS AT A GLANCE]. "
-                "Submit via [My Canada Life at Work](https://my.canadalife.com/sign-in). "
-                + ("Details about annual claims. " * 20)
+                "The recommended practitioner is [chiropractor]. "
+                "See [Chiropractor](/public/docs/BC_Bargaining_Unit_Health_and_Dental_Benefits.md) or "
+                "submit via [My Canada Life at Work](https://my.canadalife.com/sign-in). "
+                + ("Details about annual claims. " * 60)
+                + "FINAL RECOMMENDATION: confirm the $500 chiropractic annual limit."
                 + "\n\n### 📄 Reference Documents\n"
                 "- [BC Bargaining Unit Health and Dental Benefits](/public/docs/BC_Bargaining_Unit_Health_and_Dental_Benefits.md)\n"
                 "- [BC Bargaining Unit Benefits Overview](/public/docs/BC_Bargaining_Unit_Benefits_Overview.md)\n"
@@ -107,10 +110,12 @@ async def test_condense_query_strips_citations_and_reference_documents():
     assert "Reference Documents" not in prompt
     assert "DENTAL BENEFITS AT A GLANCE" not in prompt
     assert "/public/docs/" not in prompt
+    assert "[chiropractor]" in prompt
     assert "https://my.canadalife.com/sign-in" not in prompt
     assert "My Canada Life at Work" in prompt
+    assert "FINAL RECOMMENDATION: confirm the $500 chiropractic annual limit." in prompt
     assert "Do not copy document titles" in prompt
     assistant_line = next(line for line in prompt.splitlines() if line.startswith("Assistant: "))
-    assert assistant_line.endswith("...")
-    assert len(assistant_line) <= len("Assistant: ") + 303
+    from services import llm as llm_service
+    assert len(assistant_line) <= len("Assistant: ") + llm_service._CONDENSE_ASSISTANT_MAX_CHARS
 
