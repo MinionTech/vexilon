@@ -244,6 +244,14 @@ def test_s09_chiropractic_benefits_response_variants():
             "Chiropractic coverage is $500/year/person, and it is not a shared family cap "
             "[BC Bargaining Unit Health and Dental Benefits]."
         ),
+        (
+            "Chiropractic treatments (not including X-rays) are covered up to $500/year/person "
+            "[BC Bargaining Unit Health and Dental Benefits]."
+        ),
+        (
+            "Chiropractic coverage is $500 a year for each individual, and the family cap does not apply "
+            "[BC Bargaining Unit Health and Dental Benefits]."
+        ),
     ]
     for variant in valid_variants:
         res = gate.evaluate_response(spec, variant, corpus=corpus)
@@ -594,6 +602,40 @@ def test_failure_diagnostics_include_citations_excerpt_and_raw_response():
                 "Chiropractic benefits:\n"
                 "$500/year\n"
                 "Shared across the entire family [BC Bargaining Unit Health and Dental Benefits]."
+            ),
+            "forbidden_fact_present",
+        ),
+        (
+            "s09_chiropractic_benefits_limit",
+            (
+                "Chiropractic benefits:\n"
+                "$500/year\n"
+                "Shared across all eligible family members [BC Bargaining Unit Health and Dental Benefits]."
+            ),
+            "forbidden_fact_present",
+        ),
+        (
+            "s09_chiropractic_benefits_limit",
+            (
+                "Chiropractic coverage is $500/year for the family "
+                "[BC Bargaining Unit Health and Dental Benefits]."
+            ),
+            "forbidden_fact_present",
+        ),
+        (
+            "s09_chiropractic_benefits_limit",
+            (
+                "Chiropractic coverage is $500/year/person, shared across the entire family "
+                "[BC Bargaining Unit Health and Dental Benefits]."
+            ),
+            "forbidden_fact_present",
+        ),
+        (
+            "s09_chiropractic_benefits_limit",
+            (
+                "Chiropractic benefits:\n"
+                "$500/year\n"
+                "Shared between family members [BC Bargaining Unit Health and Dental Benefits]."
             ),
             "forbidden_fact_present",
         ),
