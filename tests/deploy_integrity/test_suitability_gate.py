@@ -610,6 +610,30 @@ def test_failure_diagnostics_include_citations_excerpt_and_raw_response():
         (
             "s09_chiropractic_benefits_limit",
             (
+                "Chiropractic coverage is $500/year, but this isn't per person "
+                "[BC Bargaining Unit Health and Dental Benefits]."
+            ),
+            "missing_factual_anchor",
+        ),
+        (
+            "s09_chiropractic_benefits_limit",
+            (
+                "Chiropractic coverage is $500/year with a $50 deductible per person "
+                "[BC Bargaining Unit Health and Dental Benefits]."
+            ),
+            "missing_factual_anchor",
+        ),
+        (
+            "s09_chiropractic_benefits_limit",
+            (
+                "Chiropractic coverage is not actually $500/year/person; it is $300/year/person "
+                "[BC Bargaining Unit Health and Dental Benefits]."
+            ),
+            "missing_factual_anchor",
+        ),
+        (
+            "s09_chiropractic_benefits_limit",
+            (
                 "Chiropractic coverage: $300/year\n"
                 "Acupuncture: $500/year/person "
                 "[BC Bargaining Unit Health and Dental Benefits]."
