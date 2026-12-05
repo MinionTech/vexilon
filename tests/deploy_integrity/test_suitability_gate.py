@@ -229,6 +229,10 @@ def test_s09_chiropractic_benefits_response_variants():
             "[BC Bargaining Unit Health and Dental Benefits]."
         ),
         (
+            "Chiropractic services have a per-person annual limit of $500 "
+            "[BC Bargaining Unit Health and Dental Benefits]."
+        ),
+        (
             "Based on the provided documentation, your chiropractic benefits are as follows:\n"
             "Coverage Amount: Coverage is \"$500/year/person\" "
             "[BC Bargaining Unit Health and Dental Benefits - WHAT'S COVERED BY YOUR EXTENDED HEALTH PLAN].\n"
