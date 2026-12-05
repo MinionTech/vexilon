@@ -638,6 +638,14 @@ def test_failure_diagnostics_include_citations_excerpt_and_raw_response():
         (
             "s09_chiropractic_benefits_limit",
             (
+                "Chiropractic coverage: not for each person, but an annual limit of $500 for the household "
+                "[BC Bargaining Unit Health and Dental Benefits]."
+            ),
+            "missing_factual_anchor",
+        ),
+        (
+            "s09_chiropractic_benefits_limit",
+            (
                 "Chiropractic coverage: $300/year\n"
                 "Acupuncture: $500/year/person "
                 "[BC Bargaining Unit Health and Dental Benefits]."
