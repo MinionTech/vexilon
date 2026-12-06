@@ -488,6 +488,7 @@ def test_generate_knowledge_base_includes_freshness_dates(tmp_path):
     (data_dir / "01_primary" / "BCGEU_20th_Main_Agreement.md").write_text("# 20th", encoding="utf-8")
     (data_dir / "02_statutory" / "BC_OHS_Regulation_-_Part_01.md").write_text("# Part 1", encoding="utf-8")
     (data_dir / "02_statutory" / "BC_OHS_Regulation_-_Part_02.md").write_text("# Part 2", encoding="utf-8")
+    (data_dir / "02_statutory" / "BC_OHS_Regulation_-_Part_03.md").write_text("# Part 3", encoding="utf-8")
     (public_docs / "forms" / "Grievance_-_0_-_Instructions.pdf").write_bytes(b"%PDF-1.4")
 
     sources_yaml = (
@@ -503,6 +504,10 @@ def test_generate_knowledge_base_includes_freshness_dates(tmp_path):
         "    category: statutory\n"
         "    last_synced: '2026-11-30'\n"
         "    upstream_last_modified: 'Mon, 30 Nov 2026 00:08:54 GMT'\n"
+        "  - path: app/data/02_statutory/BC_OHS_Regulation_-_Part_03.md\n"
+        "    category: statutory\n"
+        "    last_synced: 'unparseable-date'\n"
+        "    upstream_last_modified: 'unparseable-header'\n"
     )
     (data_dir / "sources.yaml").write_text(sources_yaml, encoding="utf-8")
 
@@ -512,6 +517,7 @@ def test_generate_knowledge_base_includes_freshness_dates(tmp_path):
             "01_primary/BCGEU_20th_Main_Agreement.md": {"hash": "1", "size_bytes": 10},
             "02_statutory/BC_OHS_Regulation_-_Part_01.md": {"hash": "2", "size_bytes": 10},
             "02_statutory/BC_OHS_Regulation_-_Part_02.md": {"hash": "3", "size_bytes": 10},
+            "02_statutory/BC_OHS_Regulation_-_Part_03.md": {"hash": "4", "size_bytes": 10},
         },
     }
     (data_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")

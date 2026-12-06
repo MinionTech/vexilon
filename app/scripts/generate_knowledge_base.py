@@ -353,19 +353,18 @@ def _merge_freshness_dates(
     ingested: str,
     upstream_mod: str,
 ) -> tuple[str, str]:
-    """Merge freshness dates across multi-part entries, preferring known latest dates."""
+    """Merge freshness dates across multi-part entries, preferring latest ISO dates."""
     if existing is None:
         return (ingested, upstream_mod)
+
+    def _pick_latest(prev: str, curr: str) -> str:
+        iso_dates = [d for d in (prev, curr) if re.fullmatch(r"\d{4}-\d{2}-\d{2}", d)]
+        if iso_dates:
+            return max(iso_dates)
+        return next((d for d in (prev, curr) if d != "unknown"), "unknown")
+
     prev_ingested, prev_upstream = existing
-    merged_ingested = max(
-        (d for d in (prev_ingested, ingested) if d != "unknown"),
-        default="unknown",
-    )
-    merged_upstream = max(
-        (d for d in (prev_upstream, upstream_mod) if d != "unknown"),
-        default="unknown",
-    )
-    return (merged_ingested, merged_upstream)
+    return (_pick_latest(prev_ingested, ingested), _pick_latest(prev_upstream, upstream_mod))
 
 
 def _format_kb_entry(
