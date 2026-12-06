@@ -570,3 +570,204 @@ def test_required_steps_reject_empty_fact_values_like_unknown_and_none():
     assert "required" in turn.assistant_message.lower()
     assert not state.get("reviewing")
     assert not has_required_facts({"issue_summary": "x", "incident_date": "unknown", "remedy": "y"})
+
+
+def test_parse_incident_date_supports_yearless_dates_and_ignores_modal_may():
+    assert parse_incident_date("December 1st at 2 PM", today=date(2026, 12, 6)) == date(2026, 12, 1)
+    assert parse_incident_date("1st of December", today=date(2026, 12, 6)) == date(2026, 12, 1)
+    assert parse_incident_date("December 20th", today=date(2027, 1, 5)) == date(2026, 12, 20)
+    assert parse_incident_date("Article 1 may apply", today=date(2026, 12, 6)) is None
+
+
+def test_step1_date_and_early_facts_pre_fill_and_skip_captured_steps():
+    today = date(2026, 12, 6)
+    state = default_wizard_state()
+    state, turn1 = process_wizard_message(
+        "My supervisor yelled at me and suspended me on December 1st at 2 PM in front of Bob Bobbington Jr. Management not yet contacted.",
+        state,
+        today=today,
+    )
+    assert turn1.handled
+    assert state["facts"]["incident_date"] == "December 1st at 2 PM"
+    assert state["facts"]["witnesses_evidence"] == "Bob Bobbington Jr."
+    assert "management not yet contacted" in state["facts"]["management_response"].lower()
+    assert "Management not yet contacted" not in state["facts"]["issue_summary"]
+    # Step 2 (incident_date) is skipped; wizard jumps to Step 3 (articles) with deadline check.
+    assert state["step"] == 2
+    assert "Step 3 of 6" in turn1.assistant_message
+    assert "Step 2 of 6" not in turn1.assistant_message
+    assert "2026-12-01" in turn1.assistant_message
+
+    # Answering Step 3 skips already-captured Steps 4 & 5 and jumps to Step 6 (remedy).
+    state, turn3 = process_wizard_message("Article 10", state, today=today)
+    assert state["step"] == 5
+    assert "Step 6 of 6" in turn3.assistant_message
+    assert "Step 4 of 6" not in turn3.assistant_message
+    assert "Step 5 of 6" not in turn3.assistant_message
+    assert "Management response" in turn3.assistant_message
+    assert "Witnesses & evidence" in turn3.assistant_message
+
+
+def test_multipart_answer_on_step2_without_date_does_not_pollute_incident_date():
+    today = date(2026, 12, 6)
+    state = default_wizard_state()
+    state, _ = process_wizard_message("Supervisor issued an unfair written warning", state, today=today)
+    assert state["step"] == 1
+
+    state, turn2 = process_wizard_message(
+        "Management not yet contacted, witness is Bob Bobbington Jr., and remedy is remove the warning and make me whole",
+        state,
+        today=today,
+    )
+    assert turn2.handled
+    assert state["step"] == 1
+    assert "incident_date" not in state["facts"]
+    assert state["facts"]["management_response"].lower() == "management not yet contacted"
+    assert state["facts"]["witnesses_evidence"] == "Bob Bobbington Jr."
+    assert state["facts"]["remedy"] == "remove the warning and make me whole"
+    assert "Key dates" in turn2.assistant_message
+    assert "Bob Bobbington Jr." in turn2.assistant_message
+
+    # Meta-complaint must not be saved under any step.
+    state, meta_turn = process_wizard_message("Stop asking the same question", state, today=today)
+    assert meta_turn.handled
+    assert state["step"] == 1
+    assert "incident_date" not in state["facts"]
+    assert "Stop asking" not in str(state["facts"])
+
+    # Providing the date then advances to Step 3, and skipping Step 3 goes straight to Review.
+    state, date_turn = process_wizard_message("December 1st at 2 PM", state, today=today)
+    assert state["facts"]["incident_date"] == "December 1st at 2 PM"
+    assert state["step"] == 2
+    assert "2026-12-01" in date_turn.assistant_message
+
+    state, _ = process_wizard_message("Article 10", state, today=today)
+    assert state["reviewing"] is True
+    assert state["step"] == len(WIZARD_STEPS)
+
+
+def test_dec6_session_regression_flow_with_back_navigation_and_review():
+    today = date(2026, 12, 6)
+    state = default_wizard_state()
+
+    # Step 1 includes incident date "December 1st at 2 PM" -> skips Step 2 to Step 3.
+    state, turn1 = process_wizard_message(
+        "My supervisor disciplined me without cause on December 1st at 2 PM.",
+        state,
+        today=today,
+    )
+    assert state["step"] == 2
+    assert state["facts"]["incident_date"] == "December 1st at 2 PM"
+    assert "Step 3 of 6" in turn1.assistant_message
+
+    # Back navigation from Step 3 lands on Step 2 showing the pre-filled date.
+    state, back_turn = process_wizard_message("back", state, today=today)
+    assert state["step"] == 1
+    assert "Step 2 of 6" in back_turn.assistant_message
+    assert "Current answer: December 1st at 2 PM" in back_turn.assistant_message
+
+    # Keeping the pre-filled date returns to Step 3.
+    state, keep_turn = process_wizard_message("keep", state, today=today)
+    assert state["step"] == 2
+    assert "Step 3 of 6" in keep_turn.assistant_message
+
+    # Multi-part answer given out-of-turn during Step 3 (covering Step 4, 5, 6) routes to right steps without polluting articles.
+    state, routed_turn = process_wizard_message(
+        "Management not yet contacted, witness Bob Bobbington Jr., remedy remove the warning",
+        state,
+        today=today,
+    )
+    assert state["step"] == 2
+    assert "articles" not in state["facts"]
+    assert "management not yet contacted" in state["facts"]["management_response"].lower()
+    assert state["facts"]["witnesses_evidence"] == "Bob Bobbington Jr."
+    assert state["facts"]["remedy"] == "remove the warning"
+    assert "Contract articles" in routed_turn.assistant_message
+
+    # Skip Step 3 -> confirm candidate articles -> jumps straight to Review & Confirm.
+    state, suggest_turn = process_wizard_message("skip", state, today=today)
+    assert state["step"] == 2
+    assert len(state["pending_article_suggestions"]) >= 2
+
+    # Out-of-turn message during pending article suggestions still routes instead of overwriting articles.
+    state, meta_during_suggest = process_wizard_message("Stop asking the same question", state, today=today)
+    assert state["step"] == 2
+    assert "articles" not in state["facts"]
+    assert "Contract articles" in meta_during_suggest.assistant_message
+
+    state, review_turn = process_wizard_message("confirm", state, today=today)
+    assert state["reviewing"] is True
+    assert "Review & Confirm" in review_turn.assistant_message
+    assert "1. **What happened:** My supervisor disciplined me without cause on December 1st at 2 PM." in review_turn.assistant_message
+    assert "2. **Key dates:** December 1st at 2 PM" in review_turn.assistant_message
+    assert "4. **Management response:** Management not yet contacted" in review_turn.assistant_message
+    assert "5. **Witnesses & evidence:** Bob Bobbington Jr." in review_turn.assistant_message
+    assert "6. **Remedy sought:** remove the warning" in review_turn.assistant_message
+    assert "Stop asking" not in review_turn.assistant_message
+
+    # Back from Review opens Step 6 with the routed remedy preserved.
+    state, rev_back = process_wizard_message("back", state, today=today)
+    assert state["reviewing"] is False
+    assert state["step"] == 5
+    assert "Current answer: remove the warning" in rev_back.assistant_message
+
+
+def test_step1_active_voice_notifications_and_remedy_mentions_not_misclassified():
+    today = date(2026, 12, 6)
+    for msg in (
+        "My supervisor notified me of my suspension on December 1st",
+        "HR contacted me about an investigation on 2026-12-01",
+        "At Step 1 my manager yelled at me and suspended me on December 1st",
+        "My supervisor suspended me after I was requesting back pay on December 1st",
+    ):
+        state = default_wizard_state()
+        state, turn = process_wizard_message(msg, state, today=today)
+        assert turn.handled
+        assert state["facts"]["issue_summary"] == msg
+        assert "management_response" not in state["facts"]
+        assert state["step"] == 2  # Date extracted -> Step 2 skipped
+
+
+def test_unmatched_clauses_preserved_alongside_routed_facts_and_semicolons_kept():
+    today = date(2026, 12, 6)
+    # Finding 2: repeating an already-captured fact during pending article suggestions does not overwrite articles.
+    state = default_wizard_state()
+    state, _ = process_wizard_message("Supervisor suspended me on December 1st", state, today=today)
+    state, _ = process_wizard_message("skip", state, today=today)
+    state, repeat_turn = process_wizard_message("December 1st", state, today=today)
+    assert state["step"] == 2
+    assert "articles" not in state["facts"]
+    assert "already captured" in repeat_turn.assistant_message.lower()
+
+    # Finding 3: unmatched free-form clause on Step 3/4 is preserved alongside routed witness fact.
+    state, _ = process_wizard_message("confirm", state, today=today)
+    assert state["step"] == 3
+    state, turn4 = process_wizard_message("He laughed and walked away. Witness Bob Smith saw it.", state, today=today)
+    assert state["facts"]["management_response"] == "He laughed and walked away."
+    assert state["facts"]["witnesses_evidence"] == "Bob Smith"
+    assert state["step"] == 5  # Step 5 skipped because witness was captured
+
+    # Finding 4: semicolon delimiter preserved on Step 2 multi-date input.
+    state2 = default_wizard_state()
+    state2, _ = process_wizard_message("Suspended without cause", state2, today=today)
+    state2, _ = process_wizard_message("Deadline 2026-03-31; incident 2026-03-01", state2, today=today)
+    assert state2["facts"]["incident_date"] == "Deadline 2026-03-31; incident 2026-03-01"
+    assert parse_incident_date(state2["facts"]["incident_date"], today=today) == date(2026, 3, 1)
+
+
+def test_yearless_date_abbrev_and_descriptive_remedy_edge_cases():
+    today = date(2026, 12, 6)
+    assert parse_incident_date("1 Dec. at 2 PM", today=today) == date(2026, 12, 1)
+    assert parse_incident_date("Management may 1) deny leave", today=today) is None
+
+    state = default_wizard_state()
+    state, _ = process_wizard_message("Management may 1) deny leave without notice", state, today=today)
+    assert state["step"] == 1
+    assert "incident_date" not in state["facts"]
+
+    # Negative/descriptive "Remedy was denied" must not route to Step 6 remedy.
+    state2 = default_wizard_state()
+    state2, _ = process_wizard_message("Pay shorted. Remedy was denied by HR.", state2, today=today)
+    assert "remedy" not in state2["facts"]
+
+
