@@ -1017,6 +1017,92 @@ def test_coderabbit_round2_edge_cases():
     assert "required" in unk_turn.assistant_message.lower()
 
 
+def test_coderabbit_round3_edge_cases():
+    today = date(2026, 12, 6)
+
+    # 1. Reply before incident verb preserves incident date ("responded ... and suspended me on December 1, 2026").
+    s_rep_inc = default_wizard_state()
+    s_rep_inc, _ = process_wizard_message(
+        "My manager responded to my complaint and suspended me on December 1, 2026.",
+        s_rep_inc,
+        today=today,
+    )
+    assert s_rep_inc["facts"]["incident_date"] == "December 1, 2026"
+
+    # 2. Intervening appositive deadline label ("December 5, 2026, the filing deadline, was extended to December 10, 2026") is excluded.
+    s_app = default_wizard_state()
+    s_app, _ = process_wizard_message(
+        "My supervisor suspended me. December 5, 2026, the filing deadline, was extended to December 10, 2026.",
+        s_app,
+        today=today,
+    )
+    assert "incident_date" not in s_app["facts"]
+
+    # 3. Step 4 management refusal + affirmative user remedy captures both.
+    s_rem = default_wizard_state()
+    s_rem, _ = process_wizard_message("Written warning", s_rem, today=today)
+    s_rem, _ = process_wizard_message("2026-12-01", s_rem, today=today)
+    s_rem, _ = process_wizard_message("Article 10", s_rem, today=today)
+    s_rem, _ = process_wizard_message("HR said no, so I want the warning removed.", s_rem, today=today)
+    assert "remedy" in s_rem["facts"]
+
+    # 4-5. Predicate "and does not apply" stays attached to same article.
+    for msg in (
+        "Suspended on December 1. Article 10 covers discipline and does not apply here.",
+        "Suspended on December 1. Article 10 is outdated and does not apply.",
+    ):
+        s_neg = default_wizard_state()
+        s_neg, _ = process_wizard_message(msg, s_neg, today=today)
+        assert "articles" not in s_neg["facts"]
+
+    # 6. Labeled Key dates with trailing deadline role is rejected while notification cue passes.
+    assert parse_incident_date("December 5, 2026 was the filing deadline", today=today) is None
+    assert parse_incident_date("December 5, 2026 was when I was notified", today=today) == date(2026, 12, 5)
+    s_lbl_dl = default_wizard_state()
+    s_lbl_dl, _ = process_wizard_message(
+        "I was suspended without cause; Key dates: December 5, 2026 was the filing deadline",
+        s_lbl_dl,
+        today=today,
+    )
+    assert "incident_date" not in s_lbl_dl["facts"]
+
+    # 7. Early witness clause containing evidence retains the evidence.
+    s_wit_ev = default_wizard_state()
+    s_wit_ev, _ = process_wizard_message(
+        "I was suspended on December 1. Witness Bob Smith has the suspension letter.",
+        s_wit_ev,
+        today=today,
+    )
+    assert "has the suspension letter" in s_wit_ev["facts"]["witnesses_evidence"]
+
+    # 8. Ambiguous combined Step 1 date + Key dates does not skip Key dates.
+    s_amb = default_wizard_state()
+    s_amb, _ = process_wizard_message(
+        "I was suspended on December 1, 2026; Key dates: December 3, 2026",
+        s_amb,
+        today=today,
+    )
+    assert "incident_date" not in s_amb["facts"]
+    assert s_amb["step"] == 1
+
+    # 9-10. "Articles: not sure; Witness is Bob Smith" triggers suggestions; "reject; Witness is Bob Smith" skips articles.
+    s_art_sugg = default_wizard_state()
+    s_art_sugg, _ = process_wizard_message("Suspended", s_art_sugg, today=today)
+    s_art_sugg, _ = process_wizard_message("2026-12-01", s_art_sugg, today=today)
+    s_art_sugg, sugg_turn = process_wizard_message("Articles: not sure; Witness is Bob Smith", s_art_sugg, today=today)
+    assert s_art_sugg["step"] == 2
+    assert len(s_art_sugg["pending_article_suggestions"]) >= 2
+    assert s_art_sugg["facts"]["witnesses_evidence"] == "Bob Smith"
+    assert "Candidate Articles" in sugg_turn.assistant_message
+
+    s_art_sugg, rej_turn = process_wizard_message("reject; Witness is Jane Doe", s_art_sugg, today=today)
+    assert s_art_sugg["facts"]["articles"] == "skip"
+    assert "Jane Doe" in s_art_sugg["facts"]["witnesses_evidence"]
+    assert s_art_sugg["reviewing"] is False or s_art_sugg["step"] >= 3
+    assert "Rejected article suggestions" in rej_turn.assistant_message
+
+
+
 
 
 

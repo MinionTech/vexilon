@@ -421,9 +421,10 @@ _INCIDENT_TRIGGER_RE = re.compile(
     re.IGNORECASE,
 )
 _NON_INCIDENT_DATE_RE = re.compile(
-    r"\b(?:deadline|due|limit|expires?|expiry|follow[\s-]?up|reply|replied|response|responded|step\s*2|hearing|meeting|target)\b",
+    r"\b(?:deadline|due|limit|expires?|expiry|follow[\s-]?up|reply|response|step\s*2|hearing|meeting|target)\b",
     re.IGNORECASE,
 )
+_REPLY_DATE_RE = re.compile(r"\b(?:replied|responded)\b", re.IGNORECASE)
 
 
 def _infer_year_for_month_day(month: int, day: int, ref_today: date) -> date | None:
@@ -533,6 +534,34 @@ def _clause_before_match(raw: str, start: int) -> str:
     return protected.replace("\x00", ".")
 
 
+def _clause_after_match(raw: str, end: int, next_start: int | None = None) -> str:
+    """Return the local clause text following a date match."""
+    limit = min(next_start, end + 60) if next_start is not None else min(len(raw), end + 60)
+    after = raw[end:limit]
+    protected = _ABBREV_DOT_RE.sub(lambda m: f"{m.group(1)}\x00", after)
+    has_next_date = next_start is not None and next_start < len(raw)
+    seps = (";", "\n", ".", ",") if has_next_date and protected.count(",") == 1 else (";", "\n", ".")
+    for sep in seps:
+        idx = protected.find(sep)
+        if idx != -1:
+            protected = protected[:idx]
+    return protected.replace("\x00", ".")
+
+
+def _has_non_incident_role(before: str, after: str = "") -> bool:
+    """Return True when local context marks a date as a deadline, reply, or meeting."""
+    if _NON_INCIDENT_DATE_RE.search(before):
+        return True
+    reply_matches = list(_REPLY_DATE_RE.finditer(before))
+    if reply_matches and not _INCIDENT_TRIGGER_RE.search(before[reply_matches[-1].end() :]):
+        return True
+    if after and not _INCIDENT_TRIGGER_RE.search(before) and (
+        _NON_INCIDENT_DATE_RE.search(after) or _REPLY_DATE_RE.search(after)
+    ):
+        return True
+    return False
+
+
 def parse_incident_date(text: str, *, today: date | None = None) -> date | None:
     """Extract an unambiguous incident/awareness date from free-form date text."""
     raw = (text or "").strip()
@@ -545,10 +574,12 @@ def parse_incident_date(text: str, *, today: date | None = None) -> date | None:
 
     triggered: list[date] = []
     non_excluded: list[date] = []
-    for start, _, d in matches:
-        clause = _clause_before_match(raw, start)
-        has_non_incident = bool(_NON_INCIDENT_DATE_RE.search(clause))
-        has_trigger = bool(_INCIDENT_TRIGGER_RE.search(clause))
+    for idx, (start, end, d) in enumerate(matches):
+        before = _clause_before_match(raw, start)
+        next_start = matches[idx + 1][0] if idx + 1 < len(matches) else None
+        after = _clause_after_match(raw, end, next_start)
+        has_non_incident = _has_non_incident_role(before, after)
+        has_trigger = bool(_INCIDENT_TRIGGER_RE.search(before))
         if has_trigger and not has_non_incident:
             triggered.append(d)
         if not has_non_incident:
@@ -961,11 +992,16 @@ _EVIDENCE_HAVE_RE = re.compile(
     r"(?:emails?|texts?|text\s+messages?|screenshots?|photos?|recordings?|notes?|letters?|pay\s*stubs?|schedules?|documents?|messages?)\b",
     re.IGNORECASE,
 )
+_EVIDENCE_NOUN_RE = re.compile(
+    r"\b(?:emails?|texts?|text\s+messages?|screenshots?|photos?|recordings?|notes?|letters?|pay\s*stubs?|schedules?|documents?|messages?|suspension\s+letter)\b",
+    re.IGNORECASE,
+)
 _REMEDY_EXPLICIT_RE = re.compile(
     r"(?:^(?:remedy|redress)\s+(?:is|sought|requested|wanted|should\s+be|[:=-])\s*(.+)"
     r"|\b(?:remedy|redress)\s+(?:is|sought|requested|wanted|should\s+be)\s+(.+)"
     r"|^(?:remedy|redress)\s+(?!for\b|to\s+the\b|was\b|were\b|has\b|have\b|had\b|did\b|does\b|never\b|not\b)(.+)"
-    r"|\b(?:seeking|i\s+want|we\s+want|asking\s+for|requesting)\s+(?:to\s+)?(?:be\s+made\s+whole|make\s+(?:me|the\s+member)\s+whole|rescind\b.+|remove\b.+|back\s+pay\b.*|reimburse\b.+|reinstate\b.+|an?\s+apology\b.*|cease\b.+))",
+    r"|\b(?:seeking|i\s+want|we\s+want|asking\s+for|requesting)\s+(?:to\s+)?(?:be\s+made\s+whole|make\s+(?:me|the\s+member)\s+whole|rescind\b.+|remove\b.+|back\s+pay\b.*|reimburse\b.+|reinstate\b.+|an?\s+apology\b.*|cease\b.+)"
+    r"|\b(?:i|we)\s+want\s+(?:the\s+)?(?:warning|discipline|suspension)\s+(?:removed|rescinded)\b)",
     re.IGNORECASE,
 )
 _REMEDY_PURE_START_RE = re.compile(
@@ -973,9 +1009,8 @@ _REMEDY_PURE_START_RE = re.compile(
     re.IGNORECASE,
 )
 _REMEDY_GENERAL_RE = re.compile(
-    r"(?:\b(?:make\s+(?:me|the\s+member|grievor)\s+whole|rescind\s+(?:the\s+)?(?:warning|discipline|suspension|termination|letter)|"
-    r"remove\s+(?:the\s+)?(?:warning|discipline|letter)\s+from|cease\s+and\s+desist)\b"
-    r"|\b(?:i|we)\s+want\s+(?:the\s+)?(?:warning|discipline|suspension)\s+(?:removed|rescinded)\b)",
+    r"\b(?:make\s+(?:me|the\s+member|grievor)\s+whole|rescind\s+(?:the\s+)?(?:warning|discipline|suspension|termination|letter)|"
+    r"remove\s+(?:the\s+)?(?:warning|discipline|letter)\s+from|cease\s+and\s+desist)\b",
     re.IGNORECASE,
 )
 _REMEDY_STEP_ONLY_RE = re.compile(r"\b(?:back\s+pay|full\s+compensation)\b", re.IGNORECASE)
@@ -1013,17 +1048,9 @@ def _extract_date_spans(clause: str, *, today: date | None) -> list[str]:
     spans: list[str] = []
     for idx, (start, end, _) in enumerate(matches):
         before = _clause_before_match(clause, start)
-        if _NON_INCIDENT_DATE_RE.search(before):
-            continue
-        has_next_date = idx + 1 < len(matches)
-        next_start = matches[idx + 1][0] if has_next_date else len(clause)
-        after = clause[end : min(next_start, end + 60)]
-        seps = (";", "\n", ".", ",") if has_next_date else (";", "\n", ".")
-        for sep in seps:
-            sep_idx = after.find(sep)
-            if sep_idx != -1:
-                after = after[:sep_idx]
-        if not _INCIDENT_TRIGGER_RE.search(before) and _NON_INCIDENT_DATE_RE.search(after):
+        next_start = matches[idx + 1][0] if idx + 1 < len(matches) else None
+        after = _clause_after_match(clause, end, next_start)
+        if _has_non_incident_role(before, after):
             continue
         time_match = _TIME_SUFFIX_RE.match(clause[end:])
         full_end = end + time_match.end() if time_match else end
@@ -1061,6 +1088,8 @@ def _extract_witness_value(clause: str, *, allow_evidence_have: bool) -> str | N
     for pattern in (_WITNESS_CUE_RE, _WITNESS_IN_FRONT_RE, _WITNESS_SUBJECT_RE):
         m = pattern.search(clause)
         if m:
+            if _EVIDENCE_NOUN_RE.search(clause):
+                return clause.strip().rstrip(".")
             val = m.group(1).strip().rstrip(",;")
             if val.endswith(".") and not re.search(r"\b(?:Jr|Sr)\.$", val, re.IGNORECASE):
                 val = val.rstrip(".")
@@ -1090,16 +1119,19 @@ def _extract_remedy_value(clause: str, *, allow_general: bool, allow_step_only: 
 
 def _extract_article_mentions(clause: str) -> list[str]:
     matches = list(_ARTICLE_MENTION_RE.finditer(clause))
-    boundary_re = re.compile(r"(?:[;,]+|\b(?:but|however|and)\b)", re.IGNORECASE)
+    boundary_re = re.compile(r"(?:[;,]+|\b(?:but|however)\b)", re.IGNORECASE)
+    boundary_with_and_re = re.compile(r"(?:[;,]+|\b(?:but|however|and)\b)", re.IGNORECASE)
     mentions: list[str] = []
     for idx, m in enumerate(matches):
         prev_end = matches[idx - 1].end() if idx > 0 else 0
         next_start = matches[idx + 1].start() if idx + 1 < len(matches) else len(clause)
         before = clause[max(prev_end, m.start() - 25) : m.start()]
-        for bmatch in boundary_re.finditer(before):
+        b_re_before = boundary_with_and_re if idx > 0 else boundary_re
+        for bmatch in b_re_before.finditer(before):
             before = before[bmatch.end() :]
-        after = clause[m.end() : min(next_start, m.end() + 30)]
-        bmatch = boundary_re.search(after)
+        after = clause[m.end() : min(next_start, m.end() + 60)]
+        b_re_after = boundary_with_and_re if idx + 1 < len(matches) else boundary_re
+        bmatch = b_re_after.search(after)
         if bmatch:
             after = after[: bmatch.start()]
         if _ARTICLE_NEGATION_RE.search(before + " " + after):
@@ -1284,6 +1316,13 @@ def _extract_facts_from_message(
 
     merged_facts: dict[str, str] = {}
     for step_id, items in bucket.items():
+        if step_id == "incident_date" and len(items) > 1:
+            combined_dates = "; ".join(items)
+            if parse_incident_date(combined_dates, today=today) is None:
+                had_out_of_turn = True
+                continue
+            merged_facts[step_id] = combined_dates
+            continue
         sep = "; " if step_id in {"articles", "witnesses_evidence"} else ". "
         merged_facts[step_id] = sep.join(items)
     return _MessageExtraction(
@@ -1610,7 +1649,50 @@ def _handle_pending_article_suggestions(
         return state, WizardTurnResult(handled=True, assistant_message="\n\n".join(parts))
 
     if extraction.current_clauses and (extraction.facts or extraction.had_meta_complaint or extraction.had_out_of_turn):
-        facts["articles"] = " ".join(extraction.current_clauses)
+        extracted_article = " ".join(extraction.current_clauses).strip()
+        art_lower = extracted_article.lower()
+        prefix_extra = _format_captured_summary(newly_captured, today=today)
+        if art_lower in ARTICLE_ACCEPT_ALL_COMMANDS:
+            facts["articles"] = "; ".join(suggestions)
+            return _advance_after_step(
+                state,
+                facts,
+                2,
+                prefix="\n\n".join(p for p in (f"✓ Added suggested articles: **{facts['articles']}**", prefix_extra) if p),
+                newly_captured_ids=frozenset(sid for sid, _ in newly_captured),
+                today=today,
+            )
+        if art_lower in ARTICLE_REJECT_COMMANDS:
+            facts["articles"] = "skip"
+            return _advance_after_step(
+                state,
+                facts,
+                2,
+                prefix="\n\n".join(p for p in ("✓ Rejected article suggestions; leaving **Contract articles** skipped.", prefix_extra) if p),
+                newly_captured_ids=frozenset(sid for sid, _ in newly_captured),
+                today=today,
+            )
+        is_numeric, picked = _parse_article_selection(extracted_article, suggestions)
+        if is_numeric:
+            if picked is None:
+                state["facts"] = facts
+                return state, WizardTurnResult(
+                    handled=True,
+                    assistant_message=(
+                        f"Selection out of range. Enter number(s) from **1 to {len(suggestions)}** "
+                        "(e.g., `1` or `1, 2`), **confirm** for all, your own article(s) (e.g., `Article 10`), or **reject**."
+                    ),
+                )
+            facts["articles"] = "; ".join(picked)
+            return _advance_after_step(
+                state,
+                facts,
+                2,
+                prefix="\n\n".join(p for p in (f"✓ Added selected article(s): **{facts['articles']}**", prefix_extra) if p),
+                newly_captured_ids=frozenset(sid for sid, _ in newly_captured),
+                today=today,
+            )
+        facts["articles"] = extracted_article
     else:
         facts["articles"] = msg
     prefix_parts = [f"✓ Saved **Contract articles:** {facts['articles']}"]
@@ -1633,6 +1715,7 @@ def process_wizard_message(
     today: date | None = None,
 ) -> tuple[dict[str, Any], WizardTurnResult]:
     """Advance wizard state from a user message. Pure function (no Chainlit)."""
+    today = today or date.today()
     state = dict(wizard) if wizard else default_wizard_state()
     facts: dict[str, str] = dict(state.get("facts") or {})
     step = int(state.get("step", 0))
@@ -1839,6 +1922,16 @@ def process_wizard_message(
         val = joiner.join(extraction.current_clauses)
     else:
         val = msg
+    if step_def["id"] == "articles" and val.strip().lower() in ARTICLE_UNCERTAIN_INPUTS:
+        suggestions = suggest_candidate_articles(facts)
+        state["facts"] = facts
+        state["pending_article_suggestions"] = [label for label, _ in suggestions]
+        captured_summary = _format_captured_summary(newly_captured, today=today)
+        prompt_msg = _article_suggestions_prompt(suggestions)
+        return state, WizardTurnResult(
+            handled=True,
+            assistant_message=f"{captured_summary}\n\n{prompt_msg}" if captured_summary else prompt_msg,
+        )
     if val.strip().lower() in EMPTY_FACT_VALUES:
         state["facts"] = facts
         if step_def["id"] not in OPTIONAL_WIZARD_STEP_IDS:
