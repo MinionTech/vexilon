@@ -140,11 +140,11 @@
             .querySelectorAll("button, [data-copy-citation-btn], .vexilon-copy-citation-btn")
             .forEach((el) => el.remove());
 
-        // Strip platform-injected footer sections (Reference Documents, Source Freshness, Verification Note)
+        // Strip platform-injected footer sections (Reference Documents, Verification Note)
         // so the copied text contains the plain-language summary, verbatim quote(s), and citation(s).
         for (const h3 of Array.from(clone.querySelectorAll("h3"))) {
             const heading = h3.textContent.trim().toLowerCase();
-            if (heading.includes("reference documents") || heading.includes("source freshness")) {
+            if (heading.includes("reference documents")) {
                 let node = h3;
                 while (node) {
                     const next = node.nextSibling;

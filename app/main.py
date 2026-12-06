@@ -350,23 +350,10 @@ async def on_message(message: cl.Message) -> None:
             ref_section = "\n\n### 📄 Reference Documents\n" + "\n".join(ref_links)
             accumulated += ref_section
             await out.stream_token(ref_section)
-
-        freshness_appended = False
-        accumulated_for_verification = accumulated
-        if not grieve_draft and persona == "Lookup" and not is_error_assistant_response(accumulated):
-            freshness_footer = build_source_freshness_footer(
-                snippets,
-                include_grievance_forms=include_grievance_forms,
-            )
-            accumulated += freshness_footer
-            await out.stream_token(freshness_footer)
-            freshness_appended = True
     except Exception as exc:
         logger.error(f"[chat] Unexpected error: {exc}", exc_info=True)
         accumulated = f"⚠️ API error: {exc}"
         out.content = accumulated
-        freshness_appended = False
-        accumulated_for_verification = accumulated
 
     effective_context = effective_context if "effective_context" in locals() else ""
     effective_queries = effective_queries if "effective_queries" in locals() else []
@@ -397,12 +384,7 @@ async def on_message(message: cl.Message) -> None:
     await out.update()
 
     verification_context = build_verification_context(effective_context, sanitized, effective_queries)
-    await trigger_verification_task(
-        accumulated_for_verification if locals().get("freshness_appended") else accumulated,
-        verification_context,
-        out,
-        _background_tasks,
-    )
+    await trigger_verification_task(accumulated, verification_context, out, _background_tasks)
 
     history.append({"role": "user", "content": sanitized})
     history.append({"role": "assistant", "content": accumulated})
