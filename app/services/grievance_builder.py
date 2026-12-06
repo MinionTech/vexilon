@@ -451,8 +451,8 @@ def _find_yearless_date_matches(
         if _in_explicit_year_span(m.start(), m.end()):
             continue
         month_token = m.group(1)
-        # Skip lowercase modal "may" before numbered list markers (e.g. "Management may 1) deny...").
-        if month_token.lower() == "may" and not month_token[0].isupper() and raw[m.end() : m.end() + 1] == ")":
+        # Skip "may 1)" numbered list markers regardless of capitalization.
+        if month_token.lower() == "may" and raw[m.end() : m.end() + 1] == ")":
             continue
         month = _MONTH_MAP[month_token.lower()]
         d = _infer_year_for_month_day(month, int(m.group(2)), ref_today)
@@ -1009,9 +1009,17 @@ def _split_message_clauses(raw: str) -> list[str]:
 def _extract_date_spans(clause: str, *, today: date | None) -> list[str]:
     matches = _extract_dated_matches(clause, today=today)
     spans: list[str] = []
-    for start, end, _ in matches:
+    for idx, (start, end, _) in enumerate(matches):
         before = _clause_before_match(clause, start)
         if _NON_INCIDENT_DATE_RE.search(before):
+            continue
+        next_start = matches[idx + 1][0] if idx + 1 < len(matches) else len(clause)
+        after = clause[end : min(next_start, end + 60)]
+        for sep in (";", "\n", "."):
+            sep_idx = after.find(sep)
+            if sep_idx != -1:
+                after = after[:sep_idx]
+        if not _INCIDENT_TRIGGER_RE.search(before) and _NON_INCIDENT_DATE_RE.search(after):
             continue
         time_match = _TIME_SUFFIX_RE.match(clause[end:])
         full_end = end + time_match.end() if time_match else end
@@ -1072,10 +1080,22 @@ def _extract_remedy_value(clause: str, *, allow_general: bool, allow_step_only: 
 
 
 def _extract_article_mentions(clause: str) -> list[str]:
+    matches = list(_ARTICLE_MENTION_RE.finditer(clause))
     mentions: list[str] = []
-    for m in _ARTICLE_MENTION_RE.finditer(clause):
-        window = clause[max(0, m.start() - 25) : min(len(clause), m.end() + 30)]
-        if _ARTICLE_NEGATION_RE.search(window):
+    for idx, m in enumerate(matches):
+        prev_end = matches[idx - 1].end() if idx > 0 else 0
+        next_start = matches[idx + 1].start() if idx + 1 < len(matches) else len(clause)
+        before = clause[max(prev_end, m.start() - 25) : m.start()]
+        for sep in (",", ";", "but", "however"):
+            sep_idx = before.lower().rfind(sep)
+            if sep_idx != -1:
+                before = before[sep_idx + len(sep) :]
+        after = clause[m.end() : min(next_start, m.end() + 30)]
+        for sep in (",", ";", "but", "however"):
+            sep_idx = after.lower().find(sep)
+            if sep_idx != -1:
+                after = after[:sep_idx]
+        if _ARTICLE_NEGATION_RE.search(before + " " + after):
             continue
         mentions.append(m.group(0).strip())
     return mentions

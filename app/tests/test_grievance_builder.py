@@ -908,6 +908,21 @@ def test_pr_review_edge_cases_across_dates_articles_remedy_and_mixed_clauses():
     s_lbl_meta, _ = process_wizard_message("What happened: I already told you, my supervisor suspended me", s_lbl_meta, today=date(2026, 12, 6))
     assert s_lbl_meta["facts"]["issue_summary"] == "my supervisor suspended me"
 
+    # 14. Capitalized "May 1)" list marker is skipped; trailing deadline role cues exclude date;
+    # negated article does not veto a subsequent applicable article; Step 1 "denied my request to remove" stays in issue_summary.
+    assert parse_incident_date("May 1) Management denied leave", today=date(2026, 12, 6)) is None
+    s_kilo = default_wizard_state()
+    s_kilo, _ = process_wizard_message(
+        "My supervisor denied my request to remove the warning. December 5, 2026, the filing deadline is due. Article 10 does not apply, but Article 12 applies.",
+        s_kilo,
+        today=date(2026, 12, 6),
+    )
+    assert "denied my request to remove the warning" in s_kilo["facts"]["issue_summary"]
+    assert "remedy" not in s_kilo["facts"]
+    assert "incident_date" not in s_kilo["facts"]
+    assert s_kilo["facts"]["articles"] == "Article 12"
+
+
 
 
 
