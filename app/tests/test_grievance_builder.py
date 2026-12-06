@@ -923,6 +923,101 @@ def test_pr_review_edge_cases_across_dates_articles_remedy_and_mixed_clauses():
     assert s_kilo["facts"]["articles"] == "Article 12"
 
 
+def test_coderabbit_round2_edge_cases():
+    today = date(2026, 12, 6)
+
+    # 1. Overlapping yearless "2 December" does not corrupt "shift 2 December 5, 2026".
+    s_ov = default_wizard_state()
+    s_ov, _ = process_wizard_message("Suspended without cause", s_ov, today=today)
+    s_ov, _ = process_wizard_message("Suspension began on shift 2 December 5, 2026", s_ov, today=today)
+    assert s_ov["facts"]["incident_date"] == "Suspension began on shift 2 December 5, 2026"
+    assert parse_incident_date(s_ov["facts"]["incident_date"], today=today) == date(2026, 12, 5)
+
+    # 2. Step 4 refusal "HR refused to remove the warning from my file." stays management_response, not remedy.
+    s_ref = default_wizard_state()
+    s_ref, _ = process_wizard_message("Written warning", s_ref, today=today)
+    s_ref, _ = process_wizard_message("2026-12-01", s_ref, today=today)
+    s_ref, _ = process_wizard_message("Article 10", s_ref, today=today)
+    s_ref, _ = process_wizard_message("HR refused to remove the warning from my file.", s_ref, today=today)
+    assert "HR refused to remove the warning" in s_ref["facts"]["management_response"]
+    assert "remedy" not in s_ref["facts"]
+
+    # 3-5. Abbreviations ("approx."), "replied", and comma before trailing deadline preserve date roles.
+    s_abbr = default_wizard_state()
+    s_abbr, _ = process_wizard_message(
+        "My supervisor suspended me without cause. The filing deadline is approx. December 5, 2026.",
+        s_abbr,
+        today=today,
+    )
+    assert "incident_date" not in s_abbr["facts"]
+
+    s_rep = default_wizard_state()
+    s_rep, _ = process_wizard_message(
+        "My supervisor suspended me without cause. Management replied on December 5, 2026.",
+        s_rep,
+        today=today,
+    )
+    assert "incident_date" not in s_rep["facts"]
+    assert "December 5, 2026" in s_rep["facts"]["management_response"]
+
+    s_comma = default_wizard_state()
+    s_comma, _ = process_wizard_message(
+        "My supervisor suspended me. December 1 at 2 PM, filing deadline December 31.",
+        s_comma,
+        today=today,
+    )
+    assert s_comma["facts"]["incident_date"] == "December 1, 2026 at 2 PM"
+
+    # 6. Article negation scoped across "and" while preserving coordinated negation.
+    s_art_and = default_wizard_state()
+    s_art_and, _ = process_wizard_message(
+        "Suspended on December 1. Article 10 does not apply and Article 12 applies.",
+        s_art_and,
+        today=today,
+    )
+    assert s_art_and["facts"]["articles"] == "Article 12"
+    s_art_both = default_wizard_state()
+    s_art_both, _ = process_wizard_message(
+        "Suspended on December 1. Article 10 and Article 12 do not apply.",
+        s_art_both,
+        today=today,
+    )
+    assert "articles" not in s_art_both["facts"]
+
+    # 7-8. Standalone "Articles: not sure" and unparseable "Key dates: filing deadline ..." keep Step 1 open.
+    s_art_only = default_wizard_state()
+    s_art_only, _ = process_wizard_message("Articles: not sure", s_art_only, today=today)
+    assert s_art_only["step"] == 0
+    assert "issue_summary" not in s_art_only["facts"]
+
+    s_bad_kd = default_wizard_state()
+    s_bad_kd, _ = process_wizard_message(
+        "I was suspended without cause; Key dates: filing deadline December 5, 2026",
+        s_bad_kd,
+        today=today,
+    )
+    assert s_bad_kd["step"] == 1
+    assert "incident_date" not in s_bad_kd["facts"]
+
+    # 9. Step 5 witness answer preserves attached evidence even when an article is also cited.
+    s_wit = default_wizard_state()
+    s_wit, _ = process_wizard_message("Suspended", s_wit, today=today)
+    s_wit, _ = process_wizard_message("2026-12-01", s_wit, today=today)
+    s_wit, _ = process_wizard_message("Article 10", s_wit, today=today)
+    s_wit, _ = process_wizard_message("skip", s_wit, today=today)
+    s_wit, _ = process_wizard_message("Witness Bob Smith has the suspension letter citing Article 10.", s_wit, today=today)
+    assert "has the suspension letter" in s_wit["facts"]["witnesses_evidence"]
+
+    # 10. "unknown; witness is Bob Smith" at Step 1 routes witness but keeps Step 1 open.
+    s_unk = default_wizard_state()
+    s_unk, unk_turn = process_wizard_message("unknown; witness is Bob Smith", s_unk, today=today)
+    assert s_unk["step"] == 0
+    assert "issue_summary" not in s_unk["facts"]
+    assert s_unk["facts"]["witnesses_evidence"] == "Bob Smith"
+    assert "required" in unk_turn.assistant_message.lower()
+
+
+
 
 
 

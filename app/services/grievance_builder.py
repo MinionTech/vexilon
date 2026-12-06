@@ -421,7 +421,7 @@ _INCIDENT_TRIGGER_RE = re.compile(
     re.IGNORECASE,
 )
 _NON_INCIDENT_DATE_RE = re.compile(
-    r"\b(?:deadline|due|limit|expires?|expiry|follow[\s-]?up|reply|response|step\s*2|hearing|meeting|target)\b",
+    r"\b(?:deadline|due|limit|expires?|expiry|follow[\s-]?up|reply|replied|response|responded|step\s*2|hearing|meeting|target)\b",
     re.IGNORECASE,
 )
 
@@ -444,7 +444,7 @@ def _find_yearless_date_matches(
 ) -> list[tuple[int, int, date]]:
     """Find valid month-day matches without an explicit year outside explicit-year spans."""
     def _in_explicit_year_span(start: int, end: int) -> bool:
-        return any(exp_start <= start and end <= exp_end for exp_start, exp_end in explicit_year_spans)
+        return any(not (end <= exp_start or start >= exp_end) for exp_start, exp_end in explicit_year_spans)
 
     matches: list[tuple[int, int, date]] = []
     for m in _MONTH_DAY_NO_YEAR_RE.finditer(raw):
@@ -525,11 +525,12 @@ def _clause_before_match(raw: str, start: int) -> str:
     """Return the local clause text preceding a date match."""
     window_start = max(0, start - 80)
     prefix = raw[window_start:start]
+    protected = _ABBREV_DOT_RE.sub(lambda m: f"{m.group(1)}\x00", prefix)
     for sep in (";", "\n", "."):
-        idx = prefix.rfind(sep)
+        idx = protected.rfind(sep)
         if idx != -1:
-            prefix = prefix[idx + 1 :]
-    return prefix
+            protected = protected[idx + 1 :]
+    return protected.replace("\x00", ".")
 
 
 def parse_incident_date(text: str, *, today: date | None = None) -> date | None:
@@ -985,6 +986,7 @@ class _MessageExtraction:
     facts: dict[str, str]
     current_clauses: list[str]
     had_meta_complaint: bool = False
+    had_out_of_turn: bool = False
 
 
 def _split_message_clauses(raw: str) -> list[str]:
@@ -1013,9 +1015,11 @@ def _extract_date_spans(clause: str, *, today: date | None) -> list[str]:
         before = _clause_before_match(clause, start)
         if _NON_INCIDENT_DATE_RE.search(before):
             continue
-        next_start = matches[idx + 1][0] if idx + 1 < len(matches) else len(clause)
+        has_next_date = idx + 1 < len(matches)
+        next_start = matches[idx + 1][0] if has_next_date else len(clause)
         after = clause[end : min(next_start, end + 60)]
-        for sep in (";", "\n", "."):
+        seps = (";", "\n", ".", ",") if has_next_date else (";", "\n", ".")
+        for sep in seps:
             sep_idx = after.find(sep)
             if sep_idx != -1:
                 after = after[:sep_idx]
@@ -1072,7 +1076,12 @@ def _extract_remedy_value(clause: str, *, allow_general: bool, allow_step_only: 
     m = _REMEDY_EXPLICIT_RE.search(clause)
     if m:
         return (m.group(1) or m.group(2) or m.group(3) or m.group(0)).strip()
-    if allow_general and _REMEDY_GENERAL_RE.search(clause):
+    is_mgmt_refusal = bool(
+        _MGMT_GENERAL_ACTION_RE.search(clause)
+        or _MGMT_EXPLICIT_RESPONSE_RE.search(clause)
+        or re.search(r"\b(?:refused|denied|rejected|declined)\s+to\b", clause, re.IGNORECASE)
+    )
+    if allow_general and not is_mgmt_refusal and _REMEDY_GENERAL_RE.search(clause):
         return clause.strip()
     if allow_step_only and _REMEDY_STEP_ONLY_RE.search(clause):
         return clause.strip()
@@ -1081,20 +1090,18 @@ def _extract_remedy_value(clause: str, *, allow_general: bool, allow_step_only: 
 
 def _extract_article_mentions(clause: str) -> list[str]:
     matches = list(_ARTICLE_MENTION_RE.finditer(clause))
+    boundary_re = re.compile(r"(?:[;,]+|\b(?:but|however|and)\b)", re.IGNORECASE)
     mentions: list[str] = []
     for idx, m in enumerate(matches):
         prev_end = matches[idx - 1].end() if idx > 0 else 0
         next_start = matches[idx + 1].start() if idx + 1 < len(matches) else len(clause)
         before = clause[max(prev_end, m.start() - 25) : m.start()]
-        for sep in (",", ";", "but", "however"):
-            sep_idx = before.lower().rfind(sep)
-            if sep_idx != -1:
-                before = before[sep_idx + len(sep) :]
+        for bmatch in boundary_re.finditer(before):
+            before = before[bmatch.end() :]
         after = clause[m.end() : min(next_start, m.end() + 30)]
-        for sep in (",", ";", "but", "however"):
-            sep_idx = after.lower().find(sep)
-            if sep_idx != -1:
-                after = after[:sep_idx]
+        bmatch = boundary_re.search(after)
+        if bmatch:
+            after = after[: bmatch.start()]
         if _ARTICLE_NEGATION_RE.search(before + " " + after):
             continue
         mentions.append(m.group(0).strip())
@@ -1149,6 +1156,7 @@ def _extract_facts_from_message(
     bucket: dict[str, list[str]] = {}
     current_clauses: list[str] = []
     had_meta_complaint = False
+    had_out_of_turn = False
 
     for clause in clauses:
         labeled_step: str | None = None
@@ -1169,6 +1177,11 @@ def _extract_facts_from_message(
         if labeled_step is not None:
             if labeled_step == "articles" and labeled_step != current_step_id:
                 if scan_text.lower() in (ARTICLE_UNCERTAIN_INPUTS - ARTICLE_REJECT_COMMANDS):
+                    had_out_of_turn = True
+                    continue
+            if labeled_step == "incident_date" and labeled_step != current_step_id:
+                if parse_incident_date(scan_text, today=today) is None:
+                    had_out_of_turn = True
                     continue
             if labeled_step == current_step_id:
                 current_clauses.append(scan_text)
@@ -1260,7 +1273,7 @@ def _extract_facts_from_message(
                 current_clauses.append(scan_text)
         elif current_step_id == "witnesses_evidence":
             if witness_val:
-                current_clauses.append(witness_val if other_hits else scan_text)
+                current_clauses.append(scan_text)
             elif not (pure_date or pure_article or pure_mgmt or pure_remedy):
                 current_clauses.append(scan_text)
         elif current_step_id == "remedy":
@@ -1277,6 +1290,7 @@ def _extract_facts_from_message(
         facts=merged_facts,
         current_clauses=current_clauses,
         had_meta_complaint=had_meta_complaint,
+        had_out_of_turn=had_out_of_turn,
     )
 
 
@@ -1580,7 +1594,7 @@ def _handle_pending_article_suggestions(
 
     extraction = _extract_facts_from_message(msg, "articles", today=today)
     newly_captured = _merge_routed_facts(facts, extraction.facts, current_step_id="articles")
-    if not extraction.current_clauses and (newly_captured or extraction.facts or extraction.had_meta_complaint):
+    if not extraction.current_clauses and (newly_captured or extraction.facts or extraction.had_meta_complaint or extraction.had_out_of_turn):
         state["facts"] = facts
         parts = []
         if newly_captured:
@@ -1595,7 +1609,7 @@ def _handle_pending_article_suggestions(
         )
         return state, WizardTurnResult(handled=True, assistant_message="\n\n".join(parts))
 
-    if extraction.current_clauses and (extraction.facts or extraction.had_meta_complaint):
+    if extraction.current_clauses and (extraction.facts or extraction.had_meta_complaint or extraction.had_out_of_turn):
         facts["articles"] = " ".join(extraction.current_clauses)
     else:
         facts["articles"] = msg
@@ -1800,14 +1814,14 @@ def process_wizard_message(
     extraction = _extract_facts_from_message(msg, step_def["id"], today=today)
     newly_captured = _merge_routed_facts(facts, extraction.facts, current_step_id=step_def["id"])
 
-    if not extraction.current_clauses and (newly_captured or extraction.facts or extraction.had_meta_complaint):
+    if not extraction.current_clauses and (newly_captured or extraction.facts or extraction.had_meta_complaint or extraction.had_out_of_turn):
         state["facts"] = facts
         parts: list[str] = []
         if newly_captured:
             parts.append(_format_captured_summary(newly_captured, today=today))
         elif extraction.facts:
             parts.append("Those details are already captured.")
-        else:
+        elif extraction.had_meta_complaint:
             parts.append("I didn't save that as an answer.")
         parts.append(f"**{step_def['title']}** still needs an answer.")
         parts.append(
@@ -1820,11 +1834,31 @@ def process_wizard_message(
         )
         return state, WizardTurnResult(handled=True, assistant_message="\n\n".join(parts))
 
-    if extraction.current_clauses and (extraction.facts or extraction.had_meta_complaint):
+    if extraction.current_clauses and (extraction.facts or extraction.had_meta_complaint or extraction.had_out_of_turn):
         joiner = "; " if step_def["id"] == "incident_date" else " "
         val = joiner.join(extraction.current_clauses)
     else:
         val = msg
+    if val.strip().lower() in EMPTY_FACT_VALUES:
+        state["facts"] = facts
+        if step_def["id"] not in OPTIONAL_WIZARD_STEP_IDS:
+            parts = []
+            if newly_captured:
+                parts.append(_format_captured_summary(newly_captured, today=today))
+            parts.append(
+                f"**{step_def['title']}** is required for a useful draft. "
+                "Please provide an answer, or type **exit wizard** for freeform chat."
+            )
+            return state, WizardTurnResult(handled=True, assistant_message="\n\n".join(parts))
+        facts[step_def["id"]] = "skip"
+        return _advance_after_step(
+            state,
+            facts,
+            step,
+            prefix=_format_captured_summary(newly_captured, today=today),
+            newly_captured_ids=frozenset(sid for sid, _ in newly_captured),
+            today=today,
+        )
     if step_def["id"] == "incident_date":
         val = _persist_inferred_year(val, today=today)
     facts[step_def["id"]] = val
