@@ -588,7 +588,7 @@ def test_step1_date_and_early_facts_pre_fill_and_skip_captured_steps():
         today=today,
     )
     assert turn1.handled
-    assert state["facts"]["incident_date"] == "December 1st at 2 PM"
+    assert state["facts"]["incident_date"] == "December 1st, 2026 at 2 PM"
     assert state["facts"]["witnesses_evidence"] == "Bob Bobbington Jr."
     assert "management not yet contacted" in state["facts"]["management_response"].lower()
     assert "Management not yet contacted" not in state["facts"]["issue_summary"]
@@ -637,7 +637,7 @@ def test_multipart_answer_on_step2_without_date_does_not_pollute_incident_date()
 
     # Providing the date then advances to Step 3, and skipping Step 3 goes straight to Review.
     state, date_turn = process_wizard_message("December 1st at 2 PM", state, today=today)
-    assert state["facts"]["incident_date"] == "December 1st at 2 PM"
+    assert state["facts"]["incident_date"] == "December 1st, 2026 at 2 PM"
     assert state["step"] == 2
     assert "2026-12-01" in date_turn.assistant_message
 
@@ -657,14 +657,14 @@ def test_dec6_session_regression_flow_with_back_navigation_and_review():
         today=today,
     )
     assert state["step"] == 2
-    assert state["facts"]["incident_date"] == "December 1st at 2 PM"
+    assert state["facts"]["incident_date"] == "December 1st, 2026 at 2 PM"
     assert "Step 3 of 6" in turn1.assistant_message
 
     # Back navigation from Step 3 lands on Step 2 showing the pre-filled date.
     state, back_turn = process_wizard_message("back", state, today=today)
     assert state["step"] == 1
     assert "Step 2 of 6" in back_turn.assistant_message
-    assert "Current answer: December 1st at 2 PM" in back_turn.assistant_message
+    assert "Current answer: December 1st, 2026 at 2 PM" in back_turn.assistant_message
 
     # Keeping the pre-filled date returns to Step 3.
     state, keep_turn = process_wizard_message("keep", state, today=today)
@@ -699,7 +699,7 @@ def test_dec6_session_regression_flow_with_back_navigation_and_review():
     assert state["reviewing"] is True
     assert "Review & Confirm" in review_turn.assistant_message
     assert "1. **What happened:** My supervisor disciplined me without cause on December 1st at 2 PM." in review_turn.assistant_message
-    assert "2. **Key dates:** December 1st at 2 PM" in review_turn.assistant_message
+    assert "2. **Key dates:** December 1st, 2026 at 2 PM" in review_turn.assistant_message
     assert "4. **Management response:** Management not yet contacted" in review_turn.assistant_message
     assert "5. **Witnesses & evidence:** Bob Bobbington Jr." in review_turn.assistant_message
     assert "6. **Remedy sought:** remove the warning" in review_turn.assistant_message
@@ -769,5 +769,145 @@ def test_yearless_date_abbrev_and_descriptive_remedy_edge_cases():
     state2 = default_wizard_state()
     state2, _ = process_wizard_message("Pay shorted. Remedy was denied by HR.", state2, today=today)
     assert "remedy" not in state2["facts"]
+
+
+def test_pr_review_edge_cases_across_dates_articles_remedy_and_mixed_clauses():
+    # 1. Cross-step "HR denied my request for back pay" at Step 4 does not populate remedy.
+    state = default_wizard_state()
+    state, _ = process_wizard_message("Pay shorted", state, today=date(2026, 12, 6))
+    state, _ = process_wizard_message("2026-12-01", state, today=date(2026, 12, 6))
+    state, _ = process_wizard_message("Article 27", state, today=date(2026, 12, 6))
+    state, _ = process_wizard_message("HR denied my request for back pay", state, today=date(2026, 12, 6))
+    assert state["facts"]["management_response"] == "HR denied my request for back pay"
+    assert "remedy" not in state["facts"]
+    assert state["step"] == 4
+
+    # 2. Explicit "What happened:" label on Step 2 routes to issue_summary without polluting incident_date.
+    s_label = default_wizard_state()
+    s_label, _ = process_wizard_message("Initial issue", s_label, today=date(2026, 12, 6))
+    s_label, _ = process_wizard_message("What happened: My supervisor shouted at me", s_label, today=date(2026, 12, 6))
+    assert s_label["step"] == 1
+    assert "incident_date" not in s_label["facts"]
+
+    # 3. Meta-complaint paired with a date on Step 1 routes date without saving complaint as issue_summary.
+    s_meta = default_wizard_state()
+    s_meta, _ = process_wizard_message("I already told you, December 1st", s_meta, today=date(2026, 12, 6))
+    assert s_meta["step"] == 0
+    assert "issue_summary" not in s_meta["facts"]
+    assert s_meta["facts"]["incident_date"] == "December 1st, 2026"
+
+    # 4. Negated article mention ("Article 10 does not apply") is not captured as applicable article.
+    s_art = default_wizard_state()
+    s_art, _ = process_wizard_message(
+        "My supervisor suspended me on December 1st. Article 10 does not apply.",
+        s_art,
+        today=date(2026, 12, 6),
+    )
+    assert "articles" not in s_art["facts"]
+    assert s_art["step"] == 2
+
+    # 5. Mixed Step 1 narrative + management status ("but I haven't..." / "and I have not...") preserves issue_summary.
+    for msg in (
+        "My supervisor suspended me on December 1st but I haven't contacted management yet",
+        "My supervisor suspended me on December 1 and I have not contacted management.",
+    ):
+        s_mix = default_wizard_state()
+        s_mix, _ = process_wizard_message(msg, s_mix, today=date(2026, 12, 6))
+        assert "suspended me" in s_mix["facts"]["issue_summary"].lower()
+        assert "management" in s_mix["facts"]["management_response"].lower()
+        assert s_mix["step"] == 2
+
+    # 6. Embedded date in Step 4/5 substantive answer routes date without dropping active-step text.
+    s_emb = default_wizard_state()
+    s_emb, _ = process_wizard_message("Unfair warning", s_emb, today=date(2026, 12, 6))
+    s_emb, _ = process_wizard_message("2026-12-01", s_emb, today=date(2026, 12, 6))
+    s_emb, _ = process_wizard_message("Article 10", s_emb, today=date(2026, 12, 6))
+    s_emb, _ = process_wizard_message(
+        "I spoke to my supervisor on December 3 and she refused to withdraw the warning.",
+        s_emb,
+        today=date(2026, 12, 6),
+    )
+    assert "refused to withdraw" in s_emb["facts"]["management_response"]
+    s_emb, _ = process_wizard_message("Bob Smith and the suspension letter from December 1st", s_emb, today=date(2026, 12, 6))
+    assert "Bob Smith and the suspension letter" in s_emb["facts"]["witnesses_evidence"]
+
+    # 7. Step 2 excludes meeting/follow-up dates when routing management response.
+    s_meet = default_wizard_state()
+    s_meet, _ = process_wizard_message("Unfair warning", s_meet, today=date(2026, 12, 6))
+    s_meet, _ = process_wizard_message("Management replied at a meeting on December 5th", s_meet, today=date(2026, 12, 6))
+    assert s_meet["step"] == 1
+    assert "incident_date" not in s_meet["facts"]
+    assert "December 5th" in s_meet["facts"]["management_response"]
+
+    s_role = default_wizard_state()
+    s_role, _ = process_wizard_message("Unfair warning", s_role, today=date(2026, 12, 6))
+    s_role, _ = process_wizard_message(
+        "2026-12-01; At the follow-up meeting management replied on 2026-12-05",
+        s_role,
+        today=date(2026, 12, 6),
+    )
+    assert s_role["facts"]["incident_date"] == "2026-12-01"
+    assert parse_incident_date(s_role["facts"]["incident_date"], today=date(2026, 12, 6)) == date(2026, 12, 1)
+    assert "2026-12-05" in s_role["facts"]["management_response"]
+
+    # 8. Invalid explicit-year date ("February 29, 2025") is not re-matched as yearless 2024-02-29.
+    assert parse_incident_date("February 29, 2025", today=date(2025, 3, 1)) is None
+
+    # 9. Filing deadline mentioning "incident" is excluded on Step 1.
+    s_dl = default_wizard_state()
+    s_dl, _ = process_wizard_message(
+        "My supervisor suspended me without cause. The filing deadline for this incident is 2026-12-05.",
+        s_dl,
+        today=date(2026, 12, 6),
+    )
+    assert "incident_date" not in s_dl["facts"]
+    assert s_dl["step"] == 1
+
+    # 10. Distinct articles ("Article 1" after "Article 10") are not treated as substring duplicates.
+    s_dup = default_wizard_state()
+    s_dup, _ = process_wizard_message("Unfair suspension under Article 10", s_dup, today=date(2026, 12, 6))
+    s_dup, _ = process_wizard_message("2026-12-01. Also Article 1 applies.", s_dup, today=date(2026, 12, 6))
+    assert "Article 10" in s_dup["facts"]["articles"]
+    assert "Article 1" in s_dup["facts"]["articles"].split("; ")
+
+    # 11. Early "Articles: not sure" stays unset so Step 3 suggestion flow runs.
+    s_unsure = default_wizard_state()
+    s_unsure, _ = process_wizard_message(
+        "My supervisor suspended me on December 1; Articles: not sure",
+        s_unsure,
+        today=date(2026, 12, 6),
+    )
+    assert "articles" not in s_unsure["facts"]
+    assert s_unsure["step"] == 2
+
+    # 12. Yearless date persists inferred year across later date changes ("December 10" on Dec 1, 2026 -> 2025),
+    # including multi-date strings that mix explicit and yearless dates.
+    s_yr = default_wizard_state()
+    s_yr, _ = process_wizard_message("Unfair suspension", s_yr, today=date(2026, 12, 1))
+    s_yr, _ = process_wizard_message("December 10", s_yr, today=date(2026, 12, 1))
+    assert s_yr["facts"]["incident_date"] == "December 10, 2025"
+    assert parse_incident_date(s_yr["facts"]["incident_date"], today=date(2026, 12, 3)) == date(2025, 12, 10)
+
+    s_mix_yr = default_wizard_state()
+    s_mix_yr, _ = process_wizard_message("Unfair suspension", s_mix_yr, today=date(2026, 12, 1))
+    s_mix_yr, _ = process_wizard_message("Deadline 2026-03-31; incident Dec 1", s_mix_yr, today=date(2026, 12, 1))
+    assert s_mix_yr["facts"]["incident_date"] == "Deadline 2026-03-31; incident Dec 1, 2026"
+    assert parse_incident_date(s_mix_yr["facts"]["incident_date"], today=date(2027, 1, 5)) == date(2026, 12, 1)
+
+    s_two_yrless = default_wizard_state()
+    s_two_yrless, _ = process_wizard_message("Unfair suspension", s_two_yrless, today=date(2026, 12, 1))
+    s_two_yrless, _ = process_wizard_message("Deadline is January 5; incident was December 10", s_two_yrless, today=date(2026, 12, 1))
+    assert s_two_yrless["facts"]["incident_date"] == "Deadline is January 5, 2026; incident was December 10, 2025"
+    assert parse_incident_date(s_two_yrless["facts"]["incident_date"], today=date(2026, 12, 3)) == date(2025, 12, 10)
+
+    # 13. Explicit step-label prefix still strips meta-complaints for the active step.
+    s_lbl_meta = default_wizard_state()
+    s_lbl_meta, _ = process_wizard_message("What happened: Stop asking the same question", s_lbl_meta, today=date(2026, 12, 6))
+    assert s_lbl_meta["step"] == 0
+    assert "issue_summary" not in s_lbl_meta["facts"]
+    s_lbl_meta, _ = process_wizard_message("What happened: I already told you, my supervisor suspended me", s_lbl_meta, today=date(2026, 12, 6))
+    assert s_lbl_meta["facts"]["issue_summary"] == "my supervisor suspended me"
+
+
 
 
