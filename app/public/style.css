@@ -228,3 +228,37 @@ button.bg-primary:hover {
 .dark [id^="starter-"] p {
     color: #a3a3a3 !important;
 }
+
+/* 12. Copy answer with citation action button (WCAG 1.4.3 / 2.4.7) */
+.vexilon-copy-citation-btn {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 10px;
+    margin-left: 4px;
+    border-radius: 6px;
+    border: 1px solid #d1d5db;
+    background-color: #ffffff;
+    color: #1f2937;
+    font-size: 0.75rem;
+    font-weight: 500;
+    line-height: 1.25;
+    cursor: pointer;
+}
+.vexilon-copy-citation-btn:hover {
+    background-color: #f3f4f6;
+}
+.vexilon-copy-citation-btn:focus-visible {
+    outline: 2px solid #737373;
+    outline-offset: 2px;
+}
+.dark .vexilon-copy-citation-btn {
+    border-color: #52525b;
+    background-color: #27272a;
+    color: #f4f4f5;
+}
+.dark .vexilon-copy-citation-btn:hover {
+    background-color: #3f3f46;
+}
+.dark .vexilon-copy-citation-btn:focus-visible {
+    outline-color: #a1a1aa;
+}

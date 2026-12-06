@@ -130,6 +130,146 @@
         });
     }
 
+    function extractAnswerWithCitation(msgEl) {
+        if (!msgEl) return "";
+        const contentRoot =
+            msgEl.querySelector(".prose, .markdown-body, [class*='message-content']") || msgEl;
+        const clone = contentRoot.cloneNode(true);
+
+        clone
+            .querySelectorAll("button, [data-copy-citation-btn], .vexilon-copy-citation-btn")
+            .forEach((el) => el.remove());
+
+        // Strip platform-injected footer sections (Reference Documents, Source Freshness, Verification Note)
+        // so the copied text contains the plain-language summary, verbatim quote(s), and citation(s).
+        for (const h3 of Array.from(clone.querySelectorAll("h3"))) {
+            const heading = h3.textContent.trim().toLowerCase();
+            if (heading.includes("reference documents") || heading.includes("source freshness")) {
+                let node = h3;
+                while (node) {
+                    const next = node.nextSibling;
+                    node.remove();
+                    node = next;
+                }
+                break;
+            }
+        }
+        for (const hr of Array.from(clone.querySelectorAll("hr"))) {
+            const nextEl = hr.nextElementSibling;
+            if (nextEl && nextEl.textContent.trim().toLowerCase().startsWith("verification note:")) {
+                let node = hr;
+                while (node) {
+                    const next = node.nextSibling;
+                    node.remove();
+                    node = next;
+                }
+                break;
+            }
+        }
+
+        // Preserve links, table cells, blockquotes, and block boundaries in plain text.
+        clone.querySelectorAll("a[href]").forEach((a) => {
+            const label = a.textContent.trim();
+            const href = a.getAttribute("href") || "";
+            if (label && href && !href.startsWith("#")) {
+                a.replaceWith(document.createTextNode(`${label} (${href})`));
+            }
+        });
+        clone.querySelectorAll("br").forEach((br) => {
+            br.replaceWith(document.createTextNode("\n"));
+        });
+        clone.querySelectorAll("tr").forEach((tr) => {
+            const cells = Array.from(tr.querySelectorAll("th, td"));
+            cells.forEach((cell, idx) => {
+                if (idx < cells.length - 1) {
+                    cell.append(document.createTextNode(" | "));
+                }
+            });
+            tr.append(document.createTextNode("\n"));
+        });
+        clone.querySelectorAll("li").forEach((li) => {
+            li.prepend(document.createTextNode("- "));
+            li.append(document.createTextNode("\n"));
+        });
+        clone.querySelectorAll("p, h1, h2, h3, h4, h5, h6").forEach((block) => {
+            block.append(document.createTextNode("\n\n"));
+        });
+        clone.querySelectorAll("blockquote").forEach((bq) => {
+            const quotedLines = bq.textContent
+                .trim()
+                .split(/\r?\n/)
+                .map((line) => `> ${line.trim()}`)
+                .join("\n");
+            bq.replaceWith(document.createTextNode(`\n${quotedLines}\n\n`));
+        });
+
+        return clone.textContent.replace(/\n{3,}/g, "\n\n").trim();
+    }
+
+    async function copyTextToClipboard(text) {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+            try {
+                await navigator.clipboard.writeText(text);
+                return true;
+            } catch (_err) {
+                // Fall back to execCommand when clipboard permission is unavailable.
+            }
+        }
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        let ok = false;
+        try {
+            ok = document.execCommand("copy");
+        } finally {
+            ta.remove();
+        }
+        return ok;
+    }
+
+    function setupCopyCitationButtons() {
+        document.querySelectorAll("button").forEach((copyBtn) => {
+            if (!copyBtn.querySelector("svg.lucide-copy") || copyBtn.closest("pre, code")) {
+                return;
+            }
+            const actionBar = copyBtn.parentElement;
+            if (!actionBar || actionBar.querySelector("[data-copy-citation-btn]")) {
+                return;
+            }
+            const msgEl = copyBtn.closest(
+                ".message, [data-step-type='assistant_message'], [class*='message']:not([class*='actions'])"
+            );
+            if (!msgEl || msgEl.matches("[data-step-type='user_message']")) {
+                return;
+            }
+
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "vexilon-copy-citation-btn";
+            btn.setAttribute("data-copy-citation-btn", "true");
+            btn.textContent = "Copy with citation";
+            btn.addEventListener("click", async () => {
+                const payload = extractAnswerWithCitation(msgEl);
+                if (!payload) return;
+                let copied = false;
+                try {
+                    copied = await copyTextToClipboard(payload);
+                } catch (_err) {
+                    copied = false;
+                }
+                btn.textContent = copied ? "Copied!" : "Copy failed";
+                setTimeout(() => {
+                    btn.textContent = "Copy with citation";
+                }, copied ? 1500 : 2000);
+            });
+            actionBar.appendChild(btn);
+        });
+    }
+
     function labelChatInput() {
         const input = document.getElementById("chat-input");
         if (!input) return;
@@ -509,6 +649,7 @@
         setupEnterToSubmit();
         labelKnowledgeBaseButton();
         labelChatControls();
+        setupCopyCitationButtons();
         labelChatInput();
         labelLandmarks();
         hidePlaceholderWelcomeLogo();

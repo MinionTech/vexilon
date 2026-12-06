@@ -2432,7 +2432,7 @@ async def clear_active_status_steps() -> None:
     cl.user_session.set("steps_to_remove", [])
 
 _CONDENSE_REFERENCE_SECTION_RE = re.compile(
-    r"\n*###\s*(?:📄\s*)?Reference Documents[\s\S]*$",
+    r"\n*###\s*(?:(?:📄\s*)?Reference Documents|(?:🕒\s*)?Source Freshness)[\s\S]*$",
     re.IGNORECASE,
 )
 _CONDENSE_BRACKET_SPAN_RE = re.compile(r"\s*\[([^\]\n]{4,160})\](?!\()")
@@ -2780,6 +2780,121 @@ def _is_grievance_form_source(md_path: Path, download_path: Path, rel_url: str) 
         or "forms" in download_path.parts
         or rel_url.startswith("/public/docs/forms/")
     )
+
+
+_SOURCE_FRESHNESS_CACHE: tuple[tuple[Path, int], dict[str, tuple[str, str]]] | None = None
+
+
+def _resolve_sources_yaml_path() -> Path | None:
+    """Return the active sources.yaml path if present."""
+    main_mod = _get_active_main()
+    effective_data_dir = getattr(main_mod, "DATA_DIR", DATA_DIR)
+    for candidate in (
+        effective_data_dir / "sources.yaml",
+        effective_data_dir.parent / "sources.yaml",
+        Path(__file__).resolve().parent.parent / "data" / "sources.yaml",
+    ):
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def _load_source_freshness_map() -> dict[str, tuple[str, str]]:
+    """Load (ingested_date, upstream_last_modified) per source from sources.yaml."""
+    global _SOURCE_FRESHNESS_CACHE
+    sources_path = _resolve_sources_yaml_path()
+    if sources_path is None:
+        return {}
+    try:
+        mtime_ns = sources_path.stat().st_mtime_ns
+    except OSError:
+        return {}
+    if _SOURCE_FRESHNESS_CACHE is not None and _SOURCE_FRESHNESS_CACHE[0] == (sources_path, mtime_ns):
+        return _SOURCE_FRESHNESS_CACHE[1]
+
+    try:
+        import yaml
+
+        data = yaml.safe_load(sources_path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            return {}
+        raw_sources = data.get("sources")
+        if raw_sources is None:
+            raw_sources = []
+            for key in ("public_sources", "manual_sources"):
+                val = data.get(key)
+                if isinstance(val, list):
+                    raw_sources.extend(val)
+        if not isinstance(raw_sources, list):
+            return {}
+
+        freshness: dict[str, tuple[str, str]] = {}
+        for entry in raw_sources:
+            if not isinstance(entry, dict):
+                continue
+            raw_path = str(entry.get("path") or "").strip()
+            if not raw_path:
+                continue
+            ingested = str(entry.get("last_synced") or "").strip() or "Unknown"
+            upstream = str(entry.get("upstream_last_modified") or "").strip() or "Unknown"
+            dates = (ingested, upstream)
+
+            stem = Path(raw_path).stem
+            freshness[raw_path.replace("\\", "/")] = dates
+            freshness[stem] = dates
+            freshness[_get_source_name(stem)] = dates
+
+        _SOURCE_FRESHNESS_CACHE = ((sources_path, mtime_ns), freshness)
+        return freshness
+    except Exception as exc:
+        logger.warning(f"[freshness] Failed to parse {sources_path}: {exc}")
+        return {}
+
+
+def build_source_freshness_footer(
+    snippets: list[dict],
+    source_path_map: dict[str, Path] | None = None,
+    source_freshness_map: dict[str, tuple[str, str]] | None = None,
+    *,
+    include_grievance_forms: bool = True,
+) -> str:
+    """Build a plain-language source freshness footer for Lookup answers."""
+    main_mod = _get_active_main()
+    active_path_map = source_path_map or getattr(main_mod, "_source_path_map", _source_path_map)
+    effective_docs_dir = getattr(main_mod, "PUBLIC_DOCS_DIR", PUBLIC_DOCS_DIR)
+    freshness_map = source_freshness_map if source_freshness_map is not None else _load_source_freshness_map()
+
+    lines: list[str] = []
+    seen_sources: set[str] = set()
+    for s in snippets:
+        source_name = str(s.get("source") or "").strip()
+        if not source_name or source_name == "Unknown" or source_name in seen_sources:
+            continue
+        seen_sources.add(source_name)
+
+        md_path = active_path_map.get(source_name)
+        if not include_grievance_forms and md_path is not None:
+            download_path = resolve_pdf_path(md_path)
+            try:
+                rel_path = download_path.relative_to(effective_docs_dir)
+                rel_url = f"/public/docs/{rel_path}"
+            except ValueError:
+                rel_url = f"/public/docs/{download_path.name}"
+            if _is_grievance_form_source(md_path, download_path, rel_url):
+                continue
+
+        dates = freshness_map.get(source_name)
+        if dates is None and md_path is not None:
+            dates = freshness_map.get(md_path.stem) or freshness_map.get(str(md_path).replace("\\", "/"))
+        ingested, upstream = dates if dates is not None else ("Unknown", "Unknown")
+        lines.append(
+            f"- {source_name} — Ingested: {ingested or 'Unknown'} | Upstream last-modified: {upstream or 'Unknown'}"
+        )
+
+    if not lines:
+        lines.append("- Ingested: Unknown | Upstream last-modified: Unknown")
+
+    return "\n\n### 🕒 Source Freshness\n" + "\n".join(lines)
 
 
 def build_reference_links(
