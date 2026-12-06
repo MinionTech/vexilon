@@ -10,6 +10,7 @@ manifest.json, and public documents.
 from __future__ import annotations
 
 import argparse
+import email.utils
 import hashlib
 import json
 import logging
@@ -333,6 +334,54 @@ def resolve_document_link(
     return None
 
 
+def _format_upstream_last_modified(raw_value: str | None) -> str:
+    """Format an HTTP Last-Modified header as YYYY-MM-DD, or 'unknown' if absent."""
+    raw = str(raw_value or "").strip()
+    if not raw:
+        return "unknown"
+    try:
+        parsed = email.utils.parsedate_to_datetime(raw)
+        if parsed is not None:
+            return parsed.date().isoformat()
+    except (TypeError, ValueError):
+        pass
+    return raw
+
+
+def _merge_freshness_dates(
+    existing: tuple[str, str] | None,
+    ingested: str,
+    upstream_mod: str,
+) -> tuple[str, str]:
+    """Merge freshness dates across multi-part entries, preferring known latest dates."""
+    if existing is None:
+        return (ingested, upstream_mod)
+    prev_ingested, prev_upstream = existing
+    merged_ingested = max(
+        (d for d in (prev_ingested, ingested) if d != "unknown"),
+        default="unknown",
+    )
+    merged_upstream = max(
+        (d for d in (prev_upstream, upstream_mod) if d != "unknown"),
+        default="unknown",
+    )
+    return (merged_ingested, merged_upstream)
+
+
+def _format_kb_entry(
+    title: str,
+    link: str,
+    stem: str,
+    freshness_map: dict[str, tuple[str, str]],
+) -> str:
+    """Format a Knowledge Base markdown list item with ingested and upstream dates."""
+    ingested, upstream_mod = freshness_map.get(stem, ("unknown", "unknown"))
+    return (
+        f"* [{title}]({link}) — Ingested: {ingested} | "
+        f"Upstream last-modified: {upstream_mod}"
+    )
+
+
 def generate_knowledge_base_markdown(
     data_dir: Path | None = None,
     public_docs_dir: Path | None = None,
@@ -365,6 +414,7 @@ def generate_knowledge_base_markdown(
     category_map: dict[str, str] = {}
     pdf_url_map: dict[str, str] = {}
     source_url_map: dict[str, str] = {}
+    freshness_map: dict[str, tuple[str, str]] = {}
     try:
         for s in _registry_sources(data_dir):
             cat = s.get("category", "")
@@ -373,6 +423,17 @@ def generate_knowledge_base_markdown(
                 stem = Path(p).stem
                 category_map[stem] = cat.lower()
                 category_map[get_base_stem(stem)] = cat.lower()
+            if p:
+                stem = Path(p).stem
+                base_stem = get_base_stem(stem)
+                ingested = str(s.get("last_synced") or "").strip() or "unknown"
+                upstream_mod = _format_upstream_last_modified(s.get("upstream_last_modified"))
+                freshness_map[stem] = _merge_freshness_dates(
+                    freshness_map.get(stem), ingested, upstream_mod
+                )
+                freshness_map[base_stem] = _merge_freshness_dates(
+                    freshness_map.get(base_stem), ingested, upstream_mod
+                )
             url = s.get("url")
             if p and url:
                 stem = Path(p).stem
@@ -434,7 +495,7 @@ def generate_knowledge_base_markdown(
         )
         if link:
             title = clean_title_from_stem(stem)
-            sections.append(f"* [{title}]({link})")
+            sections.append(_format_kb_entry(title, link, stem, freshness_map))
 
     # 2. Legislation & Regulations
     sections.append("\n### Legislation & Regulations\n")
@@ -454,7 +515,7 @@ def generate_knowledge_base_markdown(
         )
         if link:
             title = clean_title_from_stem(stem)
-            sections.append(f"* [{title}]({link})")
+            sections.append(_format_kb_entry(title, link, stem, freshness_map))
 
     # 3. Policy & Jurisprudence
     sections.append("\n### Policy & Jurisprudence\n")
@@ -478,7 +539,7 @@ def generate_knowledge_base_markdown(
         )
         if link:
             title = clean_title_from_stem(stem)
-            sections.append(f"* [{title}]({link})")
+            sections.append(_format_kb_entry(title, link, stem, freshness_map))
 
     # 4. Forms
     sections.append("\n### Forms\n")
@@ -498,7 +559,7 @@ def generate_knowledge_base_markdown(
         )
         if link:
             title = clean_title_from_stem(stem)
-            sections.append(f"* [{title}]({link})")
+            sections.append(_format_kb_entry(title, link, stem, freshness_map))
 
     sections.append("")
     return "\n".join(sections)

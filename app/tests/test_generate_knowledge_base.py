@@ -476,3 +476,57 @@ def test_resolve_document_link_normalizes_relative_links_in_public_copy(tmp_path
         "Read [EFAS](https://www2.gov.bc.ca/gov/content/efas) or [anchor](#top).\n"
     )
     assert source_file.read_text(encoding="utf-8") == original
+
+
+def test_generate_knowledge_base_includes_freshness_dates(tmp_path):
+    data_dir = tmp_path / "data"
+    public_docs = tmp_path / "public" / "docs"
+    (data_dir / "01_primary").mkdir(parents=True)
+    (data_dir / "02_statutory").mkdir(parents=True)
+    (public_docs / "forms").mkdir(parents=True)
+
+    (data_dir / "01_primary" / "BCGEU_20th_Main_Agreement.md").write_text("# 20th", encoding="utf-8")
+    (data_dir / "02_statutory" / "BC_OHS_Regulation_-_Part_01.md").write_text("# Part 1", encoding="utf-8")
+    (data_dir / "02_statutory" / "BC_OHS_Regulation_-_Part_02.md").write_text("# Part 2", encoding="utf-8")
+    (public_docs / "forms" / "Grievance_-_0_-_Instructions.pdf").write_bytes(b"%PDF-1.4")
+
+    sources_yaml = (
+        "sources:\n"
+        "  - path: app/data/01_primary/BCGEU_20th_Main_Agreement.md\n"
+        "    category: agreement\n"
+        "    last_synced: '2026-11-20'\n"
+        "  - path: app/data/02_statutory/BC_OHS_Regulation_-_Part_01.md\n"
+        "    category: statutory\n"
+        "    last_synced: '2026-11-20'\n"
+        "    upstream_last_modified: 'Fri, 20 Nov 2026 22:01:07 GMT'\n"
+        "  - path: app/data/02_statutory/BC_OHS_Regulation_-_Part_02.md\n"
+        "    category: statutory\n"
+        "    last_synced: '2026-11-30'\n"
+        "    upstream_last_modified: 'Mon, 30 Nov 2026 00:08:54 GMT'\n"
+    )
+    (data_dir / "sources.yaml").write_text(sources_yaml, encoding="utf-8")
+
+    manifest = {
+        "version": "1.0",
+        "sources": {
+            "01_primary/BCGEU_20th_Main_Agreement.md": {"hash": "1", "size_bytes": 10},
+            "02_statutory/BC_OHS_Regulation_-_Part_01.md": {"hash": "2", "size_bytes": 10},
+            "02_statutory/BC_OHS_Regulation_-_Part_02.md": {"hash": "3", "size_bytes": 10},
+        },
+    }
+    (data_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    content = generate_knowledge_base_markdown(data_dir=data_dir, public_docs_dir=public_docs)
+    assert (
+        "* [BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.md)"
+        " — Ingested: 2026-11-20 | Upstream last-modified: unknown"
+    ) in content
+    assert (
+        "* [BC OHS Regulation](/public/docs/BC_OHS_Regulation.md)"
+        " — Ingested: 2026-11-30 | Upstream last-modified: 2026-11-30"
+    ) in content
+    assert (
+        "* [Grievance - 0 - Instructions](/public/docs/forms/Grievance_-_0_-_Instructions.pdf)"
+        " — Ingested: unknown | Upstream last-modified: unknown"
+    ) in content
+
