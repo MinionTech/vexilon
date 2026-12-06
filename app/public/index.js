@@ -167,17 +167,25 @@
             }
         }
 
-        // Preserve blockquote prefix and block element boundaries in plain text.
+        // Preserve links, table cells, blockquotes, and block boundaries in plain text.
+        clone.querySelectorAll("a[href]").forEach((a) => {
+            const label = a.textContent.trim();
+            const href = a.getAttribute("href") || "";
+            if (label && href && !href.startsWith("#")) {
+                a.replaceWith(document.createTextNode(`${label} (${href})`));
+            }
+        });
         clone.querySelectorAll("br").forEach((br) => {
             br.replaceWith(document.createTextNode("\n"));
         });
-        clone.querySelectorAll("blockquote").forEach((bq) => {
-            const quotedLines = bq.textContent
-                .trim()
-                .split(/\r?\n/)
-                .map((line) => `> ${line.trim()}`)
-                .join("\n");
-            bq.replaceWith(document.createTextNode(`\n${quotedLines}\n`));
+        clone.querySelectorAll("tr").forEach((tr) => {
+            const cells = Array.from(tr.querySelectorAll("th, td"));
+            cells.forEach((cell, idx) => {
+                if (idx < cells.length - 1) {
+                    cell.append(document.createTextNode(" | "));
+                }
+            });
+            tr.append(document.createTextNode("\n"));
         });
         clone.querySelectorAll("li").forEach((li) => {
             li.prepend(document.createTextNode("- "));
@@ -185,6 +193,14 @@
         });
         clone.querySelectorAll("p, h1, h2, h3, h4, h5, h6").forEach((block) => {
             block.append(document.createTextNode("\n\n"));
+        });
+        clone.querySelectorAll("blockquote").forEach((bq) => {
+            const quotedLines = bq.textContent
+                .trim()
+                .split(/\r?\n/)
+                .map((line) => `> ${line.trim()}`)
+                .join("\n");
+            bq.replaceWith(document.createTextNode(`\n${quotedLines}\n\n`));
         });
 
         return clone.textContent.replace(/\n{3,}/g, "\n\n").trim();
@@ -235,18 +251,20 @@
             btn.type = "button";
             btn.className = "vexilon-copy-citation-btn";
             btn.setAttribute("data-copy-citation-btn", "true");
-            btn.setAttribute("aria-label", "Copy answer with citation");
             btn.textContent = "Copy with citation";
             btn.addEventListener("click", async () => {
                 const payload = extractAnswerWithCitation(msgEl);
                 if (!payload) return;
-                const copied = await copyTextToClipboard(payload);
-                if (copied) {
-                    btn.textContent = "Copied!";
-                    setTimeout(() => {
-                        btn.textContent = "Copy with citation";
-                    }, 1500);
+                let copied = false;
+                try {
+                    copied = await copyTextToClipboard(payload);
+                } catch (_err) {
+                    copied = false;
                 }
+                btn.textContent = copied ? "Copied!" : "Copy failed";
+                setTimeout(() => {
+                    btn.textContent = "Copy with citation";
+                }, copied ? 1500 : 2000);
             });
             actionBar.appendChild(btn);
         });

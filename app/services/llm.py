@@ -2791,6 +2791,7 @@ def _resolve_sources_yaml_path() -> Path | None:
     effective_data_dir = getattr(main_mod, "DATA_DIR", DATA_DIR)
     for candidate in (
         effective_data_dir / "sources.yaml",
+        effective_data_dir.parent / "sources.yaml",
         Path(__file__).resolve().parent.parent / "data" / "sources.yaml",
     ):
         if candidate.is_file():
@@ -2814,15 +2815,23 @@ def _load_source_freshness_map() -> dict[str, tuple[str, str]]:
     try:
         import yaml
 
-        data = yaml.safe_load(sources_path.read_text(encoding="utf-8")) or {}
+        data = yaml.safe_load(sources_path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            return {}
         raw_sources = data.get("sources")
         if raw_sources is None:
             raw_sources = []
-            raw_sources.extend(data.get("public_sources", []))
-            raw_sources.extend(data.get("manual_sources", []))
+            for key in ("public_sources", "manual_sources"):
+                val = data.get(key)
+                if isinstance(val, list):
+                    raw_sources.extend(val)
+        if not isinstance(raw_sources, list):
+            return {}
 
         freshness: dict[str, tuple[str, str]] = {}
         for entry in raw_sources:
+            if not isinstance(entry, dict):
+                continue
             raw_path = str(entry.get("path") or "").strip()
             if not raw_path:
                 continue
