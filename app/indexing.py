@@ -601,7 +601,21 @@ _BM25_SYNONYM_STEMS: dict[str, str] = {
     "psychologists": "psycholog",
     "orthotic": "orthot",
     "orthotics": "orthot",
+    "stipp": "stiip",
 }
+
+
+_QUERY_ACRONYM_ALIASES: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"\bstipp\b", re.IGNORECASE), "STIIP"),
+)
+
+
+def _normalize_query_aliases(query: str) -> str:
+    """Normalize common acronym typos/aliases (e.g. STIPP -> STIIP) before embedding and BM25 search."""
+    normalized = query
+    for pattern, replacement in _QUERY_ACRONYM_ALIASES:
+        normalized = pattern.sub(replacement, normalized)
+    return normalized
 
 
 def _normalize_bm25_token(token: str) -> str:
@@ -706,8 +720,10 @@ def search_index_batch(index: "faiss.IndexFlatIP", chunks: list[dict], queries: 
     if not queries:
         return []
 
+    normalized_queries = [_normalize_query_aliases(q) for q in queries]
+
     # 1. Batch Embed (already optimized in SentenceTransformer)
-    query_vecs = embed_texts(queries)
+    query_vecs = embed_texts(normalized_queries)
     faiss.normalize_L2(query_vecs)
     
     # 2. Determine a larger candidate pool size for RRF + tier re-ranking
@@ -734,7 +750,7 @@ def search_index_batch(index: "faiss.IndexFlatIP", chunks: list[dict], queries: 
                     faiss_ranks[idx_int] = rank
                     rank += 1
 
-        bm25_indices = bm25_index.search(queries[i], candidate_k)
+        bm25_indices = bm25_index.search(normalized_queries[i], candidate_k)
         bm25_ranks = {chunk_idx: r for r, chunk_idx in enumerate(bm25_indices, start=1)}
 
         rrf_scores: dict[int, float] = {}
