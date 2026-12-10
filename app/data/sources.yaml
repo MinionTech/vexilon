@@ -606,3 +606,12 @@ sources:
   last_synced: '2026-11-25'
   etag: '"3c5dd-zO3uNadzIkZAYy5kx+4LBAxXqVc"'
   extraction_fingerprint: 6d25de2328567d8f633bd5644dbb55e7d82e1a8a9bc70178bf0058185a0646a3
+- path: app/data/03_resources/BC_Short_Term_Illness_and_Injury_Plan.md
+  url: https://www2.gov.bc.ca/gov/content/careers-myhr/all-employees/leave-time-off/sick-leave/stiip
+  type: html_selector
+  selector: '#body'
+  category: resources
+  content_hash: cbcafa9f1b3e8bcdcb9f1ea3ad172ece3462f1d7e7f6f65cbd4667d00fa16308
+  last_synced: '2026-12-10'
+  etag: '"3bc09-1JSEJQucXsRcIL0Zghg/o9Q5Hio"'
+  extraction_fingerprint: bfec1ffc696066b6a1388917fecb152af07cc42c9a01a8d00ec7294fd82013a1

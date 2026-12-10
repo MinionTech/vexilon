@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-30T00:09:00.427958+00:00",
+  "generated_at": "2026-12-10T02:19:48.345999+00:00",
   "version": "1.0",
   "sources": {
     "01_primary/BCGEU_20th_Main_Agreement.md": {
@@ -249,6 +249,10 @@
     "03_resources/BC_Group_Aviation_Accident_Insurance.md": {
       "hash": "379c9af3e6ec5887472c825249235a56e7dc7476b8b9743e3420eed77d7dbb85",
       "size_bytes": 1474
+    },
+    "03_resources/BC_Short_Term_Illness_and_Injury_Plan.md": {
+      "hash": "3fa051642b514c7234a9af55250d0ab58293c865e6799413486f3d8a499f1386",
+      "size_bytes": 12025
     },
     "03_resources/BC_Social_Media_Guidance_for_Public_Service_Employees.md": {
       "hash": "f27116574c4e6eb56804176666af965b8ffe1b9e1641bce126bd543d5122fbfb",

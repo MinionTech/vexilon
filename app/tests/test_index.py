@@ -437,3 +437,45 @@ def test_bm25_search_matches_chiropractic_to_chiropractor_row():
     assert hits[0] == 1
 
 
+def test_stipp_alias_normalizes_for_bm25_and_dense_search(monkeypatch):
+    """Queries spelled 'STIPP' must normalize to 'STIIP' for both BM25 and dense embedding search."""
+    assert indexing._normalize_bm25_token("stipp") == indexing._normalize_bm25_token("stiip") == "stiip"
+    assert indexing._normalize_query_aliases("How does STIPP top-up work?") == "How does STIIP top-up work?"
+    assert indexing._normalize_query_aliases("stipp eligibility") == "STIIP eligibility"
+
+    texts = [
+        "Annual vacation leave entitlement increases by years of service.",
+        "Short Term Illness and Injury Plan (STIIP) provides 75% pay up to six months.",
+        "Dental plan covers 100% of basic services.",
+    ]
+    bm25 = indexing._BM25Index(texts)
+    assert bm25.search("How does STIPP work?", top_k=3)[0] == 1
+
+    import numpy as np
+
+    vecs = np.zeros((3, indexing.EMBED_DIM), dtype=np.float32)
+    vecs[0, 0] = 1.0
+    vecs[1, 1] = 1.0
+    vecs[2, 2] = 1.0
+    chunks = [
+        {"text": texts[0], "source": "Agreement", "path": "app/data/01_primary/BCGEU_20th_Main_Agreement.md"},
+        {"text": texts[1], "source": "STIIP", "path": "app/data/03_resources/BC_Short_Term_Illness_and_Injury_Plan.md"},
+        {"text": texts[2], "source": "Dental", "path": "app/data/03_resources/BC_Bargaining_Unit_Health_and_Dental_Benefits.md"},
+    ]
+    monkeypatch.setattr(indexing, "embed_texts", _make_embed_fn(vecs))
+    index = indexing.build_index(chunks)
+
+    seen_queries: list[str] = []
+
+    def _embed_capture(queries: list[str]) -> np.ndarray:
+        seen_queries.extend(queries)
+        q = np.zeros((len(queries), indexing.EMBED_DIM), dtype=np.float32)
+        q[:, 1] = 1.0
+        return q
+
+    monkeypatch.setattr(indexing, "embed_texts", _embed_capture)
+    results = indexing.search_index(index, chunks, "What is STIPP?", top_k=3)
+    assert seen_queries == ["What is STIIP?"]
+    assert results[0]["source"] == "STIIP"
+
+
