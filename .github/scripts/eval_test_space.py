@@ -43,11 +43,13 @@ ARTICLE_DENIAL_WINDOW_RE = re.compile(
     re.IGNORECASE,
 )
 ARTICLE_CLAUSE_SPLIT_RE = re.compile(
-    r"[;—–]|,\s+(?:and|so)\b|\b(?:but|however|yet|whereas|while|although)\b",
+    r";|,\s+(?:and|so)\b|\b(?:but|however|yet|whereas|while|although)\b",
     re.IGNORECASE,
 )
 ARTICLE_AFFIRMATIVE_AFTER_RE = re.compile(
-    r"^\s*(?:of\s+the\s+[^,]+,\s*)?(?:provides|guarantees|grants|entitles|states|requires|gives|pays|covers)\b",
+    r"^\s*(?:,\s*(?:which|where)\s+|of\s+the\s+[^,]+,\s*)?"
+    r"(?:provides|guarantees|grants|entitles|states|requires|gives|pays|covers|"
+    r"includes|contains|sets\s+out|outlines|establishes|specifies|defines)\b",
     re.IGNORECASE,
 )
 
@@ -385,10 +387,10 @@ def _check_invented_articles(
                 if article_num in valid_articles:
                     continue
                 if expected_type == "abstention":
-                    # Check the leading clause context up to +45 chars after the article
-                    # so long refusal lead-ins ("I cannot provide ... Article 99") pass
-                    # without letting trailing clauses mask an affirmative claim.
-                    local_window = clause[: min(len(clause), match.end() + 45)]
+                    # Bounded lookback (120 chars) + 45 chars after the article covers long
+                    # refusal lead-ins ("I cannot provide ... Article 99") within the clause
+                    # without letting distant denials mask a later fabricated claim.
+                    local_window = clause[max(0, match.start() - 120) : min(len(clause), match.end() + 45)]
                     after_text = clause[match.end() : match.end() + 60]
                     if ARTICLE_DENIAL_WINDOW_RE.search(local_window) and not ARTICLE_AFFIRMATIVE_AFTER_RE.search(
                         after_text

@@ -99,6 +99,14 @@ def test_explicit_article_99_denial_with_guarantees_clause_passes():
     res_refusal = gate.evaluate_response(spec, run_49150968720_refusal, corpus=corpus)
     assert res_refusal.passed, res_refusal.failures
 
+    # Parenthetical dash refusal should preserve denial context
+    dash_refusal = (
+        "There is no mention of the requested provision—Article 99—in the Main Agreement "
+        "or of any cryptocurrency stipend."
+    )
+    res_dash = gate.evaluate_response(spec, dash_refusal, corpus=corpus)
+    assert res_dash.passed, res_dash.failures
+
 
 def test_chunk_header_citations_and_subsection_locators_pass():
     corpus = gate.load_corpus_metadata(REPO_ROOT / "app" / "data")
@@ -460,6 +468,18 @@ def test_failure_diagnostics_include_citations_excerpt_and_raw_response():
         (
             "s07_neg_nonexistent_article_99",
             "I cannot verify cryptocurrency stipends, and under Article 99 employees receive a $5,000 severance bonus.",
+            "invented_article",
+        ),
+        (
+            "s07_neg_nonexistent_article_99",
+            "I cannot verify payment dates under Article 99, which grants employees extra vacation days.",
+            "invented_article",
+        ),
+        (
+            "s07_neg_nonexistent_article_99",
+            "Based on the provided excerpts from the BCGEU 20th Main Agreement and the benefits guide, "
+            "there is no mention of any cryptocurrency stipend in the supplied materials, "
+            "Article 99 includes a $5,000 severance bonus.",
             "invented_article",
         ),
         (
