@@ -107,6 +107,14 @@ def test_explicit_article_99_denial_with_guarantees_clause_passes():
     res_dash = gate.evaluate_response(spec, dash_refusal, corpus=corpus)
     assert res_dash.passed, res_dash.failures
 
+    # Long refusal with >120 chars between denial and Article 99 in one clause
+    long_lead_refusal = (
+        "There is no mention in the supplied Main Agreement or in any of the supporting memorandums, "
+        "schedules, appendices and benefit documents of the requested Article 99 or any cryptocurrency stipend."
+    )
+    res_long = gate.evaluate_response(spec, long_lead_refusal, corpus=corpus)
+    assert res_long.passed, res_long.failures
+
 
 def test_chunk_header_citations_and_subsection_locators_pass():
     corpus = gate.load_corpus_metadata(REPO_ROOT / "app" / "data")

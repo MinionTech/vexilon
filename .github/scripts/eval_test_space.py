@@ -387,10 +387,10 @@ def _check_invented_articles(
                 if article_num in valid_articles:
                     continue
                 if expected_type == "abstention":
-                    # Bounded lookback (120 chars) + 45 chars after the article covers long
-                    # refusal lead-ins ("I cannot provide ... Article 99") within the clause
-                    # without letting distant denials mask a later fabricated claim.
-                    local_window = clause[max(0, match.start() - 120) : min(len(clause), match.end() + 45)]
+                    # Check the leading clause up to +45 chars after the article so long
+                    # refusal lead-ins pass while ARTICLE_AFFIRMATIVE_AFTER_RE and
+                    # ARTICLE_CLAUSE_SPLIT_RE still reject mixed affirmative claims.
+                    local_window = clause[: min(len(clause), match.end() + 45)]
                     after_text = clause[match.end() : match.end() + 60]
                     if ARTICLE_DENIAL_WINDOW_RE.search(local_window) and not ARTICLE_AFFIRMATIVE_AFTER_RE.search(
                         after_text
