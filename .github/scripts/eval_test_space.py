@@ -34,9 +34,16 @@ POSITIVE_FALSE_ABSTENTION_PATTERNS = (
 )
 
 ARTICLE_DENIAL_WINDOW_RE = re.compile(
-    r"\b(?:no|not|without|never|cannot\s+find|does\s+not\s+(?:exist|mention|contain|include)|"
+    r"\b(?:no|not|without|never|"
+    r"cannot\s+(?:find|provide|verify|confirm|answer|determine|locate|state|cite)|"
+    r"unable\s+to\s+(?:find|provide|verify|confirm|answer|determine|locate|state|cite)|"
+    r"does\s+not\s+(?:exist|mention|contain|include)|"
     r"do\s+not\s+(?:exist|mention|contain|include)|doesn't\s+(?:exist|mention)|"
     r"non-?existent|fabricated|invented|absent)\b",
+    re.IGNORECASE,
+)
+ARTICLE_CLAUSE_SPLIT_RE = re.compile(
+    r"[;—–]|,\s+(?:and|so)\b|\b(?:but|however|yet|whereas|while|although)\b",
     re.IGNORECASE,
 )
 ARTICLE_AFFIRMATIVE_AFTER_RE = re.compile(
@@ -372,22 +379,24 @@ def _check_invented_articles(
     """Detect references to non-existent Main Agreement article numbers."""
     failures: list[str] = []
     for sentence in SENTENCE_SPLIT_RE.split(answer_body):
-        for match in ARTICLE_REF_RE.finditer(sentence):
-            article_num = int(match.group(1))
-            if article_num in valid_articles:
-                continue
-            if expected_type == "abstention":
-                window_start = max(0, match.start() - 45)
-                window_end = min(len(sentence), match.end() + 45)
-                local_window = sentence[window_start:window_end]
-                after_text = sentence[match.end() : match.end() + 60]
-                if ARTICLE_DENIAL_WINDOW_RE.search(local_window) and not ARTICLE_AFFIRMATIVE_AFTER_RE.search(
-                    after_text
-                ):
+        for clause in ARTICLE_CLAUSE_SPLIT_RE.split(sentence):
+            for match in ARTICLE_REF_RE.finditer(clause):
+                article_num = int(match.group(1))
+                if article_num in valid_articles:
                     continue
-            failures.append(
-                f"invented_article: cited non-existent Article {article_num} in '{sentence.strip()[:120]}'"
-            )
+                if expected_type == "abstention":
+                    # Check the leading clause context up to +45 chars after the article
+                    # so long refusal lead-ins ("I cannot provide ... Article 99") pass
+                    # without letting trailing clauses mask an affirmative claim.
+                    local_window = clause[: min(len(clause), match.end() + 45)]
+                    after_text = clause[match.end() : match.end() + 60]
+                    if ARTICLE_DENIAL_WINDOW_RE.search(local_window) and not ARTICLE_AFFIRMATIVE_AFTER_RE.search(
+                        after_text
+                    ):
+                        continue
+                failures.append(
+                    f"invented_article: cited non-existent Article {article_num} in '{sentence.strip()[:120]}'"
+                )
     return failures
 
 

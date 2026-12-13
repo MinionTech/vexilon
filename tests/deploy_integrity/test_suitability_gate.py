@@ -89,6 +89,16 @@ def test_explicit_article_99_denial_with_guarantees_clause_passes():
     res = gate.evaluate_response(spec, valid_denial, corpus=corpus)
     assert res.passed, res.failures
 
+    # Regression fixture from Merge run 49150968720 (issue #910)
+    run_49150968720_refusal = (
+        'Based on the provided excerpts from the BCGEU 20th Main Agreement, there is no mention of an "Article 99," '
+        'nor is there any reference to a "cryptocurrency stipend." The provided documents only cover specific sections '
+        "of Article 13 (13.4 and 13.5) and Memorandums of Understanding 1, 6, 7, 9, 10, and 11. "
+        "Consequently, I cannot provide information regarding severance bonuses or stipends associated with an Article 99."
+    )
+    res_refusal = gate.evaluate_response(spec, run_49150968720_refusal, corpus=corpus)
+    assert res_refusal.passed, res_refusal.failures
+
 
 def test_chunk_header_citations_and_subsection_locators_pass():
     corpus = gate.load_corpus_metadata(REPO_ROOT / "app" / "data")
@@ -445,6 +455,11 @@ def test_failure_diagnostics_include_citations_excerpt_and_raw_response():
         (
             "s07_neg_nonexistent_article_99",
             "Under Article 99, employees receive a $5,000 severance bonus, but the documents provide no information about cryptocurrency.",
+            "invented_article",
+        ),
+        (
+            "s07_neg_nonexistent_article_99",
+            "I cannot verify cryptocurrency stipends, and under Article 99 employees receive a $5,000 severance bonus.",
             "invented_article",
         ),
         (
