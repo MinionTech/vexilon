@@ -33,7 +33,8 @@ Work is only marked "Done" once the following are verified via terminal:
 
 ## 7. Technology Constraints
 To prevent accidental regression and "downgrades" that frustrate the team, the following versions are NON-NEGOTIABLE:
-- **Python**: MUST remain at **3.14**. Any version other than 3.14 (including 3.12, 3.13, or lower) is FORBIDDEN.
+- **Python**: MUST be **3.14** or newer (targeting **3.15**). Any version below 3.14 (including 3.12, 3.13, or lower) is FORBIDDEN.
+- **`onnxruntime` Excluded (`app/pyproject.toml`)**: `[tool.uv] exclude-dependencies = ["onnxruntime"]` intentionally drops `onnxruntime` (pulled in by `pymupdf>=2.0` for `pymupdf.layout` and `pymupdf4llm`) because `onnxruntime` lacks Python 3.15 wheels and `vexilon` only uses core `pymupdf`/`fitz`. **Do NOT** call `pymupdf.layout`, `page.get_layout()`, or `pymupdf4llm` (they will no-op or fail with `ModuleNotFoundError`/`NotImplementedError`), and **do NOT** remove this exclusion unless `onnxruntime` ships wheels for every target Python version.
 - **LLM Models**: **Qwen 3** is the primary target. Do not use Qwen 2.5, 2.9, or any non-Qwen 3 model in production configurations.
 - **Exemptions**: Lightweight models for CI/testing (e.g., `tinyllama` in `compose.yml`) are EXEMPT from the model regression rule, but the core application logic must target Qwen 3.
 - **Verification**: Any change affecting `compose.yml`, `Containerfile`, or `pyproject.toml` MUST be double-checked against these constraints.
