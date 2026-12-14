@@ -602,11 +602,13 @@ _BM25_SYNONYM_STEMS: dict[str, str] = {
     "orthotic": "orthot",
     "orthotics": "orthot",
     "stipp": "stiip",
+    "wfh": "telework",
 }
 
 
 _QUERY_ACRONYM_ALIASES: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\bstipp\b", re.IGNORECASE), "STIIP"),
+    (re.compile(r"\bwfh\b", re.IGNORECASE), "telework work from home"),
 )
 
 

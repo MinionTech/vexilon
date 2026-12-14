@@ -615,3 +615,57 @@ sources:
   last_synced: '2026-12-14'
   etag: '"3718d-y578o0UhUgVIqUesoTGN5pDmTEw"'
   extraction_fingerprint: bfec1ffc696066b6a1388917fecb152af07cc42c9a01a8d00ec7294fd82013a1
+- path: app/data/03_resources/BC_Flexible_Workplaces.md
+  url: https://www2.gov.bc.ca/gov/content/careers-myhr/all-employees/work-arrangements/flexible-workplaces
+  type: html_selector
+  selector: '#body'
+  category: resources
+  content_hash: 0c3c1e9e36d04a450c66a47ec87a2b45f113c2c5c8d280eab5dde80b38ac39d8
+  last_synced: '2026-12-14'
+  etag: '"4c482-Jt+blJXqYlQnbRZ3gE+IHuNdQzg"'
+  extraction_fingerprint: a205174d875a7a7d8cd87a4a358e3a6edd77e83c1947a1753350ae04ebc0df53
+- path: app/data/03_resources/BC_Flexible_Work_Get_Started.md
+  url: https://www2.gov.bc.ca/gov/content/careers-myhr/all-employees/work-arrangements/flexible-workplaces/get-started-with-flexible-work-in-the-bc-public-service
+  type: html_selector
+  selector: '#body, #cmf-ui-supplementary-content'
+  category: resources
+  content_hash: 18b1420310f30ca4687b45fb93d9cef290442630a89829720b4b65ae50484a50
+  last_synced: '2026-12-14'
+  etag: '"354fc-wBm5/kWTn2dQYjXdYGS4JqGaZeo"'
+  extraction_fingerprint: c84cb430f754bb15d866b58ea51fa2ca09f636b7a70ce5e0b96aa6aa2a1d6989
+- path: app/data/03_resources/BC_Workplace_Accommodation_Information.md
+  url: https://www2.gov.bc.ca/gov/content/careers-myhr/all-employees/work-arrangements/accommodation-information
+  type: html_selector
+  selector: '#body, #cmf-ui-supplementary-content'
+  category: resources
+  content_hash: 864393bcaddbc58015aaf978cfd9e3499e68bf32603ba7117df3dcd7596072e3
+  last_synced: '2026-12-14'
+  etag: '"52348-sdR5iDMf6pBpitH2arHxpEk+jbA"'
+  extraction_fingerprint: cfa7887453b73a9d7d918bb1c8f9fc6ddeec0b6140629b86db3aca1a6ed63e31
+- path: app/data/03_resources/BC_Managers_Guide_Reasonable_Accommodation.md
+  url: https://www2.gov.bc.ca/gov/content/careers-myhr/managers-supervisors/employee-labour-relations/managing-accommodation/managers-guide-reasonable-accommodation
+  type: html_selector
+  selector: '#body, #cmf-ui-supplementary-content'
+  category: resources
+  content_hash: b7dca6c3720a5b1a8cd10b7705f0099e5207c9c5b923bb09fad7846bd92bcb20
+  last_synced: '2026-12-14'
+  etag: '"464d7-ZzUO6pl6XmNHwQeLV21wmSDY+pM"'
+  extraction_fingerprint: 8566694b2528d3c30b7d780fc93af48c3ffcc339c4a7dd1be068904107132acf
+- path: app/data/03_resources/BC_Telework_Agreement_Submission_Guide.md
+  url: https://www2.gov.bc.ca/gov/content/careers-myhr/all-employees/work-arrangements/flexible-workplaces/get-started-with-flexible-work-in-the-bc-public-service/submitting
+  type: html_selector
+  selector: '#body'
+  category: resources
+  content_hash: 9a9799fea7f90b98a89586d412bc23bd75568df8ffc9e5a1aa03ff5ea4b88273
+  last_synced: '2026-12-14'
+  etag: '"2b6e0-s6YCjpd5Xqy5U9kvhnHGUs1M4bM"'
+  extraction_fingerprint: 917a49dc4dcf8d07aa9d1eeef27b418cd5aae8642b05dad9569adc90d6d3bb0d
+- path: app/data/03_resources/BC_Flexible_Workplaces_Managers_Resources.md
+  url: https://www2.gov.bc.ca/gov/content/careers-myhr/all-employees/work-arrangements/flexible-workplaces/managers-resources
+  type: html_selector
+  selector: '#body'
+  category: resources
+  content_hash: 7520f7abaa8b352705574dddc617a34649be5615525b0fcb80143e71814b474c
+  last_synced: '2026-12-14'
+  etag: '"2e19c-ZhN3ucPr2QUMSr6gEsTk2beDhq8"'
+  extraction_fingerprint: b4d96c7bf9716158ae819a99572ebe70ae967ce5d7316b4b4f71a08b2cd7a2df

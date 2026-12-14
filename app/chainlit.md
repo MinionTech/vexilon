@@ -34,8 +34,14 @@ For more information about our zero-storage model, see our [Privacy Policy](http
 * [BC Bargaining Unit Life Insurance Benefits](/public/docs/BC_Bargaining_Unit_Life_Insurance_Benefits.md) — Ingested: 2026-11-25 | Upstream last-modified: unknown
 * [BC Benefits While on Leave](/public/docs/BC_Benefits_While_on_Leave.md) — Ingested: 2026-11-25 | Upstream last-modified: unknown
 * [BC Employee and Family Assistance Services](/public/docs/BC_Employee_and_Family_Assistance_Services.md) — Ingested: 2026-11-25 | Upstream last-modified: unknown
+* [BC Flexible Work Get Started](/public/docs/BC_Flexible_Work_Get_Started.md) — Ingested: 2026-12-14 | Upstream last-modified: unknown
+* [BC Flexible Workplaces](/public/docs/BC_Flexible_Workplaces.md) — Ingested: 2026-12-14 | Upstream last-modified: unknown
+* [BC Flexible Workplaces Managers Resources](/public/docs/BC_Flexible_Workplaces_Managers_Resources.md) — Ingested: 2026-12-14 | Upstream last-modified: unknown
 * [BC Group Aviation Accident Insurance](/public/docs/BC_Group_Aviation_Accident_Insurance.md) — Ingested: 2026-11-25 | Upstream last-modified: unknown
+* [BC Managers Guide Reasonable Accommodation](/public/docs/BC_Managers_Guide_Reasonable_Accommodation.md) — Ingested: 2026-12-14 | Upstream last-modified: unknown
 * [BC Short Term Illness and Injury Plan](/public/docs/BC_Short_Term_Illness_and_Injury_Plan.md) — Ingested: 2026-12-14 | Upstream last-modified: unknown
+* [BC Telework Agreement Submission Guide](/public/docs/BC_Telework_Agreement_Submission_Guide.md) — Ingested: 2026-12-14 | Upstream last-modified: unknown
+* [BC Workplace Accommodation Information](/public/docs/BC_Workplace_Accommodation_Information.md) — Ingested: 2026-12-14 | Upstream last-modified: unknown
 
 ### Forms
 
