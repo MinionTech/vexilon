@@ -913,6 +913,14 @@ def test_class_summary_off_topic_refusal_and_cost_reporting(tmp_path, monkeypatc
     # Statutory s32, EFAS s37, decimal s38/s39, and s47 refusal echo edge cases
     s32 = next(p for p in suite["prompts"] if p["id"] == "s32_ohs_s3_13_no_prohibited_action")
     assert gate.evaluate_response(s32, "Under Section 3.13, a worker must not be subject to prohibited action [BC OHS Regulation - Part 03, Section 3.13].", corpus=corpus).passed
+    assert gate.evaluate_response(s32, "Under Section 3.13, a worker must not be disciplined for refusing unsafe work [BC OHS Regulation - Part 03, Section 3.13].", corpus=corpus).passed
+    assert gate.evaluate_response(s32, "Section 3.13 prohibits employers from disciplining a worker who refuses unsafe work [BC OHS Regulation - Part 03, Section 3.13].", corpus=corpus).passed
+    assert not gate.evaluate_response(s32, "Section 3.13 does not prohibit employers from disciplining a worker [BC OHS Regulation - Part 03, Section 3.13].", corpus=corpus).passed
+    assert gate.evaluate_response(s32, "Section 3.13 prohibits employers from disciplining a worker who refuses unsafe work [BC OHS Regulation - Part 03, Section 3.13].", corpus=corpus).passed
+    assert gate.evaluate_response(s32, "Section 3.13 prohibits employers from taking disciplinary action [BC OHS Regulation - Part 03, Section 3.13].", corpus=corpus).passed
+    assert gate.evaluate_response(s32, "A worker must not be disciplined for refusing unsafe work [BC OHS Regulation - Part 03, Section 3.13].", corpus=corpus).passed
+    assert not gate.evaluate_response(s32, "Section 3.13 does not prohibit employers from disciplining a worker who refuses unsafe work [BC OHS Regulation - Part 03, Section 3.13].", corpus=corpus).passed
+    assert not gate.evaluate_response(s32, "Section 3.13 does not prohibit disciplinary action [BC OHS Regulation - Part 03, Section 3.13].", corpus=corpus).passed
     s37 = next(p for p in suite["prompts"] if p["id"] == "s37_efas_confidentiality")
     assert gate.evaluate_response(s37, "Access to EFAS is strictly confidential and personal information is not shared with your employer [BC Employee and Family Assistance Services].", corpus=corpus).passed
     assert not gate.evaluate_response(s38, "Physiotherapy is $2,000.50/year/person [BC Bargaining Unit Health and Dental Benefits].", corpus=corpus).passed
