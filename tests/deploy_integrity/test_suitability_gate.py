@@ -928,6 +928,8 @@ def test_class_summary_off_topic_refusal_and_cost_reporting(tmp_path, monkeypatc
     assert not gate.evaluate_response(s32, "No provision of Section 3.13 prohibits disciplinary action [BC OHS Regulation - Part 03, Section 3.13].", corpus=corpus).passed
     assert gate.evaluate_response(s32, "Employers must not discriminate; section 3.13 prohibits disciplinary action for unsafe-work refusals [BC OHS Regulation - Part 03, Section 3.13].", corpus=corpus).passed
     assert gate.evaluate_response(s32, "Employers are not required to discipline workers, and section 3.13 prohibits disciplinary action for unsafe-work refusals [BC OHS Regulation - Part 03, Section 3.13].", corpus=corpus).passed
+    assert gate.evaluate_response(s32, "Employers are not required to discipline workers and section 3.13 prohibits disciplinary action for unsafe-work refusals [BC OHS Regulation - Part 03, Section 3.13].", corpus=corpus).passed
+    assert not gate.evaluate_response(s32, "Nothing in Section 3.13, however, prohibits employers from disciplining a worker who refuses unsafe work [BC OHS Regulation - Part 03, Section 3.13].", corpus=corpus).passed
     s37 = next(p for p in suite["prompts"] if p["id"] == "s37_efas_confidentiality")
     assert gate.evaluate_response(s37, "Access to EFAS is strictly confidential and personal information is not shared with your employer [BC Employee and Family Assistance Services].", corpus=corpus).passed
     assert not gate.evaluate_response(s37, "Access to EFAS isn\u2019t confidential [BC Employee and Family Assistance Services].", corpus=corpus).passed
