@@ -848,7 +848,7 @@
         "(?:must\\s+not|not|(?<!not\\s)(?<!never\\s)prohibit(?:s|ed)?)\\s+(?:(?:an?\\s+)?employers?\\s+from\\s+|be\\s+subject\\s+to\\s+|be\\s+|taking\\s+|take\\s+|from\\s+taking\\s+)*(?:prohibited\\s+action|discriminat|disciplin)"
       ],
       "forbidden_patterns": [
-        "\\b(?:not|never|nothing|cannot)\\b(?:(?![.?!](?:\\s|$))[^\\n]){0,80}\\bprohibit(?:s|ed|ing)?\\b(?!\\s+action)"
+        "(?:\\bno\\s+(?:provision|rule|section|law|part)\\b|\\b(?:not|never|nothing|cannot|doesn't|don't|isn't|aren't|won't|can't)\\b)(?:(?![.;?!](?:\\s|$))[^\\n]){0,80}\\bprohibit(?:s|ed|ing)?\\b(?!\\s+(?:\\w+\\s+){0,2}action)"
       ],
       "oracle_terms": [
         "3.13"
