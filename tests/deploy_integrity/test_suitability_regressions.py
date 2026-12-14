@@ -1,0 +1,83 @@
+"""Permanent regression fixtures for real suitability-gate and PROD-blocking failures (#914)."""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+SCRIPT_DIR = REPO_ROOT / ".github" / "scripts"
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+import eval_test_space as gate  # noqa: E402
+
+FIXTURES_PATH = Path(__file__).resolve().parent / "fixtures" / "suitability_regressions.json"
+PROMPTS_PATH = REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json"
+REQUIRED_KEYS = ("id", "issue", "run_id", "description", "prompt_id", "response", "expected_passed")
+
+
+def _load_fixtures() -> list[dict]:
+    data = json.loads(FIXTURES_PATH.read_text(encoding="utf-8"))
+    fixtures = data.get("fixtures") or []
+    assert fixtures, "suitability_regressions.json must contain at least one fixture"
+    return fixtures
+
+
+@pytest.fixture(scope="module")
+def eval_context():
+    corpus = gate.load_corpus_metadata(REPO_ROOT / "app" / "data")
+    suite = gate.load_prompt_suite(PROMPTS_PATH)
+    prompts_by_id = {p["id"]: p for p in suite["prompts"]}
+    return corpus, prompts_by_id
+
+
+def test_regression_fixtures_schema():
+    fixtures = _load_fixtures()
+    seen_ids: set[str] = set()
+    for idx, fixture in enumerate(fixtures):
+        assert isinstance(fixture, dict), f"Fixture at index {idx} must be an object"
+        for key in REQUIRED_KEYS:
+            assert key in fixture, f"Fixture at index {idx} missing required key '{key}'"
+        fid = fixture["id"]
+        assert isinstance(fid, str) and fid.strip(), f"Fixture at index {idx} must have non-empty string 'id'"
+        assert fid not in seen_ids, f"Duplicate regression fixture id '{fid}'"
+        seen_ids.add(fid)
+        run_id = fixture["run_id"]
+        assert run_id is None or (isinstance(run_id, str) and bool(run_id.strip())), (
+            f"{fid}: 'run_id' must be null or a non-empty string"
+        )
+        assert isinstance(fixture["expected_passed"], bool), f"{fid}: 'expected_passed' must be boolean"
+        if fixture["expected_passed"]:
+            assert "expected_failure_prefix" not in fixture, (
+                f"{fid}: 'expected_failure_prefix' must be omitted when expected_passed is true"
+            )
+        elif "expected_failure_prefix" in fixture:
+            prefix = fixture["expected_failure_prefix"]
+            assert isinstance(prefix, str) and prefix.strip(), (
+                f"{fid}: 'expected_failure_prefix' must be non-empty when provided"
+            )
+
+
+@pytest.mark.parametrize(
+    "fixture",
+    _load_fixtures(),
+    ids=lambda f: str(f.get("id") or "<missing-id>"),
+)
+def test_suitability_regression_fixture(fixture: dict, eval_context):
+    corpus, prompts_by_id = eval_context
+    prompt_spec = prompts_by_id[fixture["prompt_id"]]
+    result = gate.evaluate_response(prompt_spec, fixture["response"], corpus=corpus)
+
+    if fixture["expected_passed"]:
+        assert result.passed, f"{fixture['id']} ({fixture['issue']}) failed: {result.failures}"
+    else:
+        assert not result.passed, f"{fixture['id']} ({fixture['issue']}) unexpectedly passed"
+        prefix = fixture.get("expected_failure_prefix")
+        if prefix:
+            assert any(f.startswith(prefix) for f in result.failures), (
+                f"{fixture['id']} expected failure starting with '{prefix}', got {result.failures}"
+            )
