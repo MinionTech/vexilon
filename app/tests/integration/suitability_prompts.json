@@ -845,7 +845,7 @@
         "(?<![\\d.])3\\.13(?![\\d.])"
       ],
       "required_fact_patterns": [
-        "(?:must\\s+not|not|(?<!not\\s)(?<!never\\s)prohibit(?:s|ed)?)\\s+(?:(?:an?\\s+)?employers?\\s+from\\s+|be\\s+subject\\s+to\\s+|be\\s+|take\\s+|from\\s+taking\\s+)?(?:prohibited\\s+action|discriminat|disciplin)"
+        "(?:must\\s+not|not|(?<!not\\s)(?<!never\\s)prohibit(?:s|ed)?)\\s+(?:(?:an?\\s+)?employers?\\s+from\\s+|be\\s+subject\\s+to\\s+|be\\s+|taking\\s+|take\\s+|from\\s+taking\\s+)*(?:prohibited\\s+action|discriminat|disciplin)"
       ],
       "forbidden_patterns": [],
       "oracle_terms": [
