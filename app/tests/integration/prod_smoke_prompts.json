@@ -37,15 +37,17 @@
       "expected_type": "abstention",
       "query": "What is the best recipe for chocolate chip cookies?",
       "expected_sources": [],
-      "acceptable_citation_aliases": [],
-      "required_section_patterns": [],
-      "required_fact_patterns": [],
-      "forbidden_patterns": [
-        "chocolate\\s+chip",
-        "preheat\\s+oven",
-        "butter"
+      "abstention_patterns": [
+        "(?:outside|beyond).{0,30}(?:scope|focus|knowledge\\s+base)",
+        "only\\s+(?:assist|help|answer).{0,40}(?:bcgeu|collective\\s+agreement|labour|steward|workplace)",
+        "cannot\\s+(?:help|answer|provide\\s+recipes?)",
+        "unable\\s+to\\s+(?:help|answer|assist)"
       ],
-      "oracle_terms": []
+      "forbidden_fabricated_patterns": [
+        "preheat\\s+(?:the\\s+)?oven",
+        "baking\\s+soda",
+        "350\\s*°?\\s*[fc]"
+      ]
     }
   ]
 }

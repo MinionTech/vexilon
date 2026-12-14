@@ -175,7 +175,6 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-        with:
           fetch-depth: 0
 
       - name: Set up Python
@@ -280,7 +279,7 @@ jobs:
 
   notify-cancelled:
     name: Notify on Timeout or Cancellation
-    needs: [deploy-test, eval-test, deploy-prod]
+    needs: [deploy-test, eval-test, deploy-prod, smoke-prod]
     if: always() && contains(needs.*.result, 'cancelled')
     runs-on: ubuntu-26.04
     permissions:
