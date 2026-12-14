@@ -829,7 +829,7 @@ def test_merge_workflow_wires_eval_test_gate_before_prod():
     assert notifier_steps[0].get("if") == "failure()"
 
     assert jobs["deploy-prod"]["needs"] == ["deploy-test", "eval-test"]
-    assert set(jobs["notify-cancelled"]["needs"]) == {"deploy-test", "eval-test", "deploy-prod"}
+    assert set(jobs["notify-cancelled"]["needs"]) == {"deploy-test", "eval-test", "deploy-prod", "smoke-prod"}
 
 
 def test_pr_workflow_wires_rehearse_job_without_notifier():

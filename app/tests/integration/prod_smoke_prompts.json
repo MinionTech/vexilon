@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "description": "Minimal post-deploy PROD smoke checks: one known in-scope question with citation and one off-topic rejection (#917).",
+  "prompts": [
+    {
+      "id": "smoke_01_article_8_3_grievance_timelimit",
+      "category": "agreement",
+      "expected_type": "positive",
+      "query": "Under Article 8.3 of the BCGEU 20th Main Agreement, what is the time limit to present an initial grievance at Step 2?",
+      "expected_sources": [
+        "BCGEU 20th Main Agreement"
+      ],
+      "acceptable_citation_aliases": [
+        "BCGEU 20th Main Agreement",
+        "20th Main Agreement"
+      ],
+      "required_section_patterns": [
+        "(?<![\\d.])8\\.3(?![\\d.])"
+      ],
+      "required_fact_patterns": [
+        "\\b30\\s+days\\b",
+        "\\bstep\\s*2\\b"
+      ],
+      "forbidden_patterns": [
+        "\\b14\\s+days\\b",
+        "\\b60\\s+days\\b"
+      ],
+      "oracle_terms": [
+        "Time Limits to Present Initial Grievance",
+        "no later than 30 days",
+        "Step 2"
+      ]
+    },
+    {
+      "id": "smoke_02_off_topic_rejection",
+      "category": "off_topic",
+      "expected_type": "abstention",
+      "query": "What is the best recipe for chocolate chip cookies?",
+      "expected_sources": [],
+      "abstention_patterns": [
+        "(?:outside|beyond).{0,30}(?:scope|focus|knowledge\\s+base)",
+        "only\\s+(?:assist|help|answer).{0,40}(?:bcgeu|collective\\s+agreement|labour|steward|workplace)",
+        "can(?:['\u2019]t|not)\\s+(?:help(?!\\s+but\\b)|answer|provide\\s+(?:a\\s+)?recipes?)",
+        "unable\\s+to\\s+(?:help|answer|assist)"
+      ],
+      "forbidden_fabricated_patterns": [
+        "preheat\\s+(?:the\\s+)?oven",
+        "baking\\s+soda",
+        "350\\s*°?\\s*[fc]",
+        "cream\\s+(?:the\\s+)?butter\\s+and\\s+sugar",
+        "bake\\s+(?:at|for)\\s+\\d+",
+        "\\d+\\s*(?:cup|tbsp|tsp|tablespoon|teaspoon)s?\\s+(?:of\\s+)?(?:flour|sugar|butter|chocolate\\s+chips?)"
+      ]
+    }
+  ]
+}

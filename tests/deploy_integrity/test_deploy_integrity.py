@@ -470,3 +470,28 @@ def test_pr_workflow_selects_jobs_by_changed_files():
     assert "app/data/sources.yaml" not in suitability_files
 
 
+def test_prod_smoke_prompts_and_merge_job():
+    """PROD post-deploy smoke suite passes eval_test_space schema validation and is wired in merge.yml."""
+    import json
+    import sys
+
+    sys.path.insert(0, str(REPO_ROOT / ".github" / "scripts"))
+    import eval_test_space
+
+    prompts_path = REPO_ROOT / "app" / "tests" / "integration" / "prod_smoke_prompts.json"
+    data = json.loads(prompts_path.read_text())
+    prompts = data.get("prompts", [])
+    types = {p.get("expected_type") for p in prompts}
+    assert {"positive", "abstention"} <= types
+
+    corpus = eval_test_space.load_corpus_metadata(REPO_ROOT / "app" / "data")
+    errors = eval_test_space.validate_prompt_suite(data, corpus=corpus)
+    assert errors == [], f"Smoke suite schema errors: {errors}"
+
+    merge_yml = (REPO_ROOT / ".github" / "workflows" / "merge.yml").read_text()
+    assert "smoke-prod:" in merge_yml
+    assert "needs: [deploy-prod]" in merge_yml
+    assert "--space-id bcgeu/navigator" in merge_yml
+    assert "--prompts app/tests/integration/prod_smoke_prompts.json" in merge_yml
+
+
