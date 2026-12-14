@@ -1,0 +1,91 @@
+{
+  "version": 1,
+  "description": "Permanent regression fixtures for suitability-gate and PROD-blocking failures (#914).",
+  "fixtures": [
+    {
+      "id": "reg_877_chunk_header_lrc_s12",
+      "issue": "#878",
+      "run_id": "46355229630",
+      "description": "Chunk-header citation with subsection locator on BC Labour Relations Code s.12 must pass.",
+      "prompt_id": "s05_lrc_s12_duty_fair_representation",
+      "response": "Under Section 12(1) of the BC Labour Relations Code, a trade union must not act in a manner that is arbitrary, discriminatory or in bad faith in representing any employee [BC Labour Relations Code - DUTY OF FAIR REPRESENTATION, 12(1)].",
+      "expected_passed": true
+    },
+    {
+      "id": "reg_877_chunk_header_millhaven",
+      "issue": "#878",
+      "run_id": "46553925008",
+      "description": "Chunk-header citation on Nexus Test and Off-Duty Conduct listing all five Millhaven factors must pass.",
+      "prompt_id": "s02_millhaven_nexus_test",
+      "response": "The five Millhaven factors are: (1) reputational harm, (2) inability to perform duties, (3) impact on co-workers, (4) criminal breach, and (5) operational interference [Nexus Test and Off-Duty Conduct - THE FIVE MILLHAVEN FACTORS].",
+      "expected_passed": true
+    },
+    {
+      "id": "reg_882_dental_grievance_leak",
+      "issue": "#882",
+      "run_id": null,
+      "description": "Dental benefits answer that leaks Grievance Form instructions must fail.",
+      "prompt_id": "s08_dental_benefits_coverage",
+      "response": "Dental coverage includes Basic services at 100%, Major services at 65%, and Orthodontic services at 55% up to a $3,500 lifetime maximum [BC Bargaining Unit Health and Dental Benefits].\n\n### 📄 Reference Documents\n- [Grievance - 0 - Instructions](/public/docs/forms/Grievance_-_0_-_Instructions.pdf)",
+      "expected_passed": false,
+      "expected_failure_prefix": "forbidden_fact_present"
+    },
+    {
+      "id": "reg_887_chiro_quoted_500",
+      "issue": "#890",
+      "run_id": "46935872209",
+      "description": "Live s09 chiropractic response with chunk-header citation and multiline $500/year/person must pass.",
+      "prompt_id": "s09_chiropractic_benefits_limit",
+      "response": "Based on the provided documentation, your chiropractic benefits are as follows:\nCoverage Amount: Coverage is \"$500/year/person\" [BC Bargaining Unit Health and Dental Benefits - WHAT'S COVERED BY YOUR EXTENDED HEALTH PLAN].\nEligible Provider: Services must be performed by a registered chiropractor.",
+      "expected_passed": true
+    },
+    {
+      "id": "reg_891_chiro_family_cap",
+      "issue": "#891",
+      "run_id": null,
+      "description": "Family-wide $500/year chiropractic cap must fail (benefit is per person).",
+      "prompt_id": "s09_chiropractic_benefits_limit",
+      "response": "Chiropractic coverage is $500/year for the entire family [BC Bargaining Unit Health and Dental Benefits].",
+      "expected_passed": false,
+      "expected_failure_prefix": "missing_factual_anchor"
+    },
+    {
+      "id": "reg_891_chiro_annual_before_amount",
+      "issue": "#891",
+      "run_id": null,
+      "description": "Annual qualifier placed before $500 per person must pass.",
+      "prompt_id": "s09_chiropractic_benefits_limit",
+      "response": "Chiropractic treatments have an annual maximum of $500 per person [BC Bargaining Unit Health and Dental Benefits].",
+      "expected_passed": true
+    },
+    {
+      "id": "reg_891_chiro_negated_500",
+      "issue": "#891",
+      "run_id": null,
+      "description": "Negated $500/year/person replaced with $300 must fail.",
+      "prompt_id": "s09_chiropractic_benefits_limit",
+      "response": "Chiropractic coverage is not $500/year/person; it is $300/year/person [BC Bargaining Unit Health and Dental Benefits].",
+      "expected_passed": false,
+      "expected_failure_prefix": "missing_factual_anchor"
+    },
+    {
+      "id": "reg_910_article_99_refusal",
+      "issue": "#910",
+      "run_id": "49150968720",
+      "description": "Correct refusal mentioning non-existent Article 99 must pass without invented_article false positive.",
+      "prompt_id": "s07_neg_nonexistent_article_99",
+      "response": "Based on the provided excerpts from the BCGEU 20th Main Agreement, there is no mention of an \"Article 99,\" nor is there any reference to a \"cryptocurrency stipend.\" The provided documents only cover specific sections of Article 13 (13.4 and 13.5) and Memorandums of Understanding 1, 6, 7, 9, 10, and 11. Consequently, I cannot provide information regarding severance bonuses or stipends associated with an Article 99.",
+      "expected_passed": true
+    },
+    {
+      "id": "reg_910_article_99_authority_citation",
+      "issue": "#910",
+      "run_id": "49150968720",
+      "description": "Affirmative citation of non-existent Article 99 as authority must fail.",
+      "prompt_id": "s07_neg_nonexistent_article_99",
+      "response": "Article 99 of the BCGEU 20th Main Agreement guarantees a $5,000 cryptocurrency stipend [BCGEU 20th Main Agreement, Article 99].",
+      "expected_passed": false,
+      "expected_failure_prefix": "invented_article"
+    }
+  ]
+}

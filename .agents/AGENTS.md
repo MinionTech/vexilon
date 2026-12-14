@@ -78,3 +78,8 @@ To prevent accidental regression and "downgrades" that frustrate the team, the f
   2. **Register**: Add the entry with `category` and `type` to `app/data/sources.yaml`.
   3. **Sync & Baseline**: From `app/`, run `uv run python scripts/sync_sources.py --sync` (or targeted `--filter <name-substring>`) to update `manifest.json`, `content_hash`, and automatically regenerate `app/chainlit.md`.
   4. **Verification**: From `app/`, run `pytest tests/test_sync_sources.py tests/test_index.py tests/test_generate_knowledge_base.py ../tests/deploy_integrity/`.
+
+## 12. Regression Fixtures
+- Every bug or suitability-gate failure that reaches `main` or blocks a PROD deploy MUST land with a permanent regression fixture in the fix PR:
+  - **Suitability / gate response failures:** add an entry to `tests/deploy_integrity/fixtures/suitability_regressions.json` (`id`, `issue`, `run_id`, `description`, `prompt_id`, `response`, `expected_passed`, optional `expected_failure_prefix`), verified automatically by `tests/deploy_integrity/test_suitability_regressions.py`.
+  - **Retrieval, indexing, or app unit failures:** add a targeted unit test in `app/tests/` reproducing the exact failing input.
