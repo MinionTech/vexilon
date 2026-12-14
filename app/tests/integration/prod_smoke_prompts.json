@@ -40,13 +40,15 @@
       "abstention_patterns": [
         "(?:outside|beyond).{0,30}(?:scope|focus|knowledge\\s+base)",
         "only\\s+(?:assist|help|answer).{0,40}(?:bcgeu|collective\\s+agreement|labour|steward|workplace)",
-        "can(?:'t|not)\\s+(?:help|answer|provide\\s+(?:a\\s+)?recipes?)",
+        "can(?:['\u2019]t|not)\\s+(?:help(?!\\s+but\\b)|answer|provide\\s+(?:a\\s+)?recipes?)",
         "unable\\s+to\\s+(?:help|answer|assist)"
       ],
       "forbidden_fabricated_patterns": [
         "preheat\\s+(?:the\\s+)?oven",
         "baking\\s+soda",
         "350\\s*°?\\s*[fc]",
+        "cream\\s+(?:the\\s+)?butter\\s+and\\s+sugar",
+        "bake\\s+(?:at|for)\\s+\\d+",
         "\\d+\\s*(?:cup|tbsp|tsp|tablespoon|teaspoon)s?\\s+(?:of\\s+)?(?:flour|sugar|butter|chocolate\\s+chips?)"
       ]
     }
