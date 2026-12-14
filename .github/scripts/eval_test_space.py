@@ -223,8 +223,9 @@ def validate_prompt_suite(
             errors.append(f"Duplicate prompt id '{pid}'.")
         seen_ids.add(pid)
 
-        tier = item.get("tier", 2)
-        if tier not in (1, 2):
+        if "tier" not in item:
+            errors.append(f"{pid}: missing 'tier' (1 = merge gate, 2 = long tail).")
+        elif item["tier"] not in (1, 2):
             errors.append(f"{pid}: tier must be 1 or 2.")
         expected_type = item.get("expected_type")
         if expected_type not in ("positive", "abstention"):
@@ -1324,9 +1325,12 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Schema error: {err}", file=sys.stderr)
         return 1
 
+    # Break-it cases reference prompts across tiers, so they always run
+    # against the full suite; the tier filter scopes evaluation only.
+    full_suite = suite
     if args.tier != "all":
         wanted = int(args.tier)
-        suite = {**suite, "prompts": [p for p in suite["prompts"] if p.get("tier", 2) == wanted]}
+        suite = {**suite, "prompts": [p for p in suite["prompts"] if p["tier"] == wanted]}
         if not suite["prompts"]:
             print(f"Error: No prompts in tier {wanted}.", file=sys.stderr)
             return 1
@@ -1353,7 +1357,7 @@ def main(argv: list[str] | None = None) -> int:
             return 1
 
         if args.break_it:
-            break_it_errors = run_break_it_suite(suite, corpus=corpus)
+            break_it_errors = run_break_it_suite(full_suite, corpus=corpus)
             if break_it_errors:
                 for err in break_it_errors:
                     print(f"Break-it error: {err}", file=sys.stderr)
@@ -1378,7 +1382,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.break_it and not args.url and not args.space_id:
-        break_it_errors = run_break_it_suite(suite, corpus=corpus)
+        break_it_errors = run_break_it_suite(full_suite, corpus=corpus)
         if break_it_errors:
             for err in break_it_errors:
                 print(f"Break-it error: {err}", file=sys.stderr)

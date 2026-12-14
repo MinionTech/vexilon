@@ -3,6 +3,12 @@ name: Suitability Full Suite
 # Tier 2 (long-tail positives) runs here on a schedule instead of gating
 # every merge. The merge gate in merge.yml runs tier 1 only: hard
 # abstention/off-topic classes plus core positives.
+#
+# This shares the huggingface-test-space concurrency group with merge.yml
+# on purpose: one writer at a time against the TEST Space. Trade-off: a
+# merge landing during the nightly run queues behind it (up to the
+# 40-minute timeout). Accepted — the run is at 03:00 PDT, outside merge
+# hours, and concurrent TEST Space evaluations would corrupt each other.
 
 on:
   schedule:

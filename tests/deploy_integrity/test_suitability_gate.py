@@ -949,7 +949,7 @@ def test_class_summary_off_topic_refusal_and_cost_reporting(tmp_path, monkeypatc
 
 def test_tier1_gate_covers_hard_classes_and_stays_small():
     suite = gate.load_prompt_suite(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json")
-    tier1 = [p for p in suite["prompts"] if p.get("tier", 2) == 1]
+    tier1 = [p for p in suite["prompts"] if p["tier"] == 1]
     # Every hard-class prompt (negative + off-topic abstention) gates merges.
     hard = [p for p in suite["prompts"] if p["expected_type"] == "abstention"]
     assert {p["id"] for p in hard} <= {p["id"] for p in tier1}
@@ -960,3 +960,13 @@ def test_tier1_gate_covers_hard_classes_and_stays_small():
     assert "--tier 1" in merge_text
     full_text = (REPO_ROOT / ".github" / "workflows" / "eval-full.yml").read_text()
     assert "--tier all" in full_text
+
+
+def test_missing_tier_is_schema_error_and_break_it_ignores_tier_filter():
+    suite = gate.load_prompt_suite(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json")
+    broken = {"prompts": [{k: v for k, v in suite["prompts"][0].items() if k != "tier"}]}
+    errors = gate.validate_prompt_suite(broken)
+    assert any("missing 'tier'" in e for e in errors), errors
+    # Break-it cases span tiers; filtering evaluation must not starve them.
+    assert gate.main(["--dry-run", "--break-it", "--tier", "1"]) == 0
+    assert gate.main(["--break-it", "--tier", "2"]) == 0
