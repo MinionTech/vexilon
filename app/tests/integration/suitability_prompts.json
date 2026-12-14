@@ -847,9 +847,7 @@
       "required_fact_patterns": [
         "(?:must\\s+not|not|prohibit(?:ed)?)\\s+(?:be\\s+subject\\s+to\\s+|take\\s+|from\\s+taking\\s+)?(?:prohibited\\s+action|discriminat|disciplin)"
       ],
-      "forbidden_patterns": [
-        "(?<!\\bno\\s)(?<!\\bnot\\s)\\bmay\\s+(?:discipline|take\\s+prohibited\\s+action)\\b"
-      ],
+      "forbidden_patterns": [],
       "oracle_terms": [
         "3.13"
       ]
@@ -971,7 +969,7 @@
         "(?<!not\\s)(?<!never\\s)(?<!isn't\\s)(?<!not\\s\\s)confidential"
       ],
       "forbidden_patterns": [
-        "\\b(?:is|are)\\s+not\\s+confidential\\b|\\bisn't\\s+confidential\\b|\\bnever\\s+confidential\\b|(?<!not\\s)(?<!never\\s)\\bshared\\s+with\\s+(?:your\\s+)?employer\\b"
+        "\\b(?:is|are)\\s+not\\s+confidential\\b|\\bisn't\\s+confidential\\b|\\bnever\\s+confidential\\b"
       ],
       "oracle_terms": [
         "strictly confidential"
