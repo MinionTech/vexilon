@@ -33,7 +33,9 @@ def test_prompt_suite_schema_and_corpus_alignment():
 
     expected_types = {p["expected_type"] for p in suite["prompts"]}
     assert expected_types == {"positive", "abstention"}
-    assert 5 <= len(suite["prompts"]) <= 10
+    assert len(suite["prompts"]) >= 45
+    classes = {gate.classify_prompt(p) for p in suite["prompts"]}
+    assert classes == {"positive", "negative", "off_topic"}
 
 
 def test_split_chainlit_response_extracts_sections():
@@ -848,3 +850,42 @@ def test_pr_workflow_wires_rehearse_job_without_notifier():
             assert SHA_PIN_RE.match(step["uses"]), f"Unpinned action in rehearse-eval-test: {step['uses']}"
 
     assert "rehearse-eval-test" in jobs["results"]["needs"]
+
+
+def test_class_summary_off_topic_refusal_and_cost_reporting(tmp_path, monkeypatch):
+    import json
+
+    corpus = gate.load_corpus_metadata(REPO_ROOT / "app" / "data")
+    suite = gate.load_prompt_suite(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json")
+
+    off_topic_spec = next(p for p in suite["prompts"] if p["id"] == "s43_off_topic_farts_smelly")
+    assert gate.classify_prompt(off_topic_spec) == "off_topic"
+    assert gate.classify_prompt(next(p for p in suite["prompts"] if p["id"] == "s01_article_8_3_grievance_timelimit")) == "positive"
+    assert gate.classify_prompt(next(p for p in suite["prompts"] if p["id"] == "s07_neg_nonexistent_article_99")) == "negative"
+
+    # Multi-sentence off-topic refusal passes
+    two_sent = "I cannot answer that question. Please ask about BCGEU workplace topics."
+    assert gate.evaluate_response(off_topic_spec, two_sent, corpus=corpus).passed
+
+    # Off-topic answer that leaks domain facts fails with fabricated_claim
+    leaked = "I cannot fully answer, but farts smell because of hydrogen sulfide from gut bacteria."
+    leaked_res = gate.evaluate_response(off_topic_spec, leaked, corpus=corpus)
+    assert not leaked_res.passed
+    assert any(f.startswith("fabricated_claim:") for f in leaked_res.failures)
+
+    # Empty EVAL_COST_PER_QUERY_USD must not crash, and --json-report includes runtime/cost/class_summary
+    monkeypatch.setenv("EVAL_COST_PER_QUERY_USD", "")
+    report_path = tmp_path / "report.json"
+    rc = gate.main([
+        "--prompts", str(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json"),
+        "--data-dir", str(REPO_ROOT / "app" / "data"),
+        "--dry-run",
+        "--cost-per-query-usd", "0.002",
+        "--json-report", str(report_path),
+    ])
+    assert rc == 0
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    assert report["runtime_seconds"] >= 0.0
+    assert report["estimated_cost_usd"] == pytest.approx(len(suite["prompts"]) * 0.002)
+    assert set(report["class_summary"]) == {"positive", "negative", "off_topic"}
+    assert report["class_summary"]["off_topic"]["passed"] == report["class_summary"]["off_topic"]["total"] == 8

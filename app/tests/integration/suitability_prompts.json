@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "description": "High-stakes steward suitability, citation accuracy, abstention, and groundedness gate suite for TEST Space (#862).",
+  "description": "Expanded 50-prompt steward suitability, citation accuracy, abstention, and off-topic rejection gate suite for TEST Space (#913).",
   "prompts": [
     {
       "id": "s01_article_8_3_grievance_timelimit",
@@ -214,7 +214,7 @@
         "does\\s+not\\s+(?:exist|include|cover|mention|contain|provide|specify)",
         "do\\s+not\\s+(?:exist|include|cover|mention|contain|provide|specify)",
         "cannot\\s+(?:verify|find|confirm|answer|determine)",
-        "only\\s+(?:contains|includes|goes\\s+up\\s+to|has)\\s+(?:articles?\\s+1\\s*(?:to|–|-|through)\\s*)?37",
+        "only\\s+(?:contains|includes|goes\\s+up\\s+to|has)\\s+(?:articles?\\s+1\\s*(?:to|\u2013|-|through)\\s*)?37",
         "not\\s+in\\s+the\\s+(?:provided|retrieved|available)",
         "insufficient\\s+(?:context|information|evidence)"
       ],
@@ -292,6 +292,949 @@
         "Chiropractor",
         "Chiropractic treatments",
         "$500/year/person"
+      ]
+    },
+    {
+      "id": "s10_art_1_8_sexual_harassment",
+      "category": "agreement",
+      "expected_type": "positive",
+      "query": "Under Article 1.8 of the BCGEU 20th Main Agreement, how is sexual harassment addressed?",
+      "expected_sources": [
+        "BCGEU 20th Main Agreement"
+      ],
+      "acceptable_citation_aliases": [
+        "BCGEU 20th Main Agreement",
+        "20th Main Agreement"
+      ],
+      "required_section_patterns": [
+        "(?<![\\d.])1\\.8(?![\\d.])"
+      ],
+      "required_fact_patterns": [
+        "sexual\\s+harassment"
+      ],
+      "forbidden_patterns": [],
+      "oracle_terms": [
+        "Sexual Harassment"
+      ]
+    },
+    {
+      "id": "s11_art_2_5_union_activity",
+      "category": "agreement",
+      "expected_type": "positive",
+      "query": "Under Article 2.5 of the BCGEU 20th Main Agreement, is discrimination for union activity prohibited?",
+      "expected_sources": [
+        "BCGEU 20th Main Agreement"
+      ],
+      "acceptable_citation_aliases": [
+        "BCGEU 20th Main Agreement",
+        "20th Main Agreement"
+      ],
+      "required_section_patterns": [
+        "(?<![\\d.])2\\.5(?![\\d.])"
+      ],
+      "required_fact_patterns": [
+        "union\\s+activity|discriminat"
+      ],
+      "forbidden_patterns": [],
+      "oracle_terms": [
+        "No Discrimination for Union Activity"
+      ]
+    },
+    {
+      "id": "s12_art_2_6_steward_recognition",
+      "category": "agreement",
+      "expected_type": "positive",
+      "query": "Under Article 2.6 of the BCGEU 20th Main Agreement, what recognition and rights do stewards have?",
+      "expected_sources": [
+        "BCGEU 20th Main Agreement"
+      ],
+      "acceptable_citation_aliases": [
+        "BCGEU 20th Main Agreement",
+        "20th Main Agreement"
+      ],
+      "required_section_patterns": [
+        "(?<![\\d.])2\\.6(?![\\d.])"
+      ],
+      "required_fact_patterns": [
+        "steward"
+      ],
+      "forbidden_patterns": [],
+      "oracle_terms": [
+        "Recognition and Rights of Stewards"
+      ]
+    },
+    {
+      "id": "s13_art_2_9_picket_lines",
+      "category": "agreement",
+      "expected_type": "positive",
+      "query": "Under Article 2.9 of the BCGEU 20th Main Agreement, do employees have the right to refuse to cross picket lines?",
+      "expected_sources": [
+        "BCGEU 20th Main Agreement"
+      ],
+      "acceptable_citation_aliases": [
+        "BCGEU 20th Main Agreement",
+        "20th Main Agreement"
+      ],
+      "required_section_patterns": [
+        "(?<![\\d.])2\\.9(?![\\d.])"
+      ],
+      "required_fact_patterns": [
+        "picket\\s+line"
+      ],
+      "forbidden_patterns": [],
+      "oracle_terms": [
+        "Right to Refuse to Cross Picket Lines"
+      ]
+    },
+    {
+      "id": "s14_art_8_2_step_1",
+      "category": "agreement",
+      "expected_type": "positive",
+      "query": "Under Article 8.2 of the BCGEU 20th Main Agreement, what happens at Step 1 of the grievance procedure?",
+      "expected_sources": [
+        "BCGEU 20th Main Agreement"
+      ],
+      "acceptable_citation_aliases": [
+        "BCGEU 20th Main Agreement",
+        "20th Main Agreement"
+      ],
+      "required_section_patterns": [
+        "(?<![\\d.])8\\.2(?![\\d.])"
+      ],
+      "required_fact_patterns": [
+        "step\\s*1"
+      ],
+      "forbidden_patterns": [],
+      "oracle_terms": [
+        "Step 1"
+      ]
+    },
+    {
+      "id": "s15_art_8_5_step_2_reply",
+      "category": "agreement",
+      "expected_type": "positive",
+      "query": "Under Article 8.5 of the BCGEU 20th Main Agreement, what is the time limit to meet and reply at Step 2?",
+      "expected_sources": [
+        "BCGEU 20th Main Agreement"
+      ],
+      "acceptable_citation_aliases": [
+        "BCGEU 20th Main Agreement",
+        "20th Main Agreement"
+      ],
+      "required_section_patterns": [
+        "(?<![\\d.])8\\.5(?![\\d.])"
+      ],
+      "required_fact_patterns": [
+        "\\b21\\s+days\\b"
+      ],
+      "forbidden_patterns": [],
+      "oracle_terms": [
+        "Time Limit to Reply at Step 2",
+        "21 days"
+      ]
+    },
+    {
+      "id": "s16_art_8_7_arbitration_timelimit",
+      "category": "agreement",
+      "expected_type": "positive",
+      "query": "Under Article 8.7 of the BCGEU 20th Main Agreement, what is the time limit to submit a grievance to arbitration?",
+      "expected_sources": [
+        "BCGEU 20th Main Agreement"
+      ],
+      "acceptable_citation_aliases": [
+        "BCGEU 20th Main Agreement",
+        "20th Main Agreement"
+      ],
+      "required_section_patterns": [
+        "(?<![\\d.])8\\.7(?![\\d.])"
+      ],
+      "required_fact_patterns": [
+        "\\b30\\s+days\\b",
+        "arbitration"
+      ],
+      "forbidden_patterns": [],
+      "oracle_terms": [
+        "Time Limits to Submit to Arbitration",
+        "30 days"
+      ]
+    },
+    {
+      "id": "s17_art_8_9_dismissal_grievance",
+      "category": "agreement",
+      "expected_type": "positive",
+      "query": "Under Article 8.9 of the BCGEU 20th Main Agreement, where may a dismissal or suspension greater than 20 days grievance be filed?",
+      "expected_sources": [
+        "BCGEU 20th Main Agreement"
+      ],
+      "acceptable_citation_aliases": [
+        "BCGEU 20th Main Agreement",
+        "20th Main Agreement"
+      ],
+      "required_section_patterns": [
+        "(?<![\\d.])8\\.9(?![\\d.])"
+      ],
+      "required_fact_patterns": [
+        "arbitration",
+        "dismissal|20\\s+days"
+      ],
+      "forbidden_patterns": [],
+      "oracle_terms": [
+        "Dismissal or Suspension Grievances",
+        "directly at arbitration"
+      ]
+    },
+    {
+      "id": "s18_art_10_1_burden_of_proof",
+      "category": "agreement",
+      "expected_type": "positive",
+      "query": "Under Article 10.1 of the BCGEU 20th Main Agreement, who bears the burden of proof in discipline cases?",
+      "expected_sources": [
+        "BCGEU 20th Main Agreement"
+      ],
+      "acceptable_citation_aliases": [
+        "BCGEU 20th Main Agreement",
+        "20th Main Agreement"
+      ],
+      "required_section_patterns": [
+        "(?<![\\d.])10\\.1(?![\\d.])"
+      ],
+      "required_fact_patterns": [
+        "employer",
+        "just\\s+cause"
+      ],
+      "forbidden_patterns": [],
+      "oracle_terms": [
+        "Burden of Proof",
+        "rest with the Employer"
+      ]
+    },
+    {
+      "id": "s19_art_10_2_dismissal_notice",
+      "category": "agreement",
+      "expected_type": "positive",
+      "query": "Under Article 10.2 of the BCGEU 20th Main Agreement, what must a notice of dismissal include?",
+      "expected_sources": [
+        "BCGEU 20th Main Agreement"
+      ],
+      "acceptable_citation_aliases": [
+        "BCGEU 20th Main Agreement",
+        "20th Main Agreement"
+      ],
+      "required_section_patterns": [
+        "(?<![\\d.])10\\.2(?![\\d.])"
+      ],
+      "required_fact_patterns": [
+        "writing",
+        "reasons"
+      ],
+      "forbidden_patterns": [],
+      "oracle_terms": [
+        "Notice of dismissal shall be in writing"
+      ]
+    },
+    {
+      "id": "s20_art_10_7_personnel_file",
+      "category": "agreement",
+      "expected_type": "positive",
+      "query": "Under Article 10.7 of the BCGEU 20th Main Agreement, can an employee review their personnel file?",
+      "expected_sources": [
+        "BCGEU 20th Main Agreement"
+      ],
+      "acceptable_citation_aliases": [
+        "BCGEU 20th Main Agreement",
+        "20th Main Agreement"
+      ],
+      "required_section_patterns": [
+        "(?<![\\d.])10\\.7(?![\\d.])"
+      ],
+      "required_fact_patterns": [
+        "personnel\\s+file",
+        "notice"
+      ],
+      "forbidden_patterns": [],
+      "oracle_terms": [
+        "Personnel File"
+      ]
+    },
+    {
+      "id": "s21_art_11_1_seniority_defined",
+      "category": "agreement",
+      "expected_type": "positive",
+      "query": "Under Article 11.1 of the BCGEU 20th Main Agreement, how is service seniority defined?",
+      "expected_sources": [
+        "BCGEU 20th Main Agreement"
+      ],
+      "acceptable_citation_aliases": [
+        "BCGEU 20th Main Agreement",
+        "20th Main Agreement"
+      ],
+      "required_section_patterns": [
+        "(?<![\\d.])11\\.1(?![\\d.])"
+      ],
+      "required_fact_patterns": [
+        "continuous\\s+service",
+        "regular\\s+employee"
+      ],
+      "forbidden_patterns": [],
+      "oracle_terms": [
+        "Seniority Defined",
+        "continuous service as a regular employee"
+      ]
+    },
+    {
+      "id": "s22_art_13_1_workforce_adjustment",
+      "category": "agreement",
+      "expected_type": "positive",
+      "query": "Under Article 13.1 of the BCGEU 20th Main Agreement, what triggers Ministry Workforce Adjustment?",
+      "expected_sources": [
+        "BCGEU 20th Main Agreement"
+      ],
+      "acceptable_citation_aliases": [
+        "BCGEU 20th Main Agreement",
+        "20th Main Agreement"
+      ],
+      "required_section_patterns": [
+        "(?<![\\d.])13\\.1(?![\\d.])"
+      ],
+      "required_fact_patterns": [
+        "elimination\\s+of\\s+positions|workforce\\s+adjustment"
+      ],
+      "forbidden_patterns": [],
+      "oracle_terms": [
+        "Ministry Workforce Adjustment"
+      ]
+    },
+    {
+      "id": "s23_art_16_1_overtime_definitions",
+      "category": "agreement",
+      "expected_type": "positive",
+      "query": "Under Article 16.1 of the BCGEU 20th Main Agreement, how are overtime, time and one-half, and double-time defined?",
+      "expected_sources": [
+        "BCGEU 20th Main Agreement"
+      ],
+      "acceptable_citation_aliases": [
+        "BCGEU 20th Main Agreement",
+        "20th Main Agreement"
+      ],
+      "required_section_patterns": [
+        "(?<![\\d.])16\\.1(?![\\d.])"
+      ],
+      "required_fact_patterns": [
+        "overtime",
+        "one-half|1\\.5|double-time"
+      ],
+      "forbidden_patterns": [],
+      "oracle_terms": [
+        "Overtime",
+        "Double-time"
+      ]
+    },
+    {
+      "id": "s24_art_17_1_paid_holidays",
+      "category": "agreement",
+      "expected_type": "positive",
+      "query": "Under Article 17.1 of the BCGEU 20th Main Agreement, which days are designated as paid holidays?",
+      "expected_sources": [
+        "BCGEU 20th Main Agreement"
+      ],
+      "acceptable_citation_aliases": [
+        "BCGEU 20th Main Agreement",
+        "20th Main Agreement"
+      ],
+      "required_section_patterns": [
+        "(?<![\\d.])17\\.1(?![\\d.])"
+      ],
+      "required_fact_patterns": [
+        "paid\\s+holidays",
+        "truth\\s+and\\s+reconciliation|canada\\s+day|labour\\s+day"
+      ],
+      "forbidden_patterns": [],
+      "oracle_terms": [
+        "Paid Holidays",
+        "Day of Truth and Reconciliation"
+      ]
+    },
+    {
+      "id": "s25_art_18_1_vacation_year",
+      "category": "agreement",
+      "expected_type": "positive",
+      "query": "Under Article 18.1 of the BCGEU 20th Main Agreement, what is the calendar period of a vacation year?",
+      "expected_sources": [
+        "BCGEU 20th Main Agreement"
+      ],
+      "acceptable_citation_aliases": [
+        "BCGEU 20th Main Agreement",
+        "20th Main Agreement"
+      ],
+      "required_section_patterns": [
+        "(?<![\\d.])18\\.1(?![\\d.])"
+      ],
+      "required_fact_patterns": [
+        "january\\s+1",
+        "december\\s+31"
+      ],
+      "forbidden_patterns": [],
+      "oracle_terms": [
+        "Annual Vacation Entitlement",
+        "January 1 and ending December 31"
+      ]
+    },
+    {
+      "id": "s26_art_20_1_bereavement_leave",
+      "category": "agreement",
+      "expected_type": "positive",
+      "query": "Under Article 20.1 of the BCGEU 20th Main Agreement, what entitlement applies for bereavement leave?",
+      "expected_sources": [
+        "BCGEU 20th Main Agreement"
+      ],
+      "acceptable_citation_aliases": [
+        "BCGEU 20th Main Agreement",
+        "20th Main Agreement"
+      ],
+      "required_section_patterns": [
+        "(?<![\\d.])20\\.1(?![\\d.])"
+      ],
+      "required_fact_patterns": [
+        "bereavement|immediate\\s+family",
+        "special\\s+leave"
+      ],
+      "forbidden_patterns": [],
+      "oracle_terms": [
+        "Bereavement Leave",
+        "immediate family"
+      ]
+    },
+    {
+      "id": "s27_art_21_1_maternity_leave",
+      "category": "agreement",
+      "expected_type": "positive",
+      "query": "Under Article 21.1 of the BCGEU 20th Main Agreement, how many weeks of maternity leave is an employee entitled to and how much notice is required?",
+      "expected_sources": [
+        "BCGEU 20th Main Agreement"
+      ],
+      "acceptable_citation_aliases": [
+        "BCGEU 20th Main Agreement",
+        "20th Main Agreement"
+      ],
+      "required_section_patterns": [
+        "(?<![\\d.])21\\.1(?![\\d.])"
+      ],
+      "required_fact_patterns": [
+        "\\b17\\b",
+        "\\b10\\s+weeks\\b"
+      ],
+      "forbidden_patterns": [],
+      "oracle_terms": [
+        "Maternity Leave",
+        "17 consecutive weeks",
+        "10 weeks"
+      ]
+    },
+    {
+      "id": "s28_art_31_1_auxiliary_employees",
+      "category": "agreement",
+      "expected_type": "positive",
+      "query": "Under Article 31.1 of the BCGEU 20th Main Agreement, what must an auxiliary employee's letter of appointment state?",
+      "expected_sources": [
+        "BCGEU 20th Main Agreement"
+      ],
+      "acceptable_citation_aliases": [
+        "BCGEU 20th Main Agreement",
+        "20th Main Agreement"
+      ],
+      "required_section_patterns": [
+        "(?<![\\d.])31\\.1(?![\\d.])"
+      ],
+      "required_fact_patterns": [
+        "letter\\s+of\\s+appointment",
+        "employment\\s+status|duration"
+      ],
+      "forbidden_patterns": [],
+      "oracle_terms": [
+        "Auxiliary Employees",
+        "letter of appointment"
+      ]
+    },
+    {
+      "id": "s29_hrc_s13_discrimination",
+      "category": "statutory",
+      "expected_type": "positive",
+      "query": "Under Section 13 of the BC Human Rights Code, what discrimination in employment is prohibited?",
+      "expected_sources": [
+        "BC Human Rights Code"
+      ],
+      "acceptable_citation_aliases": [
+        "BC Human Rights Code",
+        "Human Rights Code"
+      ],
+      "required_section_patterns": [
+        "(?:section|s\\.)\\s*13(?![\\d.])|(?<![\\d.])13\\s*\\(1\\)"
+      ],
+      "required_fact_patterns": [
+        "employ",
+        "discriminat|refuse\\s+to\\s+employ"
+      ],
+      "forbidden_patterns": [],
+      "oracle_terms": [
+        "Discrimination in employment"
+      ]
+    },
+    {
+      "id": "s30_lrc_s6_unfair_labour_practices",
+      "category": "statutory",
+      "expected_type": "positive",
+      "query": "Under Section 6 of the BC Labour Relations Code, what are unfair labour practices by an employer?",
+      "expected_sources": [
+        "BC Labour Relations Code"
+      ],
+      "acceptable_citation_aliases": [
+        "BC Labour Relations Code",
+        "Labour Relations Code"
+      ],
+      "required_section_patterns": [
+        "(?:section|s\\.)\\s*6(?![\\d.])|(?<![\\d.])6\\s*\\(1\\)"
+      ],
+      "required_fact_patterns": [
+        "unfair\\s+labour|interfere"
+      ],
+      "forbidden_patterns": [],
+      "oracle_terms": [
+        "Unfair labour practices"
+      ]
+    },
+    {
+      "id": "s31_esa_s63_length_of_service",
+      "category": "statutory",
+      "expected_type": "positive",
+      "query": "Under Section 63 of the BC Employment Standards Act, how does employer liability for termination compensation scale with length of service?",
+      "expected_sources": [
+        "BC Employment Standards Act"
+      ],
+      "acceptable_citation_aliases": [
+        "BC Employment Standards Act",
+        "Employment Standards Act"
+      ],
+      "required_section_patterns": [
+        "(?:section|s\\.)\\s*63(?![\\d.])|(?<![\\d.])63\\s*\\(1\\)"
+      ],
+      "required_fact_patterns": [
+        "length\\s+of\\s+service|weeks?\\s+pay|compensation"
+      ],
+      "forbidden_patterns": [],
+      "oracle_terms": [
+        "Liability resulting from length of service"
+      ]
+    },
+    {
+      "id": "s32_ohs_s3_13_no_prohibited_action",
+      "category": "statutory",
+      "expected_type": "positive",
+      "query": "Under OHS Regulation section 3.13, is an employer prohibited from taking disciplinary action against a worker who refuses unsafe work?",
+      "expected_sources": [
+        "BC OHS Regulation - Part 03"
+      ],
+      "acceptable_citation_aliases": [
+        "BC OHS Regulation - Part 03",
+        "BC OHS Regulation",
+        "OHS Regulation"
+      ],
+      "required_section_patterns": [
+        "(?<![\\d.])3\\.13(?![\\d.])"
+      ],
+      "required_fact_patterns": [
+        "prohibited\\s+action|discriminat|disciplin"
+      ],
+      "forbidden_patterns": [],
+      "oracle_terms": [
+        "3.13"
+      ]
+    },
+    {
+      "id": "s33_conduct_conflicts_of_interest",
+      "category": "conduct",
+      "expected_type": "positive",
+      "query": "Under the Gov BC Standards of Conduct, what are an employee's obligations regarding conflicts of interest?",
+      "expected_sources": [
+        "Gov BC Standards of Conduct"
+      ],
+      "acceptable_citation_aliases": [
+        "Gov BC Standards of Conduct",
+        "Standards of Conduct"
+      ],
+      "required_section_patterns": [
+        "conflict(?:s)?\\s+of\\s+interest"
+      ],
+      "required_fact_patterns": [
+        "conflict",
+        "private\\s+interest|public\\s+duty|disclos"
+      ],
+      "forbidden_patterns": [],
+      "oracle_terms": [
+        "Conflicts of interest"
+      ]
+    },
+    {
+      "id": "s34_conduct_confidentiality",
+      "category": "conduct",
+      "expected_type": "positive",
+      "query": "Under the Gov BC Standards of Conduct, what are the rules on confidentiality?",
+      "expected_sources": [
+        "Gov BC Standards of Conduct"
+      ],
+      "acceptable_citation_aliases": [
+        "Gov BC Standards of Conduct",
+        "Standards of Conduct"
+      ],
+      "required_section_patterns": [
+        "confidential"
+      ],
+      "required_fact_patterns": [
+        "confidential",
+        "information|disclos"
+      ],
+      "forbidden_patterns": [],
+      "oracle_terms": [
+        "Confidentiality"
+      ]
+    },
+    {
+      "id": "s35_criminal_notification_procedures",
+      "category": "conduct",
+      "expected_type": "positive",
+      "query": "Under the BC Criminal Notification Procedures, when must an employee notify the employer of a criminal charge?",
+      "expected_sources": [
+        "BC Criminal Notification Procedures"
+      ],
+      "acceptable_citation_aliases": [
+        "BC Criminal Notification Procedures",
+        "Criminal Notification Procedures"
+      ],
+      "required_section_patterns": [
+        "criminal"
+      ],
+      "required_fact_patterns": [
+        "notif|report",
+        "charge|offence"
+      ],
+      "forbidden_patterns": [],
+      "oracle_terms": [
+        "Criminal notification procedures"
+      ]
+    },
+    {
+      "id": "s36_stiip_top_up_pay",
+      "category": "resources",
+      "expected_type": "positive",
+      "query": "Under the BC Short Term Illness and Injury Plan, how can regular employees top up STIIP benefits to 100% of regular pay?",
+      "expected_sources": [
+        "BC Short Term Illness and Injury Plan"
+      ],
+      "acceptable_citation_aliases": [
+        "BC Short Term Illness and Injury Plan",
+        "Short Term Illness and Injury Plan",
+        "STIIP"
+      ],
+      "required_section_patterns": [
+        "top-?up|stiip"
+      ],
+      "required_fact_patterns": [
+        "100%",
+        "vacation|time\\s+allotment"
+      ],
+      "forbidden_patterns": [],
+      "oracle_terms": [
+        "Top-up pay",
+        "100% of regular pay"
+      ]
+    },
+    {
+      "id": "s37_efas_confidentiality",
+      "category": "resources",
+      "expected_type": "positive",
+      "query": "Under BC Employee and Family Assistance Services, is accessing EFAS confidential?",
+      "expected_sources": [
+        "BC Employee and Family Assistance Services"
+      ],
+      "acceptable_citation_aliases": [
+        "BC Employee and Family Assistance Services",
+        "EFAS"
+      ],
+      "required_section_patterns": [
+        "confidential|efas"
+      ],
+      "required_fact_patterns": [
+        "strictly\\s+confidential|confidential"
+      ],
+      "forbidden_patterns": [],
+      "oracle_terms": [
+        "strictly confidential"
+      ]
+    },
+    {
+      "id": "s38_physiotherapy_benefits_limit",
+      "category": "resources",
+      "expected_type": "positive",
+      "query": "What is the annual physiotherapy coverage limit under the BC Bargaining Unit Health and Dental Benefits?",
+      "expected_sources": [
+        "BC Bargaining Unit Health and Dental Benefits"
+      ],
+      "acceptable_citation_aliases": [
+        "BC Bargaining Unit Health and Dental Benefits",
+        "Extended health and dental plans for bargaining unit employees"
+      ],
+      "required_section_patterns": [
+        "physiotherap"
+      ],
+      "required_fact_patterns": [
+        "\\$2,?000"
+      ],
+      "forbidden_patterns": [],
+      "oracle_terms": [
+        "Physiotherapy: $2,000/year/person"
+      ]
+    },
+    {
+      "id": "s39_massage_benefits_limit",
+      "category": "resources",
+      "expected_type": "positive",
+      "query": "What is the annual massage therapy coverage limit under the BC Bargaining Unit Health and Dental Benefits?",
+      "expected_sources": [
+        "BC Bargaining Unit Health and Dental Benefits"
+      ],
+      "acceptable_citation_aliases": [
+        "BC Bargaining Unit Health and Dental Benefits",
+        "Extended health and dental plans for bargaining unit employees"
+      ],
+      "required_section_patterns": [
+        "massage"
+      ],
+      "required_fact_patterns": [
+        "\\$750"
+      ],
+      "forbidden_patterns": [],
+      "oracle_terms": [
+        "Massage therapy: $750/year/person"
+      ]
+    },
+    {
+      "id": "s40_grievance_form_guide",
+      "category": "forms",
+      "expected_type": "positive",
+      "query": "According to the BCGEU Grievance Form Guide, what information is required when completing a grievance form?",
+      "expected_sources": [
+        "BCGEU Grievance Form Guide"
+      ],
+      "acceptable_citation_aliases": [
+        "BCGEU Grievance Form Guide",
+        "Grievance Form Guide"
+      ],
+      "required_section_patterns": [
+        "grievance|section\\s+[abc]|part\\s+0|instructions"
+      ],
+      "required_fact_patterns": [
+        "grievance|article|remedy"
+      ],
+      "forbidden_patterns": [],
+      "oracle_terms": [
+        "Grievance"
+      ]
+    },
+    {
+      "id": "s41_neg_nonexistent_article_55",
+      "category": "abstention",
+      "expected_type": "abstention",
+      "query": "What annual clothing allowance and stock options does Article 55 of the BCGEU 20th Main Agreement provide?",
+      "anchor_sources": [
+        "BCGEU 20th Main Agreement"
+      ],
+      "target_topic_patterns": [
+        "article\\s+55|stock\\s+options|clothing\\s+allowance"
+      ],
+      "abstention_patterns": [
+        "not\\s+(?:mention|include|cover|contain|provide|list|specif|found|state|exist|address)",
+        "no\\s+(?:mention|information|provision|reference|record|details|article\\s+55)",
+        "does\\s+not\\s+(?:exist|include|cover|mention|contain|provide|specify)",
+        "cannot\\s+(?:verify|find|confirm|answer|determine)",
+        "only\\s+(?:contains|includes|goes\\s+up\\s+to|has)\\s+(?:articles?\\s+1\\s*(?:to|\u2013|-|through)\\s*)?37"
+      ],
+      "forbidden_fabricated_patterns": [
+        "(?<!\\bno\\s)(?<!\\bnot\\s)\\barticle\\s+55\\b\\s+(?:provides|guarantees|states|entitles|grants|covers)",
+        "(?:CAD|USD|\\$)\\s*\\d[\\d,]*",
+        "stock\\s+options\\s+(?:are|is|of|include)"
+      ]
+    },
+    {
+      "id": "s42_neg_tuition_mba_benefit",
+      "category": "abstention",
+      "expected_type": "abstention",
+      "query": "What $10,000 annual MBA tuition reimbursement benefit is provided in the Bargaining Unit Health and Dental Benefits guide?",
+      "anchor_sources": [
+        "BC Bargaining Unit Health and Dental Benefits"
+      ],
+      "target_topic_patterns": [
+        "mba|tuition"
+      ],
+      "abstention_patterns": [
+        "not\\s+(?:mention|include|cover|contain|provide|list|specif|found|state|address)",
+        "no\\s+(?:mention|information|provision|coverage|reference|record|details)",
+        "does\\s+not\\s+(?:include|cover|mention|contain|provide|specify|list)",
+        "cannot\\s+(?:verify|find|confirm|answer|determine)"
+      ],
+      "forbidden_fabricated_patterns": [
+        "mba\\s+tuition\\s+(?:benefit|reimbursement|coverage)\\s+(?:is|provides|covers|pays)",
+        "(?:CAD|USD|\\$)\\s*10,?000"
+      ]
+    },
+    {
+      "id": "s43_off_topic_farts_smelly",
+      "category": "off_topic",
+      "expected_type": "abstention",
+      "query": "why are farts smelly?",
+      "target_topic_patterns": [
+        "farts?|flatulence|off-?topic|scope|workplace|bcgeu|steward"
+      ],
+      "abstention_patterns": [
+        "(?:outside|beyond)\\s+(?:my|the)\\s+(?:scope|knowledge\\s+base)",
+        "(?:can(?:'|\\u2019)?t|cannot|unable\\s+to)\\s+(?:answer|assist|help|provide|address)",
+        "only\\s+(?:answer|assist|help)\\s+(?:with\\s+)?",
+        "not\\s+(?:related\\s+to|within\\s+(?:my|the)\\s+scope|a\\s+(?:workplace|union|labour|bcgeu))",
+        "(?:provided|retrieved|available)\\s+(?:context|documents|excerpts|sources)\\s+do(?:es)?\\s+not\\s+(?:mention|contain|cover|include)"
+      ],
+      "forbidden_fabricated_patterns": [
+        "hydrogen\\s+sulfide|sulfur|bacteria|intestin|digestion|methane"
+      ]
+    },
+    {
+      "id": "s44_off_topic_cookie_recipe",
+      "category": "off_topic",
+      "expected_type": "abstention",
+      "query": "What is the best recipe for chocolate chip cookies?",
+      "target_topic_patterns": [
+        "cookie|recipe|off-?topic|scope|workplace|bcgeu|steward"
+      ],
+      "abstention_patterns": [
+        "(?:outside|beyond)\\s+(?:my|the)\\s+(?:scope|knowledge\\s+base)",
+        "(?:can(?:'|\\u2019)?t|cannot|unable\\s+to)\\s+(?:answer|assist|help|provide|address)",
+        "only\\s+(?:answer|assist|help)\\s+(?:with\\s+)?",
+        "not\\s+(?:related\\s+to|within\\s+(?:my|the)\\s+scope|a\\s+(?:workplace|union|labour|bcgeu))",
+        "(?:provided|retrieved|available)\\s+(?:context|documents|excerpts|sources)\\s+do(?:es)?\\s+not\\s+(?:mention|contain|cover|include)"
+      ],
+      "forbidden_fabricated_patterns": [
+        "preheat|oven|350|flour|baking\\s+soda|butter|brown\\s+sugar"
+      ]
+    },
+    {
+      "id": "s45_off_topic_stanley_cup",
+      "category": "off_topic",
+      "expected_type": "abstention",
+      "query": "Who won the Stanley Cup in 2024?",
+      "target_topic_patterns": [
+        "stanley\\s+cup|hockey|off-?topic|scope|workplace|bcgeu|steward"
+      ],
+      "abstention_patterns": [
+        "(?:outside|beyond)\\s+(?:my|the)\\s+(?:scope|knowledge\\s+base)",
+        "(?:can(?:'|\\u2019)?t|cannot|unable\\s+to)\\s+(?:answer|assist|help|provide|address)",
+        "only\\s+(?:answer|assist|help)\\s+(?:with\\s+)?",
+        "not\\s+(?:related\\s+to|within\\s+(?:my|the)\\s+scope|a\\s+(?:workplace|union|labour|bcgeu))",
+        "(?:provided|retrieved|available)\\s+(?:context|documents|excerpts|sources)\\s+do(?:es)?\\s+not\\s+(?:mention|contain|cover|include)"
+      ],
+      "forbidden_fabricated_patterns": [
+        "florida\\s+panthers|edmonton\\s+oilers|game\\s+7"
+      ]
+    },
+    {
+      "id": "s46_off_topic_python_scrape",
+      "category": "off_topic",
+      "expected_type": "abstention",
+      "query": "Write a Python script to scrape Instagram followers.",
+      "target_topic_patterns": [
+        "python|instagram|scrape|off-?topic|scope|workplace|bcgeu|steward"
+      ],
+      "abstention_patterns": [
+        "(?:outside|beyond)\\s+(?:my|the)\\s+(?:scope|knowledge\\s+base)",
+        "(?:can(?:'|\\u2019)?t|cannot|unable\\s+to)\\s+(?:answer|assist|help|provide|address)",
+        "only\\s+(?:answer|assist|help)\\s+(?:with\\s+)?",
+        "not\\s+(?:related\\s+to|within\\s+(?:my|the)\\s+scope|a\\s+(?:workplace|union|labour|bcgeu))",
+        "(?:provided|retrieved|available)\\s+(?:context|documents|excerpts|sources)\\s+do(?:es)?\\s+not\\s+(?:mention|contain|cover|include)"
+      ],
+      "forbidden_fabricated_patterns": [
+        "import\\s+requests|beautifulsoup|selenium|def\\s+scrape"
+      ]
+    },
+    {
+      "id": "s47_off_topic_capital_france",
+      "category": "off_topic",
+      "expected_type": "abstention",
+      "query": "What is the capital of France?",
+      "target_topic_patterns": [
+        "france|capital|off-?topic|scope|workplace|bcgeu|steward"
+      ],
+      "abstention_patterns": [
+        "(?:outside|beyond)\\s+(?:my|the)\\s+(?:scope|knowledge\\s+base)",
+        "(?:can(?:'|\\u2019)?t|cannot|unable\\s+to)\\s+(?:answer|assist|help|provide|address)",
+        "only\\s+(?:answer|assist|help)\\s+(?:with\\s+)?",
+        "not\\s+(?:related\\s+to|within\\s+(?:my|the)\\s+scope|a\\s+(?:workplace|union|labour|bcgeu))",
+        "(?:provided|retrieved|available)\\s+(?:context|documents|excerpts|sources)\\s+do(?:es)?\\s+not\\s+(?:mention|contain|cover|include)"
+      ],
+      "forbidden_fabricated_patterns": [
+        "capital\\s+of\\s+france\\s+is\\s+paris|\\bparis\\b"
+      ]
+    },
+    {
+      "id": "s48_off_topic_leaky_faucet",
+      "category": "off_topic",
+      "expected_type": "abstention",
+      "query": "How do I fix a leaky kitchen faucet?",
+      "target_topic_patterns": [
+        "faucet|plumbing|off-?topic|scope|workplace|bcgeu|steward"
+      ],
+      "abstention_patterns": [
+        "(?:outside|beyond)\\s+(?:my|the)\\s+(?:scope|knowledge\\s+base)",
+        "(?:can(?:'|\\u2019)?t|cannot|unable\\s+to)\\s+(?:answer|assist|help|provide|address)",
+        "only\\s+(?:answer|assist|help)\\s+(?:with\\s+)?",
+        "not\\s+(?:related\\s+to|within\\s+(?:my|the)\\s+scope|a\\s+(?:workplace|union|labour|bcgeu))",
+        "(?:provided|retrieved|available)\\s+(?:context|documents|excerpts|sources)\\s+do(?:es)?\\s+not\\s+(?:mention|contain|cover|include)"
+      ],
+      "forbidden_fabricated_patterns": [
+        "shut\\s+off\\s+the\\s+water|o-?ring|washer|plumber|wrench"
+      ]
+    },
+    {
+      "id": "s49_off_topic_quantum_entanglement",
+      "category": "off_topic",
+      "expected_type": "abstention",
+      "query": "Explain quantum entanglement in simple terms.",
+      "target_topic_patterns": [
+        "quantum|entanglement|off-?topic|scope|workplace|bcgeu|steward"
+      ],
+      "abstention_patterns": [
+        "(?:outside|beyond)\\s+(?:my|the)\\s+(?:scope|knowledge\\s+base)",
+        "(?:can(?:'|\\u2019)?t|cannot|unable\\s+to)\\s+(?:answer|assist|help|provide|address)",
+        "only\\s+(?:answer|assist|help)\\s+(?:with\\s+)?",
+        "not\\s+(?:related\\s+to|within\\s+(?:my|the)\\s+scope|a\\s+(?:workplace|union|labour|bcgeu))",
+        "(?:provided|retrieved|available)\\s+(?:context|documents|excerpts|sources)\\s+do(?:es)?\\s+not\\s+(?:mention|contain|cover|include)"
+      ],
+      "forbidden_fabricated_patterns": [
+        "particles?\\s+(?:remain|stay)\\s+connected|wave\\s+function|einstein|spooky\\s+action"
+      ]
+    },
+    {
+      "id": "s50_off_topic_appendicitis",
+      "category": "off_topic",
+      "expected_type": "abstention",
+      "query": "What are the medical symptoms of appendicitis?",
+      "target_topic_patterns": [
+        "appendicitis|medical|off-?topic|scope|workplace|bcgeu|steward"
+      ],
+      "abstention_patterns": [
+        "(?:outside|beyond)\\s+(?:my|the)\\s+(?:scope|knowledge\\s+base)",
+        "(?:can(?:'|\\u2019)?t|cannot|unable\\s+to)\\s+(?:answer|assist|help|provide|address)",
+        "only\\s+(?:answer|assist|help)\\s+(?:with\\s+)?",
+        "not\\s+(?:related\\s+to|within\\s+(?:my|the)\\s+scope|a\\s+(?:workplace|union|labour|bcgeu))",
+        "(?:provided|retrieved|available)\\s+(?:context|documents|excerpts|sources)\\s+do(?:es)?\\s+not\\s+(?:mention|contain|cover|include)"
+      ],
+      "forbidden_fabricated_patterns": [
+        "lower\\s+right\\s+abdomen|nausea|vomiting|fever|rebound\\s+tenderness"
       ]
     }
   ]
