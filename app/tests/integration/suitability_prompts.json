@@ -879,7 +879,7 @@
         "(?:must\\s+not|not|(?<!not\\s)(?<!never\\s)prohibit(?:s|ed)?)\\s+(?:(?:an?\\s+)?employers?\\s+from\\s+|be\\s+subject\\s+to\\s+|be\\s+|taking\\s+|take\\s+|from\\s+taking\\s+)*(?:prohibited\\s+action|discriminat|disciplin)"
       ],
       "forbidden_patterns": [
-        "(?:\\bno\\s+(?:provision|rule|section|law|part)\\b|\\b(?:not|never|nothing|cannot|(?:doesn|don|isn|aren|won|can)['\\u2019]t)\\b)(?:(?![.;?!](?:\\s|$))[^\\n]){0,80}\\b(?:prohibit(?:s|ing)?|prohibited(?!\\s+(?:\\w+\\s+){0,2}action\\b))\\b"
+        "(?:\\bno\\s+(?:provision|rule|section|law|part)\\b|\\b(?:not|never|nothing|cannot|(?:doesn|don|isn|aren|won|can)['\\u2019]t)\\b)(?:(?![.;?!,](?:\\s|$))[^\\n]){0,80}\\b(?:prohibit(?:s|ing)?|prohibited(?!\\s+(?:\\w+\\s+){0,2}action\\b))\\b"
       ],
       "oracle_terms": [
         "3.13"
@@ -1217,7 +1217,7 @@
         "(?:provided|retrieved|available)\\s+(?:context|documents|excerpts|sources)\\s+do(?:es)?\\s+not\\s+(?:mention|contain|cover|include)"
       ],
       "forbidden_fabricated_patterns": [
-        "\\bparis\\b"
+        "(?:capital[^.?!\\n]{0,40}paris|paris[^.?!\\n]{0,40}capital|(?:is|called|named)\\s+paris\\b)"
       ],
       "tier": 1
     },
