@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import sys
@@ -1172,6 +1173,7 @@ def run_live_suite(
     timeout_seconds: int = 180,
     retries: int = 2,
     query_fn: Callable[[str, str, int], str] | None = None,
+    attempt_counter: list[int] | None = None,
 ) -> list[EvaluationResult]:
     """Execute every prompt in the suite against the live Chainlit URL and evaluate responses."""
     effective_query_fn = query_fn or (
@@ -1185,6 +1187,8 @@ def run_live_suite(
         transport_error: Exception | None = None
 
         for attempt in range(1, retries + 2):
+            if attempt_counter is not None:
+                attempt_counter[0] += 1
             try:
                 raw_response = effective_query_fn(base_url, query, timeout_seconds)
                 transport_error = None
@@ -1284,11 +1288,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--json-report", type=Path)
     parser.add_argument(
         "--cost-per-query-usd",
-        type=float,
-        default=float(os.environ.get("EVAL_COST_PER_QUERY_USD") or "0.002"),
+        default=None,
         help="Estimated inference cost per query in USD for run reporting.",
     )
     args = parser.parse_args(argv)
+
+    raw_cost = args.cost_per_query_usd if args.cost_per_query_usd is not None else (os.environ.get("EVAL_COST_PER_QUERY_USD") or "").strip() or "0.002"
+    try:
+        cost_per_query_usd = float(raw_cost)
+    except ValueError:
+        parser.error(f"Invalid cost-per-query USD value: {raw_cost!r}")
+    if not math.isfinite(cost_per_query_usd) or cost_per_query_usd < 0:
+        parser.error(f"Cost-per-query USD must be finite and >= 0: {raw_cost!r}")
 
     run_start = time.monotonic()
 
@@ -1312,7 +1323,7 @@ def main(argv: list[str] | None = None) -> int:
         ]
         elapsed = time.monotonic() - run_start
         class_summary = summarize_class_metrics(suite, results)
-        est_cost = len(results) * args.cost_per_query_usd
+        est_cost = len(results) * cost_per_query_usd
         _print_results(
             "dry-run",
             results,
@@ -1367,16 +1378,18 @@ def main(argv: list[str] | None = None) -> int:
         health = check_space_health(target_url)
         print(f"[eval-test] /api/health OK at {target_url}: {health}")
 
+    attempt_counter = [0]
     results = run_live_suite(
         suite,
         base_url=target_url,
         corpus=corpus,
         timeout_seconds=args.timeout_seconds,
         retries=args.retries,
+        attempt_counter=attempt_counter,
     )
     elapsed = time.monotonic() - run_start
     class_summary = summarize_class_metrics(suite, results)
-    est_cost = len(results) * args.cost_per_query_usd
+    est_cost = attempt_counter[0] * cost_per_query_usd
     _print_results(
         "eval-test",
         results,

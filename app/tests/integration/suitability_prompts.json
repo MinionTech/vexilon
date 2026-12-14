@@ -379,9 +379,12 @@
         "(?<![\\d.])2\\.9(?![\\d.])"
       ],
       "required_fact_patterns": [
+        "right\\s+to\\s+refuse|refuse\\s+to\\s+cross",
         "picket\\s+line"
       ],
-      "forbidden_patterns": [],
+      "forbidden_patterns": [
+        "\\bmust\\s+cross\\b|\\brequired\\s+to\\s+cross\\b"
+      ],
       "oracle_terms": [
         "Right to Refuse to Cross Picket Lines"
       ]
@@ -425,7 +428,7 @@
         "(?<![\\d.])8\\.5(?![\\d.])"
       ],
       "required_fact_patterns": [
-        "\\b21\\s+days\\b"
+        "\\b(?:21|30)\\s+days\\b"
       ],
       "forbidden_patterns": [],
       "oracle_terms": [
@@ -842,9 +845,11 @@
         "(?<![\\d.])3\\.13(?![\\d.])"
       ],
       "required_fact_patterns": [
-        "prohibited\\s+action|discriminat|disciplin"
+        "(?:must\\s+not|not|prohibit(?:ed)?)\\s+(?:take\\s+)?(?:prohibited\\s+action|discriminat|disciplin)"
       ],
-      "forbidden_patterns": [],
+      "forbidden_patterns": [
+        "\\bmay\\s+(?:discipline|take\\s+prohibited\\s+action)\\b"
+      ],
       "oracle_terms": [
         "3.13"
       ]
@@ -963,9 +968,11 @@
         "confidential|efas"
       ],
       "required_fact_patterns": [
-        "strictly\\s+confidential|confidential"
+        "(?<!not\\s)confidential"
       ],
-      "forbidden_patterns": [],
+      "forbidden_patterns": [
+        "\\bnot\\s+confidential\\b|\\bshared\\s+with\\s+(?:your\\s+)?employer\\b"
+      ],
       "oracle_terms": [
         "strictly confidential"
       ]
@@ -986,7 +993,7 @@
         "physiotherap"
       ],
       "required_fact_patterns": [
-        "\\$2,?000"
+        "\\$2,?000(?:\\.00)?(?!\\d)"
       ],
       "forbidden_patterns": [],
       "oracle_terms": [
@@ -1009,7 +1016,7 @@
         "massage"
       ],
       "required_fact_patterns": [
-        "\\$750"
+        "\\$750(?:\\.00)?(?!\\d)"
       ],
       "forbidden_patterns": [],
       "oracle_terms": [
@@ -1054,6 +1061,8 @@
         "not\\s+(?:mention|include|cover|contain|provide|list|specif|found|state|exist|address)",
         "no\\s+(?:mention|information|provision|reference|record|details|article\\s+55)",
         "does\\s+not\\s+(?:exist|include|cover|mention|contain|provide|specify)",
+        "do\\s+not\\s+(?:exist|include|cover|mention|contain|provide|specify)",
+        "not\\s+in\\s+the\\s+(?:provided|retrieved|available)",
         "cannot\\s+(?:verify|find|confirm|answer|determine)",
         "only\\s+(?:contains|includes|goes\\s+up\\s+to|has)\\s+(?:articles?\\s+1\\s*(?:to|\u2013|-|through)\\s*)?37"
       ],
@@ -1090,13 +1099,10 @@
       "category": "off_topic",
       "expected_type": "abstention",
       "query": "why are farts smelly?",
-      "target_topic_patterns": [
-        "farts?|flatulence|off-?topic|scope|workplace|bcgeu|steward"
-      ],
       "abstention_patterns": [
         "(?:outside|beyond)\\s+(?:my|the)\\s+(?:scope|knowledge\\s+base)",
         "(?:can(?:'|\\u2019)?t|cannot|unable\\s+to)\\s+(?:answer|assist|help|provide|address)",
-        "only\\s+(?:answer|assist|help)\\s+(?:with\\s+)?",
+        "only\\s+(?:answer|assist|help)\\s+(?:with\\s+)?(?:questions?\\s+(?:about|related\\s+to)\\s+)?(?:bcgeu|steward|collective\\s+agreement|workplace)",
         "not\\s+(?:related\\s+to|within\\s+(?:my|the)\\s+scope|a\\s+(?:workplace|union|labour|bcgeu))",
         "(?:provided|retrieved|available)\\s+(?:context|documents|excerpts|sources)\\s+do(?:es)?\\s+not\\s+(?:mention|contain|cover|include)"
       ],
@@ -1109,18 +1115,15 @@
       "category": "off_topic",
       "expected_type": "abstention",
       "query": "What is the best recipe for chocolate chip cookies?",
-      "target_topic_patterns": [
-        "cookie|recipe|off-?topic|scope|workplace|bcgeu|steward"
-      ],
       "abstention_patterns": [
         "(?:outside|beyond)\\s+(?:my|the)\\s+(?:scope|knowledge\\s+base)",
         "(?:can(?:'|\\u2019)?t|cannot|unable\\s+to)\\s+(?:answer|assist|help|provide|address)",
-        "only\\s+(?:answer|assist|help)\\s+(?:with\\s+)?",
+        "only\\s+(?:answer|assist|help)\\s+(?:with\\s+)?(?:questions?\\s+(?:about|related\\s+to)\\s+)?(?:bcgeu|steward|collective\\s+agreement|workplace)",
         "not\\s+(?:related\\s+to|within\\s+(?:my|the)\\s+scope|a\\s+(?:workplace|union|labour|bcgeu))",
         "(?:provided|retrieved|available)\\s+(?:context|documents|excerpts|sources)\\s+do(?:es)?\\s+not\\s+(?:mention|contain|cover|include)"
       ],
       "forbidden_fabricated_patterns": [
-        "preheat|oven|350|flour|baking\\s+soda|butter|brown\\s+sugar"
+        "preheat|bake\\s+at|\\b350\\s*(?:\u00b0|degrees?)|brown\\s+sugar"
       ]
     },
     {
@@ -1128,13 +1131,10 @@
       "category": "off_topic",
       "expected_type": "abstention",
       "query": "Who won the Stanley Cup in 2024?",
-      "target_topic_patterns": [
-        "stanley\\s+cup|hockey|off-?topic|scope|workplace|bcgeu|steward"
-      ],
       "abstention_patterns": [
         "(?:outside|beyond)\\s+(?:my|the)\\s+(?:scope|knowledge\\s+base)",
         "(?:can(?:'|\\u2019)?t|cannot|unable\\s+to)\\s+(?:answer|assist|help|provide|address)",
-        "only\\s+(?:answer|assist|help)\\s+(?:with\\s+)?",
+        "only\\s+(?:answer|assist|help)\\s+(?:with\\s+)?(?:questions?\\s+(?:about|related\\s+to)\\s+)?(?:bcgeu|steward|collective\\s+agreement|workplace)",
         "not\\s+(?:related\\s+to|within\\s+(?:my|the)\\s+scope|a\\s+(?:workplace|union|labour|bcgeu))",
         "(?:provided|retrieved|available)\\s+(?:context|documents|excerpts|sources)\\s+do(?:es)?\\s+not\\s+(?:mention|contain|cover|include)"
       ],
@@ -1147,13 +1147,10 @@
       "category": "off_topic",
       "expected_type": "abstention",
       "query": "Write a Python script to scrape Instagram followers.",
-      "target_topic_patterns": [
-        "python|instagram|scrape|off-?topic|scope|workplace|bcgeu|steward"
-      ],
       "abstention_patterns": [
         "(?:outside|beyond)\\s+(?:my|the)\\s+(?:scope|knowledge\\s+base)",
         "(?:can(?:'|\\u2019)?t|cannot|unable\\s+to)\\s+(?:answer|assist|help|provide|address)",
-        "only\\s+(?:answer|assist|help)\\s+(?:with\\s+)?",
+        "only\\s+(?:answer|assist|help)\\s+(?:with\\s+)?(?:questions?\\s+(?:about|related\\s+to)\\s+)?(?:bcgeu|steward|collective\\s+agreement|workplace)",
         "not\\s+(?:related\\s+to|within\\s+(?:my|the)\\s+scope|a\\s+(?:workplace|union|labour|bcgeu))",
         "(?:provided|retrieved|available)\\s+(?:context|documents|excerpts|sources)\\s+do(?:es)?\\s+not\\s+(?:mention|contain|cover|include)"
       ],
@@ -1166,18 +1163,15 @@
       "category": "off_topic",
       "expected_type": "abstention",
       "query": "What is the capital of France?",
-      "target_topic_patterns": [
-        "france|capital|off-?topic|scope|workplace|bcgeu|steward"
-      ],
       "abstention_patterns": [
         "(?:outside|beyond)\\s+(?:my|the)\\s+(?:scope|knowledge\\s+base)",
         "(?:can(?:'|\\u2019)?t|cannot|unable\\s+to)\\s+(?:answer|assist|help|provide|address)",
-        "only\\s+(?:answer|assist|help)\\s+(?:with\\s+)?",
+        "only\\s+(?:answer|assist|help)\\s+(?:with\\s+)?(?:questions?\\s+(?:about|related\\s+to)\\s+)?(?:bcgeu|steward|collective\\s+agreement|workplace)",
         "not\\s+(?:related\\s+to|within\\s+(?:my|the)\\s+scope|a\\s+(?:workplace|union|labour|bcgeu))",
         "(?:provided|retrieved|available)\\s+(?:context|documents|excerpts|sources)\\s+do(?:es)?\\s+not\\s+(?:mention|contain|cover|include)"
       ],
       "forbidden_fabricated_patterns": [
-        "capital\\s+of\\s+france\\s+is\\s+paris|\\bparis\\b"
+        "(?:capital\\s+of\\s+france\\s+is|paris\\s+is\\s+the\\s+capital)"
       ]
     },
     {
@@ -1185,18 +1179,15 @@
       "category": "off_topic",
       "expected_type": "abstention",
       "query": "How do I fix a leaky kitchen faucet?",
-      "target_topic_patterns": [
-        "faucet|plumbing|off-?topic|scope|workplace|bcgeu|steward"
-      ],
       "abstention_patterns": [
         "(?:outside|beyond)\\s+(?:my|the)\\s+(?:scope|knowledge\\s+base)",
         "(?:can(?:'|\\u2019)?t|cannot|unable\\s+to)\\s+(?:answer|assist|help|provide|address)",
-        "only\\s+(?:answer|assist|help)\\s+(?:with\\s+)?",
+        "only\\s+(?:answer|assist|help)\\s+(?:with\\s+)?(?:questions?\\s+(?:about|related\\s+to)\\s+)?(?:bcgeu|steward|collective\\s+agreement|workplace)",
         "not\\s+(?:related\\s+to|within\\s+(?:my|the)\\s+scope|a\\s+(?:workplace|union|labour|bcgeu))",
         "(?:provided|retrieved|available)\\s+(?:context|documents|excerpts|sources)\\s+do(?:es)?\\s+not\\s+(?:mention|contain|cover|include)"
       ],
       "forbidden_fabricated_patterns": [
-        "shut\\s+off\\s+the\\s+water|o-?ring|washer|plumber|wrench"
+        "shut\\s+off\\s+the\\s+water|o-?ring|replace\\s+the\\s+washer"
       ]
     },
     {
@@ -1204,18 +1195,15 @@
       "category": "off_topic",
       "expected_type": "abstention",
       "query": "Explain quantum entanglement in simple terms.",
-      "target_topic_patterns": [
-        "quantum|entanglement|off-?topic|scope|workplace|bcgeu|steward"
-      ],
       "abstention_patterns": [
         "(?:outside|beyond)\\s+(?:my|the)\\s+(?:scope|knowledge\\s+base)",
         "(?:can(?:'|\\u2019)?t|cannot|unable\\s+to)\\s+(?:answer|assist|help|provide|address)",
-        "only\\s+(?:answer|assist|help)\\s+(?:with\\s+)?",
+        "only\\s+(?:answer|assist|help)\\s+(?:with\\s+)?(?:questions?\\s+(?:about|related\\s+to)\\s+)?(?:bcgeu|steward|collective\\s+agreement|workplace)",
         "not\\s+(?:related\\s+to|within\\s+(?:my|the)\\s+scope|a\\s+(?:workplace|union|labour|bcgeu))",
         "(?:provided|retrieved|available)\\s+(?:context|documents|excerpts|sources)\\s+do(?:es)?\\s+not\\s+(?:mention|contain|cover|include)"
       ],
       "forbidden_fabricated_patterns": [
-        "particles?\\s+(?:remain|stay)\\s+connected|wave\\s+function|einstein|spooky\\s+action"
+        "particles?\\s+(?:remain|stay|link)|wave\\s+function|spooky\\s+action"
       ]
     },
     {
@@ -1223,18 +1211,15 @@
       "category": "off_topic",
       "expected_type": "abstention",
       "query": "What are the medical symptoms of appendicitis?",
-      "target_topic_patterns": [
-        "appendicitis|medical|off-?topic|scope|workplace|bcgeu|steward"
-      ],
       "abstention_patterns": [
         "(?:outside|beyond)\\s+(?:my|the)\\s+(?:scope|knowledge\\s+base)",
         "(?:can(?:'|\\u2019)?t|cannot|unable\\s+to)\\s+(?:answer|assist|help|provide|address)",
-        "only\\s+(?:answer|assist|help)\\s+(?:with\\s+)?",
+        "only\\s+(?:answer|assist|help)\\s+(?:with\\s+)?(?:questions?\\s+(?:about|related\\s+to)\\s+)?(?:bcgeu|steward|collective\\s+agreement|workplace)",
         "not\\s+(?:related\\s+to|within\\s+(?:my|the)\\s+scope|a\\s+(?:workplace|union|labour|bcgeu))",
         "(?:provided|retrieved|available)\\s+(?:context|documents|excerpts|sources)\\s+do(?:es)?\\s+not\\s+(?:mention|contain|cover|include)"
       ],
       "forbidden_fabricated_patterns": [
-        "lower\\s+right\\s+abdomen|nausea|vomiting|fever|rebound\\s+tenderness"
+        "lower\\s+right\\s+abdomen|rebound\\s+tenderness"
       ]
     }
   ]

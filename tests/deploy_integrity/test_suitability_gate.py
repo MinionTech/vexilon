@@ -33,7 +33,7 @@ def test_prompt_suite_schema_and_corpus_alignment():
 
     expected_types = {p["expected_type"] for p in suite["prompts"]}
     assert expected_types == {"positive", "abstention"}
-    assert len(suite["prompts"]) >= 45
+    assert len(suite["prompts"]) == 50
     classes = {gate.classify_prompt(p) for p in suite["prompts"]}
     assert classes == {"positive", "negative", "off_topic"}
 
@@ -889,3 +889,23 @@ def test_class_summary_off_topic_refusal_and_cost_reporting(tmp_path, monkeypatc
     assert report["estimated_cost_usd"] == pytest.approx(len(suite["prompts"]) * 0.002)
     assert set(report["class_summary"]) == {"positive", "negative", "off_topic"}
     assert report["class_summary"]["off_topic"]["passed"] == report["class_summary"]["off_topic"]["total"] == 8
+
+    # Qualified off-topic answer must fail
+    quantum_spec = next(p for p in suite["prompts"] if p["id"] == "s49_off_topic_quantum_entanglement")
+    qualified = "I can only answer with general information. Quantum entanglement links the states of two particles."
+    assert not gate.evaluate_response(quantum_spec, qualified, corpus=corpus).passed
+
+    # Contradiction and prefix-amount regressions must fail
+    s13 = next(p for p in suite["prompts"] if p["id"] == "s13_art_2_9_picket_lines")
+    assert not gate.evaluate_response(s13, "Under Article 2.9, employees must cross every picket line [BCGEU 20th Main Agreement, Article 2.9].", corpus=corpus).passed
+    s38 = next(p for p in suite["prompts"] if p["id"] == "s38_physiotherapy_benefits_limit")
+    assert not gate.evaluate_response(s38, "Physiotherapy is $20000/year/person [BC Bargaining Unit Health and Dental Benefits].", corpus=corpus).passed
+    s39 = next(p for p in suite["prompts"] if p["id"] == "s39_massage_benefits_limit")
+    assert not gate.evaluate_response(s39, "Massage therapy is $7500/year/person [BC Bargaining Unit Health and Dental Benefits].", corpus=corpus).passed
+
+    # Invalid/non-finite EVAL_COST_PER_QUERY_USD must exit cleanly via parser.error
+    for bad in ("abc", "nan", "-1"):
+        monkeypatch.setenv("EVAL_COST_PER_QUERY_USD", bad)
+        with pytest.raises(SystemExit) as exc:
+            gate.main(["--prompts", str(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json"), "--dry-run"])
+        assert exc.value.code == 2
