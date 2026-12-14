@@ -139,6 +139,7 @@ jobs:
             --space-id bcgeu/navigator-test \
             --prompts app/tests/integration/suitability_prompts.json \
             --data-dir app/data \
+            --tier 1 \
             --json-report .tmp/suitability-report.json
 
       - name: Upload Suitability Report

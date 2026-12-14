@@ -37,6 +37,8 @@ def eval_context():
 
 def test_regression_fixtures_schema():
     fixtures = _load_fixtures()
+    suite = gate.load_prompt_suite(PROMPTS_PATH)
+    prompt_ids = {p["id"] for p in suite["prompts"]}
     seen_ids: set[str] = set()
     for idx, fixture in enumerate(fixtures):
         assert isinstance(fixture, dict), f"Fixture at index {idx} must be an object"
@@ -49,6 +51,9 @@ def test_regression_fixtures_schema():
         run_id = fixture["run_id"]
         assert run_id is None or (isinstance(run_id, str) and bool(run_id.strip())), (
             f"{fid}: 'run_id' must be null or a non-empty string"
+        )
+        assert fixture["prompt_id"] in prompt_ids, (
+            f"{fid}: 'prompt_id' {fixture['prompt_id']!r} not in suitability prompt suite"
         )
         assert isinstance(fixture["expected_passed"], bool), f"{fid}: 'expected_passed' must be boolean"
         if fixture["expected_passed"]:
@@ -69,7 +74,10 @@ def test_regression_fixtures_schema():
 )
 def test_suitability_regression_fixture(fixture: dict, eval_context):
     corpus, prompts_by_id = eval_context
-    prompt_spec = prompts_by_id[fixture["prompt_id"]]
+    prompt_spec = prompts_by_id.get(fixture["prompt_id"])
+    assert prompt_spec is not None, (
+        f"{fixture['id']}: 'prompt_id' {fixture['prompt_id']!r} not in suitability prompt suite"
+    )
     result = gate.evaluate_response(prompt_spec, fixture["response"], corpus=corpus)
 
     if fixture["expected_passed"]:

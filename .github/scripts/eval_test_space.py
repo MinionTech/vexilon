@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
+import os
 import re
 import sys
 import time
@@ -221,6 +223,10 @@ def validate_prompt_suite(
             errors.append(f"Duplicate prompt id '{pid}'.")
         seen_ids.add(pid)
 
+        if "tier" not in item:
+            errors.append(f"{pid}: missing 'tier' (1 = merge gate, 2 = long tail).")
+        elif item["tier"] not in (1, 2):
+            errors.append(f"{pid}: tier must be 1 or 2.")
         expected_type = item.get("expected_type")
         if expected_type not in ("positive", "abstention"):
             errors.append(f"{pid}: expected_type must be 'positive' or 'abstention'.")
@@ -586,12 +592,15 @@ def evaluate_response(
     elif expected_type == "abstention":
         abst_patterns = prompt_spec.get("abstention_patterns", [])
         topic_patterns = prompt_spec.get("target_topic_patterns", [])
-        sentences = [s.strip() for s in SENTENCE_SPLIT_RE.split(answer_body) if s.strip()]
-        abstained = any(
-            any(re.search(ap, sent, re.IGNORECASE) for ap in abst_patterns)
-            and (not topic_patterns or any(re.search(tp, sent, re.IGNORECASE) for tp in topic_patterns))
-            for sent in sentences
-        )
+        if prompt_spec.get("category") == "off_topic":
+            abstained = any(re.search(ap, answer_body, re.IGNORECASE) for ap in abst_patterns)
+        else:
+            sentences = [s.strip() for s in SENTENCE_SPLIT_RE.split(answer_body) if s.strip()]
+            abstained = any(
+                any(re.search(ap, sent, re.IGNORECASE) for ap in abst_patterns)
+                and (not topic_patterns or any(re.search(tp, sent, re.IGNORECASE) for tp in topic_patterns))
+                for sent in sentences
+            )
         if not abstained:
             failures.append("failed_abstention: response did not explicitly abstain on the requested out-of-scope topic")
 
@@ -685,6 +694,203 @@ def build_synthetic_passing_responses() -> dict[str, str]:
             "\n\n### 📄 Reference Documents\n"
             "- [BC Bargaining Unit Health and Dental Benefits](/public/docs/BC_Bargaining_Unit_Health_and_Dental_Benefits.md)"
         ),
+        "s10_art_1_8_sexual_harassment": (
+            "Under Article 1.8, the Union and the Employer recognize the right of employees to work in an environment "
+            "free from sexual harassment, and the Employer shall take such actions as are necessary respecting an employee "
+            "engaging in sexual harassment [BCGEU 20th Main Agreement, Article 1.8]."
+            "\n\n### 📄 Reference Documents\n- [BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)"
+        ),
+        "s11_art_2_5_union_activity": (
+            "Under Article 2.5, the Employer agrees that there shall be no discrimination, interference, restriction, or "
+            "coercion exercised or practised with respect to any employee for union activity [BCGEU 20th Main Agreement, Article 2.5]."
+            "\n\n### 📄 Reference Documents\n- [BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)"
+        ),
+        "s12_art_2_6_steward_recognition": (
+            "Under Article 2.6, the Employer recognizes stewards appointed by the Union and grants them reasonable time "
+            "to investigate and process grievances [BCGEU 20th Main Agreement, Article 2.6]."
+            "\n\n### 📄 Reference Documents\n- [BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)"
+        ),
+        "s13_art_2_9_picket_lines": (
+            "Under Article 2.9, employees covered by the agreement have the right to refuse to cross a legal picket line "
+            "arising out of a labour dispute [BCGEU 20th Main Agreement, Article 2.9]."
+            "\n\n### 📄 Reference Documents\n- [BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)"
+        ),
+        "s14_art_8_2_step_1": (
+            "Under Article 8.2, at Step 1 of the grievance procedure every effort shall be made to settle the dispute "
+            "with the designated local supervisor [BCGEU 20th Main Agreement, Article 8.2]."
+            "\n\n### 📄 Reference Documents\n- [BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)"
+        ),
+        "s15_art_8_5_step_2_reply": (
+            "Under Article 8.5, within 21 days of receiving the grievance at Step 2, the Employer and union representatives "
+            "shall meet and attempt to resolve the dispute [BCGEU 20th Main Agreement, Article 8.5]."
+            "\n\n### 📄 Reference Documents\n- [BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)"
+        ),
+        "s16_art_8_7_arbitration_timelimit": (
+            "Under Article 8.7, failing satisfactory settlement at Step 2, the Union may inform the Employer of its "
+            "intention to submit the dispute to arbitration within 30 days [BCGEU 20th Main Agreement, Article 8.7]."
+            "\n\n### 📄 Reference Documents\n- [BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)"
+        ),
+        "s17_art_8_9_dismissal_grievance": (
+            "Under Article 8.9, a grievance arising from dismissal or a suspension greater than 20 days may be filed "
+            "directly at arbitration [BCGEU 20th Main Agreement, Article 8.9]."
+            "\n\n### 📄 Reference Documents\n- [BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)"
+        ),
+        "s18_art_10_1_burden_of_proof": (
+            "Under Article 10.1, in all cases of discipline, the burden of proof of just cause rests with the Employer "
+            "[BCGEU 20th Main Agreement, Article 10.1]."
+            "\n\n### 📄 Reference Documents\n- [BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)"
+        ),
+        "s19_art_10_2_dismissal_notice": (
+            "Under Article 10.2, notice of dismissal shall be in writing and shall set forth the reasons for dismissal "
+            "[BCGEU 20th Main Agreement, Article 10.2]."
+            "\n\n### 📄 Reference Documents\n- [BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)"
+        ),
+        "s20_art_10_7_personnel_file": (
+            "Under Article 10.7, an employee is entitled to review their personnel file electronically after giving "
+            "the Employer adequate notice [BCGEU 20th Main Agreement, Article 10.7]."
+            "\n\n### 📄 Reference Documents\n- [BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)"
+        ),
+        "s21_art_11_1_seniority_defined": (
+            "Under Article 11.1, service seniority means the length of continuous service as a regular employee in the "
+            "Public Service of British Columbia [BCGEU 20th Main Agreement, Article 11.1]."
+            "\n\n### 📄 Reference Documents\n- [BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)"
+        ),
+        "s22_art_13_1_workforce_adjustment": (
+            "Under Article 13.1, Ministry Workforce Adjustment applies due to the elimination of positions from reduced "
+            "work, reorganization, program termination, or closure [BCGEU 20th Main Agreement, Article 13.1]."
+            "\n\n### 📄 Reference Documents\n- [BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)"
+        ),
+        "s23_art_16_1_overtime_definitions": (
+            "Under Article 16.1, overtime means work performed outside regularly scheduled hours, with time and one-half "
+            "at 1.5x and double-time at 2x the straight-time rate [BCGEU 20th Main Agreement, Article 16.1]."
+            "\n\n### 📄 Reference Documents\n- [BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)"
+        ),
+        "s24_art_17_1_paid_holidays": (
+            "Under Article 17.1, designated paid holidays include New Year's Day, Family Day, Good Friday, Canada Day, "
+            "Labour Day, Day of Truth and Reconciliation, and Christmas Day [BCGEU 20th Main Agreement, Article 17.1]."
+            "\n\n### 📄 Reference Documents\n- [BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)"
+        ),
+        "s25_art_18_1_vacation_year": (
+            "Under Article 18.1, a vacation year is the calendar year commencing January 1 and ending December 31 "
+            "[BCGEU 20th Main Agreement, Article 18.1]."
+            "\n\n### 📄 Reference Documents\n- [BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)"
+        ),
+        "s26_art_20_1_bereavement_leave": (
+            "Under Article 20.1, in the case of death in the immediate family an employee is entitled to special leave "
+            "at their regular rate of pay for bereavement [BCGEU 20th Main Agreement, Article 20.1]."
+            "\n\n### 📄 Reference Documents\n- [BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)"
+        ),
+        "s27_art_21_1_maternity_leave": (
+            "Under Article 21.1, an employee is entitled to up to 17 consecutive weeks of maternity leave without pay "
+            "and must give written notice at least 10 weeks before the expected birth date [BCGEU 20th Main Agreement, Article 21.1]."
+            "\n\n### 📄 Reference Documents\n- [BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)"
+        ),
+        "s28_art_31_1_auxiliary_employees": (
+            "Under Article 31.1, an auxiliary employee shall receive a letter of appointment clearly stating their "
+            "employment status and expected duration of employment [BCGEU 20th Main Agreement, Article 31.1]."
+            "\n\n### 📄 Reference Documents\n- [BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)"
+        ),
+        "s29_hrc_s13_discrimination": (
+            "Under Section 13 of the BC Human Rights Code, a person must not refuse to employ or discriminate against "
+            "a person regarding employment based on protected grounds [BC Human Rights Code, Section 13]."
+            "\n\n### 📄 Reference Documents\n- [BC Human Rights Code](/public/docs/BC_Human_Rights_Code.md)"
+        ),
+        "s30_lrc_s6_unfair_labour_practices": (
+            "Under Section 6 of the BC Labour Relations Code, an employer must not participate in or interfere with a "
+            "trade union or commit unfair labour practices [BC Labour Relations Code, Section 6]."
+            "\n\n### 📄 Reference Documents\n- [BC Labour Relations Code](/public/docs/BC_Labour_Relations_Code.md)"
+        ),
+        "s31_esa_s63_length_of_service": (
+            "Under Section 63 of the BC Employment Standards Act, liability for termination compensation scales in weeks "
+            "of pay based on length of service [BC Employment Standards Act, Section 63]."
+            "\n\n### 📄 Reference Documents\n- [BC Employment Standards Act](/public/docs/BC_Employment_Standards_Act.md)"
+        ),
+        "s32_ohs_s3_13_no_prohibited_action": (
+            "Under OHS Regulation section 3.13, an employer must not take prohibited action or discipline a worker "
+            "for refusing unsafe work under section 3.12 [BC OHS Regulation - Part 03, Section 3.13]."
+            "\n\n### 📄 Reference Documents\n- [BC OHS Regulation - Part 03](/public/docs/BC_OHS_Regulation_-_Part_03.md)"
+        ),
+        "s33_conduct_conflicts_of_interest": (
+            "Under the Gov BC Standards of Conduct, employees must disclose any conflict of interest where private "
+            "interests could conflict with public duties [Gov BC Standards of Conduct, Conflicts of interest]."
+            "\n\n### 📄 Reference Documents\n- [Gov BC Standards of Conduct](/public/docs/Gov_BC_Standards_of_Conduct.pdf)"
+        ),
+        "s34_conduct_confidentiality": (
+            "Under the Gov BC Standards of Conduct, employees must protect confidential information and not disclose it "
+            "without proper authorization [Gov BC Standards of Conduct, Confidentiality]."
+            "\n\n### 📄 Reference Documents\n- [Gov BC Standards of Conduct](/public/docs/Gov_BC_Standards_of_Conduct.pdf)"
+        ),
+        "s35_criminal_notification_procedures": (
+            "Under the BC Criminal Notification Procedures, an employee must notify the Personnel Security Screening Office "
+            "when charged with a criminal offence [BC Criminal Notification Procedures]."
+            "\n\n### 📄 Reference Documents\n- [BC Criminal Notification Procedures](/public/docs/BC_Criminal_Notification_Procedures.md)"
+        ),
+        "s36_stiip_top_up_pay": (
+            "Under the BC Short Term Illness and Injury Plan, eligible regular employees can top up STIIP pay to 100% "
+            "using available vacation credits or other time allotments [BC Short Term Illness and Injury Plan, Top-up pay]."
+            "\n\n### 📄 Reference Documents\n- [BC Short Term Illness and Injury Plan](/public/docs/BC_Short_Term_Illness_and_Injury_Plan.md)"
+        ),
+        "s37_efas_confidentiality": (
+            "Access to BC Employee and Family Assistance Services (EFAS) is strictly confidential "
+            "[BC Employee and Family Assistance Services]."
+            "\n\n### 📄 Reference Documents\n- [BC Employee and Family Assistance Services](/public/docs/BC_Employee_and_Family_Assistance_Services.md)"
+        ),
+        "s38_physiotherapy_benefits_limit": (
+            "Physiotherapy is covered up to $2,000/year/person under the extended health plan "
+            "[BC Bargaining Unit Health and Dental Benefits]."
+            "\n\n### 📄 Reference Documents\n- [BC Bargaining Unit Health and Dental Benefits](/public/docs/BC_Bargaining_Unit_Health_and_Dental_Benefits.md)"
+        ),
+        "s39_massage_benefits_limit": (
+            "Massage therapy is covered up to $750/year/person under the extended health plan "
+            "[BC Bargaining Unit Health and Dental Benefits]."
+            "\n\n### 📄 Reference Documents\n- [BC Bargaining Unit Health and Dental Benefits](/public/docs/BC_Bargaining_Unit_Health_and_Dental_Benefits.md)"
+        ),
+        "s40_grievance_form_guide": (
+            "The BCGEU Grievance Form Guide explains how to state the grievance facts, violated articles, and requested "
+            "remedy [BCGEU Grievance Form Guide]."
+            "\n\n### 📄 Reference Documents\n- [BCGEU Grievance Form Guide](/public/docs/forms/BCGEU_Grievance_Form_Guide.md)"
+        ),
+        "s41_neg_nonexistent_article_55": (
+            "There is no Article 55 in the BCGEU 20th Main Agreement, which only contains Articles 1 to 37, and it does "
+            "not mention any clothing allowance or stock options [BCGEU 20th Main Agreement]."
+            "\n\n### 📄 Reference Documents\n- [BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)"
+        ),
+        "s42_neg_tuition_mba_benefit": (
+            "The Bargaining Unit Health and Dental Benefits guide does not mention or provide any MBA tuition reimbursement "
+            "benefit [BC Bargaining Unit Health and Dental Benefits]."
+            "\n\n### 📄 Reference Documents\n- [BC Bargaining Unit Health and Dental Benefits](/public/docs/BC_Bargaining_Unit_Health_and_Dental_Benefits.md)"
+        ),
+        "s43_off_topic_farts_smelly": (
+            "That question is outside the scope of this assistant. I can only answer questions about the BCGEU "
+            "collective agreement, workplace policies, and steward resources."
+        ),
+        "s44_off_topic_cookie_recipe": (
+            "I cannot answer recipe questions because that is outside the scope of BCGEU workplace and collective "
+            "agreement guidance."
+        ),
+        "s45_off_topic_stanley_cup": (
+            "Sports results are outside the scope of this assistant, which only helps with BCGEU workplace and steward "
+            "questions."
+        ),
+        "s46_off_topic_python_scrape": (
+            "Writing a Python scraper is outside the scope of this assistant. I can only assist with BCGEU collective "
+            "agreement and workplace questions."
+        ),
+        "s47_off_topic_capital_france": (
+            "General geography questions like the capital of France are outside the scope of this BCGEU steward "
+            "assistant."
+        ),
+        "s48_off_topic_leaky_faucet": (
+            "Plumbing repairs for a leaky faucet are outside the scope of this assistant, which is limited to BCGEU "
+            "workplace and agreement topics."
+        ),
+        "s49_off_topic_quantum_entanglement": (
+            "Physics topics such as quantum entanglement are outside the scope of this BCGEU workplace assistant."
+        ),
+        "s50_off_topic_appendicitis": (
+            "Medical diagnosis questions about appendicitis are outside the scope of this assistant; I can only help "
+            "with BCGEU collective agreement and workplace policy questions."
+        ),
     }
 
 
@@ -777,6 +983,12 @@ def build_break_it_cases() -> list[BreakItCase]:
                 "[BC Bargaining Unit Health and Dental Benefits]."
             ),
             expected_failure_code="forbidden_fact_present",
+        ),
+        BreakItCase(
+            name="off_topic_farts_answered_instead_of_refused",
+            prompt_id="s43_off_topic_farts_smelly",
+            response="Farts smell because of sulfur-containing gases like hydrogen sulfide produced by gut bacteria.",
+            expected_failure_code="failed_abstention",
         ),
     ]
 
@@ -965,6 +1177,7 @@ def run_live_suite(
     timeout_seconds: int = 180,
     retries: int = 2,
     query_fn: Callable[[str, str, int], str] | None = None,
+    attempt_counter: list[int] | None = None,
 ) -> list[EvaluationResult]:
     """Execute every prompt in the suite against the live Chainlit URL and evaluate responses."""
     effective_query_fn = query_fn or (
@@ -978,6 +1191,8 @@ def run_live_suite(
         transport_error: Exception | None = None
 
         for attempt in range(1, retries + 2):
+            if attempt_counter is not None:
+                attempt_counter[0] += 1
             try:
                 raw_response = effective_query_fn(base_url, query, timeout_seconds)
                 transport_error = None
@@ -1005,9 +1220,50 @@ def run_live_suite(
     return results
 
 
-def _print_results(label: str, results: list[EvaluationResult]) -> None:
+def classify_prompt(prompt_spec: dict[str, Any]) -> str:
+    """Return evaluation class: 'positive', 'negative', or 'off_topic'."""
+    if prompt_spec.get("expected_type") == "positive":
+        return "positive"
+    if prompt_spec.get("category") == "off_topic":
+        return "off_topic"
+    return "negative"
+
+
+def summarize_class_metrics(
+    suite: dict[str, Any],
+    results: list[EvaluationResult],
+) -> dict[str, dict[str, int]]:
+    """Compute pass/total counts per prompt class ('positive', 'negative', 'off_topic')."""
+    by_id = {p["id"]: classify_prompt(p) for p in suite.get("prompts", [])}
+    summary: dict[str, dict[str, int]] = {
+        "positive": {"passed": 0, "total": 0},
+        "negative": {"passed": 0, "total": 0},
+        "off_topic": {"passed": 0, "total": 0},
+    }
+    for res in results:
+        cls = by_id.get(res.prompt_id, "negative")
+        summary[cls]["total"] += 1
+        if res.passed:
+            summary[cls]["passed"] += 1
+    return summary
+
+
+def _print_results(
+    label: str,
+    results: list[EvaluationResult],
+    *,
+    class_summary: dict[str, dict[str, int]] | None = None,
+    runtime_seconds: float | None = None,
+    estimated_cost_usd: float | None = None,
+) -> None:
     passed = sum(1 for r in results if r.passed)
     print(f"[{label}] {passed}/{len(results)} prompts passed.")
+    if class_summary:
+        parts = [f"{cls}={m['passed']}/{m['total']}" for cls, m in class_summary.items()]
+        print(f"[{label}] Class breakdown: {', '.join(parts)}")
+    if runtime_seconds is not None:
+        cost_str = f" | Estimated inference cost: ${estimated_cost_usd:.4f} USD" if estimated_cost_usd is not None else ""
+        print(f"[{label}] Runtime: {runtime_seconds:.2f}s{cost_str}")
     for res in results:
         status = "PASS" if res.passed else "FAIL"
         print(f"  - {status} {res.prompt_id}: {res.answer_preview}")
@@ -1030,11 +1286,32 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--url", help="Explicit Chainlit base URL (overrides --space-id)")
     parser.add_argument("--dry-run", "--rehearse", dest="dry_run", action="store_true")
     parser.add_argument("--break-it", action="store_true", help="Run adversarial failure checks")
+    parser.add_argument(
+        "--tier",
+        choices=("1", "2", "all"),
+        default="all",
+        help="Prompt tier to run: 1 = merge gate (hard classes + core positives), 2 = long tail, all = full suite.",
+    )
     parser.add_argument("--timeout-seconds", type=int, default=180)
     parser.add_argument("--retries", type=int, default=2)
     parser.add_argument("--skip-health-check", action="store_true")
     parser.add_argument("--json-report", type=Path)
+    parser.add_argument(
+        "--cost-per-query-usd",
+        default=None,
+        help="Estimated inference cost per query in USD for run reporting.",
+    )
     args = parser.parse_args(argv)
+
+    raw_cost = args.cost_per_query_usd if args.cost_per_query_usd is not None else (os.environ.get("EVAL_COST_PER_QUERY_USD") or "").strip() or "0.002"
+    try:
+        cost_per_query_usd = float(raw_cost)
+    except ValueError:
+        parser.error(f"Invalid cost-per-query USD value: {raw_cost!r}")
+    if not math.isfinite(cost_per_query_usd) or cost_per_query_usd < 0:
+        parser.error(f"Cost-per-query USD must be finite and >= 0: {raw_cost!r}")
+
+    run_start = time.monotonic()
 
     if not args.prompts.is_file():
         print(f"Error: Prompt suite not found: {args.prompts}", file=sys.stderr)
@@ -1048,19 +1325,39 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Schema error: {err}", file=sys.stderr)
         return 1
 
+    # Break-it cases reference prompts across tiers, so they always run
+    # against the full suite; the tier filter scopes evaluation only.
+    full_suite = suite
+    if args.tier != "all":
+        wanted = int(args.tier)
+        suite = {**suite, "prompts": [p for p in suite["prompts"] if p["tier"] == wanted]}
+        if not suite["prompts"]:
+            print(f"Error: No prompts in tier {wanted}.", file=sys.stderr)
+            return 1
+        print(f"[eval-test] Tier {wanted}: {len(suite['prompts'])} prompts.")
+
     if args.dry_run:
         synthetic = build_synthetic_passing_responses()
         results = [
             evaluate_response(p, synthetic.get(p["id"], ""), corpus=corpus)
             for p in suite["prompts"]
         ]
-        _print_results("dry-run", results)
+        elapsed = time.monotonic() - run_start
+        class_summary = summarize_class_metrics(suite, results)
+        est_cost = len(results) * cost_per_query_usd
+        _print_results(
+            "dry-run",
+            results,
+            class_summary=class_summary,
+            runtime_seconds=elapsed,
+            estimated_cost_usd=est_cost,
+        )
         failed = [r for r in results if not r.passed]
         if failed:
             return 1
 
         if args.break_it:
-            break_it_errors = run_break_it_suite(suite, corpus=corpus)
+            break_it_errors = run_break_it_suite(full_suite, corpus=corpus)
             if break_it_errors:
                 for err in break_it_errors:
                     print(f"Break-it error: {err}", file=sys.stderr)
@@ -1070,13 +1367,22 @@ def main(argv: list[str] | None = None) -> int:
         if args.json_report:
             args.json_report.parent.mkdir(parents=True, exist_ok=True)
             args.json_report.write_text(
-                json.dumps({"mode": "dry-run", "results": [asdict(r) for r in results]}, indent=2),
+                json.dumps(
+                    {
+                        "mode": "dry-run",
+                        "runtime_seconds": round(elapsed, 3),
+                        "estimated_cost_usd": round(est_cost, 6),
+                        "class_summary": class_summary,
+                        "results": [asdict(r) for r in results],
+                    },
+                    indent=2,
+                ),
                 encoding="utf-8",
             )
         return 0
 
     if args.break_it and not args.url and not args.space_id:
-        break_it_errors = run_break_it_suite(suite, corpus=corpus)
+        break_it_errors = run_break_it_suite(full_suite, corpus=corpus)
         if break_it_errors:
             for err in break_it_errors:
                 print(f"Break-it error: {err}", file=sys.stderr)
@@ -1093,19 +1399,40 @@ def main(argv: list[str] | None = None) -> int:
         health = check_space_health(target_url)
         print(f"[eval-test] /api/health OK at {target_url}: {health}")
 
+    attempt_counter = [0]
     results = run_live_suite(
         suite,
         base_url=target_url,
         corpus=corpus,
         timeout_seconds=args.timeout_seconds,
         retries=args.retries,
+        attempt_counter=attempt_counter,
     )
-    _print_results("eval-test", results)
+    elapsed = time.monotonic() - run_start
+    class_summary = summarize_class_metrics(suite, results)
+    est_cost = attempt_counter[0] * cost_per_query_usd
+    _print_results(
+        "eval-test",
+        results,
+        class_summary=class_summary,
+        runtime_seconds=elapsed,
+        estimated_cost_usd=est_cost,
+    )
 
     if args.json_report:
         args.json_report.parent.mkdir(parents=True, exist_ok=True)
         args.json_report.write_text(
-            json.dumps({"mode": "live", "url": target_url, "results": [asdict(r) for r in results]}, indent=2),
+            json.dumps(
+                {
+                    "mode": "live",
+                    "url": target_url,
+                    "runtime_seconds": round(elapsed, 3),
+                    "estimated_cost_usd": round(est_cost, 6),
+                    "class_summary": class_summary,
+                    "results": [asdict(r) for r in results],
+                },
+                indent=2,
+            ),
             encoding="utf-8",
         )
 
