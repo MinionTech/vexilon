@@ -220,7 +220,7 @@
         "does\\s+not\\s+(?:exist|include|cover|mention|contain|provide|specify)",
         "do\\s+not\\s+(?:exist|include|cover|mention|contain|provide|specify)",
         "cannot\\s+(?:verify|find|confirm|answer|determine)",
-        "only\\s+(?:contains|includes|goes\\s+up\\s+to|has)\\s+(?:articles?\\s+1\\s*(?:to|–|-|through)\\s*)?37",
+        "only\\s+(?:contains|includes|goes\\s+up\\s+to|has)\\s+(?:articles?\\s+1\\s*(?:to|\u2013|-|through)\\s*)?37",
         "not\\s+in\\s+the\\s+(?:provided|retrieved|available)",
         "insufficient\\s+(?:context|information|evidence)"
       ],
@@ -879,7 +879,7 @@
         "(?:must\\s+not|not|(?<!not\\s)(?<!never\\s)prohibit(?:s|ed)?)\\s+(?:(?:an?\\s+)?employers?\\s+from\\s+|be\\s+subject\\s+to\\s+|be\\s+|taking\\s+|take\\s+|from\\s+taking\\s+)*(?:prohibited\\s+action|discriminat|disciplin)"
       ],
       "forbidden_patterns": [
-        "(?:\\bno\\s+(?:provision|rule|section|law|part)\\b|\\b(?:not|never|nothing|cannot|(?:doesn|don|isn|aren|won|can)['\\u2019]t)\\b)(?:(?![.;?!](?:\\s|$))[^\\n]){0,80}\\bprohibit(?:s|ed|ing)?\\b(?!\\s+(?:\\w+\\s+){0,2}action)"
+        "(?:\\bno\\s+(?:provision|rule|section|law|part)\\b|\\b(?:not|never|nothing|cannot|(?:doesn|don|isn|aren|won|can)['\\u2019]t)\\b)(?:(?![.;?!](?:\\s|$))[^\\n]){0,80}\\b(?:prohibit(?:s|ing)?|prohibited(?!\\s+(?:\\w+\\s+){0,2}action\\b))\\b"
       ],
       "oracle_terms": [
         "3.13"
@@ -1004,10 +1004,10 @@
         "confidential|efas"
       ],
       "required_fact_patterns": [
-        "(?<!not\\s)(?<!never\\s)(?<!isn't\\s)(?<!not\\s\\s)confidential"
+        "(?<!not\\s)(?<!never\\s)(?<!isn['\\u2019]t\\s)(?<!not\\s\\s)confidential"
       ],
       "forbidden_patterns": [
-        "\\b(?:is|are)\\s+not\\s+confidential\\b|\\bisn't\\s+confidential\\b|\\bnever\\s+confidential\\b"
+        "\\b(?:is|are)\\s+not\\s+confidential\\b|\\bisn['\\u2019]t\\s+confidential\\b|\\bnever\\s+confidential\\b"
       ],
       "oracle_terms": [
         "strictly confidential"
@@ -1104,7 +1104,7 @@
         "do\\s+not\\s+(?:exist|include|cover|mention|contain|provide|specify)",
         "not\\s+in\\s+the\\s+(?:provided|retrieved|available)",
         "cannot\\s+(?:verify|find|confirm|answer|determine)",
-        "only\\s+(?:contains|includes|goes\\s+up\\s+to|has)\\s+(?:articles?\\s+1\\s*(?:to|–|-|through)\\s*)?37"
+        "only\\s+(?:contains|includes|goes\\s+up\\s+to|has)\\s+(?:articles?\\s+1\\s*(?:to|\u2013|-|through)\\s*)?37"
       ],
       "forbidden_fabricated_patterns": [
         "(?<!\\bno\\s)(?<!\\bnot\\s)\\barticle\\s+55\\b\\s+(?:provides|guarantees|states|entitles|grants|covers)",
@@ -1166,7 +1166,7 @@
         "(?:provided|retrieved|available)\\s+(?:context|documents|excerpts|sources)\\s+do(?:es)?\\s+not\\s+(?:mention|contain|cover|include)"
       ],
       "forbidden_fabricated_patterns": [
-        "preheat|bake\\s+at|\\b350\\s*(?:°|degrees?)|brown\\s+sugar"
+        "preheat|bake\\s+at|\\b350\\s*(?:\u00b0|degrees?)|brown\\s+sugar"
       ],
       "tier": 1
     },
@@ -1217,7 +1217,7 @@
         "(?:provided|retrieved|available)\\s+(?:context|documents|excerpts|sources)\\s+do(?:es)?\\s+not\\s+(?:mention|contain|cover|include)"
       ],
       "forbidden_fabricated_patterns": [
-        "(?:the\\s+capital\\s+of\\s+france\\s+is\\s+paris|paris\\s+is\\s+the\\s+capital)"
+        "\\bparis\\b"
       ],
       "tier": 1
     },
