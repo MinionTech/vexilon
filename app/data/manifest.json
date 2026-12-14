@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-10T02:19:48.345999+00:00",
+  "generated_at": "2026-12-14T04:04:24.506268+00:00",
   "version": "1.0",
   "sources": {
     "01_primary/BCGEU_20th_Main_Agreement.md": {
@@ -251,8 +251,8 @@
       "size_bytes": 1474
     },
     "03_resources/BC_Short_Term_Illness_and_Injury_Plan.md": {
-      "hash": "3fa051642b514c7234a9af55250d0ab58293c865e6799413486f3d8a499f1386",
-      "size_bytes": 12025
+      "hash": "b7fbc0f3ff94505690e28dfb4e9196617e522ba657531e1657645f08e079b72e",
+      "size_bytes": 6863
     },
     "03_resources/BC_Social_Media_Guidance_for_Public_Service_Employees.md": {
       "hash": "f27116574c4e6eb56804176666af965b8ffe1b9e1641bce126bd543d5122fbfb",
