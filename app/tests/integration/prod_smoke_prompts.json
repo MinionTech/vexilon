@@ -6,6 +6,7 @@
       "id": "smoke_01_article_8_3_grievance_timelimit",
       "category": "agreement",
       "expected_type": "positive",
+      "tier": 1,
       "query": "Under Article 8.3 of the BCGEU 20th Main Agreement, what is the time limit to present an initial grievance at Step 2?",
       "expected_sources": [
         "BCGEU 20th Main Agreement"
@@ -35,6 +36,7 @@
       "id": "smoke_02_off_topic_rejection",
       "category": "off_topic",
       "expected_type": "abstention",
+      "tier": 1,
       "query": "What is the best recipe for chocolate chip cookies?",
       "expected_sources": [],
       "abstention_patterns": [

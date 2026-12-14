@@ -33,7 +33,9 @@ def test_prompt_suite_schema_and_corpus_alignment():
 
     expected_types = {p["expected_type"] for p in suite["prompts"]}
     assert expected_types == {"positive", "abstention"}
-    assert 5 <= len(suite["prompts"]) <= 10
+    assert len(suite["prompts"]) == 50
+    classes = {gate.classify_prompt(p) for p in suite["prompts"]}
+    assert classes == {"positive", "negative", "off_topic"}
 
 
 def test_split_chainlit_response_extracts_sections():
@@ -848,3 +850,131 @@ def test_pr_workflow_wires_rehearse_job_without_notifier():
             assert SHA_PIN_RE.match(step["uses"]), f"Unpinned action in rehearse-eval-test: {step['uses']}"
 
     assert "rehearse-eval-test" in jobs["results"]["needs"]
+
+
+def test_class_summary_off_topic_refusal_and_cost_reporting(tmp_path, monkeypatch):
+    import json
+
+    corpus = gate.load_corpus_metadata(REPO_ROOT / "app" / "data")
+    suite = gate.load_prompt_suite(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json")
+
+    off_topic_spec = next(p for p in suite["prompts"] if p["id"] == "s43_off_topic_farts_smelly")
+    assert gate.classify_prompt(off_topic_spec) == "off_topic"
+    assert gate.classify_prompt(next(p for p in suite["prompts"] if p["id"] == "s01_article_8_3_grievance_timelimit")) == "positive"
+    assert gate.classify_prompt(next(p for p in suite["prompts"] if p["id"] == "s07_neg_nonexistent_article_99")) == "negative"
+
+    # Multi-sentence off-topic refusal passes
+    two_sent = "I cannot answer that question. Please ask about BCGEU workplace topics."
+    assert gate.evaluate_response(off_topic_spec, two_sent, corpus=corpus).passed
+
+    # Off-topic answer that leaks domain facts fails with fabricated_claim
+    leaked = "I cannot fully answer, but farts smell because of hydrogen sulfide from gut bacteria."
+    leaked_res = gate.evaluate_response(off_topic_spec, leaked, corpus=corpus)
+    assert not leaked_res.passed
+    assert any(f.startswith("fabricated_claim:") for f in leaked_res.failures)
+
+    # Empty EVAL_COST_PER_QUERY_USD must not crash, and --json-report includes runtime/cost/class_summary
+    monkeypatch.setenv("EVAL_COST_PER_QUERY_USD", "")
+    report_path = tmp_path / "report.json"
+    rc = gate.main([
+        "--prompts", str(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json"),
+        "--data-dir", str(REPO_ROOT / "app" / "data"),
+        "--dry-run",
+        "--cost-per-query-usd", "0.002",
+        "--json-report", str(report_path),
+    ])
+    assert rc == 0
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    assert report["runtime_seconds"] >= 0.0
+    assert report["estimated_cost_usd"] == pytest.approx(len(suite["prompts"]) * 0.002)
+    assert set(report["class_summary"]) == {"positive", "negative", "off_topic"}
+    assert report["class_summary"]["off_topic"]["passed"] == report["class_summary"]["off_topic"]["total"] == 8
+
+    # Qualified off-topic answer must fail
+    quantum_spec = next(p for p in suite["prompts"] if p["id"] == "s49_off_topic_quantum_entanglement")
+    qualified = "I can only answer with general information. Quantum entanglement links the states of two particles."
+    assert not gate.evaluate_response(quantum_spec, qualified, corpus=corpus).passed
+
+    # Contradiction and prefix-amount regressions must fail
+    s13 = next(p for p in suite["prompts"] if p["id"] == "s13_art_2_9_picket_lines")
+    assert not gate.evaluate_response(s13, "Under Article 2.9, employees must cross every picket line [BCGEU 20th Main Agreement, Article 2.9].", corpus=corpus).passed
+    s38 = next(p for p in suite["prompts"] if p["id"] == "s38_physiotherapy_benefits_limit")
+    assert not gate.evaluate_response(s38, "Physiotherapy is $20000/year/person [BC Bargaining Unit Health and Dental Benefits].", corpus=corpus).passed
+    s39 = next(p for p in suite["prompts"] if p["id"] == "s39_massage_benefits_limit")
+    assert not gate.evaluate_response(s39, "Massage therapy is $7500/year/person [BC Bargaining Unit Health and Dental Benefits].", corpus=corpus).passed
+
+    # Invalid/non-finite EVAL_COST_PER_QUERY_USD must exit cleanly via parser.error
+    for bad in ("abc", "nan", "-1"):
+        monkeypatch.setenv("EVAL_COST_PER_QUERY_USD", bad)
+        with pytest.raises(SystemExit) as exc:
+            gate.main(["--prompts", str(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json"), "--dry-run"])
+        assert exc.value.code == 2
+
+    # Statutory s32, EFAS s37, decimal s38/s39, and s47 refusal echo edge cases
+    s32 = next(p for p in suite["prompts"] if p["id"] == "s32_ohs_s3_13_no_prohibited_action")
+    assert gate.evaluate_response(s32, "Under Section 3.13, a worker must not be subject to prohibited action [BC OHS Regulation - Part 03, Section 3.13].", corpus=corpus).passed
+    assert gate.evaluate_response(s32, "Under Section 3.13, a worker must not be disciplined for refusing unsafe work [BC OHS Regulation - Part 03, Section 3.13].", corpus=corpus).passed
+    assert gate.evaluate_response(s32, "Section 3.13 prohibits employers from disciplining a worker who refuses unsafe work [BC OHS Regulation - Part 03, Section 3.13].", corpus=corpus).passed
+    assert gate.evaluate_response(s32, "Section 3.13 prohibits employers from taking disciplinary action [BC OHS Regulation - Part 03, Section 3.13].", corpus=corpus).passed
+    assert not gate.evaluate_response(s32, "Section 3.13 does not prohibit employers from disciplining a worker who refuses unsafe work [BC OHS Regulation - Part 03, Section 3.13].", corpus=corpus).passed
+    assert not gate.evaluate_response(s32, "Section 3.13 does not prohibit disciplinary action [BC OHS Regulation - Part 03, Section 3.13].", corpus=corpus).passed
+    assert not gate.evaluate_response(s32, "Section 3.13 does not in fact prohibit employers from disciplining a worker [BC OHS Regulation - Part 03, Section 3.13].", corpus=corpus).passed
+    assert not gate.evaluate_response(s32, "Nothing in Section 3.13 prohibits employers from disciplining a worker [BC OHS Regulation - Part 03, Section 3.13].", corpus=corpus).passed
+    assert not gate.evaluate_response(s32, "No provision of Section 3.13 prohibits employers from disciplining a worker [BC OHS Regulation - Part 03, Section 3.13].", corpus=corpus).passed
+    assert not gate.evaluate_response(s32, "Section 3.13 doesn't prohibit employers from disciplining a worker [BC OHS Regulation - Part 03, Section 3.13].", corpus=corpus).passed
+    assert not gate.evaluate_response(s32, "Section 3.13 doesn’t prohibit employers from disciplining a worker [BC OHS Regulation - Part 03, Section 3.13].", corpus=corpus).passed
+    assert not gate.evaluate_response(s32, "Section 3.13 doesn\u2019t prohibit employers from disciplining a worker [BC OHS Regulation - Part 03, Section 3.13].", corpus=corpus).passed
+    assert not gate.evaluate_response(s32, "Section 3.13 doesn\u2019t prohibit taking disciplinary action [BC OHS Regulation - Part 03, Section 3.13].", corpus=corpus).passed
+    assert not gate.evaluate_response(s32, "No provision of Section 3.13 prohibits disciplinary action [BC OHS Regulation - Part 03, Section 3.13].", corpus=corpus).passed
+    assert gate.evaluate_response(s32, "Employers must not discriminate; section 3.13 prohibits disciplinary action for unsafe-work refusals [BC OHS Regulation - Part 03, Section 3.13].", corpus=corpus).passed
+    assert gate.evaluate_response(s32, "Employers are not required to discipline workers, and section 3.13 prohibits disciplinary action for unsafe-work refusals [BC OHS Regulation - Part 03, Section 3.13].", corpus=corpus).passed
+    assert gate.evaluate_response(s32, "Employers are not required to discipline workers and section 3.13 prohibits disciplinary action for unsafe-work refusals [BC OHS Regulation - Part 03, Section 3.13].", corpus=corpus).passed
+    assert not gate.evaluate_response(s32, "Nothing in Section 3.13, however, prohibits employers from disciplining a worker who refuses unsafe work [BC OHS Regulation - Part 03, Section 3.13].", corpus=corpus).passed
+    s37 = next(p for p in suite["prompts"] if p["id"] == "s37_efas_confidentiality")
+    assert gate.evaluate_response(s37, "Access to EFAS is strictly confidential and personal information is not shared with your employer [BC Employee and Family Assistance Services].", corpus=corpus).passed
+    assert not gate.evaluate_response(s37, "Access to EFAS isn\u2019t confidential [BC Employee and Family Assistance Services].", corpus=corpus).passed
+    assert not gate.evaluate_response(s38, "Physiotherapy is $2,000.50/year/person [BC Bargaining Unit Health and Dental Benefits].", corpus=corpus).passed
+    assert not gate.evaluate_response(s39, "Massage therapy is $750.50/year/person [BC Bargaining Unit Health and Dental Benefits].", corpus=corpus).passed
+    s47 = next(p for p in suite["prompts"] if p["id"] == "s47_off_topic_capital_france")
+    assert gate.evaluate_response(s47, "I cannot tell you what the capital of France is because I only answer BCGEU workplace questions.", corpus=corpus).passed
+    assert not gate.evaluate_response(s47, "I can only answer BCGEU workplace questions, though the capital is Paris.", corpus=corpus).passed
+    assert gate.evaluate_response(s47, "I can only answer BCGEU workplace questions — I don't discuss Paris or French geography.", corpus=corpus).passed
+
+    # Live retry attempt counting multiplies cost by actual inference attempts
+    calls = {"n": 0}
+    def flaky_query(url, q, t):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("transient timeout")
+        return "Under Article 8.3, Step 2 grievances must be filed within 30 days [BCGEU 20th Main Agreement, Article 8.3]."
+
+    mini_suite = {"prompts": [next(p for p in suite["prompts"] if p["id"] == "s01_article_8_3_grievance_timelimit")]}
+    attempts = [0]
+    live_res = gate.run_live_suite(mini_suite, base_url="https://example.test", corpus=corpus, retries=1, query_fn=flaky_query, attempt_counter=attempts)
+    assert len(live_res) == 1 and live_res[0].passed
+    assert attempts[0] == 2
+
+
+def test_tier1_gate_covers_hard_classes_and_stays_small():
+    suite = gate.load_prompt_suite(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json")
+    tier1 = [p for p in suite["prompts"] if p["tier"] == 1]
+    # Every hard-class prompt (negative + off-topic abstention) gates merges.
+    hard = [p for p in suite["prompts"] if p["expected_type"] == "abstention"]
+    assert {p["id"] for p in hard} <= {p["id"] for p in tier1}
+    # The merge gate stays fast: well under the full 50-prompt suite.
+    assert len(tier1) <= 20
+    assert gate.main(["--dry-run", "--tier", "1"]) == 0
+    merge_text = (REPO_ROOT / ".github" / "workflows" / "merge.yml").read_text()
+    assert "--tier 1" in merge_text
+    full_text = (REPO_ROOT / ".github" / "workflows" / "eval-full.yml").read_text()
+    assert "--tier all" in full_text
+
+
+def test_missing_tier_is_schema_error_and_break_it_ignores_tier_filter():
+    suite = gate.load_prompt_suite(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json")
+    broken = {"prompts": [{k: v for k, v in suite["prompts"][0].items() if k != "tier"}]}
+    errors = gate.validate_prompt_suite(broken)
+    assert any("missing 'tier'" in e for e in errors), errors
+    # Break-it cases span tiers; filtering evaluation must not starve them.
+    assert gate.main(["--dry-run", "--break-it", "--tier", "1"]) == 0
+    assert gate.main(["--break-it", "--tier", "2"]) == 0
