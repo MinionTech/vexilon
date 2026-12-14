@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-14T04:04:24.506268+00:00",
+  "generated_at": "2026-12-14T06:10:06.115381+00:00",
   "version": "1.0",
   "sources": {
     "01_primary/BCGEU_20th_Main_Agreement.md": {
@@ -246,9 +246,25 @@
       "hash": "f7beb9a4b33185e96fc6006635ed4066390fa1db789fc71da7d25eb8dd21afff",
       "size_bytes": 12903
     },
+    "03_resources/BC_Flexible_Work_Get_Started.md": {
+      "hash": "3f69ac5e562f450d346d4af5257f60f6e9b0b654edca1165e9b26a900589d6f5",
+      "size_bytes": 15202
+    },
+    "03_resources/BC_Flexible_Workplaces.md": {
+      "hash": "040aec773f335af709e1d5ac08e912177237c388ca928baaf911a8095e799542",
+      "size_bytes": 1618
+    },
+    "03_resources/BC_Flexible_Workplaces_Managers_Resources.md": {
+      "hash": "7dae98460e7e0d420009227a311fa15c5807f5a3e7a3125176c3cf2d795b90ed",
+      "size_bytes": 6825
+    },
     "03_resources/BC_Group_Aviation_Accident_Insurance.md": {
       "hash": "379c9af3e6ec5887472c825249235a56e7dc7476b8b9743e3420eed77d7dbb85",
       "size_bytes": 1474
+    },
+    "03_resources/BC_Managers_Guide_Reasonable_Accommodation.md": {
+      "hash": "ef857cd4d409ab106aee997a4f103dec0e48eb39520b2d096e507900c74f8214",
+      "size_bytes": 32419
     },
     "03_resources/BC_Short_Term_Illness_and_Injury_Plan.md": {
       "hash": "b7fbc0f3ff94505690e28dfb4e9196617e522ba657531e1657645f08e079b72e",
@@ -257,6 +273,14 @@
     "03_resources/BC_Social_Media_Guidance_for_Public_Service_Employees.md": {
       "hash": "f27116574c4e6eb56804176666af965b8ffe1b9e1641bce126bd543d5122fbfb",
       "size_bytes": 49392
+    },
+    "03_resources/BC_Telework_Agreement_Submission_Guide.md": {
+      "hash": "07beffc659a5b8d2492709956fb1b1dc698cff01daece8799696a4fb3cfb0f9d",
+      "size_bytes": 4140
+    },
+    "03_resources/BC_Workplace_Accommodation_Information.md": {
+      "hash": "671b6ff3f106b52f6be2e34310aea4cf5535f4fe2f99296491a7e19122013d78",
+      "size_bytes": 5905
     },
     "04_jurisprudence/Nexus_Test_and_Off-Duty_Conduct.md": {
       "hash": "046df1349b82779be1aff9c91ac72931754069813d56efa39ca28f1ae69b6565",

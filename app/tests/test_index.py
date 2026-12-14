@@ -479,3 +479,94 @@ def test_stipp_alias_normalizes_for_bm25_and_dense_search(monkeypatch):
     assert results[0]["source"] == "STIIP"
 
 
+def test_wfh_accommodation_sources_ingested_and_retrievable(monkeypatch):
+    """Ingested WFH and accommodation docs must chunk, rank against competing docs, and resolve citations."""
+    from pathlib import Path
+    import numpy as np
+    from services.llm import build_reference_links
+
+    data_dir = Path(__file__).resolve().parent.parent / "data"
+    resources_dir = data_dir / "03_resources"
+    expected_files = [
+        "BC_Flexible_Workplaces.md",
+        "BC_Flexible_Work_Get_Started.md",
+        "BC_Telework_Agreement_Submission_Guide.md",
+        "BC_Flexible_Workplaces_Managers_Resources.md",
+        "BC_Workplace_Accommodation_Information.md",
+        "BC_Managers_Guide_Reasonable_Accommodation.md",
+    ]
+    chunks = []
+    # Include competing Tier 1 Main Agreement chunks (which include Article 5.2 Telework)
+    agreement_path = data_dir / "01_primary" / "BCGEU_20th_Main_Agreement.md"
+    for idx, para in enumerate(p.strip() for p in agreement_path.read_text(encoding="utf-8").split("\n\n") if p.strip()):
+        chunks.append({
+            "text": para,
+            "source": "BCGEU 20th Main Agreement",
+            "path": "app/data/01_primary/BCGEU_20th_Main_Agreement.md",
+            "chunk_index": idx,
+        })
+
+    for fname in expected_files:
+        fpath = resources_dir / fname
+        assert fpath.exists(), f"Missing ingested resource: {fpath}"
+        text = fpath.read_text(encoding="utf-8")
+        assert len(text.strip()) > 200, f"Ingested resource looks empty: {fname}"
+        source_name = fname.removesuffix(".md").replace("_", " ")
+        for idx, para in enumerate(p.strip() for p in text.split("\n\n") if p.strip()):
+            chunks.append({
+                "text": para,
+                "source": source_name,
+                "path": f"app/data/03_resources/{fname}",
+                "chunk_index": idx,
+            })
+
+    assert "telework work from home" in indexing._normalize_query_aliases("What is the WFH accommodation process?").lower()
+
+    # Deterministic embeddings so search_index exercises full RRF + tier weighting without network
+    vecs = np.zeros((len(chunks), indexing.EMBED_DIM), dtype=np.float32)
+    vecs[:, 0] = 1.0
+    monkeypatch.setattr(indexing, "embed_texts", _make_embed_fn(vecs))
+    index = indexing.build_index(chunks)
+    q_vec = np.zeros((1, indexing.EMBED_DIM), dtype=np.float32)
+    q_vec[:, 0] = 1.0
+    monkeypatch.setattr(indexing, "embed_texts", lambda queries: np.repeat(q_vec, len(queries), axis=0))
+
+    accom_results = indexing.search_index(index, chunks, "What is the WFH workplace accommodation process and medical documentation?", top_k=5)
+    accom_paths = {r["path"] for r in accom_results}
+    assert accom_paths & {
+        "app/data/03_resources/BC_Workplace_Accommodation_Information.md",
+        "app/data/03_resources/BC_Managers_Guide_Reasonable_Accommodation.md",
+    }
+
+    telework_results = indexing.search_index(index, chunks, "How do I submit a digital WFH telework agreement?", top_k=5)
+    telework_paths = {r["path"] for r in telework_results}
+    assert telework_paths & {
+        "app/data/03_resources/BC_Flexible_Work_Get_Started.md",
+        "app/data/03_resources/BC_Telework_Agreement_Submission_Guide.md",
+    }
+
+    import services.llm as llm_service
+
+    public_docs_dir = Path(__file__).resolve().parent.parent / "public" / "docs"
+    accom_doc = public_docs_dir / "BC_Workplace_Accommodation_Information.md"
+    telework_doc = public_docs_dir / "BC_Telework_Agreement_Submission_Guide.md"
+    assert accom_doc.exists() and telework_doc.exists()
+    monkeypatch.setattr(llm_service, "PUBLIC_DOCS_DIR", public_docs_dir)
+    monkeypatch.setattr(
+        llm_service,
+        "_source_path_map",
+        {
+            "BC Workplace Accommodation Information": accom_doc,
+            "BC Telework Agreement Submission Guide": telework_doc,
+        },
+    )
+    links = build_reference_links([
+        {"source": "BC Workplace Accommodation Information", "text": "accommodation"},
+        {"source": "BC Telework Agreement Submission Guide", "text": "telework"},
+    ])
+    joined_links = "\n".join(links)
+    assert "/public/docs/BC_Workplace_Accommodation_Information.md" in joined_links
+    assert "/public/docs/BC_Telework_Agreement_Submission_Guide.md" in joined_links
+
+
+
