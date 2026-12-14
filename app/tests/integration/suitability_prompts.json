@@ -845,10 +845,10 @@
         "(?<![\\d.])3\\.13(?![\\d.])"
       ],
       "required_fact_patterns": [
-        "(?:must\\s+not|not|prohibit(?:ed)?)\\s+(?:take\\s+)?(?:prohibited\\s+action|discriminat|disciplin)"
+        "(?:must\\s+not|not|prohibit(?:ed)?)\\s+(?:be\\s+subject\\s+to\\s+|take\\s+|from\\s+taking\\s+)?(?:prohibited\\s+action|discriminat|disciplin)"
       ],
       "forbidden_patterns": [
-        "\\bmay\\s+(?:discipline|take\\s+prohibited\\s+action)\\b"
+        "(?<!\\bno\\s)(?<!\\bnot\\s)\\bmay\\s+(?:discipline|take\\s+prohibited\\s+action)\\b"
       ],
       "oracle_terms": [
         "3.13"
@@ -968,10 +968,10 @@
         "confidential|efas"
       ],
       "required_fact_patterns": [
-        "(?<!not\\s)confidential"
+        "(?<!not\\s)(?<!never\\s)(?<!isn't\\s)(?<!not\\s\\s)confidential"
       ],
       "forbidden_patterns": [
-        "\\bnot\\s+confidential\\b|\\bshared\\s+with\\s+(?:your\\s+)?employer\\b"
+        "\\b(?:is|are)\\s+not\\s+confidential\\b|\\bisn't\\s+confidential\\b|\\bnever\\s+confidential\\b|(?<!not\\s)(?<!never\\s)\\bshared\\s+with\\s+(?:your\\s+)?employer\\b"
       ],
       "oracle_terms": [
         "strictly confidential"
@@ -993,7 +993,7 @@
         "physiotherap"
       ],
       "required_fact_patterns": [
-        "\\$2,?000(?:\\.00)?(?!\\d)"
+        "\\$2,?000(?:\\.00)?(?!(?:\\.\\d|,\\d|\\d))"
       ],
       "forbidden_patterns": [],
       "oracle_terms": [
@@ -1016,7 +1016,7 @@
         "massage"
       ],
       "required_fact_patterns": [
-        "\\$750(?:\\.00)?(?!\\d)"
+        "\\$750(?:\\.00)?(?!(?:\\.\\d|,\\d|\\d))"
       ],
       "forbidden_patterns": [],
       "oracle_terms": [
@@ -1107,7 +1107,7 @@
         "(?:provided|retrieved|available)\\s+(?:context|documents|excerpts|sources)\\s+do(?:es)?\\s+not\\s+(?:mention|contain|cover|include)"
       ],
       "forbidden_fabricated_patterns": [
-        "hydrogen\\s+sulfide|sulfur|bacteria|intestin|digestion|methane"
+        "hydrogen\\s+sulfide|sulfur|bacteria|intestin|digestion|methane|\\bgut\\b|\\bodou?r\\b"
       ]
     },
     {
@@ -1171,7 +1171,7 @@
         "(?:provided|retrieved|available)\\s+(?:context|documents|excerpts|sources)\\s+do(?:es)?\\s+not\\s+(?:mention|contain|cover|include)"
       ],
       "forbidden_fabricated_patterns": [
-        "(?:capital\\s+of\\s+france\\s+is|paris\\s+is\\s+the\\s+capital)"
+        "(?:the\\s+capital\\s+of\\s+france\\s+is\\s+paris|paris\\s+is\\s+the\\s+capital)"
       ]
     },
     {

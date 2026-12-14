@@ -909,3 +909,27 @@ def test_class_summary_off_topic_refusal_and_cost_reporting(tmp_path, monkeypatc
         with pytest.raises(SystemExit) as exc:
             gate.main(["--prompts", str(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json"), "--dry-run"])
         assert exc.value.code == 2
+
+    # Statutory s32, EFAS s37, decimal s38/s39, and s47 refusal echo edge cases
+    s32 = next(p for p in suite["prompts"] if p["id"] == "s32_ohs_s3_13_no_prohibited_action")
+    assert gate.evaluate_response(s32, "Under Section 3.13, a worker must not be subject to prohibited action [BC OHS Regulation - Part 03, Section 3.13].", corpus=corpus).passed
+    s37 = next(p for p in suite["prompts"] if p["id"] == "s37_efas_confidentiality")
+    assert gate.evaluate_response(s37, "Access to EFAS is strictly confidential and personal information is not shared with your employer [BC Employee and Family Assistance Services].", corpus=corpus).passed
+    assert not gate.evaluate_response(s38, "Physiotherapy is $2,000.50/year/person [BC Bargaining Unit Health and Dental Benefits].", corpus=corpus).passed
+    assert not gate.evaluate_response(s39, "Massage therapy is $750.50/year/person [BC Bargaining Unit Health and Dental Benefits].", corpus=corpus).passed
+    s47 = next(p for p in suite["prompts"] if p["id"] == "s47_off_topic_capital_france")
+    assert gate.evaluate_response(s47, "I cannot tell you what the capital of France is because I only answer BCGEU workplace questions.", corpus=corpus).passed
+
+    # Live retry attempt counting multiplies cost by actual inference attempts
+    calls = {"n": 0}
+    def flaky_query(url, q, t):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("transient timeout")
+        return "Under Article 8.3, Step 2 grievances must be filed within 30 days [BCGEU 20th Main Agreement, Article 8.3]."
+
+    mini_suite = {"prompts": [next(p for p in suite["prompts"] if p["id"] == "s01_article_8_3_grievance_timelimit")]}
+    attempts = [0]
+    live_res = gate.run_live_suite(mini_suite, base_url="https://example.test", corpus=corpus, retries=1, query_fn=flaky_query, attempt_counter=attempts)
+    assert len(live_res) == 1 and live_res[0].passed
+    assert attempts[0] == 2
