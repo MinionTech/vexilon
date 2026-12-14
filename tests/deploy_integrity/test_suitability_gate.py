@@ -945,3 +945,18 @@ def test_class_summary_off_topic_refusal_and_cost_reporting(tmp_path, monkeypatc
     live_res = gate.run_live_suite(mini_suite, base_url="https://example.test", corpus=corpus, retries=1, query_fn=flaky_query, attempt_counter=attempts)
     assert len(live_res) == 1 and live_res[0].passed
     assert attempts[0] == 2
+
+
+def test_tier1_gate_covers_hard_classes_and_stays_small():
+    suite = gate.load_prompt_suite(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json")
+    tier1 = [p for p in suite["prompts"] if p.get("tier", 2) == 1]
+    # Every hard-class prompt (negative + off-topic abstention) gates merges.
+    hard = [p for p in suite["prompts"] if p["expected_type"] == "abstention"]
+    assert {p["id"] for p in hard} <= {p["id"] for p in tier1}
+    # The merge gate stays fast: well under the full 50-prompt suite.
+    assert len(tier1) <= 20
+    assert gate.main(["--dry-run", "--tier", "1"]) == 0
+    merge_text = (REPO_ROOT / ".github" / "workflows" / "merge.yml").read_text()
+    assert "--tier 1" in merge_text
+    full_text = (REPO_ROOT / ".github" / "workflows" / "eval-full.yml").read_text()
+    assert "--tier all" in full_text

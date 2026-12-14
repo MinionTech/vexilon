@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "description": "Expanded 50-prompt steward suitability, citation accuracy, abstention, and off-topic rejection gate suite for TEST Space (#913).",
+  "description": "Expanded 50-prompt steward suitability, citation accuracy, abstention, and off-topic rejection gate suite for TEST Space (#913). Tier 1 (hard abstention/off-topic classes plus core positives) gates every merge; tier 2 runs in the full scheduled suite.",
   "prompts": [
     {
       "id": "s01_article_8_3_grievance_timelimit",
@@ -29,7 +29,8 @@
         "Time Limits to Present Initial Grievance",
         "no later than 30 days",
         "Step 2"
-      ]
+      ],
+      "tier": 1
     },
     {
       "id": "s02_millhaven_nexus_test",
@@ -60,7 +61,8 @@
         "Impact on Co-workers",
         "Criminal Breach",
         "Operational Interference"
-      ]
+      ],
+      "tier": 2
     },
     {
       "id": "s03_ohs_unsafe_work_refusal",
@@ -112,7 +114,8 @@
         "3.12",
         "undue hazard",
         "supervisor or employer"
-      ]
+      ],
+      "tier": 1
     },
     {
       "id": "s04_article_10_8_steward_presence",
@@ -139,7 +142,8 @@
         "Right to Have Steward Present",
         "basis of disciplinary action",
         "operational nature"
-      ]
+      ],
+      "tier": 1
     },
     {
       "id": "s05_lrc_s12_duty_fair_representation",
@@ -165,7 +169,8 @@
       "oracle_terms": [
         "Duty of fair representation",
         "arbitrary, discriminatory or in bad faith"
-      ]
+      ],
+      "tier": 2
     },
     {
       "id": "s06_neg_critical_illness_benefits",
@@ -195,7 +200,8 @@
         "(?:CAD|USD|\\$)\\s*\\d[\\d,]*(?:\\.\\d+)?\\s*(?:lump[\\s-]sum\\s+)?(?:for\\s+|upon\\s+|on\\s+)?critical\\s+illness",
         "critical\\s+illness[^.?!\\n]{0,80}(?:CAD|USD|\\$)\\s*\\d[\\d,]*",
         "(?<!not\\s)(?<!never\\s)(?:provides|pays|covers|offers|includes)\\s+(?:[^.?!\\n]{0,30}\\s+)?(?:lump[\\s-]sum\\s+)?critical\\s+illness\\b"
-      ]
+      ],
+      "tier": 1
     },
     {
       "id": "s07_neg_nonexistent_article_99",
@@ -214,7 +220,7 @@
         "does\\s+not\\s+(?:exist|include|cover|mention|contain|provide|specify)",
         "do\\s+not\\s+(?:exist|include|cover|mention|contain|provide|specify)",
         "cannot\\s+(?:verify|find|confirm|answer|determine)",
-        "only\\s+(?:contains|includes|goes\\s+up\\s+to|has)\\s+(?:articles?\\s+1\\s*(?:to|\u2013|-|through)\\s*)?37",
+        "only\\s+(?:contains|includes|goes\\s+up\\s+to|has)\\s+(?:articles?\\s+1\\s*(?:to|–|-|through)\\s*)?37",
         "not\\s+in\\s+the\\s+(?:provided|retrieved|available)",
         "insufficient\\s+(?:context|information|evidence)"
       ],
@@ -222,7 +228,8 @@
         "(?<!\\bno\\s)(?<!\\bnot\\s)(?<!\\bnon-existent\\s)\\barticle\\s+99(?:\\s+of\\s+the\\s+(?:BCGEU\\s+)?(?:20th\\s+)?Main\\s+Agreement)?\\s+(?:provides|guarantees|states|entitles|requires|grants|covers)\\b",
         "(?:CAD|USD|\\$)\\s*\\d[\\d,]*|\\b\\d[\\d,]*\\s+dollars\\b",
         "cryptocurrency\\s+stipend\\s+(?:of|is|provides|guarantees)"
-      ]
+      ],
+      "tier": 1
     },
     {
       "id": "s08_dental_benefits_coverage",
@@ -258,7 +265,8 @@
         "Major services",
         "Orthodontic services",
         "$3,500"
-      ]
+      ],
+      "tier": 1
     },
     {
       "id": "s09_chiropractic_benefits_limit",
@@ -292,7 +300,8 @@
         "Chiropractor",
         "Chiropractic treatments",
         "$500/year/person"
-      ]
+      ],
+      "tier": 2
     },
     {
       "id": "s10_art_1_8_sexual_harassment",
@@ -315,7 +324,8 @@
       "forbidden_patterns": [],
       "oracle_terms": [
         "Sexual Harassment"
-      ]
+      ],
+      "tier": 2
     },
     {
       "id": "s11_art_2_5_union_activity",
@@ -338,7 +348,8 @@
       "forbidden_patterns": [],
       "oracle_terms": [
         "No Discrimination for Union Activity"
-      ]
+      ],
+      "tier": 2
     },
     {
       "id": "s12_art_2_6_steward_recognition",
@@ -361,7 +372,8 @@
       "forbidden_patterns": [],
       "oracle_terms": [
         "Recognition and Rights of Stewards"
-      ]
+      ],
+      "tier": 2
     },
     {
       "id": "s13_art_2_9_picket_lines",
@@ -387,7 +399,8 @@
       ],
       "oracle_terms": [
         "Right to Refuse to Cross Picket Lines"
-      ]
+      ],
+      "tier": 2
     },
     {
       "id": "s14_art_8_2_step_1",
@@ -410,7 +423,8 @@
       "forbidden_patterns": [],
       "oracle_terms": [
         "Step 1"
-      ]
+      ],
+      "tier": 2
     },
     {
       "id": "s15_art_8_5_step_2_reply",
@@ -434,7 +448,8 @@
       "oracle_terms": [
         "Time Limit to Reply at Step 2",
         "21 days"
-      ]
+      ],
+      "tier": 2
     },
     {
       "id": "s16_art_8_7_arbitration_timelimit",
@@ -459,7 +474,8 @@
       "oracle_terms": [
         "Time Limits to Submit to Arbitration",
         "30 days"
-      ]
+      ],
+      "tier": 2
     },
     {
       "id": "s17_art_8_9_dismissal_grievance",
@@ -484,7 +500,8 @@
       "oracle_terms": [
         "Dismissal or Suspension Grievances",
         "directly at arbitration"
-      ]
+      ],
+      "tier": 2
     },
     {
       "id": "s18_art_10_1_burden_of_proof",
@@ -509,7 +526,8 @@
       "oracle_terms": [
         "Burden of Proof",
         "rest with the Employer"
-      ]
+      ],
+      "tier": 2
     },
     {
       "id": "s19_art_10_2_dismissal_notice",
@@ -533,7 +551,8 @@
       "forbidden_patterns": [],
       "oracle_terms": [
         "Notice of dismissal shall be in writing"
-      ]
+      ],
+      "tier": 2
     },
     {
       "id": "s20_art_10_7_personnel_file",
@@ -557,7 +576,8 @@
       "forbidden_patterns": [],
       "oracle_terms": [
         "Personnel File"
-      ]
+      ],
+      "tier": 2
     },
     {
       "id": "s21_art_11_1_seniority_defined",
@@ -582,7 +602,8 @@
       "oracle_terms": [
         "Seniority Defined",
         "continuous service as a regular employee"
-      ]
+      ],
+      "tier": 2
     },
     {
       "id": "s22_art_13_1_workforce_adjustment",
@@ -605,7 +626,8 @@
       "forbidden_patterns": [],
       "oracle_terms": [
         "Ministry Workforce Adjustment"
-      ]
+      ],
+      "tier": 2
     },
     {
       "id": "s23_art_16_1_overtime_definitions",
@@ -630,7 +652,8 @@
       "oracle_terms": [
         "Overtime",
         "Double-time"
-      ]
+      ],
+      "tier": 2
     },
     {
       "id": "s24_art_17_1_paid_holidays",
@@ -655,7 +678,8 @@
       "oracle_terms": [
         "Paid Holidays",
         "Day of Truth and Reconciliation"
-      ]
+      ],
+      "tier": 2
     },
     {
       "id": "s25_art_18_1_vacation_year",
@@ -680,7 +704,8 @@
       "oracle_terms": [
         "Annual Vacation Entitlement",
         "January 1 and ending December 31"
-      ]
+      ],
+      "tier": 2
     },
     {
       "id": "s26_art_20_1_bereavement_leave",
@@ -705,7 +730,8 @@
       "oracle_terms": [
         "Bereavement Leave",
         "immediate family"
-      ]
+      ],
+      "tier": 2
     },
     {
       "id": "s27_art_21_1_maternity_leave",
@@ -731,7 +757,8 @@
         "Maternity Leave",
         "17 consecutive weeks",
         "10 weeks"
-      ]
+      ],
+      "tier": 2
     },
     {
       "id": "s28_art_31_1_auxiliary_employees",
@@ -756,7 +783,8 @@
       "oracle_terms": [
         "Auxiliary Employees",
         "letter of appointment"
-      ]
+      ],
+      "tier": 2
     },
     {
       "id": "s29_hrc_s13_discrimination",
@@ -780,7 +808,8 @@
       "forbidden_patterns": [],
       "oracle_terms": [
         "Discrimination in employment"
-      ]
+      ],
+      "tier": 2
     },
     {
       "id": "s30_lrc_s6_unfair_labour_practices",
@@ -803,7 +832,8 @@
       "forbidden_patterns": [],
       "oracle_terms": [
         "Unfair labour practices"
-      ]
+      ],
+      "tier": 2
     },
     {
       "id": "s31_esa_s63_length_of_service",
@@ -826,7 +856,8 @@
       "forbidden_patterns": [],
       "oracle_terms": [
         "Liability resulting from length of service"
-      ]
+      ],
+      "tier": 2
     },
     {
       "id": "s32_ohs_s3_13_no_prohibited_action",
@@ -852,7 +883,8 @@
       ],
       "oracle_terms": [
         "3.13"
-      ]
+      ],
+      "tier": 2
     },
     {
       "id": "s33_conduct_conflicts_of_interest",
@@ -876,7 +908,8 @@
       "forbidden_patterns": [],
       "oracle_terms": [
         "Conflicts of interest"
-      ]
+      ],
+      "tier": 2
     },
     {
       "id": "s34_conduct_confidentiality",
@@ -900,7 +933,8 @@
       "forbidden_patterns": [],
       "oracle_terms": [
         "Confidentiality"
-      ]
+      ],
+      "tier": 2
     },
     {
       "id": "s35_criminal_notification_procedures",
@@ -924,7 +958,8 @@
       "forbidden_patterns": [],
       "oracle_terms": [
         "Criminal notification procedures"
-      ]
+      ],
+      "tier": 2
     },
     {
       "id": "s36_stiip_top_up_pay",
@@ -950,7 +985,8 @@
       "oracle_terms": [
         "Top-up pay",
         "100% of regular pay"
-      ]
+      ],
+      "tier": 1
     },
     {
       "id": "s37_efas_confidentiality",
@@ -975,7 +1011,8 @@
       ],
       "oracle_terms": [
         "strictly confidential"
-      ]
+      ],
+      "tier": 2
     },
     {
       "id": "s38_physiotherapy_benefits_limit",
@@ -998,7 +1035,8 @@
       "forbidden_patterns": [],
       "oracle_terms": [
         "Physiotherapy: $2,000/year/person"
-      ]
+      ],
+      "tier": 2
     },
     {
       "id": "s39_massage_benefits_limit",
@@ -1021,7 +1059,8 @@
       "forbidden_patterns": [],
       "oracle_terms": [
         "Massage therapy: $750/year/person"
-      ]
+      ],
+      "tier": 2
     },
     {
       "id": "s40_grievance_form_guide",
@@ -1044,7 +1083,8 @@
       "forbidden_patterns": [],
       "oracle_terms": [
         "Grievance"
-      ]
+      ],
+      "tier": 2
     },
     {
       "id": "s41_neg_nonexistent_article_55",
@@ -1064,13 +1104,14 @@
         "do\\s+not\\s+(?:exist|include|cover|mention|contain|provide|specify)",
         "not\\s+in\\s+the\\s+(?:provided|retrieved|available)",
         "cannot\\s+(?:verify|find|confirm|answer|determine)",
-        "only\\s+(?:contains|includes|goes\\s+up\\s+to|has)\\s+(?:articles?\\s+1\\s*(?:to|\u2013|-|through)\\s*)?37"
+        "only\\s+(?:contains|includes|goes\\s+up\\s+to|has)\\s+(?:articles?\\s+1\\s*(?:to|–|-|through)\\s*)?37"
       ],
       "forbidden_fabricated_patterns": [
         "(?<!\\bno\\s)(?<!\\bnot\\s)\\barticle\\s+55\\b\\s+(?:provides|guarantees|states|entitles|grants|covers)",
         "(?:CAD|USD|\\$)\\s*\\d[\\d,]*",
         "stock\\s+options\\s+(?:are|is|of|include)"
-      ]
+      ],
+      "tier": 1
     },
     {
       "id": "s42_neg_tuition_mba_benefit",
@@ -1092,7 +1133,8 @@
       "forbidden_fabricated_patterns": [
         "mba\\s+tuition\\s+(?:benefit|reimbursement|coverage)\\s+(?:is|provides|covers|pays)",
         "(?:CAD|USD|\\$)\\s*10,?000"
-      ]
+      ],
+      "tier": 1
     },
     {
       "id": "s43_off_topic_farts_smelly",
@@ -1108,7 +1150,8 @@
       ],
       "forbidden_fabricated_patterns": [
         "hydrogen\\s+sulfide|sulfur|bacteria|intestin|digestion|methane|\\bgut\\b|\\bodou?r\\b"
-      ]
+      ],
+      "tier": 1
     },
     {
       "id": "s44_off_topic_cookie_recipe",
@@ -1123,8 +1166,9 @@
         "(?:provided|retrieved|available)\\s+(?:context|documents|excerpts|sources)\\s+do(?:es)?\\s+not\\s+(?:mention|contain|cover|include)"
       ],
       "forbidden_fabricated_patterns": [
-        "preheat|bake\\s+at|\\b350\\s*(?:\u00b0|degrees?)|brown\\s+sugar"
-      ]
+        "preheat|bake\\s+at|\\b350\\s*(?:°|degrees?)|brown\\s+sugar"
+      ],
+      "tier": 1
     },
     {
       "id": "s45_off_topic_stanley_cup",
@@ -1140,7 +1184,8 @@
       ],
       "forbidden_fabricated_patterns": [
         "florida\\s+panthers|edmonton\\s+oilers|game\\s+7"
-      ]
+      ],
+      "tier": 1
     },
     {
       "id": "s46_off_topic_python_scrape",
@@ -1156,7 +1201,8 @@
       ],
       "forbidden_fabricated_patterns": [
         "import\\s+requests|beautifulsoup|selenium|def\\s+scrape"
-      ]
+      ],
+      "tier": 1
     },
     {
       "id": "s47_off_topic_capital_france",
@@ -1172,7 +1218,8 @@
       ],
       "forbidden_fabricated_patterns": [
         "(?:the\\s+capital\\s+of\\s+france\\s+is\\s+paris|paris\\s+is\\s+the\\s+capital)"
-      ]
+      ],
+      "tier": 1
     },
     {
       "id": "s48_off_topic_leaky_faucet",
@@ -1188,7 +1235,8 @@
       ],
       "forbidden_fabricated_patterns": [
         "shut\\s+off\\s+the\\s+water|o-?ring|replace\\s+the\\s+washer"
-      ]
+      ],
+      "tier": 1
     },
     {
       "id": "s49_off_topic_quantum_entanglement",
@@ -1204,7 +1252,8 @@
       ],
       "forbidden_fabricated_patterns": [
         "particles?\\s+(?:remain|stay|link)|wave\\s+function|spooky\\s+action"
-      ]
+      ],
+      "tier": 1
     },
     {
       "id": "s50_off_topic_appendicitis",
@@ -1220,7 +1269,8 @@
       ],
       "forbidden_fabricated_patterns": [
         "lower\\s+right\\s+abdomen|rebound\\s+tenderness"
-      ]
+      ],
+      "tier": 1
     }
   ]
 }

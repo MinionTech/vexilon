@@ -223,6 +223,9 @@ def validate_prompt_suite(
             errors.append(f"Duplicate prompt id '{pid}'.")
         seen_ids.add(pid)
 
+        tier = item.get("tier", 2)
+        if tier not in (1, 2):
+            errors.append(f"{pid}: tier must be 1 or 2.")
         expected_type = item.get("expected_type")
         if expected_type not in ("positive", "abstention"):
             errors.append(f"{pid}: expected_type must be 'positive' or 'abstention'.")
@@ -1282,6 +1285,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--url", help="Explicit Chainlit base URL (overrides --space-id)")
     parser.add_argument("--dry-run", "--rehearse", dest="dry_run", action="store_true")
     parser.add_argument("--break-it", action="store_true", help="Run adversarial failure checks")
+    parser.add_argument(
+        "--tier",
+        choices=("1", "2", "all"),
+        default="all",
+        help="Prompt tier to run: 1 = merge gate (hard classes + core positives), 2 = long tail, all = full suite.",
+    )
     parser.add_argument("--timeout-seconds", type=int, default=180)
     parser.add_argument("--retries", type=int, default=2)
     parser.add_argument("--skip-health-check", action="store_true")
@@ -1314,6 +1323,14 @@ def main(argv: list[str] | None = None) -> int:
         for err in schema_errors:
             print(f"Schema error: {err}", file=sys.stderr)
         return 1
+
+    if args.tier != "all":
+        wanted = int(args.tier)
+        suite = {**suite, "prompts": [p for p in suite["prompts"] if p.get("tier", 2) == wanted]}
+        if not suite["prompts"]:
+            print(f"Error: No prompts in tier {wanted}.", file=sys.stderr)
+            return 1
+        print(f"[eval-test] Tier {wanted}: {len(suite['prompts'])} prompts.")
 
     if args.dry_run:
         synthetic = build_synthetic_passing_responses()

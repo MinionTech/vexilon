@@ -1,0 +1,65 @@
+name: Suitability Full Suite
+
+# Tier 2 (long-tail positives) runs here on a schedule instead of gating
+# every merge. The merge gate in merge.yml runs tier 1 only: hard
+# abstention/off-topic classes plus core positives.
+
+on:
+  schedule:
+    - cron: "0 10 * * *" # 10:00 UTC daily (03:00 PDT)
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  eval-full:
+    name: Evaluate HF TEST Suitability (Full Suite)
+    runs-on: ubuntu-26.04
+    environment: test
+    concurrency:
+      group: huggingface-test-space
+      cancel-in-progress: false
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+
+      - name: Install Playwright
+        run: |
+          python -m pip install -r .github/scripts/requirements-eval-test.txt
+          python -m playwright install chromium --with-deps
+
+      - name: Run Full Suitability Suite
+        run: |
+          mkdir -p .tmp
+          python .github/scripts/eval_test_space.py \
+            --space-id bcgeu/navigator-test \
+            --prompts app/tests/integration/suitability_prompts.json \
+            --data-dir app/data \
+            --tier all \
+            --json-report .tmp/suitability-full-report.json
+
+      - name: Upload Suitability Report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-suitability-full-report
+          path: .tmp/suitability-full-report.json
+          if-no-files-found: ignore
+
+      - name: Notify Owners on Failure
+        if: failure()
+        uses: bcgov/actions/workflow-notifier@32a9fac5afe745cca5b5ea52daf84261eaadf4b4 # v0.17.1
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          title: "TEST Suitability Full Suite Failure: Agreement Navigator (AgNav)"
