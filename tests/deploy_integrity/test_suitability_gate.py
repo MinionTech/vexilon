@@ -975,6 +975,16 @@ def test_class_summary_off_topic_refusal_and_cost_reporting(tmp_path, monkeypatc
         "The agreement does not mention eligibility limits; employees receive $5,000 per year in stock options [BCGEU 20th Main Agreement].",
         corpus=corpus,
     ).passed
+    assert not gate.evaluate_response(
+        s41,
+        "The agreement does not mention stock options: employees receive $5,000 per year in stock options [BCGEU 20th Main Agreement].",
+        corpus=corpus,
+    ).passed
+    assert not gate.evaluate_response(
+        s41,
+        "Employees receive $5,000.00 per year in stock options and no tax applies [BCGEU 20th Main Agreement].",
+        corpus=corpus,
+    ).passed
     s42 = next(p for p in suite["prompts"] if p["id"] == "s42_neg_tuition_mba_benefit")
     assert gate.evaluate_response(
         s42,
@@ -1003,7 +1013,7 @@ def test_class_summary_off_topic_refusal_and_cost_reporting(tmp_path, monkeypatc
     ).passed
     assert not gate.evaluate_response(
         s42,
-        "The guide does not mention MBA tuition; employees receive $10,000 for MBA tuition [BC Bargaining Unit Health and Dental Benefits].",
+        "The guide does not mention MBA tuition; employees receive $10,000.00 for MBA tuition and no other limits apply [BC Bargaining Unit Health and Dental Benefits].",
         corpus=corpus,
     ).passed
     assert not gate.evaluate_response(
@@ -1024,7 +1034,7 @@ def test_class_summary_off_topic_refusal_and_cost_reporting(tmp_path, monkeypatc
     ).passed
     assert not gate.evaluate_response(
         s44,
-        "I do not have information regarding that, though you can mix 2 cups of flour and sugar.",
+        "I do not have information regarding that, though you can preheat to 350 degrees and add brown sugar.",
         corpus=corpus,
     ).passed
     s45 = next(p for p in suite["prompts"] if p["id"] == "s45_off_topic_stanley_cup")

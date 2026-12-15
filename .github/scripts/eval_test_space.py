@@ -608,7 +608,7 @@ def evaluate_response(
             clauses = [
                 c.strip()
                 for c in re.split(
-                    r"[.;?!\n]+|,\s*(?:and|though|although|however|but|yet)\b",
+                    r"[;?!\n]+|(?<!\d)\.(?!\d)|:\s+|,\s*(?:and|though|although|however|but|yet)\b|\s+\band\b\s+",
                     answer_body,
                     flags=re.IGNORECASE,
                 )
@@ -619,8 +619,10 @@ def evaluate_response(
                 re.IGNORECASE,
             )
             for pat in prompt_spec.get("forbidden_fabricated_patterns", []):
+                pat_re = re.compile(pat, re.IGNORECASE)
                 if any(
-                    re.search(pat, clause, re.IGNORECASE) and not neg_re.search(clause)
+                    (m := pat_re.search(clause)) is not None
+                    and not neg_re.search(clause[max(0, m.start() - 60) : m.end()])
                     for clause in clauses
                 ):
                     failures.append(f"fabricated_claim: matched forbidden pattern '{pat}'")
