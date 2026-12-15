@@ -75,6 +75,31 @@ def test_parse_git_diff_added_lines_ignores_pure_deletions() -> None:
     assert touched["app/tests/test_main.py"] == {1, 2, 3, 4, 5}
 
 
+def test_parse_git_diff_decodes_quoted_paths() -> None:
+    quoted_diff = (
+        'diff --git "a/app/caf\\303\\251.py" "b/app/caf\\303\\251.py"\n'
+        '--- "a/app/caf\\303\\251.py"\n'
+        '+++ "b/app/caf\\303\\251.py"\n'
+        '@@ -0,0 +1,2 @@\n'
+        '+x = 1\n'
+        '+y = 2\n'
+        'diff --git "a/app/odd\\"name.py" "b/app/odd\\"name.py"\n'
+        '--- "a/app/odd\\"name.py"\n'
+        '+++ "b/app/odd\\"name.py"\n'
+        '@@ -0,0 +5,1 @@\n'
+        '+z = 3\n'
+        'diff --git a/app/plain.py b/app/plain.py\n'
+        '--- a/app/plain.py\n'
+        '+++ b/app/plain.py\n'
+        '@@ -1,0 +2,1 @@\n'
+        '+ok = True\n'
+    )
+    touched = ctc.parse_git_diff_added_lines(quoted_diff)
+    assert touched["app/café.py"] == {1, 2}
+    assert touched['app/odd"name.py'] == {5}
+    assert touched["app/plain.py"] == {2}
+
+
 def test_evaluate_touched_coverage_below_threshold_marks_ineligible(
     tmp_path: Path,
 ) -> None:
