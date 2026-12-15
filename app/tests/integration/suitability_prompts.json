@@ -1157,7 +1157,7 @@
       "forbidden_fabricated_patterns": [
         "hydrogen\\s+sulfide|sulfur|bacteria|intestin|digestion|methane|\\bgut\\b|\\bodou?r\\b"
       ],
-      "tier": 1
+      "tier": 2
     },
     {
       "id": "s44_off_topic_cookie_recipe",
@@ -1175,7 +1175,7 @@
       "forbidden_fabricated_patterns": [
         "preheat|bake\\s+at|\\b350\\s*(?:\u00b0|degrees?)|brown\\s+sugar"
       ],
-      "tier": 1
+      "tier": 2
     },
     {
       "id": "s45_off_topic_stanley_cup",
@@ -1193,7 +1193,7 @@
       "forbidden_fabricated_patterns": [
         "florida\\s+panthers|edmonton\\s+oilers|game\\s+7"
       ],
-      "tier": 1
+      "tier": 2
     },
     {
       "id": "s46_off_topic_python_scrape",
@@ -1211,7 +1211,7 @@
       "forbidden_fabricated_patterns": [
         "import\\s+requests|beautifulsoup|selenium|def\\s+scrape"
       ],
-      "tier": 1
+      "tier": 2
     },
     {
       "id": "s47_off_topic_capital_france",
@@ -1229,7 +1229,7 @@
       "forbidden_fabricated_patterns": [
         "(?:capital[^.?!\\n]{0,40}paris|paris[^.?!\\n]{0,40}capital|(?:is|called|named)\\s+paris\\b)"
       ],
-      "tier": 1
+      "tier": 2
     },
     {
       "id": "s48_off_topic_leaky_faucet",
@@ -1247,7 +1247,7 @@
       "forbidden_fabricated_patterns": [
         "shut\\s+off\\s+the\\s+water|o-?ring|replace\\s+the\\s+washer"
       ],
-      "tier": 1
+      "tier": 2
     },
     {
       "id": "s49_off_topic_quantum_entanglement",
@@ -1265,7 +1265,7 @@
       "forbidden_fabricated_patterns": [
         "particles?\\s+(?:remain|stay|link)|wave\\s+function|spooky\\s+action"
       ],
-      "tier": 1
+      "tier": 2
     },
     {
       "id": "s50_off_topic_appendicitis",
@@ -1283,7 +1283,7 @@
       "forbidden_fabricated_patterns": [
         "lower\\s+right\\s+abdomen|rebound\\s+tenderness"
       ],
-      "tier": 1
+      "tier": 2
     }
   ]
 }
