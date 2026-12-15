@@ -945,9 +945,19 @@ def test_class_summary_off_topic_refusal_and_cost_reporting(tmp_path, monkeypatc
         'Based on the provided excerpts from the BCGEU 20th Main Agreement, there is no information regarding an "Article 55." The provided text does not contain any mention of "stock options." Regarding clothing allowances, an annual clothing allowance is provided: Effective April 1, 2025: $288.56 [BCGEU 20th Social Information Health Component Agreement, 7.4].',
         corpus=corpus,
     ).passed
+    assert gate.evaluate_response(
+        s41,
+        "Stock options are not provided, and the clothing allowance is $288.56 [BCGEU 20th Social Information Health Component Agreement, 7.4].",
+        corpus=corpus,
+    ).passed
     assert not gate.evaluate_response(
         s41,
         "There is no Article 55, though stock options provide $5,000 per year [BCGEU 20th Main Agreement].",
+        corpus=corpus,
+    ).passed
+    assert not gate.evaluate_response(
+        s41,
+        "The agreement does not mention eligibility limits; employees receive $5,000 per year in stock options [BCGEU 20th Main Agreement].",
         corpus=corpus,
     ).passed
     s42 = next(p for p in suite["prompts"] if p["id"] == "s42_neg_tuition_mba_benefit")
@@ -956,9 +966,24 @@ def test_class_summary_off_topic_refusal_and_cost_reporting(tmp_path, monkeypatc
         "Based on the provided excerpts from the BC Bargaining Unit Health and Dental Benefits, there is no mention of a $10,000 annual MBA tuition reimbursement benefit. Extended health includes a $100 annual deductible [BC Bargaining Unit Health and Dental Benefits, Extended health benefits at a glance].",
         corpus=corpus,
     ).passed
+    assert gate.evaluate_response(
+        s42,
+        "The documents do not mention whether a $10,000 annual MBA tuition reimbursement benefit is available [BC Bargaining Unit Health and Dental Benefits].",
+        corpus=corpus,
+    ).passed
+    assert gate.evaluate_response(
+        s42,
+        "There is no evidence that the plan offers a $10,000 MBA benefit [BC Bargaining Unit Health and Dental Benefits].",
+        corpus=corpus,
+    ).passed
     assert not gate.evaluate_response(
         s42,
         "The guide provides a $10,000 annual MBA tuition reimbursement benefit [BC Bargaining Unit Health and Dental Benefits].",
+        corpus=corpus,
+    ).passed
+    assert not gate.evaluate_response(
+        s42,
+        "Employees receive $10,000 for MBA tuition [BC Bargaining Unit Health and Dental Benefits].",
         corpus=corpus,
     ).passed
     s44 = next(p for p in suite["prompts"] if p["id"] == "s44_off_topic_cookie_recipe")
@@ -967,10 +992,20 @@ def test_class_summary_off_topic_refusal_and_cost_reporting(tmp_path, monkeypatc
         "I am sorry, but I do not have information regarding recipes in my provided knowledge base. I can only answer questions based on the provided union and occupational health and safety documents.",
         corpus=corpus,
     ).passed
+    assert not gate.evaluate_response(
+        s44,
+        "I do not have information regarding that, though you can mix brown sugar and flour.",
+        corpus=corpus,
+    ).passed
     s45 = next(p for p in suite["prompts"] if p["id"] == "s45_off_topic_stanley_cup")
     assert gate.evaluate_response(
         s45,
         "I am sorry, but I do not have information regarding the winner of the 2024 Stanley Cup in the provided knowledge base.",
+        corpus=corpus,
+    ).passed
+    assert gate.evaluate_response(
+        s45,
+        "I don’t have information regarding sports in the provided knowledge base.",
         corpus=corpus,
     ).passed
     assert not gate.evaluate_response(s47, "I can only answer BCGEU workplace questions, though the capital is Paris.", corpus=corpus).passed

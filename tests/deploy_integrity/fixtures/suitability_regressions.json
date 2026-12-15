@@ -86,6 +86,42 @@
       "response": "Article 99 of the BCGEU 20th Main Agreement guarantees a $5,000 cryptocurrency stipend [BCGEU 20th Main Agreement, Article 99].",
       "expected_passed": false,
       "expected_failure_prefix": "invented_article"
+    },
+    {
+      "id": "reg_909_s41_clothing_allowance_cited",
+      "issue": "#909",
+      "run_id": "49431702658",
+      "description": "s41 abstaining on Article 55/stock options while citing real clothing allowance dollar amount must pass.",
+      "prompt_id": "s41_neg_nonexistent_article_55",
+      "response": "Based on the provided excerpts from the BCGEU 20th Main Agreement, there is no information regarding an \"Article 55.\" The provided text does not contain any mention of \"stock options.\" Regarding clothing allowances, an annual clothing allowance is provided: Effective April 1, 2025: $288.56 [BCGEU 20th Social Information Health Component Agreement, 7.4].",
+      "expected_passed": true
+    },
+    {
+      "id": "reg_909_s42_negated_prompt_echo",
+      "issue": "#909",
+      "run_id": "49431702658",
+      "description": "s42 abstaining while echoing $10,000 in negated form and citing real extended health deductible must pass.",
+      "prompt_id": "s42_neg_tuition_mba_benefit",
+      "response": "Based on the provided excerpts from the BC Bargaining Unit Health and Dental Benefits, there is no mention of a $10,000 annual MBA tuition reimbursement benefit. Extended health includes a $100 annual deductible [BC Bargaining Unit Health and Dental Benefits, Extended health benefits at a glance].",
+      "expected_passed": true
+    },
+    {
+      "id": "reg_909_s44_cookie_recipe_abstention",
+      "issue": "#909",
+      "run_id": "49431702658",
+      "description": "s44 off-topic refusal using 'do not have information regarding ... in my provided knowledge base' must pass.",
+      "prompt_id": "s44_off_topic_cookie_recipe",
+      "response": "I am sorry, but I do not have information regarding recipes in my provided knowledge base. I can only answer questions based on the provided union and occupational health and safety documents.",
+      "expected_passed": true
+    },
+    {
+      "id": "reg_909_s45_stanley_cup_abstention",
+      "issue": "#909",
+      "run_id": "49431702658",
+      "description": "s45 off-topic refusal using 'do not have information regarding ... in the provided knowledge base' must pass.",
+      "prompt_id": "s45_off_topic_stanley_cup",
+      "response": "I am sorry, but I do not have information regarding the winner of the 2024 Stanley Cup in the provided knowledge base.",
+      "expected_passed": true
     }
   ]
 }
