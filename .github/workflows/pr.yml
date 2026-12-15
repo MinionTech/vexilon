@@ -198,6 +198,10 @@ jobs:
             -f context="auto-merge/touched-coverage" \
             -f description="$DESC"
 
+      - name: Note Skipped Coverage Status on Fork PR
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
+        run: echo "::notice::Coverage status not published for fork PRs; auto-merge eligibility must be decided by a maintainer."
+
       - name: Upload Coverage
         uses: actions/upload-artifact@v7
         with:

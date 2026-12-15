@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import posixpath
 import re
 import subprocess
@@ -84,6 +85,8 @@ def parse_git_diff_added_lines(diff_text: str) -> dict[str, set[int]]:
         if in_header and raw_line.startswith("+++ /dev/null"):
             current_file = None
             continue
+        if in_header and raw_line.startswith('+++ "'):
+            raise ValueError(f"Unsupported quoted diff path: {raw_line}")
         if current_file is None:
             continue
         match = HUNK_RE.match(raw_line)
@@ -167,7 +170,7 @@ def evaluate_touched_coverage(
         eligible = not has_missing_file
     else:
         raw_pct = 100.0 * total_covered / total_touched
-        overall_pct = round(raw_pct, 2)
+        overall_pct = math.floor(raw_pct * 100) / 100
         eligible = (not has_missing_file) and (raw_pct >= threshold)
 
     return TouchedCoverageReport(

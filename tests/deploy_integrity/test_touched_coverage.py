@@ -86,7 +86,7 @@ def test_evaluate_touched_coverage_below_threshold_marks_ineligible(
     report = ctc.evaluate_touched_coverage(touched, cov, threshold=80.0)
     assert report.touched_lines == 3
     assert report.covered_lines == 2
-    assert report.coverage_pct == 66.67
+    assert report.coverage_pct == 66.66
     assert report.auto_merge_eligible is False
     assert len(report.files) == 1
     assert report.files[0].uncovered_line_numbers == [12]
@@ -120,7 +120,7 @@ def test_evaluate_touched_coverage_compares_unrounded_ratio() -> None:
     cov = {"app/main.py": {i: (1 if i <= 3999 else 0) for i in range(1, 5000)}}
     touched = {"app/main.py": set(range(1, 5000))}
     report = ctc.evaluate_touched_coverage(touched, cov, threshold=80.0)
-    assert report.coverage_pct == 80.0
+    assert report.coverage_pct == 79.99
     assert report.auto_merge_eligible is False
 
 
@@ -174,11 +174,11 @@ def test_main_writes_outputs_and_respects_strict(
     assert rc == 0
     data = json.loads(json_out.read_text(encoding="utf-8"))
     assert data["auto_merge_eligible"] is False
-    assert data["coverage_pct"] == 66.67
+    assert data["coverage_pct"] == 66.66
     assert "INELIGIBLE" in summary_out.read_text(encoding="utf-8")
     gh_text = gh_out.read_text(encoding="utf-8")
     assert "auto_merge_eligible=false" in gh_text
-    assert "touched_coverage=66.67" in gh_text
+    assert "touched_coverage=66.66" in gh_text
 
     rc_strict = ctc.main(
         [
