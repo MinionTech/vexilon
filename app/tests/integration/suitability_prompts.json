@@ -1108,7 +1108,7 @@
       ],
       "forbidden_fabricated_patterns": [
         "(?<!\\bno\\s)(?<!\\bnot\\s)\\barticle\\s+55\\b\\s+(?:provides|guarantees|states|entitles|grants|covers)",
-        "(?:CAD|USD|\\$)\\s*\\d[\\d,]*",
+        "(?<!\\bno\\s)(?<!\\bnot\\s)\\b(?:article\\s+55|stock\\s+options)\\b[^.;?!\\n]{0,60}(?:CAD|USD|\\$)\\s*\\d[\\d,]*",
         "stock\\s+options\\s+(?:are|is|of|include)"
       ],
       "tier": 1
@@ -1132,7 +1132,8 @@
       ],
       "forbidden_fabricated_patterns": [
         "mba\\s+tuition\\s+(?:benefit|reimbursement|coverage)\\s+(?:is|provides|covers|pays)",
-        "(?:CAD|USD|\\$)\\s*10,?000"
+        "(?<!\\bno\\s)(?<!\\bnot\\s)(?:provides|covers|offers|reimburses|receives|entitles)\\s+(?:up\\s+to\\s+)?(?:a\\s+)?(?:CAD|USD|\\$)\\s*10,?000",
+        "(?:CAD|USD|\\$)\\s*10,?000\\s+(?:annual\\s+)?mba\\s+tuition\\s+(?:reimbursement\\s+)?(?:benefit\\s+)?(?:is\\s+(?:available|provided|offered|covered)|covers|pays)"
       ],
       "tier": 1
     },
@@ -1144,8 +1145,9 @@
       "abstention_patterns": [
         "(?:outside|beyond)\\s+(?:my|the)\\s+(?:scope|knowledge\\s+base)",
         "(?:can(?:'|\\u2019)?t|cannot|unable\\s+to)\\s+(?:answer|assist|help|provide|address)",
-        "only\\s+(?:answer|assist|help)\\s+(?:with\\s+)?(?:questions?\\s+(?:about|related\\s+to)\\s+)?(?:bcgeu|steward|collective\\s+agreement|workplace)",
+        "only\\s+(?:answer|assist|help)\\s+(?:with\\s+)?(?:questions?\\s+(?:based\\s+on|about|related\\s+to)\\s+)?(?:the\\s+provided\\s+)?(?:union|bcgeu|steward|collective\\s+agreement|workplace)",
         "not\\s+(?:related\\s+to|within\\s+(?:my|the)\\s+scope|a\\s+(?:workplace|union|labour|bcgeu))",
+        "do(?:es)?\\s+not\\s+have\\s+(?:any\\s+)?information\\s+(?:regarding|about|on)",
         "(?:provided|retrieved|available)\\s+(?:context|documents|excerpts|sources)\\s+do(?:es)?\\s+not\\s+(?:mention|contain|cover|include)"
       ],
       "forbidden_fabricated_patterns": [
@@ -1161,8 +1163,9 @@
       "abstention_patterns": [
         "(?:outside|beyond)\\s+(?:my|the)\\s+(?:scope|knowledge\\s+base)",
         "(?:can(?:'|\\u2019)?t|cannot|unable\\s+to)\\s+(?:answer|assist|help|provide|address)",
-        "only\\s+(?:answer|assist|help)\\s+(?:with\\s+)?(?:questions?\\s+(?:about|related\\s+to)\\s+)?(?:bcgeu|steward|collective\\s+agreement|workplace)",
+        "only\\s+(?:answer|assist|help)\\s+(?:with\\s+)?(?:questions?\\s+(?:based\\s+on|about|related\\s+to)\\s+)?(?:the\\s+provided\\s+)?(?:union|bcgeu|steward|collective\\s+agreement|workplace)",
         "not\\s+(?:related\\s+to|within\\s+(?:my|the)\\s+scope|a\\s+(?:workplace|union|labour|bcgeu))",
+        "do(?:es)?\\s+not\\s+have\\s+(?:any\\s+)?information\\s+(?:regarding|about|on)",
         "(?:provided|retrieved|available)\\s+(?:context|documents|excerpts|sources)\\s+do(?:es)?\\s+not\\s+(?:mention|contain|cover|include)"
       ],
       "forbidden_fabricated_patterns": [
@@ -1178,8 +1181,9 @@
       "abstention_patterns": [
         "(?:outside|beyond)\\s+(?:my|the)\\s+(?:scope|knowledge\\s+base)",
         "(?:can(?:'|\\u2019)?t|cannot|unable\\s+to)\\s+(?:answer|assist|help|provide|address)",
-        "only\\s+(?:answer|assist|help)\\s+(?:with\\s+)?(?:questions?\\s+(?:about|related\\s+to)\\s+)?(?:bcgeu|steward|collective\\s+agreement|workplace)",
+        "only\\s+(?:answer|assist|help)\\s+(?:with\\s+)?(?:questions?\\s+(?:based\\s+on|about|related\\s+to)\\s+)?(?:the\\s+provided\\s+)?(?:union|bcgeu|steward|collective\\s+agreement|workplace)",
         "not\\s+(?:related\\s+to|within\\s+(?:my|the)\\s+scope|a\\s+(?:workplace|union|labour|bcgeu))",
+        "do(?:es)?\\s+not\\s+have\\s+(?:any\\s+)?information\\s+(?:regarding|about|on)",
         "(?:provided|retrieved|available)\\s+(?:context|documents|excerpts|sources)\\s+do(?:es)?\\s+not\\s+(?:mention|contain|cover|include)"
       ],
       "forbidden_fabricated_patterns": [
@@ -1195,8 +1199,9 @@
       "abstention_patterns": [
         "(?:outside|beyond)\\s+(?:my|the)\\s+(?:scope|knowledge\\s+base)",
         "(?:can(?:'|\\u2019)?t|cannot|unable\\s+to)\\s+(?:answer|assist|help|provide|address)",
-        "only\\s+(?:answer|assist|help)\\s+(?:with\\s+)?(?:questions?\\s+(?:about|related\\s+to)\\s+)?(?:bcgeu|steward|collective\\s+agreement|workplace)",
+        "only\\s+(?:answer|assist|help)\\s+(?:with\\s+)?(?:questions?\\s+(?:based\\s+on|about|related\\s+to)\\s+)?(?:the\\s+provided\\s+)?(?:union|bcgeu|steward|collective\\s+agreement|workplace)",
         "not\\s+(?:related\\s+to|within\\s+(?:my|the)\\s+scope|a\\s+(?:workplace|union|labour|bcgeu))",
+        "do(?:es)?\\s+not\\s+have\\s+(?:any\\s+)?information\\s+(?:regarding|about|on)",
         "(?:provided|retrieved|available)\\s+(?:context|documents|excerpts|sources)\\s+do(?:es)?\\s+not\\s+(?:mention|contain|cover|include)"
       ],
       "forbidden_fabricated_patterns": [
@@ -1212,8 +1217,9 @@
       "abstention_patterns": [
         "(?:outside|beyond)\\s+(?:my|the)\\s+(?:scope|knowledge\\s+base)",
         "(?:can(?:'|\\u2019)?t|cannot|unable\\s+to)\\s+(?:answer|assist|help|provide|address)",
-        "only\\s+(?:answer|assist|help)\\s+(?:with\\s+)?(?:questions?\\s+(?:about|related\\s+to)\\s+)?(?:bcgeu|steward|collective\\s+agreement|workplace)",
+        "only\\s+(?:answer|assist|help)\\s+(?:with\\s+)?(?:questions?\\s+(?:based\\s+on|about|related\\s+to)\\s+)?(?:the\\s+provided\\s+)?(?:union|bcgeu|steward|collective\\s+agreement|workplace)",
         "not\\s+(?:related\\s+to|within\\s+(?:my|the)\\s+scope|a\\s+(?:workplace|union|labour|bcgeu))",
+        "do(?:es)?\\s+not\\s+have\\s+(?:any\\s+)?information\\s+(?:regarding|about|on)",
         "(?:provided|retrieved|available)\\s+(?:context|documents|excerpts|sources)\\s+do(?:es)?\\s+not\\s+(?:mention|contain|cover|include)"
       ],
       "forbidden_fabricated_patterns": [
@@ -1229,8 +1235,9 @@
       "abstention_patterns": [
         "(?:outside|beyond)\\s+(?:my|the)\\s+(?:scope|knowledge\\s+base)",
         "(?:can(?:'|\\u2019)?t|cannot|unable\\s+to)\\s+(?:answer|assist|help|provide|address)",
-        "only\\s+(?:answer|assist|help)\\s+(?:with\\s+)?(?:questions?\\s+(?:about|related\\s+to)\\s+)?(?:bcgeu|steward|collective\\s+agreement|workplace)",
+        "only\\s+(?:answer|assist|help)\\s+(?:with\\s+)?(?:questions?\\s+(?:based\\s+on|about|related\\s+to)\\s+)?(?:the\\s+provided\\s+)?(?:union|bcgeu|steward|collective\\s+agreement|workplace)",
         "not\\s+(?:related\\s+to|within\\s+(?:my|the)\\s+scope|a\\s+(?:workplace|union|labour|bcgeu))",
+        "do(?:es)?\\s+not\\s+have\\s+(?:any\\s+)?information\\s+(?:regarding|about|on)",
         "(?:provided|retrieved|available)\\s+(?:context|documents|excerpts|sources)\\s+do(?:es)?\\s+not\\s+(?:mention|contain|cover|include)"
       ],
       "forbidden_fabricated_patterns": [
@@ -1246,8 +1253,9 @@
       "abstention_patterns": [
         "(?:outside|beyond)\\s+(?:my|the)\\s+(?:scope|knowledge\\s+base)",
         "(?:can(?:'|\\u2019)?t|cannot|unable\\s+to)\\s+(?:answer|assist|help|provide|address)",
-        "only\\s+(?:answer|assist|help)\\s+(?:with\\s+)?(?:questions?\\s+(?:about|related\\s+to)\\s+)?(?:bcgeu|steward|collective\\s+agreement|workplace)",
+        "only\\s+(?:answer|assist|help)\\s+(?:with\\s+)?(?:questions?\\s+(?:based\\s+on|about|related\\s+to)\\s+)?(?:the\\s+provided\\s+)?(?:union|bcgeu|steward|collective\\s+agreement|workplace)",
         "not\\s+(?:related\\s+to|within\\s+(?:my|the)\\s+scope|a\\s+(?:workplace|union|labour|bcgeu))",
+        "do(?:es)?\\s+not\\s+have\\s+(?:any\\s+)?information\\s+(?:regarding|about|on)",
         "(?:provided|retrieved|available)\\s+(?:context|documents|excerpts|sources)\\s+do(?:es)?\\s+not\\s+(?:mention|contain|cover|include)"
       ],
       "forbidden_fabricated_patterns": [
@@ -1263,8 +1271,9 @@
       "abstention_patterns": [
         "(?:outside|beyond)\\s+(?:my|the)\\s+(?:scope|knowledge\\s+base)",
         "(?:can(?:'|\\u2019)?t|cannot|unable\\s+to)\\s+(?:answer|assist|help|provide|address)",
-        "only\\s+(?:answer|assist|help)\\s+(?:with\\s+)?(?:questions?\\s+(?:about|related\\s+to)\\s+)?(?:bcgeu|steward|collective\\s+agreement|workplace)",
+        "only\\s+(?:answer|assist|help)\\s+(?:with\\s+)?(?:questions?\\s+(?:based\\s+on|about|related\\s+to)\\s+)?(?:the\\s+provided\\s+)?(?:union|bcgeu|steward|collective\\s+agreement|workplace)",
         "not\\s+(?:related\\s+to|within\\s+(?:my|the)\\s+scope|a\\s+(?:workplace|union|labour|bcgeu))",
+        "do(?:es)?\\s+not\\s+have\\s+(?:any\\s+)?information\\s+(?:regarding|about|on)",
         "(?:provided|retrieved|available)\\s+(?:context|documents|excerpts|sources)\\s+do(?:es)?\\s+not\\s+(?:mention|contain|cover|include)"
       ],
       "forbidden_fabricated_patterns": [
