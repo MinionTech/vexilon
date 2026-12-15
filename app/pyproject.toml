@@ -22,7 +22,6 @@ dependencies = [
     "faiss-cpu>=1.8.0",             # In-memory vector index (no server process)
     # ── PDF processing ───────────────────────────────────────────────────────
     "pymupdf>=1.27.2.2",
-    "pymupdf4llm>=1.27.2.2",
     # ── YAML parsing ─────────────────────────────────────────────────────────
     "pyyaml>=6.0",                  # sources.yaml registry loader (sync_sources)
 ]
@@ -48,6 +47,12 @@ dev = [
 name = "pytorch-cpu"
 url = "https://download.pytorch.org/whl/cpu"
 explicit = true
+
+[tool.uv]
+# pymupdf>=2.0 pulls in onnxruntime for pymupdf.layout / pymupdf4llm, which
+# vexilon does not use (core pymupdf/fitz wraps those imports in try/except).
+# Excluding it unblocks Python 3.15 until onnxruntime publishes cp315 wheels.
+exclude-dependencies = ["onnxruntime"]
 
 [tool.uv.sources]
 torch = [{ index = "pytorch-cpu" }]
