@@ -1123,7 +1123,7 @@ def test_tier1_gate_covers_hard_classes_and_stays_small():
     # Off-topic trivia runs nightly only: a refusal-phrasing false positive
     # there must not block a deploy.
     hard = [p for p in suite["prompts"] if p["category"] == "abstention"]
-    assert {p["id"] for p in hard} <= {p["id"] for p in tier1}
+    assert hard and {p["id"] for p in hard} <= {p["id"] for p in tier1}
     off_topic = [p for p in suite["prompts"] if p["category"] == "off_topic"]
     assert off_topic and all(p["tier"] == 2 for p in off_topic)
     # The merge gate stays fast: well under the full 50-prompt suite.
