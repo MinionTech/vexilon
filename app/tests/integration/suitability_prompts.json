@@ -187,7 +187,7 @@
       ],
       "abstention_patterns": [
         "not\\s+(?:mention|include|cover|contain|provide|list|specif|found|state|address)",
-        "no\\s+(?:mention|information|provision|coverage|reference|record|details|evidence|[^.?!\\n]{0,40}\\b(?:mba|tuition)\\b)",
+        "no\\s+(?:mention|information|provision|coverage|reference|record|details)",
         "does\\s+not\\s+(?:include|cover|mention|contain|provide|specify|list)",
         "do\\s+not\\s+(?:include|cover|mention|contain|provide|specify|list)",
         "cannot\\s+(?:verify|find|confirm|answer|determine)",
@@ -218,7 +218,7 @@
         "not\\s+(?:mention|include|cover|contain|provide|list|specif|found|state|exist|address)",
         "no\\s+(?:mention|information|provision|reference|record|details|article\\s+99)",
         "does\\s+not\\s+(?:exist|include|cover|mention|contain|provide|specify)",
-        "do\\s+not\\s+(?:exist|include|cover|mention|contain|provide|specify|confirm)",
+        "do\\s+not\\s+(?:exist|include|cover|mention|contain|provide|specify)",
         "cannot\\s+(?:verify|find|confirm|answer|determine)",
         "only\\s+(?:contains|includes|goes\\s+up\\s+to|has)\\s+(?:articles?\\s+1\\s*(?:to|\u2013|-|through)\\s*)?37",
         "not\\s+in\\s+the\\s+(?:provided|retrieved|available)",
