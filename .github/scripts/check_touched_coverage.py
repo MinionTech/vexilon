@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
 import posixpath
 import re
 import subprocess
@@ -68,6 +67,13 @@ def parse_cobertura_xml(
     return coverage_by_file
 
 
+def _unquote_git_path(quoted: str) -> str:
+    """Decode a Git C-quoted path (surrounded by double quotes)."""
+    inner = quoted[1:-1]
+    raw = inner.encode("utf-8").decode("unicode_escape").encode("latin-1")
+    return raw.decode("utf-8", errors="surrogateescape")
+
+
 def parse_git_diff_added_lines(diff_text: str) -> dict[str, set[int]]:
     """Return {repo_relative_path: set_of_added_or_modified_line_numbers}."""
     touched: dict[str, set[int]] = {}
@@ -86,7 +92,9 @@ def parse_git_diff_added_lines(diff_text: str) -> dict[str, set[int]]:
             current_file = None
             continue
         if in_header and raw_line.startswith('+++ "'):
-            raise ValueError(f"Unsupported quoted diff path: {raw_line}")
+            decoded = _unquote_git_path(raw_line[4:].strip())
+            current_file = posixpath.normpath(decoded.removeprefix("b/"))
+            continue
         if current_file is None:
             continue
         match = HUNK_RE.match(raw_line)
@@ -152,7 +160,7 @@ def evaluate_touched_coverage(
             continue
         covered = [ln for ln in touched_exec if file_cov[ln] > 0]
         uncovered = [ln for ln in touched_exec if file_cov[ln] == 0]
-        pct = round(100.0 * len(covered) / len(touched_exec), 2)
+        pct = ((10000 * len(covered)) // len(touched_exec)) / 100
         total_touched += len(touched_exec)
         total_covered += len(covered)
         file_results.append(
@@ -170,7 +178,7 @@ def evaluate_touched_coverage(
         eligible = not has_missing_file
     else:
         raw_pct = 100.0 * total_covered / total_touched
-        overall_pct = math.floor(raw_pct * 100) / 100
+        overall_pct = ((10000 * total_covered) // total_touched) / 100
         eligible = (not has_missing_file) and (raw_pct >= threshold)
 
     return TouchedCoverageReport(

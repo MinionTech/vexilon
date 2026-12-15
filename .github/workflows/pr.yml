@@ -191,7 +191,7 @@ jobs:
             DESC="Touched-line coverage ${COVERAGE}% (>= 80%): eligible for auto-merge"
           else
             STATE="failure"
-            DESC="Touched-line coverage ${COVERAGE}% (< 80%): ineligible for auto-merge"
+            DESC="Touched-line coverage ${COVERAGE}% (threshold 80%): ineligible for auto-merge"
           fi
           gh api "repos/${{ github.repository }}/statuses/${HEAD_SHA}" \
             -f state="$STATE" \
