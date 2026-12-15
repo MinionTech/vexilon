@@ -1119,9 +1119,13 @@ def test_class_summary_off_topic_refusal_and_cost_reporting(tmp_path, monkeypatc
 def test_tier1_gate_covers_hard_classes_and_stays_small():
     suite = gate.load_prompt_suite(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json")
     tier1 = [p for p in suite["prompts"] if p["tier"] == 1]
-    # Every hard-class prompt (negative + off-topic abstention) gates merges.
-    hard = [p for p in suite["prompts"] if p["expected_type"] == "abstention"]
+    # Hard abstention (nonexistent articles/benefits) gates merges.
+    # Off-topic trivia runs nightly only: a refusal-phrasing false positive
+    # there must not block a deploy.
+    hard = [p for p in suite["prompts"] if p["category"] == "abstention"]
     assert {p["id"] for p in hard} <= {p["id"] for p in tier1}
+    off_topic = [p for p in suite["prompts"] if p["category"] == "off_topic"]
+    assert off_topic and all(p["tier"] == 2 for p in off_topic)
     # The merge gate stays fast: well under the full 50-prompt suite.
     assert len(tier1) <= 20
     assert gate.main(["--dry-run", "--tier", "1"]) == 0
