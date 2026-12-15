@@ -119,10 +119,16 @@ jobs:
     runs-on: ubuntu-26.04
     permissions:
       contents: read
+      statuses: write
+    outputs:
+      auto_merge_eligible: ${{ steps.touched-coverage.outputs.auto_merge_eligible }}
+      touched_coverage: ${{ steps.touched-coverage.outputs.touched_coverage }}
     timeout-minutes: 5
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
 
       - name: Set up uv
         uses: astral-sh/setup-uv@v10.4.2
@@ -158,7 +164,38 @@ jobs:
           cd app
           uv run python -m pytest tests/test_*.py -v \
             --junitxml=../reports/junit.xml \
-            --cov=indexing --cov=main --cov-report=xml:../reports/coverage.xml
+            --cov --cov-report=xml:../reports/coverage.xml
+
+      - name: Check Touched-Line Coverage
+        id: touched-coverage
+        run: |
+          python .github/scripts/check_touched_coverage.py \
+            --coverage-xml reports/coverage.xml \
+            --base-sha "${{ github.event.pull_request.base.sha }}" \
+            --threshold 80 \
+            --json-out reports/touched-coverage.json \
+            --summary-file "$GITHUB_STEP_SUMMARY" \
+            --github-output "$GITHUB_OUTPUT"
+
+      - name: Report Auto-Merge Coverage Status
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ELIGIBLE: ${{ steps.touched-coverage.outputs.auto_merge_eligible }}
+          COVERAGE: ${{ steps.touched-coverage.outputs.touched_coverage }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$ELIGIBLE" = "true" ]; then
+            STATE="success"
+            DESC="Touched-line coverage ${COVERAGE}% (>= 80%): eligible for auto-merge"
+          else
+            STATE="failure"
+            DESC="Touched-line coverage ${COVERAGE}% (< 80%): ineligible for auto-merge"
+          fi
+          gh api "repos/${{ github.repository }}/statuses/${HEAD_SHA}" \
+            -f state="$STATE" \
+            -f context="auto-merge/touched-coverage" \
+            -f description="$DESC"
 
       - name: Upload Coverage
         uses: actions/upload-artifact@v7
