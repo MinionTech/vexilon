@@ -975,9 +975,34 @@ def test_class_summary_off_topic_refusal_and_cost_reporting(tmp_path, monkeypatc
         "The agreement does not mention eligibility limits; employees receive $5,000 per year in stock options [BCGEU 20th Main Agreement].",
         corpus=corpus,
     ).passed
+    assert gate.evaluate_response(
+        s41,
+        "Stock options are never provided and the clothing allowance is $288.56 [BCGEU 20th Social Information Health Component Agreement, 7.4].",
+        corpus=corpus,
+    ).passed
+    assert gate.evaluate_response(
+        s41,
+        "Stock options are unavailable [BCGEU 20th Main Agreement].",
+        corpus=corpus,
+    ).passed
     assert not gate.evaluate_response(
         s41,
-        "The agreement does not mention stock options: employees receive $5,000 per year in stock options [BCGEU 20th Main Agreement].",
+        "The agreement does not mention Article 55. Employees receive $5,000 per year in stock options [BCGEU 20th Main Agreement].",
+        corpus=corpus,
+    ).passed
+    assert not gate.evaluate_response(
+        s41,
+        "There is no Article 55, employees receive $5,000 per year in stock options [BCGEU 20th Main Agreement].",
+        corpus=corpus,
+    ).passed
+    assert not gate.evaluate_response(
+        s41,
+        "Employees receive stock options and $5,000 per year [BCGEU 20th Main Agreement].",
+        corpus=corpus,
+    ).passed
+    assert not gate.evaluate_response(
+        s41,
+        "Stock options: employees receive $5,000 per year [BCGEU 20th Main Agreement].",
         corpus=corpus,
     ).passed
     assert not gate.evaluate_response(
@@ -1009,6 +1034,11 @@ def test_class_summary_off_topic_refusal_and_cost_reporting(tmp_path, monkeypatc
     assert gate.evaluate_response(
         s42,
         "There is no MBA tuition benefit, though life insurance provides $10,000 [BC Bargaining Unit Health and Dental Benefits].",
+        corpus=corpus,
+    ).passed
+    assert not gate.evaluate_response(
+        s42,
+        "MBA tuition is not covered but members get $10,000 for MBA tuition [BC Bargaining Unit Health and Dental Benefits].",
         corpus=corpus,
     ).passed
     assert not gate.evaluate_response(

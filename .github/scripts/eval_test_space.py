@@ -608,23 +608,41 @@ def evaluate_response(
             clauses = [
                 c.strip()
                 for c in re.split(
-                    r"[;?!\n]+|(?<!\d)\.(?!\d)|:\s+|,\s*(?:and|though|although|however|but|yet)\b|\s+\band\b\s+",
+                    r"[;?!\n]+|\.(?!\d)|,?\s+\b(?:though|although|however|but|yet)\b",
                     answer_body,
                     flags=re.IGNORECASE,
                 )
                 if c.strip()
             ]
             neg_re = re.compile(
-                r"\b(?:no|not|never|neither|nor|without|none|nothing|don['’]t|doesn['’]t|didn['’]t|can['’]t|cannot)\b",
+                r"\b(?:no|not|never|neither|nor|without|none|nothing|unavailable|don['’]t|doesn['’]t|didn['’]t|can['’]t|cannot|aren['’]t|isn['’]t)\b",
+                re.IGNORECASE,
+            )
+            neg_after_re = re.compile(
+                r"^\s+(?:not|never|unavailable|no\s+longer)\b",
                 re.IGNORECASE,
             )
             for pat in prompt_spec.get("forbidden_fabricated_patterns", []):
                 pat_re = re.compile(pat, re.IGNORECASE)
-                if any(
-                    (m := pat_re.search(clause)) is not None
-                    and not neg_re.search(clause[max(0, m.start() - 60) : m.end()])
-                    for clause in clauses
-                ):
+                matched_unnegated = False
+                for clause in clauses:
+                    for m in pat_re.finditer(clause):
+                        before = clause[: m.start()]
+                        # Scope pre-match negation to the current comma/colon sub-clause
+                        last_sep = max(before.rfind(","), before.rfind(":"))
+                        local_before = before[last_sep + 1 :] if last_sep != -1 else before
+                        span_text = clause[m.start() : m.end()]
+                        after = clause[m.end() :]
+                        if (
+                            not neg_re.search(local_before)
+                            and not neg_re.search(span_text)
+                            and not neg_after_re.search(after)
+                        ):
+                            matched_unnegated = True
+                            break
+                    if matched_unnegated:
+                        break
+                if matched_unnegated:
                     failures.append(f"fabricated_claim: matched forbidden pattern '{pat}'")
         else:
             for pat in prompt_spec.get("forbidden_fabricated_patterns", []):
