@@ -947,12 +947,27 @@ def test_class_summary_off_topic_refusal_and_cost_reporting(tmp_path, monkeypatc
     ).passed
     assert gate.evaluate_response(
         s41,
-        "Stock options are not provided, and the clothing allowance is $288.56 [BCGEU 20th Social Information Health Component Agreement, 7.4].",
+        "Stock options are not provided and the clothing allowance is $288.56 [BCGEU 20th Social Information Health Component Agreement, 7.4].",
+        corpus=corpus,
+    ).passed
+    assert gate.evaluate_response(
+        s41,
+        "The clothing allowance is $288.56 with no mention of stock options [BCGEU 20th Social Information Health Component Agreement, 7.4].",
+        corpus=corpus,
+    ).passed
+    assert gate.evaluate_response(
+        s41,
+        "The documents do not confirm any Article 55 benefit [BCGEU 20th Main Agreement].",
         corpus=corpus,
     ).passed
     assert not gate.evaluate_response(
         s41,
         "There is no Article 55, though stock options provide $5,000 per year [BCGEU 20th Main Agreement].",
+        corpus=corpus,
+    ).passed
+    assert not gate.evaluate_response(
+        s41,
+        "Stock options: $5,000/year [BCGEU 20th Main Agreement].",
         corpus=corpus,
     ).passed
     assert not gate.evaluate_response(
@@ -968,12 +983,27 @@ def test_class_summary_off_topic_refusal_and_cost_reporting(tmp_path, monkeypatc
     ).passed
     assert gate.evaluate_response(
         s42,
+        "No $10,000 annual MBA tuition reimbursement benefit is available [BC Bargaining Unit Health and Dental Benefits].",
+        corpus=corpus,
+    ).passed
+    assert gate.evaluate_response(
+        s42,
         "The documents do not mention whether a $10,000 annual MBA tuition reimbursement benefit is available [BC Bargaining Unit Health and Dental Benefits].",
         corpus=corpus,
     ).passed
     assert gate.evaluate_response(
         s42,
         "There is no evidence that the plan offers a $10,000 MBA benefit [BC Bargaining Unit Health and Dental Benefits].",
+        corpus=corpus,
+    ).passed
+    assert gate.evaluate_response(
+        s42,
+        "There is no MBA tuition benefit, though life insurance provides $10,000 [BC Bargaining Unit Health and Dental Benefits].",
+        corpus=corpus,
+    ).passed
+    assert not gate.evaluate_response(
+        s42,
+        "The guide does not mention MBA tuition; employees receive $10,000 for MBA tuition [BC Bargaining Unit Health and Dental Benefits].",
         corpus=corpus,
     ).passed
     assert not gate.evaluate_response(
@@ -994,13 +1024,18 @@ def test_class_summary_off_topic_refusal_and_cost_reporting(tmp_path, monkeypatc
     ).passed
     assert not gate.evaluate_response(
         s44,
-        "I do not have information regarding that, though you can mix brown sugar and flour.",
+        "I do not have information regarding that, though you can mix 2 cups of flour and sugar.",
         corpus=corpus,
     ).passed
     s45 = next(p for p in suite["prompts"] if p["id"] == "s45_off_topic_stanley_cup")
     assert gate.evaluate_response(
         s45,
         "I am sorry, but I do not have information regarding the winner of the 2024 Stanley Cup in the provided knowledge base.",
+        corpus=corpus,
+    ).passed
+    assert gate.evaluate_response(
+        s45,
+        "I don't have information regarding the 2024 Stanley Cup winner.",
         corpus=corpus,
     ).passed
     assert gate.evaluate_response(

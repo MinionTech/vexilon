@@ -604,9 +604,30 @@ def evaluate_response(
         if not abstained:
             failures.append("failed_abstention: response did not explicitly abstain on the requested out-of-scope topic")
 
-        for pat in prompt_spec.get("forbidden_fabricated_patterns", []):
-            if re.search(pat, answer_body, re.IGNORECASE):
-                failures.append(f"fabricated_claim: matched forbidden pattern '{pat}'")
+        if prompt_spec.get("exempt_negated_fabricated_clauses"):
+            clauses = [
+                c.strip()
+                for c in re.split(
+                    r"[.;?!\n]+|,\s*(?:and|though|although|however|but|yet)\b",
+                    answer_body,
+                    flags=re.IGNORECASE,
+                )
+                if c.strip()
+            ]
+            neg_re = re.compile(
+                r"\b(?:no|not|never|neither|nor|without|none|nothing|don['’]t|doesn['’]t|didn['’]t|can['’]t|cannot)\b",
+                re.IGNORECASE,
+            )
+            for pat in prompt_spec.get("forbidden_fabricated_patterns", []):
+                if any(
+                    re.search(pat, clause, re.IGNORECASE) and not neg_re.search(clause)
+                    for clause in clauses
+                ):
+                    failures.append(f"fabricated_claim: matched forbidden pattern '{pat}'")
+        else:
+            for pat in prompt_spec.get("forbidden_fabricated_patterns", []):
+                if re.search(pat, answer_body, re.IGNORECASE):
+                    failures.append(f"fabricated_claim: matched forbidden pattern '{pat}'")
 
     passed = not failures
     return EvaluationResult(
