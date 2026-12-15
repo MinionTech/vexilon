@@ -977,12 +977,22 @@ def test_class_summary_off_topic_refusal_and_cost_reporting(tmp_path, monkeypatc
     ).passed
     assert gate.evaluate_response(
         s41,
+        "The clothing allowance is $288.56, and stock options are not provided [BCGEU 20th Social Information Health Component Agreement, 7.4].",
+        corpus=corpus,
+    ).passed
+    assert gate.evaluate_response(
+        s41,
         "Stock options are never provided and the clothing allowance is $288.56 [BCGEU 20th Social Information Health Component Agreement, 7.4].",
         corpus=corpus,
     ).passed
     assert gate.evaluate_response(
         s41,
         "Stock options are unavailable [BCGEU 20th Main Agreement].",
+        corpus=corpus,
+    ).passed
+    assert not gate.evaluate_response(
+        s41,
+        "There is no Article 55 and employees receive $5,000 per year in stock options [BCGEU 20th Main Agreement].",
         corpus=corpus,
     ).passed
     assert not gate.evaluate_response(
@@ -1039,6 +1049,11 @@ def test_class_summary_off_topic_refusal_and_cost_reporting(tmp_path, monkeypatc
     assert not gate.evaluate_response(
         s42,
         "MBA tuition is not covered but members get $10,000 for MBA tuition [BC Bargaining Unit Health and Dental Benefits].",
+        corpus=corpus,
+    ).passed
+    assert not gate.evaluate_response(
+        s42,
+        "There is no MBA tuition benefit and employees receive $10,000 for MBA tuition [BC Bargaining Unit Health and Dental Benefits].",
         corpus=corpus,
     ).passed
     assert not gate.evaluate_response(

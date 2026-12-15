@@ -619,17 +619,25 @@ def evaluate_response(
                 re.IGNORECASE,
             )
             neg_after_re = re.compile(
-                r"^\s+(?:not|never|unavailable|no\s+longer)\b",
+                r"^\s+(?:(?:are|is|were|was)\s+)?(?:not|never|unavailable|no\s+longer|aren['’]t|isn['’]t)\b",
+                re.IGNORECASE,
+            )
+            clause_and_re = re.compile(
+                r"\band\s+(?=(?:employees|members|workers|there|it|they)\b)",
                 re.IGNORECASE,
             )
             for pat in prompt_spec.get("forbidden_fabricated_patterns", []):
                 pat_re = re.compile(pat, re.IGNORECASE)
                 matched_unnegated = False
                 for clause in clauses:
-                    for m in pat_re.finditer(clause):
+                    pos = 0
+                    while (m := pat_re.search(clause, pos)) is not None:
+                        pos = m.start() + 1
                         before = clause[: m.start()]
-                        # Scope pre-match negation to the current comma/colon sub-clause
+                        # Scope pre-match negation to the current comma/colon/subject-and sub-clause
                         last_sep = max(before.rfind(","), before.rfind(":"))
+                        for and_m in clause_and_re.finditer(before):
+                            last_sep = max(last_sep, and_m.start())
                         local_before = before[last_sep + 1 :] if last_sep != -1 else before
                         span_text = clause[m.start() : m.end()]
                         after = clause[m.end() :]

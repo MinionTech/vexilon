@@ -1100,7 +1100,7 @@
       "abstention_patterns": [
         "(?:not|never)\\s+(?:mention|include|cover|contain|provide|list|specif|found|state|exist|address|confirm)",
         "(?:are|is)\\s+unavailable",
-        "no\\s+(?:mention|information|provision|reference|record|details|article\\s+55)",
+        "no\\s+(?:mention|information|provision|reference|record|details|article\\s+55|longer)",
         "does\\s+not\\s+(?:exist|include|cover|mention|contain|provide|specify)",
         "do\\s+not\\s+(?:exist|include|cover|mention|contain|provide|specify|confirm)",
         "not\\s+in\\s+the\\s+(?:provided|retrieved|available)",
