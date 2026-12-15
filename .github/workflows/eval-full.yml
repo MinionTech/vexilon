@@ -65,7 +65,7 @@ jobs:
 
       - name: Notify Owners on Failure
         if: failure()
-        uses: bcgov/actions/workflow-notifier@985fb26cb0d0a9e58b7b2527b2dcbc1649879bcd # v1.0.0
+        uses: bcgov/actions/workflow-notifier@4e1b94f9b87caa951ea18ff325024fd144b97c12 # v1.0.0
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           title: "TEST Suitability Full Suite Failure: Agreement Navigator (AgNav)"
