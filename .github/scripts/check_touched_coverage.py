@@ -71,12 +71,17 @@ def parse_git_diff_added_lines(diff_text: str) -> dict[str, set[int]]:
     """Return {repo_relative_path: set_of_added_or_modified_line_numbers}."""
     touched: dict[str, set[int]] = {}
     current_file: str | None = None
+    in_header = False
 
     for raw_line in diff_text.splitlines():
-        if raw_line.startswith("+++ b/"):
+        if raw_line.startswith("diff --git "):
+            current_file = None
+            in_header = True
+            continue
+        if in_header and raw_line.startswith("+++ b/"):
             current_file = posixpath.normpath(raw_line[6:].strip())
             continue
-        if raw_line.startswith("+++ /dev/null"):
+        if in_header and raw_line.startswith("+++ /dev/null"):
             current_file = None
             continue
         if current_file is None:
@@ -84,6 +89,7 @@ def parse_git_diff_added_lines(diff_text: str) -> dict[str, set[int]]:
         match = HUNK_RE.match(raw_line)
         if not match:
             continue
+        in_header = False
         start = int(match.group(1))
         count = int(match.group(2)) if match.group(2) is not None else 1
         if count <= 0:
@@ -118,12 +124,14 @@ def evaluate_touched_coverage(
     file_results: list[FileCoverageResult] = []
     total_touched = 0
     total_covered = 0
+    has_missing_file = False
 
     for repo_path in sorted(touched_by_file):
         if not is_tracked_app_python_file(repo_path, source_prefix=source_prefix):
             continue
         file_cov = coverage_by_file.get(repo_path)
         if file_cov is None:
+            has_missing_file = True
             touched_missing = sorted(touched_by_file[repo_path])
             total_touched += len(touched_missing)
             file_results.append(
@@ -156,10 +164,11 @@ def evaluate_touched_coverage(
 
     if total_touched == 0:
         overall_pct = 100.0
-        eligible = True
+        eligible = not has_missing_file
     else:
-        overall_pct = round(100.0 * total_covered / total_touched, 2)
-        eligible = overall_pct >= threshold
+        raw_pct = 100.0 * total_covered / total_touched
+        overall_pct = round(raw_pct, 2)
+        eligible = (not has_missing_file) and (raw_pct >= threshold)
 
     return TouchedCoverageReport(
         touched_lines=total_touched,
@@ -209,6 +218,8 @@ def get_git_diff(base_sha: str, head_sha: str, source_prefix: str) -> str:
     """Run git diff -U0 between base_sha and head_sha for source_prefix."""
     cmd = [
         "git",
+        "-c",
+        "core.quotePath=false",
         "diff",
         "--no-color",
         "-U0",
@@ -237,6 +248,8 @@ def main(argv: list[str] | None = None) -> int:
         help="Exit non-zero when touched-line coverage is below threshold.",
     )
     args = parser.parse_args(argv)
+    if not (0.0 <= args.threshold <= 100.0):
+        parser.error("--threshold must be between 0 and 100")
 
     coverage_by_file = parse_cobertura_xml(
         args.coverage_xml, source_prefix=args.source_prefix

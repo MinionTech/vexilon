@@ -116,6 +116,34 @@ def test_evaluate_touched_coverage_missing_file_fails_closed() -> None:
     assert report.files[0].uncovered_line_numbers == [1, 2]
 
 
+def test_evaluate_touched_coverage_compares_unrounded_ratio() -> None:
+    cov = {"app/main.py": {i: (1 if i <= 3999 else 0) for i in range(1, 5000)}}
+    touched = {"app/main.py": set(range(1, 5000))}
+    report = ctc.evaluate_touched_coverage(touched, cov, threshold=80.0)
+    assert report.coverage_pct == 80.0
+    assert report.auto_merge_eligible is False
+
+
+@pytest.mark.parametrize("bad_threshold", ["-1", "101", "nan"])
+def test_main_rejects_out_of_range_threshold(
+    tmp_path: Path, bad_threshold: str
+) -> None:
+    xml_file = tmp_path / "coverage.xml"
+    xml_file.write_text(SAMPLE_COBERTURA_XML, encoding="utf-8")
+    with pytest.raises(SystemExit) as exc_info:
+        ctc.main(
+            [
+                "--coverage-xml",
+                str(xml_file),
+                "--base-sha",
+                "abc123",
+                "--threshold",
+                bad_threshold,
+            ]
+        )
+    assert exc_info.value.code == 2
+
+
 def test_main_writes_outputs_and_respects_strict(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
