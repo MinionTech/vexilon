@@ -714,6 +714,9 @@
         if (event.source !== window || event.origin !== window.location.origin) {
             return;
         }
+        if (event.data && event.data.type === "vexilon_scope_marker") {
+            document.documentElement.dataset.scopeMarker = String(event.data.scope || "missing");
+        }
         if (event.data && event.data.type === "vexilon_verification_done") {
             const prev = parseInt(document.documentElement.dataset.verificationCount || "0", 10) || 0;
             document.documentElement.dataset.verificationStatus = String(event.data.status || "unknown");

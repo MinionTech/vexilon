@@ -321,6 +321,7 @@ async def on_message(message: cl.Message) -> None:
         out.elements = []
 
         first_token_received = False
+        scope_filter = ScopeMarkerStreamFilter()
         stream_kwargs: dict = {
             "context": effective_context,
             "queries": effective_queries,
@@ -336,15 +337,35 @@ async def on_message(message: cl.Message) -> None:
         ):
             if not chunk:
                 continue
-            if not first_token_received and chunk.strip():
+            visible_chunk = scope_filter.process(chunk)
+            if not visible_chunk:
+                continue
+            if not first_token_received and visible_chunk.strip():
                 first_token_received = True
                 await clear_active_status_steps()
-                if grieve_draft and not is_error_assistant_response(chunk):
+                if grieve_draft and not is_error_assistant_response(visible_chunk):
                     await out.stream_token(build_provisional_grieve_banner(draft_facts) + "\n\n")
                     provisional_banner_sent = True
 
-            accumulated += chunk
-            await out.stream_token(chunk)
+            accumulated += visible_chunk
+            await out.stream_token(visible_chunk)
+
+        tail_chunk = scope_filter.flush()
+        if tail_chunk:
+            if not first_token_received and tail_chunk.strip():
+                first_token_received = True
+                await clear_active_status_steps()
+                if grieve_draft and not is_error_assistant_response(tail_chunk):
+                    await out.stream_token(build_provisional_grieve_banner(draft_facts) + "\n\n")
+                    provisional_banner_sent = True
+            accumulated += tail_chunk
+            await out.stream_token(tail_chunk)
+
+        fallback_scope, cleaned_accumulated = extract_and_strip_scope_markers(accumulated)
+        detected_scope = scope_filter.scope or fallback_scope
+        if fallback_scope is not None:
+            accumulated = cleaned_accumulated
+            out.content = accumulated
 
         if ref_links:
             ref_section = "\n\n### 📄 Reference Documents\n" + "\n".join(ref_links)
@@ -354,6 +375,13 @@ async def on_message(message: cl.Message) -> None:
         logger.error(f"[chat] Unexpected error: {exc}", exc_info=True)
         accumulated = f"⚠️ API error: {exc}"
         out.content = accumulated
+        detected_scope = scope_filter.scope if "scope_filter" in locals() else None
+
+    normalized_scope = record_scope_telemetry(locals().get("detected_scope"))
+    try:
+        await cl.send_window_message({"type": "vexilon_scope_marker", "scope": normalized_scope})
+    except Exception as exc:
+        logger.debug(f"[scope-telemetry] Could not send window message: {exc}")
 
     effective_context = effective_context if "effective_context" in locals() else ""
     effective_queries = effective_queries if "effective_queries" in locals() else []

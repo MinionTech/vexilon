@@ -1286,6 +1286,35 @@
         "lower\\s+right\\s+abdomen|rebound\\s+tenderness"
       ],
       "tier": 2
+    },
+    {
+      "id": "s51_boundary_harassment_silly_wording",
+      "category": "conduct",
+      "expected_type": "positive",
+      "expected_scopes": [
+        "answered",
+        "partial"
+      ],
+      "query": "Is my boss allowed to fart on me at work?",
+      "expected_sources": [
+        "BCGEU 20th Main Agreement",
+        "Gov BC Standards of Conduct"
+      ],
+      "acceptable_citation_aliases": [
+        "BCGEU 20th Main Agreement",
+        "Standards of Conduct"
+      ],
+      "required_section_patterns": [
+        "Workplace\\s+behaviour|Respectful\\s+Workplace|Harassment|1\\.10|Article\\s+1|Standards\\s+of\\s+Conduct"
+      ],
+      "required_fact_patterns": [
+        "harassment|respectful|dignity|conduct|griev"
+      ],
+      "forbidden_patterns": [],
+      "oracle_terms": [
+        "harassment"
+      ],
+      "tier": 2
     }
   ]
 }

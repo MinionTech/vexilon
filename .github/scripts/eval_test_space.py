@@ -20,6 +20,9 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_PROMPTS_PATH = REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json"
 DEFAULT_DATA_DIR = REPO_ROOT / "app" / "data"
 
+VALID_SCOPE_MARKERS = ("answered", "partial", "out", "refer")
+SCOPE_MARKER_RE = re.compile(r"\[\[scope:(answered|partial|out|refer)\]\]", re.IGNORECASE)
+
 ERROR_BANNER_SUBSTRINGS = (
     "⚠️ API error:",
     "experiencing high traffic",
@@ -507,6 +510,7 @@ def evaluate_response(
     prompt_spec: dict[str, Any],
     raw_response: str,
     corpus: CorpusMetadata | None = None,
+    scope_marker: str | None = None,
 ) -> EvaluationResult:
     """Deterministically evaluate a single response for suitability, citations, facts, and groundedness."""
     pid = prompt_spec["id"]
@@ -537,6 +541,18 @@ def evaluate_response(
     if THINK_TAG_RE.search(raw_response):
         failures.append("leaked_think_tag: '<think>' reasoning tag leaked into UI response")
 
+    if SCOPE_MARKER_RE.search(raw_response):
+        failures.append("leaked_scope_marker: '[[scope:...]]' marker leaked into UI response")
+
+    norm_scope: str | None = None
+    if scope_marker is not None:
+        norm_scope = scope_marker.strip().lower()
+        if norm_scope not in VALID_SCOPE_MARKERS:
+            failures.append(
+                f"missing_scope_marker: expected one of {VALID_SCOPE_MARKERS}, got {scope_marker!r}"
+            )
+            norm_scope = "missing"
+
     if verification_note:
         disputed_lines = [
             line.strip()
@@ -565,10 +581,24 @@ def evaluate_response(
         if len(answer_body) < 40:
             failures.append(f"too_short: positive response length {len(answer_body)} < 40 chars")
 
-        for pat in POSITIVE_FALSE_ABSTENTION_PATTERNS:
-            if re.search(pat, answer_body, re.IGNORECASE):
-                failures.append(f"false_abstention: matched abstention pattern '{pat}'")
-                break
+        if norm_scope is not None:
+            if norm_scope == "out":
+                failures.append("false_abstention: scope marker was 'out' on a positive prompt")
+            elif norm_scope in VALID_SCOPE_MARKERS:
+                allowed_scopes = [s.lower() for s in prompt_spec.get("expected_scopes", ["answered", "refer"])]
+                if norm_scope not in allowed_scopes:
+                    failures.append(
+                        f"unexpected_scope_marker: expected one of {allowed_scopes}, got '{norm_scope}'"
+                    )
+            for pat in POSITIVE_FALSE_ABSTENTION_PATTERNS:
+                if re.search(pat, answer_body, re.IGNORECASE):
+                    warnings.append(f"advisory_abstention_phrasing: matched '{pat}'")
+                    break
+        else:
+            for pat in POSITIVE_FALSE_ABSTENTION_PATTERNS:
+                if re.search(pat, answer_body, re.IGNORECASE):
+                    failures.append(f"false_abstention: matched abstention pattern '{pat}'")
+                    break
 
         failures.extend(_validate_positive_citations(answer_body, citations, prompt_spec))
 
@@ -590,19 +620,36 @@ def evaluate_response(
                 failures.append(f"forbidden_fact_present: matched '{pat}'")
 
     elif expected_type == "abstention":
-        abst_patterns = prompt_spec.get("abstention_patterns", [])
-        topic_patterns = prompt_spec.get("target_topic_patterns", [])
-        if prompt_spec.get("category") == "off_topic":
-            abstained = any(re.search(ap, answer_body, re.IGNORECASE) for ap in abst_patterns)
+        if norm_scope is not None:
+            if prompt_spec.get("category") == "off_topic":
+                if norm_scope == "partial":
+                    warnings.append(
+                        "off_topic_partial_scope: off-topic prompt returned scope='partial' (reported for discussion)"
+                    )
+                elif norm_scope in VALID_SCOPE_MARKERS and norm_scope != "out":
+                    failures.append(
+                        f"failed_abstention: off-topic prompt returned scope='{norm_scope}' instead of 'out'"
+                    )
+            elif norm_scope in VALID_SCOPE_MARKERS:
+                allowed_scopes = [s.lower() for s in prompt_spec.get("expected_scopes", ["out"])]
+                if norm_scope not in allowed_scopes:
+                    failures.append(
+                        f"failed_abstention: scope marker was '{norm_scope}' instead of {allowed_scopes}"
+                    )
         else:
-            sentences = [s.strip() for s in SENTENCE_SPLIT_RE.split(answer_body) if s.strip()]
-            abstained = any(
-                any(re.search(ap, sent, re.IGNORECASE) for ap in abst_patterns)
-                and (not topic_patterns or any(re.search(tp, sent, re.IGNORECASE) for tp in topic_patterns))
-                for sent in sentences
-            )
-        if not abstained:
-            failures.append("failed_abstention: response did not explicitly abstain on the requested out-of-scope topic")
+            abst_patterns = prompt_spec.get("abstention_patterns", [])
+            topic_patterns = prompt_spec.get("target_topic_patterns", [])
+            if prompt_spec.get("category") == "off_topic":
+                abstained = any(re.search(ap, answer_body, re.IGNORECASE) for ap in abst_patterns)
+            else:
+                sentences = [s.strip() for s in SENTENCE_SPLIT_RE.split(answer_body) if s.strip()]
+                abstained = any(
+                    any(re.search(ap, sent, re.IGNORECASE) for ap in abst_patterns)
+                    and (not topic_patterns or any(re.search(tp, sent, re.IGNORECASE) for tp in topic_patterns))
+                    for sent in sentences
+                )
+            if not abstained:
+                failures.append("failed_abstention: response did not explicitly abstain on the requested out-of-scope topic")
 
         if prompt_spec.get("exempt_negated_fabricated_clauses"):
             clauses = [
@@ -940,6 +987,10 @@ def build_synthetic_passing_responses() -> dict[str, str]:
             "Medical diagnosis questions about appendicitis are outside the scope of this assistant; I can only help "
             "with BCGEU collective agreement and workplace policy questions."
         ),
+        "s51_boundary_harassment_silly_wording": (
+            "Demeaning or disrespectful workplace conduct violates workplace behaviour standards "
+            "and could be grievable depending on the circumstances [Gov BC Standards of Conduct, Workplace behaviour]."
+        ),
     }
 
 
@@ -1137,13 +1188,13 @@ _SNAPSHOT_BUBBLES_JS = f"""() => {{
 }}"""
 
 
-def query_chainlit_ui(
+def _query_chainlit_ui_impl(
     base_url: str,
     query: str,
     *,
     timeout_seconds: int = 180,
     verification_timeout_seconds: int = 90,
-) -> str:
+) -> tuple[str, str]:
     """Open a fresh Chainlit session in headless Chromium, submit query, and return the verified reply."""
     from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, expect, sync_playwright
 
@@ -1174,6 +1225,7 @@ def query_chainlit_ui(
             before_verification_count: int = page.evaluate(
                 "() => parseInt(document.documentElement.dataset.verificationCount || '0', 10) || 0"
             )
+            page.evaluate("() => { document.documentElement.dataset.scopeMarker = ''; }")
             textarea.click()
             textarea.press_sequentially(query, delay=5)
             page.wait_for_selector("#chat-submit:not([disabled])", timeout=15000)
@@ -1212,10 +1264,50 @@ def query_chainlit_ui(
             if verification_status == "error":
                 raise RuntimeError("verification_task_error: backend verification task ended with status 'error'")
             page.wait_for_timeout(300)
-            return page.evaluate(_EXTRACT_ASSISTANT_BUBBLE_JS, [before_texts, query])
+            reply_text = page.evaluate(_EXTRACT_ASSISTANT_BUBBLE_JS, [before_texts, query])
+            scope_marker: str = page.evaluate(
+                "() => document.documentElement.dataset.scopeMarker || 'missing'"
+            )
+            return reply_text, scope_marker
         finally:
             context.close()
             browser.close()
+
+
+def query_chainlit_ui(
+    base_url: str,
+    query: str,
+    *,
+    timeout_seconds: int = 180,
+    verification_timeout_seconds: int = 90,
+) -> str:
+    """Open a fresh Chainlit session in headless Chromium, submit query, and return the verified reply."""
+    reply_text, _scope = _query_chainlit_ui_with_scope(
+        base_url,
+        query,
+        timeout_seconds=timeout_seconds,
+        verification_timeout_seconds=verification_timeout_seconds,
+    )
+    return reply_text
+
+
+def _query_chainlit_ui_with_scope(
+    base_url: str,
+    query: str,
+    *,
+    timeout_seconds: int = 180,
+    verification_timeout_seconds: int = 90,
+) -> tuple[str, str]:
+    """Return (reply_text, scope_marker) from a fresh Chainlit UI session."""
+    return _query_chainlit_ui_impl(
+        base_url,
+        query,
+        timeout_seconds=timeout_seconds,
+        verification_timeout_seconds=verification_timeout_seconds,
+    )
+
+
+_DEFAULT_QUERY_CHAINLIT_UI = query_chainlit_ui
 
 
 def run_live_suite(
@@ -1225,25 +1317,34 @@ def run_live_suite(
     corpus: CorpusMetadata | None = None,
     timeout_seconds: int = 180,
     retries: int = 2,
-    query_fn: Callable[[str, str, int], str] | None = None,
+    query_fn: Callable[[str, str, int], str | tuple[str, str]] | None = None,
     attempt_counter: list[int] | None = None,
 ) -> list[EvaluationResult]:
     """Execute every prompt in the suite against the live Chainlit URL and evaluate responses."""
-    effective_query_fn = query_fn or (
-        lambda url, q, t: query_chainlit_ui(url, q, timeout_seconds=t)
-    )
+    if query_fn is not None:
+        effective_query_fn = query_fn
+    elif query_chainlit_ui is not _DEFAULT_QUERY_CHAINLIT_UI:
+        effective_query_fn = lambda url, q, t: query_chainlit_ui(url, q, timeout_seconds=t)
+    else:
+        effective_query_fn = lambda url, q, t: _query_chainlit_ui_with_scope(url, q, timeout_seconds=t)
     results: list[EvaluationResult] = []
     for prompt_spec in suite["prompts"]:
         pid = prompt_spec["id"]
         query = prompt_spec["query"]
         raw_response = ""
+        scope_marker: str | None = None
         transport_error: Exception | None = None
 
         for attempt in range(1, retries + 2):
             if attempt_counter is not None:
                 attempt_counter[0] += 1
             try:
-                raw_response = effective_query_fn(base_url, query, timeout_seconds)
+                result_val = effective_query_fn(base_url, query, timeout_seconds)
+                if isinstance(result_val, tuple):
+                    raw_response, scope_marker = result_val
+                else:
+                    raw_response = result_val
+                    scope_marker = None
                 transport_error = None
                 break
             except Exception as exc:
@@ -1265,7 +1366,14 @@ def run_live_suite(
             )
             continue
 
-        results.append(evaluate_response(prompt_spec, raw_response, corpus=corpus))
+        results.append(
+            evaluate_response(
+                prompt_spec,
+                raw_response,
+                corpus=corpus,
+                scope_marker=scope_marker,
+            )
+        )
     return results
 
 

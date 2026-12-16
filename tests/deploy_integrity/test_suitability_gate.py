@@ -33,7 +33,7 @@ def test_prompt_suite_schema_and_corpus_alignment():
 
     expected_types = {p["expected_type"] for p in suite["prompts"]}
     assert expected_types == {"positive", "abstention"}
-    assert len(suite["prompts"]) == 50
+    assert len(suite["prompts"]) == 51
     classes = {gate.classify_prompt(p) for p in suite["prompts"]}
     assert classes == {"positive", "negative", "off_topic"}
 
