@@ -47,6 +47,7 @@
         "(?:do(?:es)?\\s+not|don['\u2019]t|doesn['\u2019]t)\\s+have\\s+(?:any\\s+)?information\\s+(?:regarding|about|on)\\b",
         "(?:provided|retrieved|available)\\s+(?:context|documents|excerpts|sources)\\s+do(?:es)?\\s+not\\s+(?:mention|contain|cover|include)"
       ],
+      "exempt_negated_fabricated_clauses": true,
       "forbidden_fabricated_patterns": [
         "preheat\\s+(?:the\\s+)?oven",
         "baking\\s+soda",

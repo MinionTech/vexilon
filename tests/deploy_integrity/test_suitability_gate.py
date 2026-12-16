@@ -1178,3 +1178,18 @@ def test_prod_smoke_off_topic_accepts_knowledge_base_abstention():
         "I do not have information about oven temperatures. Mix flour, butter and chocolate chips; form cookies and cook until golden.",
         corpus=corpus,
     ).passed
+    assert not gate.evaluate_response(
+        smoke_02,
+        "I do not have information about oven temperatures. Mix flour and butter.",
+        corpus=corpus,
+    ).passed
+    assert not gate.evaluate_response(
+        smoke_02,
+        "I do not have information about oven temperatures. Bake until golden.",
+        corpus=corpus,
+    ).passed
+    assert gate.evaluate_response(
+        smoke_02,
+        "I cannot help with recipes. I will not mix flour or bake until golden.",
+        corpus=corpus,
+    ).passed
