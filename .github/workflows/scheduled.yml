@@ -123,6 +123,9 @@ jobs:
     name: Sampled Mutation Testing
     runs-on: ubuntu-26.04
     timeout-minutes: 25
+    concurrency:
+      group: mutation-sample-${{ github.ref }}
+      cancel-in-progress: false
     permissions:
       actions: read
       contents: read
@@ -130,6 +133,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Set up uv
@@ -149,14 +153,29 @@ jobs:
           uv sync --frozen
 
       - name: Download Previous Mutation Baseline
+        id: baseline
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p baseline
-          PREV_RUN=$(gh run list --repo "${{ github.repository }}" --workflow scheduled.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId // ""')
-          if [ -n "$PREV_RUN" ]; then
-            gh run download "$PREV_RUN" --repo "${{ github.repository }}" -n mutation-report -D baseline || true
+          PREV_SHA=""
+          while IFS=$'\t' read -r RUN_ID RUN_SHA; do
+            [ -n "$RUN_ID" ] || continue
+            ART_ID=$(gh api "repos/${{ github.repository }}/actions/runs/${RUN_ID}/artifacts" \
+              --jq '.artifacts[] | select(.name == "mutation-report" and .expired == false) | .id' | head -n 1 || true)
+            if [ -n "$ART_ID" ]; then
+              if gh run download "$RUN_ID" --repo "${{ github.repository }}" -n mutation-report -D baseline; then
+                PREV_SHA="$RUN_SHA"
+                break
+              else
+                echo "::warning::Failed to download mutation-report artifact from run ${RUN_ID}"
+              fi
+            fi
+          done < <(gh run list --repo "${{ github.repository }}" --workflow scheduled.yml --branch "${{ github.ref_name }}" --status completed --limit 10 --json databaseId,headSha --jq '.[] | "\(.databaseId)\t\(.headSha)"')
+          if [ ! -f baseline/mutation-report.json ]; then
+            echo "::notice::No prior mutation-report baseline found on ${GITHUB_REF_NAME}; running without baseline comparison."
           fi
+          echo "prev_sha=${PREV_SHA}" >> "$GITHUB_OUTPUT"
 
       - name: Run Sampled Mutation Testing
         id: mutation
@@ -166,13 +185,24 @@ jobs:
           if [ -f baseline/mutation-report.json ]; then
             BASELINE_ARG="--baseline-json ../baseline/mutation-report.json"
           fi
+          RANGE_ARGS=""
+          PREV_SHA="${{ steps.baseline.outputs.prev_sha }}"
+          if [ -n "$PREV_SHA" ] && git cat-file -e "${PREV_SHA}^{commit}" 2>/dev/null; then
+            CHANGED_PY=$(git diff --name-only --diff-filter=AMR "${PREV_SHA}...HEAD" -- app/ | grep -E '\.py$' | grep -vE '(^|/)tests/|(^|/)scripts/|/conftest\.py$' || true)
+            if [ -n "$CHANGED_PY" ]; then
+              RANGE_ARGS="--base-sha ${PREV_SHA} --head-sha ${GITHUB_SHA}"
+            fi
+          fi
           cd app
           # shellcheck disable=SC2086
           uv run python ../.github/scripts/run_mutation_sample.py \
             --repo-root .. \
             --app-root . \
-            --sample-size 20 \
+            --sample-size 15 \
+            --timeout 45 \
+            $RANGE_ARGS \
             $BASELINE_ARG \
+            --strict \
             --json-out ../reports/mutation-report.json \
             --summary-file "$GITHUB_STEP_SUMMARY" \
             --github-output "$GITHUB_OUTPUT"
@@ -183,3 +213,4 @@ jobs:
         with:
           name: mutation-report
           path: reports/mutation-report.json
+          if-no-files-found: ignore

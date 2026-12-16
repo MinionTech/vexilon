@@ -4,6 +4,11 @@
 Generates deterministic mutations (flipped comparisons, boolean/arithmetic ops,
 negated conditions, flipped boolean returns), samples a bounded subset, runs
 the test suite with fail-fast (-x), and reports mutation score and weak spots.
+
+Note: ``ast.unparse`` preserves Python semantics but not byte-for-byte
+formatting or comments, so source-inspecting tests could treat any mutation as
+killed. Designed for CI-ephemeral or clean git checkouts; target files are
+restored atomically after each mutant.
 """
 
 from __future__ import annotations
@@ -17,6 +22,7 @@ import posixpath
 import random
 import subprocess
 import sys
+import tempfile
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -74,7 +80,7 @@ class MutationReport:
     survived: int
     timed_out: int
     errors: int
-    mutation_score: float
+    mutation_score: float | None
     baseline_score: float | None
     score_delta: float | None
     auto_merge_eligible: bool
@@ -252,7 +258,7 @@ def _replace_child_node(root: ast.AST, target: ast.AST, replacement: ast.AST) ->
 
 
 def run_pytest(pytest_cmd: list[str], cwd: Path, timeout_s: int) -> str:
-    """Run pytest command and return KILLED | SURVIVED | TIMEOUT."""
+    """Run pytest command and return KILLED | SURVIVED | TIMEOUT | ERROR."""
     env = os.environ.copy()
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     env.setdefault("VERIFY_ENABLED", "true")
@@ -267,7 +273,36 @@ def run_pytest(pytest_cmd: list[str], cwd: Path, timeout_s: int) -> str:
         )
     except subprocess.TimeoutExpired:
         return "TIMEOUT"
-    return "SURVIVED" if proc.returncode == 0 else "KILLED"
+    if proc.returncode == 0:
+        return "SURVIVED"
+    if proc.returncode == 1:
+        return "KILLED"
+    print(
+        f"pytest exited with non-test-failure code {proc.returncode}: "
+        f"{(proc.stderr or proc.stdout).strip()[:300]}",
+        file=sys.stderr,
+    )
+    return "ERROR"
+
+
+def _restore_bytes_atomic(path: Path, original_bytes: bytes) -> None:
+    """Atomically restore original_bytes to path and verify byte equality."""
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="wb", dir=path.parent, delete=False
+        ) as tmp:
+            tmp.write(original_bytes)
+            tmp.flush()
+            os.fsync(tmp.fileno())
+            tmp_path = Path(tmp.name)
+        os.replace(tmp_path, path)
+        tmp_path = None
+    finally:
+        if tmp_path is not None and tmp_path.exists():
+            tmp_path.unlink(missing_ok=True)
+    if path.read_bytes() != original_bytes:
+        raise RuntimeError(f"Failed to verify restored bytes for {path}")
 
 
 def evaluate_mutation_sample(
@@ -298,13 +333,22 @@ def evaluate_mutation_sample(
     all_candidates: list[tuple[Path, MutantCandidate]] = []
     for path in target_files:
         rel_label = os.path.relpath(path, repo_root)
-        for cand in collect_candidates_for_file(path, rel_label=rel_label):
+        try:
+            file_candidates = collect_candidates_for_file(path, rel_label=rel_label)
+        except (OSError, UnicodeDecodeError, SyntaxError) as exc:
+            print(
+                f"Warning: skipping unparseable file {rel_label}: {exc}",
+                file=sys.stderr,
+            )
+            continue
+        for cand in file_candidates:
             all_candidates.append((path, cand))
 
     if not all_candidates:
-        score = 100.0
-        delta = None if baseline_score is None else round(score - baseline_score, 2)
-        eligible = True if delta is None else delta >= -max_drop
+        print(
+            "Warning: no mutation candidates found; marking run unmeasured.",
+            file=sys.stderr,
+        )
         return MutationReport(
             total_candidates=0,
             sampled=0,
@@ -312,14 +356,14 @@ def evaluate_mutation_sample(
             survived=0,
             timed_out=0,
             errors=0,
-            mutation_score=score,
+            mutation_score=None,
             baseline_score=baseline_score,
-            score_delta=delta,
-            auto_merge_eligible=eligible,
+            score_delta=None,
+            auto_merge_eligible=False,
             weak_spots=[],
         )
 
-    baseline_status = run_pytest(pytest_cmd, cwd=app_root, timeout_s=timeout_s * 2)
+    baseline_status = run_pytest(pytest_cmd, cwd=app_root, timeout_s=timeout_s)
     if baseline_status != "SURVIVED":
         raise RuntimeError(
             f"Baseline test suite must pass before mutating (got {baseline_status})"
@@ -339,10 +383,14 @@ def evaluate_mutation_sample(
             mutated_src = apply_mutant(original_bytes.decode("utf-8"), cand)
             path.write_text(mutated_src, encoding="utf-8")
             status = run_pytest(pytest_cmd, cwd=app_root, timeout_s=timeout_s)
-        except Exception:
+        except Exception as exc:
+            print(
+                f"Error evaluating mutant {cand.file}:{cand.line} ({cand.description}): {exc}",
+                file=sys.stderr,
+            )
             status = "ERROR"
         finally:
-            path.write_bytes(original_bytes)
+            _restore_bytes_atomic(path, original_bytes)
 
         outcomes.append(
             MutantOutcome(
@@ -358,10 +406,18 @@ def evaluate_mutation_sample(
     survived = sum(1 for o in outcomes if o.status == "SURVIVED")
     timed_out = sum(1 for o in outcomes if o.status == "TIMEOUT")
     errors = sum(1 for o in outcomes if o.status == "ERROR")
-    denom = len(outcomes) - errors
-    score = round(100.0 * (killed + timed_out) / denom, 2) if denom > 0 else 0.0
-    delta = None if baseline_score is None else round(score - baseline_score, 2)
-    eligible = True if delta is None else delta >= -max_drop
+    measured = killed + survived
+    score = round(100.0 * killed / measured, 2) if measured > 0 else None
+    delta = (
+        None
+        if (score is None or baseline_score is None)
+        else round(score - baseline_score, 2)
+    )
+    eligible = (
+        score is not None
+        and errors == 0
+        and (delta is None or delta >= -max_drop)
+    )
     weak_spots = [o for o in outcomes if o.status == "SURVIVED"]
 
     return MutationReport(
@@ -381,15 +437,24 @@ def evaluate_mutation_sample(
 
 def format_markdown_summary(report: MutationReport) -> str:
     """Render Markdown summary for $GITHUB_STEP_SUMMARY and logs."""
+    score_str = (
+        f"{report.mutation_score:.2f}%"
+        if report.mutation_score is not None
+        else "N/A (unmeasured)"
+    )
     lines = [
         "### Sampled Mutation Testing",
         "",
-        f"- **Mutation score:** {report.mutation_score:.2f}% "
+        f"- **Mutation score:** {score_str} "
         f"({report.killed} killed, {report.timed_out} timeout, "
         f"{report.survived} survived, {report.errors} errors; "
         f"{report.sampled}/{report.total_candidates} candidates sampled)",
     ]
-    if report.baseline_score is not None and report.score_delta is not None:
+    if (
+        report.baseline_score is not None
+        and report.score_delta is not None
+        and report.mutation_score is not None
+    ):
         lines.append(
             f"- **Baseline trend:** {report.baseline_score:.2f}% -> "
             f"{report.mutation_score:.2f}% ({report.score_delta:+.2f}%) "
@@ -440,11 +505,12 @@ def main(argv: list[str] | None = None) -> int:
     app_root = (args.app_root or (repo_root / "app")).resolve()
 
     if args.files:
-        target_files = [
-            p.resolve()
-            for p in args.files
-            if p.resolve().is_file() and is_eligible_python_file(p.resolve(), app_root)
-        ]
+        target_files = []
+        for p in args.files:
+            resolved = p.resolve()
+            if not (resolved.is_file() and is_eligible_python_file(resolved, app_root)):
+                parser.error(f"Invalid or ineligible --files path: {p}")
+            target_files.append(resolved)
     elif args.base_sha:
         target_files = discover_changed_files(
             repo_root=repo_root,
@@ -459,8 +525,22 @@ def main(argv: list[str] | None = None) -> int:
     if args.baseline_json is not None:
         if not args.baseline_json.is_file():
             parser.error(f"--baseline-json file not found: {args.baseline_json}")
-        baseline_data = json.loads(args.baseline_json.read_text(encoding="utf-8"))
-        baseline_score = float(baseline_data["mutation_score"])
+        try:
+            baseline_data = json.loads(args.baseline_json.read_text(encoding="utf-8"))
+            raw_score = baseline_data["mutation_score"]
+            if raw_score is None:
+                print(
+                    "Warning: baseline mutation_score is null (unmeasured); "
+                    "continuing without baseline.",
+                    file=sys.stderr,
+                )
+            else:
+                baseline_score = float(raw_score)
+        except (OSError, json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
+            print(
+                f"Warning: ignoring invalid baseline JSON {args.baseline_json}: {exc}",
+                file=sys.stderr,
+            )
 
     report = evaluate_mutation_sample(
         repo_root=repo_root,
@@ -487,8 +567,13 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.github_output:
         args.github_output.parent.mkdir(parents=True, exist_ok=True)
+        score_out = (
+            f"{report.mutation_score:.2f}"
+            if report.mutation_score is not None
+            else "null"
+        )
         with args.github_output.open("a", encoding="utf-8") as fh:
-            fh.write(f"mutation_score={report.mutation_score:.2f}\n")
+            fh.write(f"mutation_score={score_out}\n")
             fh.write(
                 f"auto_merge_eligible={'true' if report.auto_merge_eligible else 'false'}\n"
             )
