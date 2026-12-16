@@ -118,3 +118,68 @@ jobs:
             echo "::error::One or more sources failed to check. See the job summary."
           fi
           exit 1
+
+  mutation-sample:
+    name: Sampled Mutation Testing
+    runs-on: ubuntu-26.04
+    timeout-minutes: 25
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: "app/uv.lock"
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15"
+
+      - name: Install Dependencies
+        run: |
+          cd app
+          uv sync --frozen
+
+      - name: Download Previous Mutation Baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p baseline
+          PREV_RUN=$(gh run list --repo "${{ github.repository }}" --workflow scheduled.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId // ""')
+          if [ -n "$PREV_RUN" ]; then
+            gh run download "$PREV_RUN" --repo "${{ github.repository }}" -n mutation-report -D baseline || true
+          fi
+
+      - name: Run Sampled Mutation Testing
+        id: mutation
+        run: |
+          mkdir -p reports
+          BASELINE_ARG=""
+          if [ -f baseline/mutation-report.json ]; then
+            BASELINE_ARG="--baseline-json ../baseline/mutation-report.json"
+          fi
+          cd app
+          # shellcheck disable=SC2086
+          uv run python ../.github/scripts/run_mutation_sample.py \
+            --repo-root .. \
+            --app-root . \
+            --sample-size 20 \
+            $BASELINE_ARG \
+            --json-out ../reports/mutation-report.json \
+            --summary-file "$GITHUB_STEP_SUMMARY" \
+            --github-output "$GITHUB_OUTPUT"
+
+      - name: Upload Mutation Report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: mutation-report
+          path: reports/mutation-report.json
