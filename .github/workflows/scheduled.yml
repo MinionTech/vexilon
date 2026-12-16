@@ -160,7 +160,7 @@ jobs:
         run: |
           mkdir -p baseline
           PREV_SHA=""
-          if ! RUNS_TSV=$(gh run list --repo "${{ github.repository }}" --workflow scheduled.yml --branch "$BRANCH_NAME" --status completed --limit 10 --json databaseId,headSha --jq '.[] | "\(.databaseId)\t\(.headSha)"'); then
+          if ! RUNS_TSV=$(gh run list --repo "${{ github.repository }}" --workflow scheduled.yml --branch "$BRANCH_NAME" --status completed --limit 30 --json databaseId,headSha --jq '.[] | "\(.databaseId)\t\(.headSha)"'); then
             echo "::warning::Failed to query prior scheduled runs for baseline lookup."
             RUNS_TSV=""
           fi
@@ -168,6 +168,10 @@ jobs:
             [ -n "$RUN_ID" ] || continue
             JOB_CONCL=$(gh api "repos/${{ github.repository }}/actions/runs/${RUN_ID}/jobs" \
               --jq '.jobs[] | select(.name == "Sampled Mutation Testing") | .conclusion' | head -n 1 || true)
+            if [ -z "$JOB_CONCL" ]; then
+              echo "::warning::Could not determine job conclusion for run ${RUN_ID}; skipping."
+              continue
+            fi
             if [ "$JOB_CONCL" != "success" ]; then
               continue
             fi
@@ -210,6 +214,7 @@ jobs:
             --app-root . \
             --sample-size 15 \
             --timeout 60 \
+            --baseline-timeout 90 \
             --max-drop 10.0 \
             $RANGE_ARGS \
             $BASELINE_ARG \

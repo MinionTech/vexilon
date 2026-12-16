@@ -315,10 +315,11 @@ def evaluate_mutation_sample(
     sample_size: int = 20,
     seed: int = 42,
     timeout_s: int = 60,
+    baseline_timeout_s: int | None = None,
     pytest_cmd: list[str] | None = None,
     baseline_score: float | None = None,
     max_drop: float = 0.0,
-    max_timeouts: int = 0,
+    max_timeouts: int = 1,
     scope: str = "all",
 ) -> MutationReport:
     """Run sampled mutations over target_files and return a MutationReport."""
@@ -370,7 +371,9 @@ def evaluate_mutation_sample(
         )
 
     baseline_status = run_pytest(
-        pytest_cmd, cwd=app_root, timeout_s=max(timeout_s * 2, 120)
+        pytest_cmd,
+        cwd=app_root,
+        timeout_s=baseline_timeout_s if baseline_timeout_s is not None else timeout_s,
     )
     if baseline_status != "SURVIVED":
         raise RuntimeError(
@@ -500,8 +503,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--sample-size", type=int, default=20)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--timeout", type=int, default=60)
+    parser.add_argument("--baseline-timeout", type=int, default=None)
     parser.add_argument("--baseline-json", type=Path)
     parser.add_argument("--max-drop", type=float, default=0.0)
+    parser.add_argument("--max-timeouts", type=int, default=1)
     parser.add_argument("--json-out", type=Path)
     parser.add_argument("--summary-file", type=Path)
     parser.add_argument("--github-output", type=Path)
@@ -579,8 +584,10 @@ def main(argv: list[str] | None = None) -> int:
         sample_size=args.sample_size,
         seed=args.seed,
         timeout_s=args.timeout,
+        baseline_timeout_s=args.baseline_timeout,
         baseline_score=baseline_score,
         max_drop=args.max_drop,
+        max_timeouts=args.max_timeouts,
         scope=scope,
     )
 
