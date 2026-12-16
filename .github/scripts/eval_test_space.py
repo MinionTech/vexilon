@@ -443,13 +443,24 @@ def _validate_positive_citations(
     }
     section_patterns = prompt_spec.get("required_section_patterns", [])
     bindings = list(prompt_spec.get("locator_source_bindings") or [])
+    supplementary_norm_set = {
+        _normalize_text(c)
+        for c in (prompt_spec.get("supplementary_citation_sources") or [])
+        if c
+    }
 
     # Reject citations that attribute a required or bound locator to a wrong document.
     for doc_part, locator_part in citations:
         if not locator_part:
             continue
-        if _normalize_text(doc_part) not in expected_norm_set:
-            if any(re.search(pat, locator_part, re.IGNORECASE) for pat in section_patterns):
+        norm_doc = _normalize_text(doc_part)
+        if norm_doc not in expected_norm_set:
+            if norm_doc in supplementary_norm_set:
+                if bindings and not _citation_matches_binding(doc_part, locator_part, bindings):
+                    failures.append(
+                        f"misattributed_citation: locator '{locator_part}' attributed to unexpected source '{doc_part}'"
+                    )
+            elif any(re.search(pat, locator_part, re.IGNORECASE) for pat in section_patterns):
                 failures.append(
                     f"misattributed_citation: locator '{locator_part}' attributed to unexpected source '{doc_part}'"
                 )

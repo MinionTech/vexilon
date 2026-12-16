@@ -17,6 +17,7 @@ def test_system_prompt_instructs_all_scope_markers() -> None:
     prompt = get_system_prompt()
     for marker in ("[[scope:answered]]", "[[scope:partial]]", "[[scope:out]]", "[[scope:refer]]"):
         assert marker in prompt
+    assert "not found in the provided sources" in prompt
 
 
 def test_extract_and_strip_scope_markers_removes_mid_and_end_occurrences() -> None:

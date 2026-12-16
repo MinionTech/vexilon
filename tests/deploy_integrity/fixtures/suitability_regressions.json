@@ -206,6 +206,27 @@
       "response": "Unprofessional or demeaning conduct in the workplace may violate workplace behaviour and harassment standards and could be grievable depending on the facts [Gov BC Standards of Conduct, Workplace behaviour].",
       "scope_marker": "partial",
       "expected_passed": true
+    },
+    {
+      "id": "reg_938_s40_supplementary_steward_resources",
+      "issue": "#938",
+      "run_id": "49719416661",
+      "description": "s40 allows supplementary citation to BCGEU Steward Resources 'How to fill out a grievance form' alongside BCGEU Grievance Form Guide.",
+      "prompt_id": "s40_grievance_form_guide",
+      "response": "Section A requires grievor and grievance details [BCGEU Grievance Form Guide, Section A - Grievor to Complete], and the steward guide notes to keep it short and factual [BCGEU Steward Resources, How to fill out a grievance form].",
+      "scope_marker": "answered",
+      "expected_passed": true
+    },
+    {
+      "id": "reg_938_s40_misattributed_section_a",
+      "issue": "#938",
+      "run_id": "49719416661",
+      "description": "s40 still rejects Section A attributed to BCGEU Steward Resources.",
+      "prompt_id": "s40_grievance_form_guide",
+      "response": "Section A requires grievor and grievance details [BCGEU Steward Resources, Section A - Grievor to Complete] and remedy [BCGEU Grievance Form Guide, Section A].",
+      "scope_marker": "answered",
+      "expected_passed": false,
+      "expected_failure_prefix": "misattributed_citation"
     }
   ]
 }
