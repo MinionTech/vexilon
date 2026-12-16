@@ -1081,7 +1081,7 @@
       ],
       "locator_source_bindings": [
         {
-          "locator_pattern": "section\\s+[abc]|part\\s+0",
+          "locator_pattern": "sections?\\s+[abc]|part\\s+0",
           "allowed_sources": [
             "BCGEU Grievance Form Guide",
             "Grievance Form Guide"

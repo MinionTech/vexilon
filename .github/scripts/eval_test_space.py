@@ -247,7 +247,11 @@ def validate_prompt_suite(
                 errors.append(f"{pid}: abstention prompt requires non-empty list 'abstention_patterns'.")
 
         if corpus is not None:
-            src_list = list(item.get("expected_sources") or []) + list(item.get("anchor_sources") or [])
+            src_list = (
+                list(item.get("expected_sources") or [])
+                + list(item.get("anchor_sources") or [])
+                + list(item.get("supplementary_citation_sources") or [])
+            )
             if not src_list and not (expected_type == "abstention" and item.get("category") == "off_topic"):
                 errors.append(f"{pid}: must list 'expected_sources' or 'anchor_sources' for corpus grounding.")
             missing_sources = [s for s in src_list if s not in corpus.source_paths]
@@ -455,8 +459,8 @@ def _validate_positive_citations(
             continue
         norm_doc = _normalize_text(doc_part)
         if norm_doc not in expected_norm_set:
-            if norm_doc in supplementary_norm_set:
-                if bindings and not _citation_matches_binding(doc_part, locator_part, bindings):
+            if norm_doc in supplementary_norm_set and bindings:
+                if not _citation_matches_binding(doc_part, locator_part, bindings):
                     failures.append(
                         f"misattributed_citation: locator '{locator_part}' attributed to unexpected source '{doc_part}'"
                     )
