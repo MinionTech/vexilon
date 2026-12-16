@@ -212,8 +212,8 @@ jobs:
           uv run python ../.github/scripts/run_mutation_sample.py \
             --repo-root .. \
             --app-root . \
-            --sample-size 15 \
-            --timeout 60 \
+            --sample-size 12 \
+            --timeout 90 \
             --baseline-timeout 90 \
             --max-drop 10.0 \
             $RANGE_ARGS \

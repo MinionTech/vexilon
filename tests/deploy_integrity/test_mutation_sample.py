@@ -355,3 +355,29 @@ def test_restore_preserves_file_mode_and_empty_files_rejected(
     with pytest.raises(SystemExit) as exc_info:
         rms.main(["--repo-root", str(tmp_path), "--app-root", str(app_root), "--files"])
     assert exc_info.value.code == 2
+
+
+def test_baseline_timeout_flows_to_baseline_only(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app_root = tmp_path / "app"
+    app_root.mkdir()
+    mod = app_root / "logic.py"
+    mod.write_text(SAMPLE_MODULE, encoding="utf-8")
+
+    seen_timeouts: list[int] = []
+
+    def fake_run(_cmd, cwd, timeout_s: int) -> str:
+        seen_timeouts.append(timeout_s)
+        return "SURVIVED" if len(seen_timeouts) == 1 else "KILLED"
+
+    monkeypatch.setattr(rms, "run_pytest", fake_run)
+    rms.evaluate_mutation_sample(
+        repo_root=tmp_path,
+        app_root=app_root,
+        target_files=[mod],
+        sample_size=1,
+        timeout_s=45,
+        baseline_timeout_s=90,
+    )
+    assert seen_timeouts == [90, 45]
