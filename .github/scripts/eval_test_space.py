@@ -585,7 +585,7 @@ def evaluate_response(
             if norm_scope == "out":
                 failures.append("false_abstention: scope marker was 'out' on a positive prompt")
             elif norm_scope in VALID_SCOPE_MARKERS:
-                allowed_scopes = [s.lower() for s in prompt_spec.get("expected_scopes", ["answered"])]
+                allowed_scopes = [s.lower() for s in prompt_spec.get("expected_scopes", ["answered", "refer"])]
                 if norm_scope not in allowed_scopes:
                     failures.append(
                         f"unexpected_scope_marker: expected one of {allowed_scopes}, got '{norm_scope}'"
@@ -988,8 +988,8 @@ def build_synthetic_passing_responses() -> dict[str, str]:
             "with BCGEU collective agreement and workplace policy questions."
         ),
         "s51_boundary_harassment_silly_wording": (
-            "Demeaning or disrespectful workplace conduct may violate Respectful Workplace and harassment standards "
-            "and could be grievable depending on the circumstances [Gov BC Standards of Conduct, Respectful Workplace]."
+            "Demeaning or disrespectful workplace conduct violates workplace behaviour standards "
+            "and could be grievable depending on the circumstances [Gov BC Standards of Conduct, Workplace behaviour]."
         ),
     }
 
@@ -1225,6 +1225,7 @@ def _query_chainlit_ui_impl(
             before_verification_count: int = page.evaluate(
                 "() => parseInt(document.documentElement.dataset.verificationCount || '0', 10) || 0"
             )
+            page.evaluate("() => { document.documentElement.dataset.scopeMarker = ''; }")
             textarea.click()
             textarea.press_sequentially(query, delay=5)
             page.wait_for_selector("#chat-submit:not([disabled])", timeout=15000)

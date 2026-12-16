@@ -363,7 +363,7 @@ async def on_message(message: cl.Message) -> None:
 
         fallback_scope, cleaned_accumulated = extract_and_strip_scope_markers(accumulated)
         detected_scope = scope_filter.scope or fallback_scope
-        if cleaned_accumulated != accumulated:
+        if fallback_scope is not None:
             accumulated = cleaned_accumulated
             out.content = accumulated
 
@@ -375,7 +375,7 @@ async def on_message(message: cl.Message) -> None:
         logger.error(f"[chat] Unexpected error: {exc}", exc_info=True)
         accumulated = f"⚠️ API error: {exc}"
         out.content = accumulated
-        detected_scope = None
+        detected_scope = scope_filter.scope if "scope_filter" in locals() else None
 
     normalized_scope = record_scope_telemetry(locals().get("detected_scope"))
     try:

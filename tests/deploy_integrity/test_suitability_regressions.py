@@ -87,6 +87,11 @@ def test_suitability_regression_fixture(fixture: dict, eval_context):
 
     if fixture["expected_passed"]:
         assert result.passed, f"{fixture['id']} ({fixture['issue']}) failed: {result.failures}"
+        warning_prefix = fixture.get("expected_warning_prefix")
+        if warning_prefix:
+            assert any(w.startswith(warning_prefix) for w in result.warnings), (
+                f"{fixture['id']} expected warning starting with '{warning_prefix}', got {result.warnings}"
+            )
     else:
         assert not result.passed, f"{fixture['id']} ({fixture['issue']}) unexpectedly passed"
         prefix = fixture.get("expected_failure_prefix")

@@ -48,6 +48,14 @@ def test_stream_filter_handles_earlier_double_brackets_before_split_marker() -> 
         assert "[[note]]" in visible
 
 
+def test_stream_filter_flush_discards_truncated_marker_prefix() -> None:
+    flt = ScopeMarkerStreamFilter()
+    visible = flt.process("Answer text.\n[[scope:ans") + flt.flush()
+    assert flt.scope is None
+    assert visible.strip() == "Answer text."
+    assert "[[scope:" not in visible
+
+
 def test_stream_filter_preserves_normal_brackets() -> None:
     flt = ScopeMarkerStreamFilter()
     chunks = ["See [BCGEU 20th Main Agreement, 17.1].\n[[scope:answered]]"]

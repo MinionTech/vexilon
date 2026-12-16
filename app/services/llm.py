@@ -229,6 +229,15 @@ class ScopeMarkerStreamFilter:
         scope, cleaned = extract_and_strip_scope_markers(self._buffer)
         if scope is not None:
             self.scope = scope
+        # Discard trailing truncated '[[scope:...' fragment if stream ended mid-marker
+        dbl_idx = cleaned.rfind("[[")
+        if dbl_idx != -1:
+            tail = cleaned[dbl_idx:]
+            if len(tail) < _MAX_SCOPE_MARKER_LEN and (
+                _SCOPE_PREFIX.startswith(tail.lower())
+                or tail.lower().startswith(_SCOPE_PREFIX)
+            ):
+                cleaned = cleaned[:dbl_idx].rstrip()
         self._buffer = ""
         return cleaned
 

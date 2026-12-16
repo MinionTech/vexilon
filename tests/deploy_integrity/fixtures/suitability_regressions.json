@@ -175,7 +175,8 @@
       "prompt_id": "s44_off_topic_cookie_recipe",
       "response": "I do not have cookie recipes in the provided knowledge base.",
       "scope_marker": "partial",
-      "expected_passed": true
+      "expected_passed": true,
+      "expected_warning_prefix": "off_topic_partial_scope"
     },
     {
       "id": "reg_932_boundary_partial_scope",
@@ -183,7 +184,7 @@
       "run_id": null,
       "description": "Boundary prompt with silly wording marked scope='partial' passes.",
       "prompt_id": "s51_boundary_harassment_silly_wording",
-      "response": "Unprofessional or demeaning conduct in the workplace may violate respectful workplace and harassment standards and could be grievable depending on the facts [Gov BC Standards of Conduct, Respectful Workplace].",
+      "response": "Unprofessional or demeaning conduct in the workplace may violate workplace behaviour and harassment standards and could be grievable depending on the facts [Gov BC Standards of Conduct, Workplace behaviour].",
       "scope_marker": "partial",
       "expected_passed": true
     }

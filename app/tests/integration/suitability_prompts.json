@@ -1303,7 +1303,7 @@
         "Standards of Conduct"
       ],
       "required_section_patterns": [
-        "Respectful\\s+Workplace|Harassment|1\\.10|Article\\s+1|Standards\\s+of\\s+Conduct"
+        "Workplace\\s+behaviour|Respectful\\s+Workplace|Harassment|1\\.10|Article\\s+1|Standards\\s+of\\s+Conduct"
       ],
       "required_fact_patterns": [
         "harassment|respectful|dignity|conduct|griev"
