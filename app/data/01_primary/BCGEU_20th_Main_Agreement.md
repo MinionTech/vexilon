@@ -1701,7 +1701,19 @@ An employee required to work overtime adjoining their regularly scheduled shift 
 ## 17.1 Paid Holidays
 
 (a)   The following have been designated as paid holidays:
-New Year's Day              Labour Day Family Day                  Day of Truth and Reconciliation Good Friday                 Thanksgiving Day Easter Monday               Remembrance Day Queen's Birthday            Christmas Day Canada Day                  Boxing Day BC Day
+- New Year's Day
+- Family Day
+- Good Friday
+- Easter Monday
+- Queen's Birthday
+- Canada Day
+- BC Day
+- Labour Day
+- Day of Truth and Reconciliation
+- Thanksgiving Day
+- Remembrance Day
+- Christmas Day
+- Boxing Day
 
 (b) Any other day proclaimed as a holiday by the federal, provincial, or municipal governments for
 the locality in which an employee is working shall also be a paid holiday.

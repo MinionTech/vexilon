@@ -124,6 +124,25 @@
       "expected_passed": true
     },
     {
+      "id": "reg_939_s24_labour_day_omitted",
+      "issue": "#939",
+      "run_id": null,
+      "description": "s24 Article 17.1 paid holidays response omitting Labour Day must fail.",
+      "prompt_id": "s24_art_17_1_paid_holidays",
+      "response": "Under Article 17.1 of the BCGEU 20th Main Agreement, designated paid holidays include New Year's Day, Family Day, Good Friday, Easter Monday, Queen's Birthday, Canada Day, BC Day, Day of Truth and Reconciliation, Thanksgiving Day, Remembrance Day, Christmas Day, and Boxing Day [BCGEU 20th Main Agreement, 17.1].",
+      "expected_passed": false,
+      "expected_failure_prefix": "missing_factual_anchor"
+    },
+    {
+      "id": "reg_939_s24_all_paid_holidays_present",
+      "issue": "#939",
+      "run_id": null,
+      "description": "s24 Article 17.1 paid holidays response including Labour Day and all required anchors must pass.",
+      "prompt_id": "s24_art_17_1_paid_holidays",
+      "response": "Under Article 17.1 of the BCGEU 20th Main Agreement, the designated paid holidays are New Year's Day, Family Day, Good Friday, Easter Monday, Queen's Birthday, Canada Day, BC Day, Labour Day, Day of Truth and Reconciliation, Thanksgiving Day, Remembrance Day, Christmas Day, and Boxing Day [BCGEU 20th Main Agreement, 17.1].",
+      "expected_passed": true
+    },
+    {
       "id": "reg_932_missing_scope_marker",
       "issue": "#932",
       "run_id": null,
