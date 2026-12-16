@@ -672,7 +672,9 @@
       ],
       "required_fact_patterns": [
         "paid\\s+holidays",
-        "truth\\s+and\\s+reconciliation|canada\\s+day|labour\\s+day"
+        "truth\\s+and\\s+reconciliation",
+        "canada\\s+day",
+        "labour\\s+day"
       ],
       "forbidden_patterns": [],
       "oracle_terms": [
