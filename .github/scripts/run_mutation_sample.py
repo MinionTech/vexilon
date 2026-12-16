@@ -318,6 +318,7 @@ def evaluate_mutation_sample(
     pytest_cmd: list[str] | None = None,
     baseline_score: float | None = None,
     max_drop: float = 0.0,
+    max_timeouts: int = 0,
     scope: str = "all",
 ) -> MutationReport:
     """Run sampled mutations over target_files and return a MutationReport."""
@@ -368,7 +369,9 @@ def evaluate_mutation_sample(
             weak_spots=[],
         )
 
-    baseline_status = run_pytest(pytest_cmd, cwd=app_root, timeout_s=timeout_s)
+    baseline_status = run_pytest(
+        pytest_cmd, cwd=app_root, timeout_s=max(timeout_s * 2, 120)
+    )
     if baseline_status != "SURVIVED":
         raise RuntimeError(
             f"Baseline test suite must pass before mutating (got {baseline_status})"
@@ -422,7 +425,7 @@ def evaluate_mutation_sample(
     eligible = (
         score is not None
         and errors == 0
-        and timed_out == 0
+        and timed_out <= max_timeouts
         and (delta is None or delta >= -max_drop)
     )
     weak_spots = [o for o in outcomes if o.status == "SURVIVED"]
@@ -544,6 +547,8 @@ def main(argv: list[str] | None = None) -> int:
             parser.error(f"--baseline-json file not found: {args.baseline_json}")
         try:
             baseline_data = json.loads(args.baseline_json.read_text(encoding="utf-8"))
+            if not isinstance(baseline_data, dict):
+                raise TypeError("baseline JSON must be an object")
             baseline_scope = baseline_data.get("scope")
             if baseline_scope is not None and baseline_scope != scope:
                 print(

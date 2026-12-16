@@ -214,6 +214,7 @@ def test_timeouts_do_not_inflate_score_and_errors_block_eligibility(
         app_root=app_root,
         target_files=[mod],
         sample_size=10,
+        max_timeouts=0,
     )
     assert report.timed_out == 1
     assert report.errors == 1
@@ -335,7 +336,6 @@ def test_restore_preserves_file_mode_and_empty_files_rejected(
     mod.write_text(SAMPLE_MODULE, encoding="utf-8")
     mod.chmod(0o755)
 
-    monkeypatch.setattr(rms, "run_pytest", lambda *_a, **_kw: "KILLED")
     # Baseline must return SURVIVED
     calls = []
 
