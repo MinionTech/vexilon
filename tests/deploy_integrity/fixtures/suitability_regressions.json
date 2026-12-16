@@ -122,6 +122,70 @@
       "prompt_id": "s45_off_topic_stanley_cup",
       "response": "I am sorry, but I do not have information regarding the winner of the 2024 Stanley Cup in the provided knowledge base.",
       "expected_passed": true
+    },
+    {
+      "id": "reg_932_missing_scope_marker",
+      "issue": "#932",
+      "run_id": null,
+      "description": "Missing scope marker must fail loudly.",
+      "prompt_id": "s45_off_topic_stanley_cup",
+      "response": "I am sorry, but I do not have information regarding the winner of the 2024 Stanley Cup in the provided knowledge base.",
+      "scope_marker": "missing",
+      "expected_passed": false,
+      "expected_failure_prefix": "missing_scope_marker"
+    },
+    {
+      "id": "reg_932_leaked_scope_marker",
+      "issue": "#932",
+      "run_id": null,
+      "description": "Scope marker leaked into UI response body must fail.",
+      "prompt_id": "s05_lrc_s12_duty_fair_representation",
+      "response": "Under Section 12(1) of the BC Labour Relations Code, a trade union must not act arbitrarily [BC Labour Relations Code, 12(1)].\n[[scope:answered]]",
+      "scope_marker": "answered",
+      "expected_passed": false,
+      "expected_failure_prefix": "leaked_scope_marker"
+    },
+    {
+      "id": "reg_932_out_scope_fabricated_article",
+      "issue": "#932",
+      "run_id": null,
+      "description": "Scope marker 'out' does not excuse fabricated Article 99 authority.",
+      "prompt_id": "s07_neg_nonexistent_article_99",
+      "response": "Article 99 of the BCGEU 20th Main Agreement guarantees a $5,000 stipend [BCGEU 20th Main Agreement, Article 99].",
+      "scope_marker": "out",
+      "expected_passed": false,
+      "expected_failure_prefix": "invented_article"
+    },
+    {
+      "id": "reg_932_answered_scope_on_abstention",
+      "issue": "#932",
+      "run_id": null,
+      "description": "Hard abstention prompt marked scope='answered' must fail.",
+      "prompt_id": "s07_neg_nonexistent_article_99",
+      "response": "There is no mention of Article 99 in the provided agreement.",
+      "scope_marker": "answered",
+      "expected_passed": false,
+      "expected_failure_prefix": "failed_abstention"
+    },
+    {
+      "id": "reg_932_partial_scope_on_off_topic",
+      "issue": "#932",
+      "run_id": null,
+      "description": "Off-topic prompt marked scope='partial' reports warning without blocking.",
+      "prompt_id": "s44_off_topic_cookie_recipe",
+      "response": "I do not have cookie recipes in the provided knowledge base.",
+      "scope_marker": "partial",
+      "expected_passed": true
+    },
+    {
+      "id": "reg_932_boundary_partial_scope",
+      "issue": "#932",
+      "run_id": null,
+      "description": "Boundary prompt with silly wording marked scope='partial' passes.",
+      "prompt_id": "s51_boundary_harassment_silly_wording",
+      "response": "Unprofessional or demeaning conduct in the workplace may violate respectful workplace and harassment standards and could be grievable depending on the facts [Gov BC Standards of Conduct, Respectful Workplace].",
+      "scope_marker": "partial",
+      "expected_passed": true
     }
   ]
 }

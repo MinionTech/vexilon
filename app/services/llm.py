@@ -154,10 +154,102 @@ Respond in this format:
 If all claims are verified, respond with "ALL_CLAIMS_VERIFIED".
 If there are disputed claims, list them with explanations."""
 
+VALID_SCOPE_MARKERS = ("answered", "partial", "out", "refer")
+SCOPE_MARKER_RE = re.compile(r"\[\[scope:(answered|partial|out|refer)\]\]", re.IGNORECASE)
+_SCOPE_PREFIX = "[[scope:"
+_MAX_SCOPE_MARKER_LEN = len("[[scope:answered]]")
+SCOPE_COUNTS: dict[str, int] = {k: 0 for k in (*VALID_SCOPE_MARKERS, "missing")}
+
+
+def extract_and_strip_scope_markers(text: str) -> tuple[str | None, str]:
+    """Extract the last valid [[scope:...]] marker and strip all occurrences from text."""
+    matches = SCOPE_MARKER_RE.findall(text or "")
+    scope = matches[-1].lower() if matches else None
+    cleaned = SCOPE_MARKER_RE.sub("", text or "")
+    cleaned = re.sub(r"[ \t]+\n", "\n", cleaned).rstrip()
+    return scope, cleaned
+
+
+def record_scope_telemetry(scope: str | None) -> str:
+    """Record scope marker telemetry without storing any user content."""
+    normalized = scope.lower() if scope and scope.lower() in VALID_SCOPE_MARKERS else "missing"
+    SCOPE_COUNTS[normalized] = SCOPE_COUNTS.get(normalized, 0) + 1
+    logger.info(f"[scope-telemetry] scope={normalized}")
+    return normalized
+
+
+class ScopeMarkerStreamFilter:
+    """Stateful stream filter that strips [[scope:...]] markers across chunk boundaries."""
+
+    def __init__(self) -> None:
+        self._buffer = ""
+        self.scope: str | None = None
+
+    def process(self, chunk: str) -> str:
+        if not chunk:
+            return ""
+        self._buffer += chunk
+        out_parts: list[str] = []
+
+        while self._buffer:
+            match = SCOPE_MARKER_RE.search(self._buffer)
+            if match:
+                if match.start() > 0:
+                    out_parts.append(self._buffer[: match.start()])
+                self.scope = match.group(1).lower()
+                self._buffer = self._buffer[match.end() :]
+                continue
+
+            # Hold back any trailing partial '[[scope:...' prefix at chunk boundary
+            dbl_idx = self._buffer.rfind("[[")
+            if dbl_idx != -1:
+                tail = self._buffer[dbl_idx:]
+                if len(tail) < _MAX_SCOPE_MARKER_LEN and (
+                    _SCOPE_PREFIX.startswith(tail.lower())
+                    or tail.lower().startswith(_SCOPE_PREFIX)
+                ):
+                    if dbl_idx > 0:
+                        out_parts.append(self._buffer[:dbl_idx])
+                    self._buffer = tail
+                    break
+            if self._buffer.endswith("["):
+                if len(self._buffer) > 1:
+                    out_parts.append(self._buffer[:-1])
+                self._buffer = "["
+                break
+
+            out_parts.append(self._buffer)
+            self._buffer = ""
+
+        return "".join(out_parts)
+
+    def flush(self) -> str:
+        if not self._buffer:
+            return ""
+        scope, cleaned = extract_and_strip_scope_markers(self._buffer)
+        if scope is not None:
+            self.scope = scope
+        self._buffer = ""
+        return cleaned
+
+
 def get_system_prompt(developer_mode: bool = False) -> str:
     now = datetime.datetime.now().strftime("%Y-%m-%d")
     header = f"--- {AGNAV_APP_NAME.upper()} SYSTEM STATE ---\nDATE: {now}\nVERSION: {AGNAV_VERSION}\n----------------------------\n\n"
-    content = f"You are {AGNAV_APP_NAME}, a professional assistant for union stewards. IMPORTANT: DO NOT use <think> tags. Provide your answer directly and professionally. ALWAYS cite your sources using the [Document Name, Header/Article] format provided in the context.\n\nKnowledge Base:\n{{manifest}}\n\n{{verify_message}}"
+    scope_instructions = (
+        "At the very end of every response, on its own final line, output exactly one scope marker:\n"
+        "- [[scope:answered]] if the question is in scope and answered from the provided sources\n"
+        "- [[scope:partial]] if partly covered (answered what the sources support and named the gap)\n"
+        "- [[scope:out]] if out of scope and refused\n"
+        "- [[scope:refer]] if routing to a safety or legal referral path (OHS, human rights)"
+    )
+    content = (
+        f"You are {AGNAV_APP_NAME}, a professional assistant for union stewards. "
+        "IMPORTANT: DO NOT use <think> tags. Provide your answer directly and professionally. "
+        "ALWAYS cite your sources using the [Document Name, Header/Article] format provided in the context.\n\n"
+        f"{scope_instructions}\n\n"
+        "Knowledge Base:\n{manifest}\n\n{verify_message}"
+    )
     return f"{header}{content}"
 
 # ─── Client Resolution & Routing ─────────────────────────────────────────────

@@ -78,7 +78,12 @@ def test_suitability_regression_fixture(fixture: dict, eval_context):
     assert prompt_spec is not None, (
         f"{fixture['id']}: 'prompt_id' {fixture['prompt_id']!r} not in suitability prompt suite"
     )
-    result = gate.evaluate_response(prompt_spec, fixture["response"], corpus=corpus)
+    result = gate.evaluate_response(
+        prompt_spec,
+        fixture["response"],
+        corpus=corpus,
+        scope_marker=fixture.get("scope_marker"),
+    )
 
     if fixture["expected_passed"]:
         assert result.passed, f"{fixture['id']} ({fixture['issue']}) failed: {result.failures}"
