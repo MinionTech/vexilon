@@ -20,6 +20,7 @@ import json
 import os
 import posixpath
 import random
+import stat
 import subprocess
 import sys
 import tempfile
@@ -84,12 +85,13 @@ class MutationReport:
     baseline_score: float | None
     score_delta: float | None
     auto_merge_eligible: bool
+    scope: str
     weak_spots: list[MutantOutcome]
 
 
 def is_eligible_python_file(path: Path, app_root: Path) -> bool:
-    """Return True if path is a non-test Python file under app_root."""
-    if path.suffix != ".py" or path.name == "conftest.py":
+    """Return True if path is a non-symlink, non-test Python file under app_root."""
+    if path.is_symlink() or path.suffix != ".py" or path.name == "conftest.py":
         return False
     try:
         rel = path.resolve().relative_to(app_root.resolve())
@@ -285,8 +287,8 @@ def run_pytest(pytest_cmd: list[str], cwd: Path, timeout_s: int) -> str:
     return "ERROR"
 
 
-def _restore_bytes_atomic(path: Path, original_bytes: bytes) -> None:
-    """Atomically restore original_bytes to path and verify byte equality."""
+def _restore_bytes_atomic(path: Path, original_bytes: bytes, mode: int) -> None:
+    """Atomically restore original_bytes and mode to path and verify byte equality."""
     tmp_path: Path | None = None
     try:
         with tempfile.NamedTemporaryFile(
@@ -296,6 +298,7 @@ def _restore_bytes_atomic(path: Path, original_bytes: bytes) -> None:
             tmp.flush()
             os.fsync(tmp.fileno())
             tmp_path = Path(tmp.name)
+        os.chmod(tmp_path, mode)
         os.replace(tmp_path, path)
         tmp_path = None
     finally:
@@ -315,6 +318,7 @@ def evaluate_mutation_sample(
     pytest_cmd: list[str] | None = None,
     baseline_score: float | None = None,
     max_drop: float = 0.0,
+    scope: str = "all",
 ) -> MutationReport:
     """Run sampled mutations over target_files and return a MutationReport."""
     if pytest_cmd is None:
@@ -360,6 +364,7 @@ def evaluate_mutation_sample(
             baseline_score=baseline_score,
             score_delta=None,
             auto_merge_eligible=False,
+            scope=scope,
             weak_spots=[],
         )
 
@@ -379,6 +384,7 @@ def evaluate_mutation_sample(
     outcomes: list[MutantOutcome] = []
     for path, cand in chosen:
         original_bytes = path.read_bytes()
+        original_mode = stat.S_IMODE(path.stat().st_mode)
         try:
             mutated_src = apply_mutant(original_bytes.decode("utf-8"), cand)
             path.write_text(mutated_src, encoding="utf-8")
@@ -390,7 +396,7 @@ def evaluate_mutation_sample(
             )
             status = "ERROR"
         finally:
-            _restore_bytes_atomic(path, original_bytes)
+            _restore_bytes_atomic(path, original_bytes, original_mode)
 
         outcomes.append(
             MutantOutcome(
@@ -416,6 +422,7 @@ def evaluate_mutation_sample(
     eligible = (
         score is not None
         and errors == 0
+        and timed_out == 0
         and (delta is None or delta >= -max_drop)
     )
     weak_spots = [o for o in outcomes if o.status == "SURVIVED"]
@@ -431,6 +438,7 @@ def evaluate_mutation_sample(
         baseline_score=baseline_score,
         score_delta=delta,
         auto_merge_eligible=eligible,
+        scope=scope,
         weak_spots=weak_spots,
     )
 
@@ -483,7 +491,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run sampled AST mutation testing.")
     parser.add_argument("--repo-root", type=Path, default=Path.cwd())
     parser.add_argument("--app-root", type=Path)
-    parser.add_argument("--files", nargs="*", type=Path, default=[])
+    parser.add_argument("--files", nargs="*", type=Path, default=None)
     parser.add_argument("--base-sha", default="")
     parser.add_argument("--head-sha", default="HEAD")
     parser.add_argument("--sample-size", type=int, default=20)
@@ -504,14 +512,22 @@ def main(argv: list[str] | None = None) -> int:
     repo_root = args.repo_root.resolve()
     app_root = (args.app_root or (repo_root / "app")).resolve()
 
-    if args.files:
+    if args.files is not None:
+        if not args.files:
+            parser.error("--files requires at least one path")
+        scope = "files"
         target_files = []
         for p in args.files:
             resolved = p.resolve()
-            if not (resolved.is_file() and is_eligible_python_file(resolved, app_root)):
+            if (
+                p.is_symlink()
+                or not resolved.is_file()
+                or not is_eligible_python_file(resolved, app_root)
+            ):
                 parser.error(f"Invalid or ineligible --files path: {p}")
             target_files.append(resolved)
     elif args.base_sha:
+        scope = "changed"
         target_files = discover_changed_files(
             repo_root=repo_root,
             app_root=app_root,
@@ -519,6 +535,7 @@ def main(argv: list[str] | None = None) -> int:
             head_sha=args.head_sha,
         )
     else:
+        scope = "all"
         target_files = discover_default_files(app_root)
 
     baseline_score: float | None = None
@@ -527,15 +544,23 @@ def main(argv: list[str] | None = None) -> int:
             parser.error(f"--baseline-json file not found: {args.baseline_json}")
         try:
             baseline_data = json.loads(args.baseline_json.read_text(encoding="utf-8"))
-            raw_score = baseline_data["mutation_score"]
-            if raw_score is None:
+            baseline_scope = baseline_data.get("scope")
+            if baseline_scope is not None and baseline_scope != scope:
                 print(
-                    "Warning: baseline mutation_score is null (unmeasured); "
-                    "continuing without baseline.",
+                    f"Warning: baseline scope ({baseline_scope}) differs from "
+                    f"current scope ({scope}); ignoring baseline score.",
                     file=sys.stderr,
                 )
             else:
-                baseline_score = float(raw_score)
+                raw_score = baseline_data["mutation_score"]
+                if raw_score is None:
+                    print(
+                        "Warning: baseline mutation_score is null (unmeasured); "
+                        "continuing without baseline.",
+                        file=sys.stderr,
+                    )
+                else:
+                    baseline_score = float(raw_score)
         except (OSError, json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
             print(
                 f"Warning: ignoring invalid baseline JSON {args.baseline_json}: {exc}",
@@ -551,6 +576,7 @@ def main(argv: list[str] | None = None) -> int:
         timeout_s=args.timeout,
         baseline_score=baseline_score,
         max_drop=args.max_drop,
+        scope=scope,
     )
 
     summary_md = format_markdown_summary(report)

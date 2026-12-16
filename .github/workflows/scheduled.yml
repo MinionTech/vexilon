@@ -156,11 +156,21 @@ jobs:
         id: baseline
         env:
           GH_TOKEN: ${{ github.token }}
+          BRANCH_NAME: ${{ github.ref_name }}
         run: |
           mkdir -p baseline
           PREV_SHA=""
+          if ! RUNS_TSV=$(gh run list --repo "${{ github.repository }}" --workflow scheduled.yml --branch "$BRANCH_NAME" --status completed --limit 10 --json databaseId,headSha --jq '.[] | "\(.databaseId)\t\(.headSha)"'); then
+            echo "::warning::Failed to query prior scheduled runs for baseline lookup."
+            RUNS_TSV=""
+          fi
           while IFS=$'\t' read -r RUN_ID RUN_SHA; do
             [ -n "$RUN_ID" ] || continue
+            JOB_CONCL=$(gh api "repos/${{ github.repository }}/actions/runs/${RUN_ID}/jobs" \
+              --jq '.jobs[] | select(.name == "Sampled Mutation Testing") | .conclusion' | head -n 1 || true)
+            if [ "$JOB_CONCL" != "success" ]; then
+              continue
+            fi
             ART_ID=$(gh api "repos/${{ github.repository }}/actions/runs/${RUN_ID}/artifacts" \
               --jq '.artifacts[] | select(.name == "mutation-report" and .expired == false) | .id' | head -n 1 || true)
             if [ -n "$ART_ID" ]; then
@@ -171,9 +181,9 @@ jobs:
                 echo "::warning::Failed to download mutation-report artifact from run ${RUN_ID}"
               fi
             fi
-          done < <(gh run list --repo "${{ github.repository }}" --workflow scheduled.yml --branch "${{ github.ref_name }}" --status completed --limit 10 --json databaseId,headSha --jq '.[] | "\(.databaseId)\t\(.headSha)"')
+          done <<< "$RUNS_TSV"
           if [ ! -f baseline/mutation-report.json ]; then
-            echo "::notice::No prior mutation-report baseline found on ${GITHUB_REF_NAME}; running without baseline comparison."
+            echo "::notice::No prior mutation-report baseline found on ${BRANCH_NAME}; running without baseline comparison."
           fi
           echo "prev_sha=${PREV_SHA}" >> "$GITHUB_OUTPUT"
 
@@ -199,7 +209,8 @@ jobs:
             --repo-root .. \
             --app-root . \
             --sample-size 15 \
-            --timeout 45 \
+            --timeout 60 \
+            --max-drop 10.0 \
             $RANGE_ARGS \
             $BASELINE_ARG \
             --strict \

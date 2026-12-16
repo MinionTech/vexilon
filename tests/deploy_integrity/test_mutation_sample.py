@@ -199,9 +199,11 @@ def test_timeouts_do_not_inflate_score_and_errors_block_eligibility(
         text = mod.read_text(encoding="utf-8")
         if text == "def f(x: int) -> bool:\n    return x > 0 and x < 10\n":
             return "SURVIVED"
-        if ">=" in text:
+        tree = ast.parse(text)
+        ops = [type(op) for n in ast.walk(tree) if isinstance(n, ast.Compare) for op in n.ops]
+        if ast.Gt not in ops:
             return "TIMEOUT"
-        if "<=" in text:
+        if ast.Lt not in ops:
             return "ERROR"
         return "SURVIVED"
 
@@ -322,3 +324,34 @@ def test_main_rejects_invalid_files_and_handles_corrupt_baseline(
         ]
     )
     assert rc == 0
+
+
+def test_restore_preserves_file_mode_and_empty_files_rejected(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app_root = tmp_path / "app"
+    app_root.mkdir()
+    mod = app_root / "exec_mod.py"
+    mod.write_text(SAMPLE_MODULE, encoding="utf-8")
+    mod.chmod(0o755)
+
+    monkeypatch.setattr(rms, "run_pytest", lambda *_a, **_kw: "KILLED")
+    # Baseline must return SURVIVED
+    calls = []
+
+    def fake_run(*_a, **_kw) -> str:
+        calls.append(1)
+        return "SURVIVED" if len(calls) == 1 else "KILLED"
+
+    monkeypatch.setattr(rms, "run_pytest", fake_run)
+    rms.evaluate_mutation_sample(
+        repo_root=tmp_path,
+        app_root=app_root,
+        target_files=[mod],
+        sample_size=1,
+    )
+    assert (mod.stat().st_mode & 0o777) == 0o755
+
+    with pytest.raises(SystemExit) as exc_info:
+        rms.main(["--repo-root", str(tmp_path), "--app-root", str(app_root), "--files"])
+    assert exc_info.value.code == 2
