@@ -67,3 +67,13 @@ filterwarnings = [
     "ignore:builtin type SwigPyObject has no __module__ attribute:DeprecationWarning",
     "ignore:builtin type swigvarlink has no __module__ attribute:DeprecationWarning",
 ]
+
+[tool.coverage.run]
+source = ["."]
+relative_files = true
+omit = [
+    "tests/*",
+    ".venv/*",
+    "scripts/*",
+    "conftest.py",
+]
