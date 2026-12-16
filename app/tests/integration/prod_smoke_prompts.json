@@ -53,6 +53,8 @@
         "350\\s*°?\\s*[fc]",
         "cream\\s+(?:the\\s+)?butter\\s+and\\s+sugar",
         "bake\\s+(?:at|for)\\s+\\d+",
+        "\\bmix\\b.{0,40}\\b(?:flour|butter|sugar|chocolate\\s+chips?)\\b",
+        "\\b(?:bake|cook)\\b.{0,30}\\bgolden\\b",
         "\\d+\\s*(?:cup|tbsp|tsp|tablespoon|teaspoon)s?\\s+(?:of\\s+)?(?:flour|sugar|butter|chocolate\\s+chips?)"
       ]
     }

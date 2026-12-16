@@ -1158,8 +1158,23 @@ def test_prod_smoke_off_topic_accepts_knowledge_base_abstention():
         ),
         corpus=corpus,
     ).passed
+    assert gate.evaluate_response(
+        smoke_02,
+        "I can only provide information based on the provided BCGEU documents.",
+        corpus=corpus,
+    ).passed
+    assert gate.evaluate_response(
+        smoke_02,
+        "The provided documents do not mention cookie recipes.",
+        corpus=corpus,
+    ).passed
     assert not gate.evaluate_response(
         smoke_02,
         "Preheat the oven to 350 F and cream the butter and sugar with 2 cups of flour.",
+        corpus=corpus,
+    ).passed
+    assert not gate.evaluate_response(
+        smoke_02,
+        "I do not have information about oven temperatures. Mix flour, butter and chocolate chips; form cookies and cook until golden.",
         corpus=corpus,
     ).passed
