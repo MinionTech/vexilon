@@ -447,12 +447,12 @@ jobs:
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
         run: |
           python3 .github/scripts/classify_pr_change.py \
-            --base-sha "$BASE_SHA" \
-            --head-sha "$HEAD_SHA" \
-            --pr-title "$PR_TITLE" \
-            --head-ref "$HEAD_REF" \
-            --summary-file "$GITHUB_STEP_SUMMARY" \
-            --github-output "$GITHUB_OUTPUT"
+            --base-sha="$BASE_SHA" \
+            --head-sha="$HEAD_SHA" \
+            --pr-title="$PR_TITLE" \
+            --head-ref="$HEAD_REF" \
+            --summary-file="$GITHUB_STEP_SUMMARY" \
+            --github-output="$GITHUB_OUTPUT"
 
       - name: Report Auto-Merge Change-Class Status
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository

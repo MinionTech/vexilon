@@ -21,9 +21,10 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 DOC_FILES = {"LICENSE", "PRIVACY.md", ".gitattributes", ".gitignore"}
-DEP_FILES = {"app/pyproject.toml", "app/uv.lock", ".github/renovate.json"}
+DEP_FILES = {"app/pyproject.toml", "app/uv.lock"}
 CONTAINER_FILES = {"compose.yml", "Containerfile", "Dockerfile"}
 MAJOR_DEP_RE = re.compile(r"\bmajor\b|breaking", re.IGNORECASE)
+BOT_DEP_BRANCH_RE = re.compile(r"^(renovate|dependabot)/")
 
 
 @dataclass
@@ -91,11 +92,16 @@ def parse_git_diff_name_status(name_status_output: str) -> tuple[list[str], list
         if status.startswith("D") and len(parts) >= 2:
             deleted.append(parts[1])
             changed.append(parts[1])
-        elif (status.startswith("R") or status.startswith("C")) and len(parts) >= 3:
+        elif status.startswith("R") and len(parts) >= 3:
+            changed.append(parts[1])
+            changed.append(parts[2])
+            if is_test_path(parts[1]) and not is_test_path(parts[2]):
+                deleted.append(parts[1])
+        elif status.startswith("C") and len(parts) >= 3:
             changed.append(parts[2])
         elif len(parts) >= 2:
             changed.append(parts[1])
-    return changed, deleted
+    return list(dict.fromkeys(changed)), list(dict.fromkeys(deleted))
 
 
 def _human_gated_reasons(
@@ -123,6 +129,8 @@ def _human_gated_reasons(
     for path in changed_files:
         if path.startswith((".github/workflows/", ".github/scripts/", ".github/actions/")):
             reasons.append(f"human-gated:workflow ({path})")
+        elif path == ".github/renovate.json":
+            reasons.append(f"human-gated:renovate-config ({path})")
         elif path.startswith("app/data/"):
             reasons.append(f"human-gated:data ({path})")
         elif (
@@ -136,8 +144,9 @@ def _human_gated_reasons(
             reasons.append(f"human-gated:container-config ({path})")
 
     if any(p in DEP_FILES for p in changed_files):
-        if MAJOR_DEP_RE.search(pr_title) or MAJOR_DEP_RE.search(head_ref):
-            reasons.append("human-gated:major-dependency-bump")
+        is_bot_dep = bool(BOT_DEP_BRANCH_RE.match(head_ref))
+        if not is_bot_dep or MAJOR_DEP_RE.search(pr_title) or MAJOR_DEP_RE.search(head_ref):
+            reasons.append("human-gated:major-or-manual-deps")
 
     return list(dict.fromkeys(reasons))
 
@@ -259,7 +268,7 @@ def main(argv: list[str] | None = None) -> int:
 
     diff_range = f"{args.base_sha}...{args.head_sha}"
     name_status = _run_git(["diff", "--name-status", "-M", diff_range])
-    numstat_raw = _run_git(["diff", "--numstat", "-M", diff_range])
+    numstat_raw = _run_git(["diff", "--numstat", diff_range])
 
     changed_files, deleted_files = parse_git_diff_name_status(name_status)
     numstat = parse_git_diff_numstat(numstat_raw)

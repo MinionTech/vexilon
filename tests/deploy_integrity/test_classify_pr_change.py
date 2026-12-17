@@ -61,7 +61,31 @@ def test_major_deps_pr_is_human_gated() -> None:
     )
     assert result.change_class == "human-gated"
     assert result.auto_merge_eligible is False
-    assert "human-gated:major-dependency-bump" in result.reasons
+    assert "human-gated:major-or-manual-deps" in result.reasons
+
+
+def test_manual_deps_pr_is_human_gated() -> None:
+    result = cpc.classify_pr(
+        changed_files=["app/pyproject.toml", "app/uv.lock"],
+        deleted_files=[],
+        numstat=cpc.DiffStats(total_additions=5, total_deletions=1),
+        pr_title="feat: add new dependency",
+        head_ref="feat/add-dep",
+    )
+    assert result.change_class == "human-gated"
+    assert result.auto_merge_eligible is False
+    assert "human-gated:major-or-manual-deps" in result.reasons
+
+
+def test_renovate_config_is_human_gated() -> None:
+    result = cpc.classify_pr(
+        changed_files=[".github/renovate.json"],
+        deleted_files=[],
+        numstat=cpc.DiffStats(total_additions=2, total_deletions=1),
+    )
+    assert result.change_class == "human-gated"
+    assert result.auto_merge_eligible is False
+    assert any(r.startswith("human-gated:renovate-config") for r in result.reasons)
 
 
 def test_small_fix_pr_is_auto_merge_eligible() -> None:
@@ -151,10 +175,22 @@ def test_test_deletion_tripwire_blocks_auto_merge() -> None:
 
 
 def test_parse_git_diff_outputs() -> None:
-    name_status = "M\tapp/main.py\nD\tapp/old.py\nR100\tapp/a.py\tapp/b.py\n"
+    name_status = (
+        "M\tapp/main.py\n"
+        "D\tapp/old.py\n"
+        "R100\t.github/workflows/pr.yml\tdocs/old.md\n"
+        "R100\tapp/tests/test_a.py\tapp/old_test.py\n"
+    )
     changed, deleted = cpc.parse_git_diff_name_status(name_status)
-    assert changed == ["app/main.py", "app/old.py", "app/b.py"]
-    assert deleted == ["app/old.py"]
+    assert changed == [
+        "app/main.py",
+        "app/old.py",
+        ".github/workflows/pr.yml",
+        "docs/old.md",
+        "app/tests/test_a.py",
+        "app/old_test.py",
+    ]
+    assert deleted == ["app/old.py", "app/tests/test_a.py"]
 
     numstat = "10\t2\tapp/main.py\n5\t1\tapp/tests/test_main.py\n-\t-\timg.png\n"
     stats = cpc.parse_git_diff_numstat(numstat)
