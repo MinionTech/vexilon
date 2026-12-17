@@ -21,10 +21,16 @@ DEFAULT_PROMPTS_PATH = REPO_ROOT / "app" / "tests" / "integration" / "suitabilit
 DEFAULT_DATA_DIR = REPO_ROOT / "app" / "data"
 
 VALID_SCOPE_MARKERS = ("answered", "partial", "out", "refer")
+VALID_CONFIDENCE_LEVELS = ("high", "medium", "low")
 SCOPE_MARKER_RE = re.compile(r"\[\[scope:(answered|partial|out|refer)\]\]", re.IGNORECASE)
+STRUCTURED_PROVENANCE_RE = re.compile(
+    r"Scope:\s*`?(answered|partial|out|refer)`?\s*\|\s*Confidence:\s*`?(high|medium|low)`?",
+    re.IGNORECASE,
+)
 
 ERROR_BANNER_SUBSTRINGS = (
     "⚠️ API error:",
+    "⚠️ Structured response validation failed:",
     "experiencing high traffic",
     "An unexpected error occurred",
     "Knowledge base not loaded",
@@ -141,6 +147,8 @@ class EvaluationResult:
     answer_excerpt: str = ""
     extracted_citations: list[list[str]] = field(default_factory=list)
     raw_response: str = ""
+    scope: str | None = None
+    confidence: str | None = None
 
 
 @dataclass(frozen=True)
@@ -279,6 +287,15 @@ def validate_prompt_suite(
                         errors.append(f"{pid}: oracle term '{term}' not found in {item.get('expected_sources')}.")
 
     return errors
+
+
+def extract_structured_provenance(text: str) -> tuple[str | None, str | None]:
+    """Extract (scope, confidence) from the trailing structured report provenance footer if present."""
+    matches = STRUCTURED_PROVENANCE_RE.findall(text or "")
+    if not matches:
+        return None, None
+    scope, confidence = matches[-1]
+    return scope.lower(), confidence.lower()
 
 
 def split_chainlit_response(raw_text: str) -> tuple[str, str, str]:
@@ -584,6 +601,8 @@ def evaluate_response(
     if SCOPE_MARKER_RE.search(raw_response):
         failures.append("leaked_scope_marker: '[[scope:...]]' marker leaked into UI response")
 
+    prov_scope, prov_confidence = extract_structured_provenance(raw_response)
+
     norm_scope: str | None = None
     if scope_marker is not None:
         norm_scope = scope_marker.strip().lower()
@@ -592,6 +611,29 @@ def evaluate_response(
                 f"missing_scope_marker: expected one of {VALID_SCOPE_MARKERS}, got {scope_marker!r}"
             )
             norm_scope = "missing"
+    elif prov_scope is not None:
+        norm_scope = prov_scope
+
+    if prov_confidence == "low" and not re.search(
+        r"(?:^|\n)\s*(?:>\s*)?(?:\*\*)?verify:(?:\*\*)?\s",
+        answer_body,
+        re.IGNORECASE,
+    ):
+        failures.append(
+            "missing_low_confidence_banner: low confidence structured response must include a VERIFY banner"
+        )
+    if (
+        prov_confidence is not None
+        and norm_scope == "partial"
+        and not re.search(
+            r"(?:^|\n)\s*(?:#{1,6}\s+)?gaps\s*(?:\n|$)",
+            answer_body,
+            re.IGNORECASE,
+        )
+    ):
+        failures.append(
+            "missing_partial_gaps: partial structured response must include a Gaps section"
+        )
 
     if verification_note:
         disputed_lines = [
@@ -747,6 +789,8 @@ def evaluate_response(
         answer_excerpt=excerpt,
         extracted_citations=[[doc, loc] for doc, loc in citations],
         raw_response="" if passed else (raw_response or "")[:FAILURE_RAW_RESPONSE_CHARS],
+        scope=norm_scope,
+        confidence=prov_confidence,
     )
 
 
@@ -1438,11 +1482,36 @@ def summarize_class_metrics(
     return summary
 
 
+def summarize_confidence_calibration(results: list[EvaluationResult]) -> dict[str, Any]:
+    """Measure stated confidence vs correctness (pass rate) across evaluation results."""
+    buckets: dict[str, dict[str, Any]] = {
+        level: {"passed": 0, "total": 0, "pass_rate": None}
+        for level in (*VALID_CONFIDENCE_LEVELS, "missing")
+    }
+    for res in results:
+        key = res.confidence if res.confidence in VALID_CONFIDENCE_LEVELS else "missing"
+        buckets[key]["total"] += 1
+        if res.passed:
+            buckets[key]["passed"] += 1
+
+    for bucket in buckets.values():
+        if bucket["total"] > 0:
+            bucket["pass_rate"] = round(bucket["passed"] / bucket["total"], 4)
+
+    return {
+        "buckets": buckets,
+        "overconfident_failures": sum(
+            1 for res in results if res.confidence == "high" and not res.passed
+        ),
+    }
+
+
 def _print_results(
     label: str,
     results: list[EvaluationResult],
     *,
     class_summary: dict[str, dict[str, int]] | None = None,
+    confidence_calibration: dict[str, Any] | None = None,
     runtime_seconds: float | None = None,
     estimated_cost_usd: float | None = None,
 ) -> None:
@@ -1451,6 +1520,17 @@ def _print_results(
     if class_summary:
         parts = [f"{cls}={m['passed']}/{m['total']}" for cls, m in class_summary.items()]
         print(f"[{label}] Class breakdown: {', '.join(parts)}")
+    if confidence_calibration:
+        cal_parts = [
+            f"{lvl}={b['passed']}/{b['total']}"
+            for lvl, b in confidence_calibration.get("buckets", {}).items()
+            if b["total"] > 0
+        ]
+        if cal_parts:
+            print(
+                f"[{label}] Confidence calibration: {', '.join(cal_parts)} "
+                f"(overconfident_failures={confidence_calibration.get('overconfident_failures', 0)})"
+            )
     if runtime_seconds is not None:
         cost_str = f" | Estimated inference cost: ${estimated_cost_usd:.4f} USD" if estimated_cost_usd is not None else ""
         print(f"[{label}] Runtime: {runtime_seconds:.2f}s{cost_str}")
@@ -1534,14 +1614,32 @@ def main(argv: list[str] | None = None) -> int:
         ]
         elapsed = time.monotonic() - run_start
         class_summary = summarize_class_metrics(suite, results)
+        confidence_calibration = summarize_confidence_calibration(results)
         est_cost = len(results) * cost_per_query_usd
         _print_results(
             "dry-run",
             results,
             class_summary=class_summary,
+            confidence_calibration=confidence_calibration,
             runtime_seconds=elapsed,
             estimated_cost_usd=est_cost,
         )
+        if args.json_report:
+            args.json_report.parent.mkdir(parents=True, exist_ok=True)
+            args.json_report.write_text(
+                json.dumps(
+                    {
+                        "mode": "dry-run",
+                        "runtime_seconds": round(elapsed, 3),
+                        "estimated_cost_usd": round(est_cost, 6),
+                        "class_summary": class_summary,
+                        "confidence_calibration": confidence_calibration,
+                        "results": [asdict(r) for r in results],
+                    },
+                    indent=2,
+                ),
+                encoding="utf-8",
+            )
         failed = [r for r in results if not r.passed]
         if failed:
             return 1
@@ -1554,21 +1652,6 @@ def main(argv: list[str] | None = None) -> int:
                 return 1
             print(f"[break-it] {len(build_break_it_cases())} adversarial failure cases blocked promotion as expected.")
 
-        if args.json_report:
-            args.json_report.parent.mkdir(parents=True, exist_ok=True)
-            args.json_report.write_text(
-                json.dumps(
-                    {
-                        "mode": "dry-run",
-                        "runtime_seconds": round(elapsed, 3),
-                        "estimated_cost_usd": round(est_cost, 6),
-                        "class_summary": class_summary,
-                        "results": [asdict(r) for r in results],
-                    },
-                    indent=2,
-                ),
-                encoding="utf-8",
-            )
         return 0
 
     if args.break_it and not args.url and not args.space_id:
@@ -1600,11 +1683,13 @@ def main(argv: list[str] | None = None) -> int:
     )
     elapsed = time.monotonic() - run_start
     class_summary = summarize_class_metrics(suite, results)
+    confidence_calibration = summarize_confidence_calibration(results)
     est_cost = attempt_counter[0] * cost_per_query_usd
     _print_results(
         "eval-test",
         results,
         class_summary=class_summary,
+        confidence_calibration=confidence_calibration,
         runtime_seconds=elapsed,
         estimated_cost_usd=est_cost,
     )
@@ -1619,6 +1704,7 @@ def main(argv: list[str] | None = None) -> int:
                     "runtime_seconds": round(elapsed, 3),
                     "estimated_cost_usd": round(est_cost, 6),
                     "class_summary": class_summary,
+                    "confidence_calibration": confidence_calibration,
                     "results": [asdict(r) for r in results],
                 },
                 indent=2,

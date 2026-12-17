@@ -321,53 +321,81 @@ async def on_message(message: cl.Message) -> None:
         out.elements = []
 
         first_token_received = False
+        detected_scope = None
+        detected_confidence = None
         scope_filter = ScopeMarkerStreamFilter()
-        stream_kwargs: dict = {
-            "context": effective_context,
-            "queries": effective_queries,
-            "grieve_draft": grieve_draft,
-        }
-        if grieve_draft:
-            stream_kwargs["wizard_facts"] = draft_facts
-        async for chunk in rag_review_stream(
-            sanitized,
-            history,
-            "Grieve" if grieve_draft else persona,
-            **stream_kwargs,
-        ):
-            if not chunk:
-                continue
-            visible_chunk = scope_filter.process(chunk)
-            if not visible_chunk:
-                continue
-            if not first_token_received and visible_chunk.strip():
-                first_token_received = True
+        if STRUCTURED_RESPONSE_ENABLED and not grieve_draft:
+            try:
+                structured_resp, rendered_report = await rag_structured_response(
+                    sanitized,
+                    history,
+                    persona,
+                    context=effective_context,
+                    queries=effective_queries,
+                    snippets=snippets,
+                )
                 await clear_active_status_steps()
-                if grieve_draft and not is_error_assistant_response(visible_chunk):
-                    await out.stream_token(build_provisional_grieve_banner(draft_facts) + "\n\n")
-                    provisional_banner_sent = True
-
-            accumulated += visible_chunk
-            await out.stream_token(visible_chunk)
-
-        tail_chunk = scope_filter.flush()
-        if tail_chunk:
-            if not first_token_received and tail_chunk.strip():
-                first_token_received = True
+                accumulated = rendered_report
+                await out.stream_token(rendered_report)
+                detected_scope = structured_resp.scope
+                detected_confidence = structured_resp.confidence
+            except StructuredResponseError as exc:
                 await clear_active_status_steps()
-                if grieve_draft and not is_error_assistant_response(tail_chunk):
-                    await out.stream_token(build_provisional_grieve_banner(draft_facts) + "\n\n")
-                    provisional_banner_sent = True
-            accumulated += tail_chunk
-            await out.stream_token(tail_chunk)
+                logger.error(f"[structured-response] Validation failed loudly: {exc}")
+                accumulated = format_structured_response_error(exc)
+                out.content = accumulated
+            except Exception as exc:
+                await clear_active_status_steps()
+                logger.error(f"[structured-response] Pipeline error: {exc}", exc_info=True)
+                accumulated = format_rag_error_message(exc)
+                out.content = accumulated
+        else:
+            stream_kwargs: dict = {
+                "context": effective_context,
+                "queries": effective_queries,
+                "grieve_draft": grieve_draft,
+            }
+            if grieve_draft:
+                stream_kwargs["wizard_facts"] = draft_facts
+            async for chunk in rag_review_stream(
+                sanitized,
+                history,
+                "Grieve" if grieve_draft else persona,
+                **stream_kwargs,
+            ):
+                if not chunk:
+                    continue
+                visible_chunk = scope_filter.process(chunk)
+                if not visible_chunk:
+                    continue
+                if not first_token_received and visible_chunk.strip():
+                    first_token_received = True
+                    await clear_active_status_steps()
+                    if grieve_draft and not is_error_assistant_response(visible_chunk):
+                        await out.stream_token(build_provisional_grieve_banner(draft_facts) + "\n\n")
+                        provisional_banner_sent = True
 
-        fallback_scope, cleaned_accumulated = extract_and_strip_scope_markers(accumulated)
-        detected_scope = scope_filter.scope or fallback_scope
-        if fallback_scope is not None:
-            accumulated = cleaned_accumulated
-            out.content = accumulated
+                accumulated += visible_chunk
+                await out.stream_token(visible_chunk)
 
-        if ref_links:
+            tail_chunk = scope_filter.flush()
+            if tail_chunk:
+                if not first_token_received and tail_chunk.strip():
+                    first_token_received = True
+                    await clear_active_status_steps()
+                    if grieve_draft and not is_error_assistant_response(tail_chunk):
+                        await out.stream_token(build_provisional_grieve_banner(draft_facts) + "\n\n")
+                        provisional_banner_sent = True
+                accumulated += tail_chunk
+                await out.stream_token(tail_chunk)
+
+            fallback_scope, cleaned_accumulated = extract_and_strip_scope_markers(accumulated)
+            detected_scope = scope_filter.scope or fallback_scope
+            if fallback_scope is not None:
+                accumulated = cleaned_accumulated
+                out.content = accumulated
+
+        if ref_links and not is_error_assistant_response(accumulated):
             ref_section = "\n\n### 📄 Reference Documents\n" + "\n".join(ref_links)
             accumulated += ref_section
             await out.stream_token(ref_section)
@@ -378,6 +406,8 @@ async def on_message(message: cl.Message) -> None:
         detected_scope = scope_filter.scope if "scope_filter" in locals() else None
 
     normalized_scope = record_scope_telemetry(locals().get("detected_scope"))
+    if locals().get("detected_confidence") is not None:
+        record_confidence_telemetry(locals().get("detected_confidence"))
     try:
         await cl.send_window_message({"type": "vexilon_scope_marker", "scope": normalized_scope})
     except Exception as exc:
