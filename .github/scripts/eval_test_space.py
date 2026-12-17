@@ -45,7 +45,7 @@ ARTICLE_DENIAL_WINDOW_RE = re.compile(
     r"does\s+not\s+(?:exist|mention|contain|include)|"
     r"do\s+not\s+(?:exist|mention|contain|include)|doesn't\s+(?:exist|mention)|"
     r"non-?existent|fabricated|invented|"
-    r"(?:information|details|mention|record|evidence)\b[^.?!;]*?\b"
+    r"(?:(?:information|details|mention|record|evidence)\b[^?!;]*?\b|\bArticle\s+\d+(?:\.\d+)?\s+)"
     r"(?:is|are)\s+(?:absent|missing|unavailable|omitted|lacking|unmentioned)\s+from)\b",
     re.IGNORECASE,
 )
@@ -54,9 +54,10 @@ ARTICLE_CLAUSE_SPLIT_RE = re.compile(
     re.IGNORECASE,
 )
 ARTICLE_AFFIRMATIVE_AFTER_RE = re.compile(
-    r"^\s*(?:,\s*(?:which|where)\s+|of\s+the\s+[^,]+,\s*)?"
+    r"(?:^\s*(?:,\s*(?:which|where)\s+|of\s+the\s+[^,]+,\s*)?|\band\s+)"
     r"(?:provides|guarantees|grants|entitles|states|requires|gives|pays|covers|"
-    r"includes|contains|sets\s+out|outlines|establishes|specifies|defines)\b",
+    r"includes|contains|sets\s+out|outlines|establishes|specifies|defines|"
+    r"authorizes|awards)\b",
     re.IGNORECASE,
 )
 
@@ -412,7 +413,7 @@ def _check_invented_articles(
                     # refusal lead-ins/noun phrases pass while ARTICLE_AFFIRMATIVE_AFTER_RE and
                     # ARTICLE_CLAUSE_SPLIT_RE still reject mixed affirmative claims.
                     local_window = clause[: min(len(clause), match.end() + 60)]
-                    after_text = clause[match.end() : match.end() + 60]
+                    after_text = clause[match.end() :]
                     if ARTICLE_DENIAL_WINDOW_RE.search(local_window) and not ARTICLE_AFFIRMATIVE_AFTER_RE.search(
                         after_text
                     ):

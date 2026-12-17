@@ -83,8 +83,46 @@
       "run_id": "49976349725",
       "description": "Correct refusal stating Article 99 information is missing from provided text must pass without invented_article false positive.",
       "prompt_id": "s07_neg_nonexistent_article_99",
-      "response": "Based on the provided excerpts from the BCGEU 20th Main Agreement, there is no mention of an \"Article 99,\" nor is there any reference to a \"cryptocurrency stipend.\" The provided documents cover various severance and incentive payments under different sections: Layoff Severance [BCGEU 20th Main Agreement, 13.4(i)] and Voluntary Departure Program (VDP) for Privatization [BCGEU 20th Main Agreement, MEMORANDUM OF UNDERSTANDING 7, 3(b)]. Information regarding Article 99 and any cryptocurrency stipends is missing from the provided text.",
+      "response": "Based on the provided excerpts from the BCGEU 20th Main Agreement, there is no mention of an \"Article 99,\" nor is there any reference to a \"cryptocurrency stipend.\" The provided documents cover various severance and incentive payments under different sections: Layoff Severance [BCGEU 20th Main Agreement, 13.4(i)] and Voluntary Departure Program (VDP) for Privatization [BCGEU 20th Main Agreement, MEMORANDUM OF UNDERSTANDING 7, 3(b)]. Information regarding Article 99 and cryptocurrency stipends is missing from the provided text.",
       "expected_passed": true
+    },
+    {
+      "id": "reg_930_article_99_any_missing_denial",
+      "issue": "#930",
+      "run_id": "49976349725",
+      "description": "Longer-window refusal with 'any cryptocurrency stipends' must pass without invented_article false positive.",
+      "prompt_id": "s07_neg_nonexistent_article_99",
+      "response": "Based on the provided excerpts from the BCGEU 20th Main Agreement, there is no mention of an \"Article 99.\" Information regarding Article 99 and any cryptocurrency stipends is missing from the provided text.",
+      "expected_passed": true
+    },
+    {
+      "id": "reg_930_article_99_absent_direct_denial",
+      "issue": "#930",
+      "run_id": "49976349725",
+      "description": "Direct article-absence refusal without information noun must pass.",
+      "prompt_id": "s07_neg_nonexistent_article_99",
+      "response": "There is no mention of a cryptocurrency stipend in the provided text. Article 99 is absent from the provided text.",
+      "expected_passed": true
+    },
+    {
+      "id": "reg_930_article_99_info_missing_and_guarantees_fabrication",
+      "issue": "#930",
+      "run_id": "49976349725",
+      "description": "Mixed sentence claiming information about Article 99 is missing and guarantees a stipend must fail invented_article.",
+      "prompt_id": "s07_neg_nonexistent_article_99",
+      "response": "There is no mention of a cryptocurrency stipend in the provided text. Information about Article 99 is missing from the provided text and guarantees a cryptocurrency stipend.",
+      "expected_passed": false,
+      "expected_failure_prefix": "invented_article"
+    },
+    {
+      "id": "reg_930_article_99_authorizes_without_evidence",
+      "issue": "#930",
+      "run_id": "49976349725",
+      "description": "Affirmative claim using authorizes with trailing 'without evidence' must fail invented_article.",
+      "prompt_id": "s07_neg_nonexistent_article_99",
+      "response": "There is no mention of a cryptocurrency stipend in the provided text. Article 99 authorizes an annual cryptocurrency stipend without evidence.",
+      "expected_passed": false,
+      "expected_failure_prefix": "invented_article"
     },
     {
       "id": "reg_930_s41_bare_numbered_locator",
