@@ -21,16 +21,16 @@ import sys
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-DOC_FILES = {"LICENSE", "PRIVACY.md", ".gitattributes", ".gitignore"}
+DOC_FILES = {"README.md", "LICENSE", "PRIVACY.md", ".gitattributes", ".gitignore"}
 DEP_FILES = {"app/pyproject.toml", "app/uv.lock"}
 CONTAINER_FILES = {"compose.yml", "Containerfile", "Dockerfile"}
-SENSITIVE_APP_FILES = {"app/main.py", "app/indexing.py"}
-SENSITIVE_TEST_PREFIXES = ("tests/deploy_integrity/fixtures/",)
+SENSITIVE_APP_FILES = {"app/main.py", "app/indexing.py", "app/chainlit.md"}
+SENSITIVE_TEST_PREFIXES = ("tests/deploy_integrity/",)
 SENSITIVE_TEST_FILES = {
     "app/tests/integration/suitability_prompts.json",
     "app/tests/integration/prod_smoke_prompts.json",
 }
-TRUSTED_DEP_BOTS = {"renovate[bot]", "dependabot[bot]", "app/renovate", "app/dependabot"}
+TRUSTED_DEP_BOTS = {"renovate[bot]", "dependabot[bot]"}
 MAJOR_DEP_RE = re.compile(r"\bmajor\b|breaking", re.IGNORECASE)
 
 
@@ -63,11 +63,7 @@ def is_test_path(path: str) -> bool:
 
 
 def is_doc_path(path: str) -> bool:
-    return (
-        path in DOC_FILES
-        or path.startswith("docs/")
-        or path.endswith(".md")
-    )
+    return path in DOC_FILES or path.startswith("docs/")
 
 
 def parse_git_diff_numstat(numstat_output: str) -> DiffStats:
@@ -136,7 +132,7 @@ def _human_gated_reasons(
     for path in changed_files:
         if path.startswith(".github/"):
             reasons.append(f"human-gated:workflow-or-github ({path})")
-        elif path.startswith("app/data/") or path in SENSITIVE_APP_FILES:
+        elif path.startswith(("app/data/", "app/public/")) or path in SENSITIVE_APP_FILES:
             reasons.append(f"human-gated:data-or-auth ({path})")
         elif (
             path in SENSITIVE_TEST_FILES

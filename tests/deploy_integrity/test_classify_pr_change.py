@@ -26,7 +26,7 @@ def test_docs_pr_is_auto_merge_eligible() -> None:
 
 def test_tests_pr_is_auto_merge_eligible() -> None:
     result = cpc.classify_pr(
-        changed_files=["app/tests/test_search.py", "tests/deploy_integrity/test_x.py"],
+        changed_files=["app/tests/test_search.py", "tests/test_helper.py"],
         deleted_files=[],
         numstat=cpc.DiffStats(
             total_additions=30,
@@ -134,6 +134,9 @@ def test_codeowners_and_auth_and_container_are_human_gated() -> None:
         ("CODEOWNERS", "human-gated:auth-or-policy"),
         ("app/main.py", "human-gated:data-or-auth"),
         ("app/indexing.py", "human-gated:data-or-auth"),
+        ("app/chainlit.md", "human-gated:data-or-auth"),
+        ("app/public/docs/guide.md", "human-gated:data-or-auth"),
+        ("tests/deploy_integrity/test_deploy_integrity.py", "human-gated:eval-fixture"),
         ("app/tests/integration/suitability_prompts.json", "human-gated:eval-fixture"),
         ("compose.yml", "human-gated:container-config"),
     ]:
