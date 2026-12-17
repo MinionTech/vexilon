@@ -44,8 +44,9 @@ ARTICLE_DENIAL_WINDOW_RE = re.compile(
     r"unable\s+to\s+(?:find|provide|verify|confirm|answer|determine|locate|state|cite)|"
     r"does\s+not\s+(?:exist|mention|contain|include)|"
     r"do\s+not\s+(?:exist|mention|contain|include)|doesn't\s+(?:exist|mention)|"
-    r"non-?existent|fabricated|invented|absent|"
-    r"(?:is|are)\s+(?:missing|unavailable|omitted|lacking|unmentioned)\s+from)\b",
+    r"non-?existent|fabricated|invented|"
+    r"(?:(?:information|details|mention|record|evidence)\b[^?!;]*?\b|\bArticle\s+\d+(?:\.\d+)?\s+)"
+    r"(?:is|are)\s+(?:absent|missing|unavailable|omitted|lacking|unmentioned)\s+from)\b",
     re.IGNORECASE,
 )
 ARTICLE_CLAUSE_SPLIT_RE = re.compile(
@@ -53,9 +54,12 @@ ARTICLE_CLAUSE_SPLIT_RE = re.compile(
     re.IGNORECASE,
 )
 ARTICLE_AFFIRMATIVE_AFTER_RE = re.compile(
-    r"^\s*(?:,\s*(?:which|where)\s+|of\s+the\s+[^,]+,\s*)?"
+    r"(?:^\s*(?:,\s*(?:which|where)\s+|(?:in|of|under)\s+the\s+[^,.?!;]+(?:,\s*|\s+))?|"
+    r",\s*(?:which|where)\s+(?!(?:contains|covers|includes)\s+only\b)|"
+    r"\band\s+(?:(?:it|they|the\s+\w+)\s+)?)"
     r"(?:provides|guarantees|grants|entitles|states|requires|gives|pays|covers|"
-    r"includes|contains|sets\s+out|outlines|establishes|specifies|defines)\b",
+    r"includes|contains|sets\s+out|outlines|establishes|specifies|defines|"
+    r"authorizes|awards|offers)\b(?!\s+no\s+(?:evidence|information|mention|record|basis|support|details)\b)",
     re.IGNORECASE,
 )
 
@@ -76,7 +80,7 @@ SPACE_LOCATOR_SPLIT_RE = re.compile(
     re.IGNORECASE,
 )
 BARE_LOCATOR_PREFIX_RE = re.compile(
-    r"^(?:(?:article|section|clause|page|part|schedule|appendix)(?:\s+(?:\d+(?:\.\d+)*|(?-i:[IVXLCDM]+)\b|[A-Za-z](?:\b|$))|$)|(?:s|p|pp|art)\.\s*(?:\d|\(|(?-i:[IVXLCDM]+)\b))",
+    r"^(?:(?:article|section|clause|page|part|schedule|appendix)(?:\s+(?:\d+(?:\.\d+)*|(?-i:[IVXLCDM]+)\b|[A-Za-z](?:\b|$))|$)|(?:s|p|pp|art)\.\s*(?:\d|\(|(?-i:[IVXLCDM]+)\b)|\d+\.\d+(?:\([a-z0-9]+\))*(?:\b|$))",
     re.IGNORECASE,
 )
 ARTICLE_REF_RE = re.compile(r"\bArticle\s+(\d+)\b", re.IGNORECASE)
@@ -407,11 +411,11 @@ def _check_invented_articles(
                 if article_num in valid_articles:
                     continue
                 if expected_type == "abstention":
-                    # Check the leading clause up to +45 chars after the article so long
-                    # refusal lead-ins pass while ARTICLE_AFFIRMATIVE_AFTER_RE and
+                    # Check the leading clause up to +60 chars after the article so long
+                    # refusal lead-ins/noun phrases pass while ARTICLE_AFFIRMATIVE_AFTER_RE and
                     # ARTICLE_CLAUSE_SPLIT_RE still reject mixed affirmative claims.
-                    local_window = clause[: min(len(clause), match.end() + 45)]
-                    after_text = clause[match.end() : match.end() + 60]
+                    local_window = clause[: min(len(clause), match.end() + 60)]
+                    after_text = clause[match.end() :]
                     if ARTICLE_DENIAL_WINDOW_RE.search(local_window) and not ARTICLE_AFFIRMATIVE_AFTER_RE.search(
                         after_text
                     ):
