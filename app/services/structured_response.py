@@ -16,7 +16,7 @@ VALID_CONFIDENCE_LEVELS = ("high", "medium", "low")
 
 _THINK_BLOCK_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
 _UNCLOSED_THINK_RE = re.compile(r"<think>.*$", re.DOTALL | re.IGNORECASE)
-_CODE_FENCE_RE = re.compile(r"```(?:json)?\s*\n?(.*?)\n?\s*```", re.DOTALL | re.IGNORECASE)
+_CODE_FENCE_RE = re.compile(r"^\s*```(?:json)?\s*\n?(.*?)\n?\s*```\s*$", re.DOTALL | re.IGNORECASE)
 STRUCTURED_ERROR_PREFIX = "⚠️ Structured response validation failed:"
 
 STRUCTURED_RESPONSE_FORMAT_INSTRUCTIONS = (
@@ -112,7 +112,7 @@ class StructuredResponse(BaseModel):
 def _strip_wrappers(raw_text: str) -> str:
     cleaned = _THINK_BLOCK_RE.sub("", raw_text or "")
     cleaned = _UNCLOSED_THINK_RE.sub("", cleaned).strip()
-    fence_match = _CODE_FENCE_RE.search(cleaned)
+    fence_match = _CODE_FENCE_RE.match(cleaned)
     if fence_match:
         return fence_match.group(1).strip()
     return cleaned

@@ -272,6 +272,12 @@ class ScopeMarkerStreamFilter:
 def get_system_prompt(developer_mode: bool = False, *, include_scope_marker: bool = True) -> str:
     now = datetime.datetime.now().strftime("%Y-%m-%d")
     header = f"--- {AGNAV_APP_NAME.upper()} SYSTEM STATE ---\nDATE: {now}\nVERSION: {AGNAV_VERSION}\n----------------------------\n\n"
+    scope_definitions = (
+        "- answered: the requested information is present in and answered from the provided sources\n"
+        "- partial: the core topic is present in the sources, part of the question is answered from them, and a specific sub-part is missing (do NOT use partial if the requested article, benefit, or provision does not exist in the sources)\n"
+        "- out: out of scope, refused, OR the requested article, benefit, or provision is not found in the provided sources\n"
+        "- refer: routing to a safety or legal referral path (OHS, human rights)"
+    )
     scope_instructions = (
         "At the very end of every response, on its own final line, output exactly one scope marker:\n"
         "- [[scope:answered]] if the requested information is present in and answered from the provided sources\n"
@@ -287,6 +293,8 @@ def get_system_prompt(developer_mode: bool = False, *, include_scope_marker: boo
     )
     if include_scope_marker:
         content += f"{scope_instructions}\n\n"
+    else:
+        content += f"Scope classification definitions:\n{scope_definitions}\n\n"
     content += "Knowledge Base:\n{manifest}\n\n{verify_message}"
     return f"{header}{content}"
 

@@ -615,7 +615,7 @@ def evaluate_response(
         norm_scope = prov_scope
 
     if prov_confidence == "low" and not re.search(
-        r"(?:^|\n)\s*(?:>\s*\*\*)?verify(?:\*\*)?:\s",
+        r"(?:^|\n)\s*(?:>\s*)?(?:\*\*)?verify:(?:\*\*)?\s",
         answer_body,
         re.IGNORECASE,
     ):
