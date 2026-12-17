@@ -32,6 +32,7 @@ from core.config import (
     RAG_MAX_TOKENS,
     REVIEWER_MAX_TOKENS,
     VERIFY_ENABLED,
+    STRUCTURED_RESPONSE_ENABLED,
     LLM_MAX_RETRIES,
     LLM_RETRY_BASE_DELAY,
     LLM_RETRY_MAX_DELAY,
@@ -52,6 +53,18 @@ from indexing import (
     load_precomputed_index,
     search_index_batch,
     _fetch_pdf_cache_if_missing,
+)
+
+from services.structured_response import (
+    STRUCTURED_RESPONSE_FORMAT_INSTRUCTIONS,
+    VALID_CONFIDENCE_LEVELS,
+    StructuredResponse,
+    StructuredResponseError,
+    format_structured_response_error,
+    generate_structured_response,
+    parse_and_validate_structured_response,
+    render_structured_response,
+    validate_citations_against_retrieved,
 )
 
 logger = logging.getLogger(__name__)
@@ -159,6 +172,7 @@ SCOPE_MARKER_RE = re.compile(r"\[\[scope:(answered|partial|out|refer)\]\]", re.I
 _SCOPE_PREFIX = "[[scope:"
 _MAX_SCOPE_MARKER_LEN = len("[[scope:answered]]")
 SCOPE_COUNTS: dict[str, int] = {k: 0 for k in (*VALID_SCOPE_MARKERS, "missing")}
+CONFIDENCE_COUNTS: dict[str, int] = {k: 0 for k in (*VALID_CONFIDENCE_LEVELS, "missing")}
 
 
 def extract_and_strip_scope_markers(text: str) -> tuple[str | None, str]:
@@ -175,6 +189,18 @@ def record_scope_telemetry(scope: str | None) -> str:
     normalized = scope.lower() if scope and scope.lower() in VALID_SCOPE_MARKERS else "missing"
     SCOPE_COUNTS[normalized] = SCOPE_COUNTS.get(normalized, 0) + 1
     logger.info(f"[scope-telemetry] scope={normalized}")
+    return normalized
+
+
+def record_confidence_telemetry(confidence: str | None) -> str:
+    """Record confidence telemetry without storing any user content."""
+    normalized = (
+        confidence.lower()
+        if confidence and confidence.lower() in VALID_CONFIDENCE_LEVELS
+        else "missing"
+    )
+    CONFIDENCE_COUNTS[normalized] = CONFIDENCE_COUNTS.get(normalized, 0) + 1
+    logger.info(f"[confidence-telemetry] confidence={normalized}")
     return normalized
 
 
@@ -406,12 +432,29 @@ def compute_retry_delay(attempt: int, exc: Exception | None = None) -> float:
     jitter = random.uniform(0.75, 1.25)
     return min(raw_delay * jitter, effective_max_delay)
 
-async def unified_chat_create(model: str, messages: list, system: str | list = None, max_tokens: int = 1024) -> str:
+async def unified_chat_create(
+    model: str,
+    messages: list,
+    system: str | list = None,
+    max_tokens: int = 1024,
+    *,
+    temperature: float | None = None,
+    response_format: dict[str, Any] | None = None,
+) -> str:
     provider, actual_model = resolve_model_and_provider(model)
     client = _resolve_llm_client()
     full_messages = _build_messages(messages, system)
 
-    kwargs = {"model": actual_model, "max_tokens": max_tokens, "messages": full_messages, "timeout": 60.0}
+    kwargs: dict[str, Any] = {
+        "model": actual_model,
+        "max_tokens": max_tokens,
+        "messages": full_messages,
+        "timeout": 60.0,
+    }
+    if temperature is not None:
+        kwargs["temperature"] = temperature
+    if response_format is not None:
+        kwargs["response_format"] = response_format
 
     main_mod = _get_active_main()
     effective_max_retries = getattr(main_mod, "LLM_MAX_RETRIES", LLM_MAX_RETRIES)
@@ -574,7 +617,12 @@ def is_error_assistant_response(accumulated: str) -> bool:
         return True
     return any(
         err in accumulated
-        for err in (HIGH_TRAFFIC_MESSAGE, GENERIC_ERROR_MESSAGE, "⚠️ API error:")
+        for err in (
+            HIGH_TRAFFIC_MESSAGE,
+            GENERIC_ERROR_MESSAGE,
+            "⚠️ API error:",
+            "⚠️ Structured response validation failed:",
+        )
     )
 
 
@@ -2752,6 +2800,45 @@ async def rag_stream(message: str, history: list[dict]) -> AsyncIterator[tuple[s
         logger.error(f"[rag] Stream error: {exc}", exc_info=True)
         yield f"⚠️ API error: {exc}", ""
 
+def _build_rag_prompt_and_messages(
+    message: str,
+    history: list[dict],
+    *,
+    persona_mode: str,
+    context: str,
+    queries: list[str],
+    grieve_draft: bool = False,
+    wizard_facts: dict[str, str] | None = None,
+    extra_rules: str = "",
+) -> tuple[str, list[dict]]:
+    """Build system prompt and capped 2-turn message list for RAG responses."""
+    base_persona = get_persona_prompt(persona_mode, grieve_draft=grieve_draft)
+    audit_rules = ""
+    if grieve_draft:
+        draft_guidance = build_grieve_draft_prompt_guidance(message, wizard_facts=wizard_facts)
+        if draft_guidance:
+            audit_rules += f"\n\n{draft_guidance}\n"
+    matched_tests = _find_matched_doctrine_tests(message, queries)
+    for test in matched_tests:
+        audit_rules += f"\n\n--- MANDATORY LOGIC CHECK: {test.name.upper()} ---\n"
+        audit_rules += f"This case involves potential issues related to {test.name}. You MUST follow the EXPLAIN/QUESTION/APPLY/CITE pattern (Explain the principle, ask the relevant Question, Apply it to the facts, and Cite the source).\n"
+        audit_rules += f"Criteria:\n{test.content}\n"
+
+    master_rules = get_system_prompt().format(manifest="", verify_message="")
+    extra_block = f"\n\n{extra_rules}" if extra_rules else ""
+    system = (
+        f"{master_rules}\n\n{base_persona}\n\n{audit_rules}{extra_block}\n\n"
+        f"--- KNOWLEDGE BASE CONTEXT ---\n{context}"
+    )
+
+    capped = []
+    for h in history[-2:]:
+        c = h["content"] if isinstance(h["content"], str) else str(h["content"])
+        capped.append({"role": h["role"], "content": c[:300] + "..." if len(c) > 300 else c})
+    messages = capped + [{"role": "user", "content": message}]
+    return system, messages
+
+
 async def rag_review_stream(
     message: str,
     history: list[dict],
@@ -2771,29 +2858,15 @@ async def rag_review_stream(
             if queries is None:
                 queries = q_new
 
-        base_persona = get_persona_prompt(persona_mode, grieve_draft=grieve_draft)
-        audit_rules = ""
-        if grieve_draft:
-            draft_guidance = build_grieve_draft_prompt_guidance(message, wizard_facts=wizard_facts)
-            if draft_guidance:
-                audit_rules += f"\n\n{draft_guidance}\n"
-        matched_tests = _find_matched_doctrine_tests(message, queries)
-        for test in matched_tests:
-            audit_rules += f"\n\n--- MANDATORY LOGIC CHECK: {test.name.upper()} ---\n"
-            audit_rules += f"This case involves potential issues related to {test.name}. You MUST follow the EXPLAIN/QUESTION/APPLY/CITE pattern (Explain the principle, ask the relevant Question, Apply it to the facts, and Cite the source).\n"
-            audit_rules += f"Criteria:\n{test.content}\n"
-
-        master_rules = get_system_prompt().format(manifest="", verify_message="")
-        system = (
-            f"{master_rules}\n\n{base_persona}\n\n{audit_rules}\n\n"
-            f"--- KNOWLEDGE BASE CONTEXT ---\n{context}"
+        system, messages = _build_rag_prompt_and_messages(
+            message,
+            history,
+            persona_mode=persona_mode,
+            context=context,
+            queries=queries,
+            grieve_draft=grieve_draft,
+            wizard_facts=wizard_facts,
         )
-
-        capped = []
-        for h in history[-2:]:
-            c = h["content"] if isinstance(h["content"], str) else str(h["content"])
-            capped.append({"role": h["role"], "content": c[:300] + "..." if len(c) > 300 else c})
-        messages = capped + [{"role": "user", "content": message}]
 
         stream_fn = getattr(main_mod, "unified_chat_stream", unified_chat_stream)
         async for text in stream_fn(
@@ -2806,6 +2879,63 @@ async def rag_review_stream(
     except Exception as exc:
         logger.error(f"[rag] Pipeline error: {exc}", exc_info=True)
         yield format_rag_error_message(exc)
+
+
+async def rag_structured_response(
+    message: str,
+    history: list[dict],
+    persona_mode: str = "Lookup",
+    context: str | None = None,
+    queries: list[str] | None = None,
+    snippets: list[dict] | None = None,
+) -> tuple[StructuredResponse, str]:
+    """Generate, validate, and render a structured report response (retry once, then fail loud)."""
+    main_mod = _get_active_main()
+    if context is None or queries is None or snippets is None:
+        ctx_fn = getattr(main_mod, "get_rag_context", get_rag_context)
+        q_new, c_new, s_new = await ctx_fn(message, history)
+        if context is None:
+            context = c_new
+        if queries is None:
+            queries = q_new
+        if snippets is None:
+            snippets = s_new
+
+    report_standard = (
+        "REPORT STANDARD: Output is a factual report, not a conversation. "
+        "No conversational filler, no first-person warmth, no persona.\n"
+        f"{STRUCTURED_RESPONSE_FORMAT_INSTRUCTIONS}"
+    )
+    system, messages = _build_rag_prompt_and_messages(
+        message,
+        history,
+        persona_mode=persona_mode,
+        context=context,
+        queries=queries,
+        extra_rules=report_standard,
+    )
+
+    retrieved_sources: set[str] | None = None
+    if snippets is not None:
+        retrieved_sources = {
+            str(s.get("source", "")).strip()
+            for s in snippets
+            if s.get("source") and s.get("source") != "Unknown"
+        }
+
+    create_fn = getattr(main_mod, "unified_chat_create", unified_chat_create)
+    structured = await generate_structured_response(
+        create_fn,
+        model=REVIEWER_MODEL,
+        system=system,
+        messages=messages,
+        max_tokens=REVIEWER_MAX_TOKENS,
+        temperature=0.0,
+        retrieved_sources=retrieved_sources,
+    )
+
+    rendered = render_structured_response(structured, retrieved_sources=retrieved_sources)
+    return structured, rendered
 
 # ─── Documents & Index Lifecycle ─────────────────────────────────────────────
 def _get_download_source_files() -> list[Path]:
