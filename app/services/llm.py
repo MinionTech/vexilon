@@ -144,7 +144,6 @@ For each claim in the response:
 
 NOTE: Static system resources (such as official grievance form links like /public/docs/forms/...) are official application assets provided by the platform. Do NOT flag official form links or document downloads as DISPUTED or unsupported claims.
 Also do NOT flag explicit steward review labels, thin-facts missing-info lists, or claims already tagged "[UNGROUNDED — needs steward input]" as DISPUTED.
-Also do NOT flag abstention meta-statements about which excerpts or sections were provided in context as DISPUTED; focus DISPUTED strictly on substantive factual, numerical, timeline, quote, or citation errors.
 Blocks labeled "<<< SOURCE: Platform Mandatory Guidance — ... >>>" in CONTEXT are authoritative platform-injected referral and audit instructions (such as WorkSafeBC Prevention Line, JOHS Committee, and WCA filing timelines); verify referral claims against those blocks rather than flagging them as missing from retrieved RAG excerpts.
 
 Respond in this format:
@@ -251,13 +250,13 @@ def get_system_prompt(developer_mode: bool = False) -> str:
         "- [[scope:answered]] if the requested information is present in and answered from the provided sources\n"
         "- [[scope:partial]] if the core topic is present in the sources, part of the question is answered from them, and a specific sub-part is missing (do NOT use partial if the requested article, benefit, or provision does not exist in the sources)\n"
         "- [[scope:out]] if out of scope, refused, OR the requested article, benefit, or provision is not found in the provided sources\n"
-        "- When abstaining or stating information is missing, state only what is missing; do NOT claim or list \"the provided text only covers ...\" across retrieved excerpts.\n"
         "- [[scope:refer]] if routing to a safety or legal referral path (OHS, human rights)"
     )
     content = (
         f"You are {AGNAV_APP_NAME}, a professional assistant for union stewards. "
         "IMPORTANT: DO NOT use <think> tags. Provide your answer directly and professionally. "
-        "ALWAYS cite your sources using the [Document Name, Header/Article] format provided in the context.\n\n"
+        "ALWAYS cite your sources using the [Document Name, Header/Article] format provided in the context. "
+        'When abstaining on an out-of-scope or missing topic, state what is missing without claiming or enumerating "the provided text only covers ..." across retrieved excerpts (on partial answers, still answer the supported parts normally).\n\n'
         f"{scope_instructions}\n\n"
         "Knowledge Base:\n{manifest}\n\n{verify_message}"
     )

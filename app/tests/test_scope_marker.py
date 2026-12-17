@@ -74,10 +74,7 @@ def test_record_scope_telemetry_logs_without_user_content(caplog) -> None:
     assert any("[scope-telemetry] scope=out" in r.message for r in caplog.records)
 
 
-def test_abstention_chunk_inventory_and_verifier_meta_rules() -> None:
-    from services.llm import VERIFY_SYSTEM_PROMPT
-
+def test_abstention_avoids_chunk_inventory_enumeration() -> None:
     prompt = get_system_prompt()
-    assert 'do NOT claim or list "the provided text only covers ..."' in prompt
-    assert "abstention meta-statements" in VERIFY_SYSTEM_PROMPT
-    assert "DISPUTED" in VERIFY_SYSTEM_PROMPT
+    assert 'without claiming or enumerating "the provided text only covers ..."' in prompt
+    assert "on partial answers, still answer the supported parts normally" in prompt
