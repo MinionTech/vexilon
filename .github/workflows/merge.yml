@@ -297,3 +297,32 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           title: "${{ (needs.deploy-test.result == 'cancelled' || needs.eval-test.result == 'cancelled') && 'TEST' || 'PROD' }} Deployment Timed Out or Cancelled: Agreement Navigator (AgNav)"
+
+  audit-merge:
+    name: Merge Audit Log
+    runs-on: ubuntu-slim
+    permissions:
+      contents: read
+      pull-requests: read
+    timeout-minutes: 2
+    steps:
+      - name: Record Merge Audit & Revert Path
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          {
+            echo "### Merge Audit Log"
+            echo "- **Commit**: \`$COMMIT_SHA\`"
+            PR_JSON=$(gh api "repos/${REPO}/commits/${COMMIT_SHA}/pulls" --jq '.[0] // empty' || true)
+            if [ -n "$PR_JSON" ]; then
+              PR_NUM=$(printf '%s' "$PR_JSON" | jq -r '.number')
+              PR_TITLE=$(printf '%s' "$PR_JSON" | jq -r '.title')
+              PR_AUTHOR=$(printf '%s' "$PR_JSON" | jq -r '.user.login')
+              echo "- **PR**: #${PR_NUM} — ${PR_TITLE} (author: \`${PR_AUTHOR}\`)"
+              echo "- **One-click revert**: \`gh pr revert ${PR_NUM} --repo ${REPO}\` or \`git revert -m 1 ${COMMIT_SHA}\`"
+            else
+              echo "- **One-click revert**: \`git revert ${COMMIT_SHA}\`"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

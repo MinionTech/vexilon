@@ -420,6 +420,62 @@ jobs:
             --dry-run \
             --break-it
 
+  change-class:
+    name: Change-Class Gate
+    runs-on: ubuntu-slim
+    permissions:
+      contents: read
+      pull-requests: read
+      statuses: write
+    outputs:
+      change_class: ${{ steps.classify.outputs.change_class }}
+      auto_merge_eligible: ${{ steps.classify.outputs.auto_merge_eligible }}
+    timeout-minutes: 2
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Classify PR Changes
+        id: classify
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          python3 .github/scripts/classify_pr_change.py \
+            --base-sha "$BASE_SHA" \
+            --head-sha "$HEAD_SHA" \
+            --pr-title "$PR_TITLE" \
+            --head-ref "$HEAD_REF" \
+            --summary-file "$GITHUB_STEP_SUMMARY" \
+            --github-output "$GITHUB_OUTPUT"
+
+      - name: Report Auto-Merge Change-Class Status
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ELIGIBLE: ${{ steps.classify.outputs.auto_merge_eligible }}
+          CHANGE_CLASS: ${{ steps.classify.outputs.change_class }}
+          REASONS: ${{ steps.classify.outputs.reasons }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ "$ELIGIBLE" = "true" ]; then
+            STATE="success"
+            DESC="Change class '${CHANGE_CLASS}': eligible for auto-merge"
+          else
+            STATE="failure"
+            DESC="Human-gated (${REASONS})"
+          fi
+          gh api "repos/${REPO}/statuses/${HEAD_SHA}" \
+            -f state="$STATE" \
+            -f context="auto-merge/change-class" \
+            -f description="${DESC:0:140}"
+
   # ==========================================================================
   # WARNING: This job acts as the required merge gate for this workflow.
   # If you add a new job to this workflow, you MUST add its ID to the 'needs'
@@ -427,7 +483,7 @@ jobs:
   # ==========================================================================
   results:
     name: PR Results
-    needs: [check, actionlint, prepare-tests, test-unit, analysis, build, test-integration-model, test-integration-app, test-ui-e2e, validate-cache, rehearse-eval-test]
+    needs: [check, actionlint, prepare-tests, test-unit, analysis, build, test-integration-model, test-integration-app, test-ui-e2e, validate-cache, rehearse-eval-test, change-class]
     if: always()
     runs-on: ubuntu-slim
     timeout-minutes: 1
