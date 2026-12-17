@@ -75,7 +75,7 @@ SPACE_LOCATOR_SPLIT_RE = re.compile(
     re.IGNORECASE,
 )
 BARE_LOCATOR_PREFIX_RE = re.compile(
-    r"^(?:(?:article|section|clause|page|part|schedule|appendix)(?:\s+(?:\d+(?:\.\d+)*|[A-Za-z](?:\b|$))|$)|(?:s|p|pp|art)\.\s*(?:\d|\())",
+    r"^(?:(?:article|section|clause|page|part|schedule|appendix)(?:\s+(?:\d+(?:\.\d+)*|(?-i:[IVXLCDM]+)\b|[A-Za-z](?:\b|$))|$)|(?:s|p|pp|art)\.\s*(?:\d|\(|(?-i:[IVXLCDM]+)\b))",
     re.IGNORECASE,
 )
 ARTICLE_REF_RE = re.compile(r"\bArticle\s+(\d+)\b", re.IGNORECASE)
@@ -698,7 +698,7 @@ def evaluate_response(
                 re.IGNORECASE,
             )
             clause_and_re = re.compile(
-                r"\band\s+(?=(?:employees|members|workers|there|it|they)\b)",
+                r"\band\s+(?=(?:employees|members|workers|staff|there|it|they)\b)",
                 re.IGNORECASE,
             )
             for pat in prompt_spec.get("forbidden_fabricated_patterns", []):

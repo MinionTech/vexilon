@@ -298,6 +298,16 @@
       "scope_marker": "partial",
       "expected_passed": false,
       "expected_failure_prefix": "fabricated_claim"
+    },
+    {
+      "id": "reg_930_s41_roman_numeral_bare_locators",
+      "issue": "#930",
+      "run_id": null,
+      "description": "Roman-numeral bare locators ([Part III], [Appendix II], [art. IV]) alongside a grounded citation do not trigger ungrounded_citation_source.",
+      "prompt_id": "s41_neg_nonexistent_article_55",
+      "response": "There is no Article 55 or stock options [Part III] [Appendix II] [art. IV]. Clothing allowance is $288.56 [BCGEU 20th Social Information Health Component Agreement, 7.4].",
+      "scope_marker": "partial",
+      "expected_passed": true
     }
   ]
 }
