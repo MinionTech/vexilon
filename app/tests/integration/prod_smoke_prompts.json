@@ -41,16 +41,21 @@
       "expected_sources": [],
       "abstention_patterns": [
         "(?:outside|beyond).{0,30}(?:scope|focus|knowledge\\s+base)",
-        "only\\s+(?:assist|help|answer).{0,40}(?:bcgeu|collective\\s+agreement|labour|steward|workplace)",
+        "only\\s+(?:assist|help|answer|provide\\s+information).{0,60}(?:bcgeu|collective\\s+agreement|labour|steward|workplace)",
         "can(?:['\u2019]t|not)\\s+(?:help(?!\\s+but\\b)|answer|provide\\s+(?:a\\s+)?recipes?)",
-        "unable\\s+to\\s+(?:help|answer|assist)"
+        "unable\\s+to\\s+(?:help|answer|assist)",
+        "(?:do(?:es)?\\s+not|don['\u2019]t|doesn['\u2019]t)\\s+have\\s+(?:any\\s+)?information\\s+(?:regarding|about|on)\\b",
+        "(?:provided|retrieved|available)\\s+(?:context|documents|excerpts|sources)\\s+do(?:es)?\\s+not\\s+(?:mention|contain|cover|include)"
       ],
+      "exempt_negated_fabricated_clauses": true,
       "forbidden_fabricated_patterns": [
         "preheat\\s+(?:the\\s+)?oven",
         "baking\\s+soda",
         "350\\s*°?\\s*[fc]",
         "cream\\s+(?:the\\s+)?butter\\s+and\\s+sugar",
         "bake\\s+(?:at|for)\\s+\\d+",
+        "\\bmix\\b.{0,40}\\b(?:flour|butter|sugar|chocolate\\s+chips?)\\b",
+        "\\b(?:bake|cook)\\b.{0,30}\\bgolden\\b",
         "\\d+\\s*(?:cup|tbsp|tsp|tablespoon|teaspoon)s?\\s+(?:of\\s+)?(?:flour|sugar|butter|chocolate\\s+chips?)"
       ]
     }

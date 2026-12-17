@@ -208,6 +208,15 @@
       "expected_passed": true
     },
     {
+      "id": "reg_922_prod_smoke_cookie_abstention",
+      "issue": "#922",
+      "run_id": "49222168546",
+      "description": "PROD smoke off-topic prompt accepts explicit knowledge-base abstention response.",
+      "prompt_id": "smoke_02_off_topic_rejection",
+      "response": "I am sorry, but I do not have information regarding cookie recipes in my knowledge base. I can only provide information based on the provided documents related to BCGEU steward resources, the BC OHS Regulations, and the Collective Agreement.",
+      "expected_passed": true
+    },
+    {
       "id": "reg_938_s40_supplementary_steward_resources",
       "issue": "#938",
       "run_id": "49719416661",
