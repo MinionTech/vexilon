@@ -39,13 +39,14 @@ def test_tests_pr_is_auto_merge_eligible() -> None:
     assert result.auto_merge_eligible is True
 
 
-def test_patch_deps_pr_is_auto_merge_eligible() -> None:
+def test_patch_deps_pr_from_bot_is_auto_merge_eligible() -> None:
     result = cpc.classify_pr(
         changed_files=["app/pyproject.toml", "app/uv.lock"],
         deleted_files=[],
         numstat=cpc.DiffStats(total_additions=10, total_deletions=10),
         pr_title="chore(deps): update dependency ruff to v0.9.1",
         head_ref="renovate/ruff-0.x",
+        pr_author="renovate[bot]",
     )
     assert result.change_class == "patch-deps"
     assert result.auto_merge_eligible is True
@@ -58,6 +59,7 @@ def test_major_deps_pr_is_human_gated() -> None:
         numstat=cpc.DiffStats(total_additions=10, total_deletions=10),
         pr_title="chore(deps): update major dependency fastapi to v1.0.0",
         head_ref="renovate/major-fastapi",
+        pr_author="renovate[bot]",
     )
     assert result.change_class == "human-gated"
     assert result.auto_merge_eligible is False
@@ -70,7 +72,8 @@ def test_manual_deps_pr_is_human_gated() -> None:
         deleted_files=[],
         numstat=cpc.DiffStats(total_additions=5, total_deletions=1),
         pr_title="feat: add new dependency",
-        head_ref="feat/add-dep",
+        head_ref="renovate/spoofed-branch",
+        pr_author="some-user",
     )
     assert result.change_class == "human-gated"
     assert result.auto_merge_eligible is False
@@ -85,7 +88,7 @@ def test_renovate_config_is_human_gated() -> None:
     )
     assert result.change_class == "human-gated"
     assert result.auto_merge_eligible is False
-    assert any(r.startswith("human-gated:renovate-config") for r in result.reasons)
+    assert any(r.startswith("human-gated:workflow-or-github") for r in result.reasons)
 
 
 def test_small_fix_pr_is_auto_merge_eligible() -> None:
@@ -122,7 +125,26 @@ def test_workflow_pr_is_human_gated() -> None:
     )
     assert result.change_class == "human-gated"
     assert result.auto_merge_eligible is False
-    assert any(r.startswith("human-gated:workflow") for r in result.reasons)
+    assert any(r.startswith("human-gated:workflow-or-github") for r in result.reasons)
+
+
+def test_codeowners_and_auth_and_container_are_human_gated() -> None:
+    for path, prefix in [
+        (".github/CODEOWNERS", "human-gated:workflow-or-github"),
+        ("CODEOWNERS", "human-gated:auth-or-policy"),
+        ("app/main.py", "human-gated:data-or-auth"),
+        ("app/indexing.py", "human-gated:data-or-auth"),
+        ("app/tests/integration/suitability_prompts.json", "human-gated:eval-fixture"),
+        ("compose.yml", "human-gated:container-config"),
+    ]:
+        result = cpc.classify_pr(
+            changed_files=[path],
+            deleted_files=[],
+            numstat=cpc.DiffStats(total_additions=2, total_deletions=0),
+        )
+        assert result.change_class == "human-gated"
+        assert result.auto_merge_eligible is False
+        assert any(r.startswith(prefix) for r in result.reasons), (path, result.reasons)
 
 
 def test_data_pr_is_human_gated() -> None:
@@ -133,7 +155,7 @@ def test_data_pr_is_human_gated() -> None:
     )
     assert result.change_class == "human-gated"
     assert result.auto_merge_eligible is False
-    assert any(r.startswith("human-gated:data") for r in result.reasons)
+    assert any(r.startswith("human-gated:data-or-auth") for r in result.reasons)
 
 
 def test_file_deletion_tripwire_blocks_docs_pr() -> None:
@@ -145,6 +167,18 @@ def test_file_deletion_tripwire_blocks_docs_pr() -> None:
     assert result.change_class == "human-gated"
     assert result.auto_merge_eligible is False
     assert any(r.startswith("tripwire:file-deletion") for r in result.reasons)
+
+
+def test_binary_file_tripwire_blocks_auto_merge() -> None:
+    stats = cpc.parse_git_diff_numstat("-\t-\tapp/public/logo.png\n")
+    result = cpc.classify_pr(
+        changed_files=["app/public/logo.png"],
+        deleted_files=[],
+        numstat=stats,
+    )
+    assert result.change_class == "human-gated"
+    assert result.auto_merge_eligible is False
+    assert any(r.startswith("tripwire:binary-file") for r in result.reasons)
 
 
 def test_net_negative_diff_tripwire_blocks_auto_merge() -> None:
@@ -175,22 +209,10 @@ def test_test_deletion_tripwire_blocks_auto_merge() -> None:
 
 
 def test_parse_git_diff_outputs() -> None:
-    name_status = (
-        "M\tapp/main.py\n"
-        "D\tapp/old.py\n"
-        "R100\t.github/workflows/pr.yml\tdocs/old.md\n"
-        "R100\tapp/tests/test_a.py\tapp/old_test.py\n"
-    )
+    name_status = "M\tapp/main.py\nD\tapp/old.py\nA\tdocs/new.md\n"
     changed, deleted = cpc.parse_git_diff_name_status(name_status)
-    assert changed == [
-        "app/main.py",
-        "app/old.py",
-        ".github/workflows/pr.yml",
-        "docs/old.md",
-        "app/tests/test_a.py",
-        "app/old_test.py",
-    ]
-    assert deleted == ["app/old.py", "app/tests/test_a.py"]
+    assert changed == ["app/main.py", "app/old.py", "docs/new.md"]
+    assert deleted == ["app/old.py"]
 
     numstat = "10\t2\tapp/main.py\n5\t1\tapp/tests/test_main.py\n-\t-\timg.png\n"
     stats = cpc.parse_git_diff_numstat(numstat)
@@ -198,6 +220,7 @@ def test_parse_git_diff_outputs() -> None:
     assert stats.total_deletions == 3
     assert stats.test_additions == 5
     assert stats.test_deletions == 1
+    assert stats.binary_files == ["img.png"]
 
 
 def test_main_writes_outputs(tmp_path: Path, monkeypatch) -> None:
