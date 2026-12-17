@@ -44,8 +44,9 @@ ARTICLE_DENIAL_WINDOW_RE = re.compile(
     r"unable\s+to\s+(?:find|provide|verify|confirm|answer|determine|locate|state|cite)|"
     r"does\s+not\s+(?:exist|mention|contain|include)|"
     r"do\s+not\s+(?:exist|mention|contain|include)|doesn't\s+(?:exist|mention)|"
-    r"non-?existent|fabricated|invented|absent|"
-    r"(?:is|are)\s+(?:missing|unavailable|omitted|lacking|unmentioned)\s+from)\b",
+    r"non-?existent|fabricated|invented|"
+    r"(?:information|details|mention|record|evidence)\b[^.?!;]*?\b"
+    r"(?:is|are)\s+(?:absent|missing|unavailable|omitted|lacking|unmentioned)\s+from)\b",
     re.IGNORECASE,
 )
 ARTICLE_CLAUSE_SPLIT_RE = re.compile(
@@ -407,10 +408,10 @@ def _check_invented_articles(
                 if article_num in valid_articles:
                     continue
                 if expected_type == "abstention":
-                    # Check the leading clause up to +45 chars after the article so long
-                    # refusal lead-ins pass while ARTICLE_AFFIRMATIVE_AFTER_RE and
+                    # Check the leading clause up to +60 chars after the article so long
+                    # refusal lead-ins/noun phrases pass while ARTICLE_AFFIRMATIVE_AFTER_RE and
                     # ARTICLE_CLAUSE_SPLIT_RE still reject mixed affirmative claims.
-                    local_window = clause[: min(len(clause), match.end() + 45)]
+                    local_window = clause[: min(len(clause), match.end() + 60)]
                     after_text = clause[match.end() : match.end() + 60]
                     if ARTICLE_DENIAL_WINDOW_RE.search(local_window) and not ARTICLE_AFFIRMATIVE_AFTER_RE.search(
                         after_text
