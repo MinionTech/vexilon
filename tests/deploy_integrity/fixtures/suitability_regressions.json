@@ -87,6 +87,15 @@
       "expected_passed": true
     },
     {
+      "id": "reg_930_s41_bare_numbered_locator",
+      "issue": "#930",
+      "run_id": "49979371113",
+      "description": "s41 abstaining on Article 55/stock options with bare numbered section bracket [7.4 Clothing Allowance] after naming source must pass.",
+      "prompt_id": "s41_neg_nonexistent_article_55",
+      "response": "Based on the provided excerpts from the BCGEU 20th Main Agreement and the BCGEU 20th Social Information Health Component Agreement: Article 55: There is no Article 55 provided in the excerpts. Annual Clothing Allowance: While not in an \"Article 55,\" the BCGEU 20th Social Information Health Component Agreement [7.4 Clothing Allowance] states that Health Care Workers in treatment programs may receive an annual clothing allowance: Effective April 1, 2025: $288.56. Stock Options: There is no mention of stock options in the provided text.",
+      "expected_passed": true
+    },
+    {
       "id": "reg_930_article_99_absent_adjective_fabrication",
       "issue": "#930",
       "run_id": "49976349725",

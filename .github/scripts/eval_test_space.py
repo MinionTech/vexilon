@@ -77,7 +77,7 @@ SPACE_LOCATOR_SPLIT_RE = re.compile(
     re.IGNORECASE,
 )
 BARE_LOCATOR_PREFIX_RE = re.compile(
-    r"^(?:(?:article|section|clause|page|part|schedule|appendix)(?:\s+(?:\d+(?:\.\d+)*|(?-i:[IVXLCDM]+)\b|[A-Za-z](?:\b|$))|$)|(?:s|p|pp|art)\.\s*(?:\d|\(|(?-i:[IVXLCDM]+)\b))",
+    r"^(?:(?:article|section|clause|page|part|schedule|appendix)(?:\s+(?:\d+(?:\.\d+)*|(?-i:[IVXLCDM]+)\b|[A-Za-z](?:\b|$))|$)|(?:s|p|pp|art)\.\s*(?:\d|\(|(?-i:[IVXLCDM]+)\b)|\d+\.\d+(?:\([a-z0-9]+\))*(?:\b|$))",
     re.IGNORECASE,
 )
 ARTICLE_REF_RE = re.compile(r"\bArticle\s+(\d+)\b", re.IGNORECASE)
