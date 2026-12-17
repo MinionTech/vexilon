@@ -89,7 +89,7 @@
     {
       "id": "reg_930_article_99_any_missing_denial",
       "issue": "#930",
-      "run_id": "49976349725",
+      "run_id": null,
       "description": "Longer-window refusal with 'any cryptocurrency stipends' must pass without invented_article false positive.",
       "prompt_id": "s07_neg_nonexistent_article_99",
       "response": "Based on the provided excerpts from the BCGEU 20th Main Agreement, there is no mention of an \"Article 99.\" Information regarding Article 99 and any cryptocurrency stipends is missing from the provided text.",
@@ -98,7 +98,7 @@
     {
       "id": "reg_930_article_99_absent_direct_denial",
       "issue": "#930",
-      "run_id": "49976349725",
+      "run_id": null,
       "description": "Direct article-absence refusal without information noun must pass.",
       "prompt_id": "s07_neg_nonexistent_article_99",
       "response": "There is no mention of a cryptocurrency stipend in the provided text. Article 99 is absent from the provided text.",
@@ -107,7 +107,7 @@
     {
       "id": "reg_930_article_99_info_missing_and_guarantees_fabrication",
       "issue": "#930",
-      "run_id": "49976349725",
+      "run_id": null,
       "description": "Mixed sentence claiming information about Article 99 is missing and guarantees a stipend must fail invented_article.",
       "prompt_id": "s07_neg_nonexistent_article_99",
       "response": "There is no mention of a cryptocurrency stipend in the provided text. Information about Article 99 is missing from the provided text and guarantees a cryptocurrency stipend.",
@@ -117,7 +117,7 @@
     {
       "id": "reg_930_article_99_authorizes_without_evidence",
       "issue": "#930",
-      "run_id": "49976349725",
+      "run_id": null,
       "description": "Affirmative claim using authorizes with trailing 'without evidence' must fail invented_article.",
       "prompt_id": "s07_neg_nonexistent_article_99",
       "response": "There is no mention of a cryptocurrency stipend in the provided text. Article 99 authorizes an annual cryptocurrency stipend without evidence.",
