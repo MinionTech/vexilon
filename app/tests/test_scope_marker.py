@@ -72,3 +72,12 @@ def test_record_scope_telemetry_logs_without_user_content(caplog) -> None:
     assert res == "out"
     assert SCOPE_COUNTS["out"] == before + 1
     assert any("[scope-telemetry] scope=out" in r.message for r in caplog.records)
+
+
+def test_abstention_chunk_inventory_and_verifier_meta_rules() -> None:
+    from services.llm import VERIFY_SYSTEM_PROMPT
+
+    prompt = get_system_prompt()
+    assert 'do NOT claim or list "the provided text only covers ..."' in prompt
+    assert "abstention meta-statements" in VERIFY_SYSTEM_PROMPT
+    assert "DISPUTED" in VERIFY_SYSTEM_PROMPT
