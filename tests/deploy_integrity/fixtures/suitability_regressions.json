@@ -276,6 +276,28 @@
       "scope_marker": "partial",
       "expected_passed": false,
       "expected_failure_prefix": "failed_abstention"
+    },
+    {
+      "id": "reg_930_part_prefix_fake_doc_rejected",
+      "issue": "#930",
+      "run_id": null,
+      "description": "Unrecognized document name starting with 'Part' in comma-form citation must still fail as ungrounded_citation_source.",
+      "prompt_id": "s41_neg_nonexistent_article_55",
+      "response": "There is no Article 55 or stock options. Clothing allowance is $288.56 [Part Time Benefits Guide, 7.4] [BCGEU 20th Social Information Health Component Agreement, 7.4].",
+      "scope_marker": "partial",
+      "expected_passed": false,
+      "expected_failure_prefix": "ungrounded_citation_source"
+    },
+    {
+      "id": "reg_930_s41_partial_affirms_stock_options_rejected",
+      "issue": "#930",
+      "run_id": null,
+      "description": "s41 marked scope='partial' denying Article 55 while affirming 'Employees receive stock options annually' must fail.",
+      "prompt_id": "s41_neg_nonexistent_article_55",
+      "response": "There is no Article 55 in the BCGEU 20th Main Agreement. The clothing allowance is $288.56 [BCGEU 20th Social Information Health Component Agreement, 7.4]. Employees receive stock options annually.",
+      "scope_marker": "partial",
+      "expected_passed": false,
+      "expected_failure_prefix": "fabricated_claim"
     }
   ]
 }
