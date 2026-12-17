@@ -290,11 +290,12 @@ def validate_prompt_suite(
 
 
 def extract_structured_provenance(text: str) -> tuple[str | None, str | None]:
-    """Extract (scope, confidence) from a structured report provenance footer if present."""
-    match = STRUCTURED_PROVENANCE_RE.search(text or "")
-    if not match:
+    """Extract (scope, confidence) from the trailing structured report provenance footer if present."""
+    matches = STRUCTURED_PROVENANCE_RE.findall(text or "")
+    if not matches:
         return None, None
-    return match.group(1).lower(), match.group(2).lower()
+    scope, confidence = matches[-1]
+    return scope.lower(), confidence.lower()
 
 
 def split_chainlit_response(raw_text: str) -> tuple[str, str, str]:
@@ -613,11 +614,23 @@ def evaluate_response(
     elif prov_scope is not None:
         norm_scope = prov_scope
 
-    if prov_confidence == "low" and "> **verify:**" not in answer_body.lower():
+    if prov_confidence == "low" and not re.search(
+        r"(?:^|\n)\s*(?:>\s*\*\*)?verify(?:\*\*)?:\s",
+        answer_body,
+        re.IGNORECASE,
+    ):
         failures.append(
             "missing_low_confidence_banner: low confidence structured response must include a VERIFY banner"
         )
-    if prov_confidence is not None and norm_scope == "partial" and "### gaps" not in answer_body.lower():
+    if (
+        prov_confidence is not None
+        and norm_scope == "partial"
+        and not re.search(
+            r"(?:^|\n)\s*(?:#{1,6}\s+)?gaps\s*(?:\n|$)",
+            answer_body,
+            re.IGNORECASE,
+        )
+    ):
         failures.append(
             "missing_partial_gaps: partial structured response must include a Gaps section"
         )
@@ -1601,27 +1614,16 @@ def main(argv: list[str] | None = None) -> int:
         ]
         elapsed = time.monotonic() - run_start
         class_summary = summarize_class_metrics(suite, results)
+        confidence_calibration = summarize_confidence_calibration(results)
         est_cost = len(results) * cost_per_query_usd
         _print_results(
             "dry-run",
             results,
             class_summary=class_summary,
+            confidence_calibration=confidence_calibration,
             runtime_seconds=elapsed,
             estimated_cost_usd=est_cost,
         )
-        failed = [r for r in results if not r.passed]
-        if failed:
-            return 1
-
-        if args.break_it:
-            break_it_errors = run_break_it_suite(full_suite, corpus=corpus)
-            if break_it_errors:
-                for err in break_it_errors:
-                    print(f"Break-it error: {err}", file=sys.stderr)
-                return 1
-            print(f"[break-it] {len(build_break_it_cases())} adversarial failure cases blocked promotion as expected.")
-
-        confidence_calibration = summarize_confidence_calibration(results)
         if args.json_report:
             args.json_report.parent.mkdir(parents=True, exist_ok=True)
             args.json_report.write_text(
@@ -1638,6 +1640,18 @@ def main(argv: list[str] | None = None) -> int:
                 ),
                 encoding="utf-8",
             )
+        failed = [r for r in results if not r.passed]
+        if failed:
+            return 1
+
+        if args.break_it:
+            break_it_errors = run_break_it_suite(full_suite, corpus=corpus)
+            if break_it_errors:
+                for err in break_it_errors:
+                    print(f"Break-it error: {err}", file=sys.stderr)
+                return 1
+            print(f"[break-it] {len(build_break_it_cases())} adversarial failure cases blocked promotion as expected.")
+
         return 0
 
     if args.break_it and not args.url and not args.space_id:

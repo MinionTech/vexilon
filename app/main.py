@@ -344,6 +344,11 @@ async def on_message(message: cl.Message) -> None:
                 logger.error(f"[structured-response] Validation failed loudly: {exc}")
                 accumulated = format_structured_response_error(exc)
                 out.content = accumulated
+            except Exception as exc:
+                await clear_active_status_steps()
+                logger.error(f"[structured-response] Pipeline error: {exc}", exc_info=True)
+                accumulated = format_rag_error_message(exc)
+                out.content = accumulated
         else:
             stream_kwargs: dict = {
                 "context": effective_context,
@@ -390,7 +395,7 @@ async def on_message(message: cl.Message) -> None:
                 accumulated = cleaned_accumulated
                 out.content = accumulated
 
-        if ref_links and not accumulated.startswith("⚠️ Structured response validation failed:"):
+        if ref_links and not is_error_assistant_response(accumulated):
             ref_section = "\n\n### 📄 Reference Documents\n" + "\n".join(ref_links)
             accumulated += ref_section
             await out.stream_token(ref_section)

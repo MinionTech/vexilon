@@ -15,7 +15,9 @@ VALID_SCOPES = ("answered", "partial", "out", "refer")
 VALID_CONFIDENCE_LEVELS = ("high", "medium", "low")
 
 _THINK_BLOCK_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
-_CODE_FENCE_RE = re.compile(r"^\s*```(?:json)?\s*\n?(.*?)\n?\s*```\s*$", re.DOTALL | re.IGNORECASE)
+_UNCLOSED_THINK_RE = re.compile(r"<think>.*$", re.DOTALL | re.IGNORECASE)
+_CODE_FENCE_RE = re.compile(r"```(?:json)?\s*\n?(.*?)\n?\s*```", re.DOTALL | re.IGNORECASE)
+STRUCTURED_ERROR_PREFIX = "⚠️ Structured response validation failed:"
 
 STRUCTURED_RESPONSE_FORMAT_INSTRUCTIONS = (
     "Respond ONLY with a single valid JSON object matching this exact schema (no markdown fences, no extra prose):\n"
@@ -99,17 +101,20 @@ class StructuredResponse(BaseModel):
         return text or None
 
     @model_validator(mode="after")
-    def _require_refer_path_when_refer(self) -> "StructuredResponse":
+    def _validate_scope_invariants(self) -> "StructuredResponse":
         if self.scope == "refer" and not self.refer_path:
             raise ValueError("refer_path is required when scope is 'refer'")
+        if self.scope == "answered" and not self.citations:
+            raise ValueError("citations must be non-empty when scope is 'answered'")
         return self
 
 
 def _strip_wrappers(raw_text: str) -> str:
-    cleaned = _THINK_BLOCK_RE.sub("", raw_text or "").strip()
-    fence_match = _CODE_FENCE_RE.match(cleaned)
+    cleaned = _THINK_BLOCK_RE.sub("", raw_text or "")
+    cleaned = _UNCLOSED_THINK_RE.sub("", cleaned).strip()
+    fence_match = _CODE_FENCE_RE.search(cleaned)
     if fence_match:
-        cleaned = fence_match.group(1).strip()
+        return fence_match.group(1).strip()
     return cleaned
 
 
@@ -199,8 +204,12 @@ def render_structured_response(
 
 
 def format_structured_response_error(exc: Exception) -> str:
-    """Return a loud, user-visible error banner when structured validation fails."""
-    return f"⚠️ Structured response validation failed: {exc}"
+    """Return a loud, user-safe error banner when structured validation fails."""
+    logger.debug(f"[structured-response] User-facing error detail: {exc}")
+    return (
+        f"{STRUCTURED_ERROR_PREFIX} the model returned an invalid response format "
+        "after retry. Please re-run your question."
+    )
 
 
 async def generate_structured_response(

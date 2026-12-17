@@ -59,6 +59,7 @@ def test_parse_valid_and_fenced_json() -> None:
         json.dumps({"scope": "answered", "answer": "   ", "confidence": "high"}),
         json.dumps({"scope": "answered", "answer": "ok", "confidence": "certain"}),
         json.dumps({"scope": "answered", "answer": "ok", "confidence": "high", "citations": [{"source": "", "section": "1"}]}),
+        json.dumps({"scope": "answered", "answer": "ok", "confidence": "high", "citations": []}),
         json.dumps({"scope": "refer", "answer": "Contact WorkSafeBC.", "confidence": "medium", "refer_path": None}),
     ],
 )
@@ -104,6 +105,30 @@ async def test_generate_structured_response_retries_once_then_succeeds() -> None
     assert calls[0]["temperature"] == 0.0
     assert calls[0]["response_format"] == {"type": "json_object"}
     assert "previous response was invalid" in calls[1]["messages"][-1]["content"].lower()
+
+
+async def test_generate_structured_response_retries_unretrieved_citation_then_succeeds() -> None:
+    calls: list[dict] = []
+
+    async def fake_create(**kwargs):
+        calls.append(kwargs)
+        if len(calls) == 1:
+            return json.dumps(
+                _valid_payload(citations=[{"source": "Invented Doc", "section": "Article 99"}])
+            )
+        return json.dumps(_valid_payload())
+
+    res = await generate_structured_response(
+        fake_create,
+        model="test-model",
+        system="sys",
+        messages=[{"role": "user", "content": "q"}],
+        max_tokens=512,
+        retrieved_sources={"BCGEU 20th Main Agreement"},
+    )
+    assert res.citations[0].source == "BCGEU 20th Main Agreement"
+    assert len(calls) == 2
+    assert "unretrieved sources" in calls[1]["messages"][-1]["content"].lower()
 
 
 async def test_generate_structured_response_fails_loud_after_second_invalid() -> None:
@@ -179,12 +204,12 @@ async def test_rag_structured_response_validates_against_retrieved_snippets(monk
     assert "Scope: `answered` | Confidence: `high`" in rendered
 
 
-def test_record_confidence_telemetry_logs_without_user_content(caplog) -> None:
-    before = CONFIDENCE_COUNTS["medium"]
+def test_record_confidence_telemetry_logs_without_user_content(caplog, monkeypatch) -> None:
+    monkeypatch.setitem(CONFIDENCE_COUNTS, "medium", 0)
     with caplog.at_level(logging.INFO):
         res = record_confidence_telemetry("MEDIUM")
     assert res == "medium"
-    assert CONFIDENCE_COUNTS["medium"] == before + 1
+    assert CONFIDENCE_COUNTS["medium"] == 1
     assert any("[confidence-telemetry] confidence=medium" in r.message for r in caplog.records)
 
 
@@ -216,3 +241,15 @@ def test_eval_test_space_structured_provenance_and_confidence_calibration() -> N
     assert cal["buckets"]["high"] == {"passed": 1, "total": 1, "pass_rate": 1.0}
     assert cal["buckets"]["low"] == {"passed": 0, "total": 1, "pass_rate": 0.0}
     assert cal["overconfident_failures"] == 0
+
+    rendered_inner_text = (
+        "VERIFY: Low confidence — verify the cited sections below.\n\n"
+        "30 days.\n\n"
+        "Gaps\n- Specific exception missing\n\n"
+        "Citations\n- [BCGEU 20th Main Agreement, Article 8.3]\n\n"
+        "Scope: partial | Confidence: low"
+    )
+    res_inner = eval_test_space.evaluate_response(prompt_spec, rendered_inner_text)
+    assert res_inner.passed, res_inner.failures
+    assert res_inner.scope == "partial"
+    assert res_inner.confidence == "low"

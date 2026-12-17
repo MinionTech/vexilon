@@ -56,6 +56,7 @@ from indexing import (
 )
 
 from services.structured_response import (
+    STRUCTURED_ERROR_PREFIX,
     STRUCTURED_RESPONSE_FORMAT_INSTRUCTIONS,
     VALID_CONFIDENCE_LEVELS,
     StructuredResponse,
@@ -268,7 +269,7 @@ class ScopeMarkerStreamFilter:
         return cleaned
 
 
-def get_system_prompt(developer_mode: bool = False) -> str:
+def get_system_prompt(developer_mode: bool = False, *, include_scope_marker: bool = True) -> str:
     now = datetime.datetime.now().strftime("%Y-%m-%d")
     header = f"--- {AGNAV_APP_NAME.upper()} SYSTEM STATE ---\nDATE: {now}\nVERSION: {AGNAV_VERSION}\n----------------------------\n\n"
     scope_instructions = (
@@ -283,9 +284,10 @@ def get_system_prompt(developer_mode: bool = False) -> str:
         "IMPORTANT: DO NOT use <think> tags. Provide your answer directly and professionally. "
         "ALWAYS cite your sources using the [Document Name, Header/Article] format provided in the context. "
         'When abstaining on an out-of-scope or missing topic, state what is missing without claiming or enumerating "the provided text only covers ..." across retrieved excerpts (on partial answers, still answer the supported parts normally).\n\n'
-        f"{scope_instructions}\n\n"
-        "Knowledge Base:\n{manifest}\n\n{verify_message}"
     )
+    if include_scope_marker:
+        content += f"{scope_instructions}\n\n"
+    content += "Knowledge Base:\n{manifest}\n\n{verify_message}"
     return f"{header}{content}"
 
 # ─── Client Resolution & Routing ─────────────────────────────────────────────
@@ -621,7 +623,7 @@ def is_error_assistant_response(accumulated: str) -> bool:
             HIGH_TRAFFIC_MESSAGE,
             GENERIC_ERROR_MESSAGE,
             "⚠️ API error:",
-            "⚠️ Structured response validation failed:",
+            STRUCTURED_ERROR_PREFIX,
         )
     )
 
@@ -2810,6 +2812,7 @@ def _build_rag_prompt_and_messages(
     grieve_draft: bool = False,
     wizard_facts: dict[str, str] | None = None,
     extra_rules: str = "",
+    include_scope_marker: bool = True,
 ) -> tuple[str, list[dict]]:
     """Build system prompt and capped 2-turn message list for RAG responses."""
     base_persona = get_persona_prompt(persona_mode, grieve_draft=grieve_draft)
@@ -2824,7 +2827,7 @@ def _build_rag_prompt_and_messages(
         audit_rules += f"This case involves potential issues related to {test.name}. You MUST follow the EXPLAIN/QUESTION/APPLY/CITE pattern (Explain the principle, ask the relevant Question, Apply it to the facts, and Cite the source).\n"
         audit_rules += f"Criteria:\n{test.content}\n"
 
-    master_rules = get_system_prompt().format(manifest="", verify_message="")
+    master_rules = get_system_prompt(include_scope_marker=include_scope_marker).format(manifest="", verify_message="")
     extra_block = f"\n\n{extra_rules}" if extra_rules else ""
     system = (
         f"{master_rules}\n\n{base_persona}\n\n{audit_rules}{extra_block}\n\n"
@@ -2913,6 +2916,7 @@ async def rag_structured_response(
         context=context,
         queries=queries,
         extra_rules=report_standard,
+        include_scope_marker=False,
     )
 
     retrieved_sources: set[str] | None = None
