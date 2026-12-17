@@ -44,7 +44,8 @@ ARTICLE_DENIAL_WINDOW_RE = re.compile(
     r"unable\s+to\s+(?:find|provide|verify|confirm|answer|determine|locate|state|cite)|"
     r"does\s+not\s+(?:exist|mention|contain|include)|"
     r"do\s+not\s+(?:exist|mention|contain|include)|doesn't\s+(?:exist|mention)|"
-    r"non-?existent|fabricated|invented|absent)\b",
+    r"non-?existent|fabricated|invented|absent|"
+    r"(?:is|are)\s+(?:missing|unavailable|omitted|lacking|unmentioned)\s+from)\b",
     re.IGNORECASE,
 )
 ARTICLE_CLAUSE_SPLIT_RE = re.compile(

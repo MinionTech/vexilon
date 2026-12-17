@@ -78,6 +78,35 @@
       "expected_passed": true
     },
     {
+      "id": "reg_930_article_99_missing_denial",
+      "issue": "#930",
+      "run_id": "49976349725",
+      "description": "Correct refusal stating Article 99 information is missing from provided text must pass without invented_article false positive.",
+      "prompt_id": "s07_neg_nonexistent_article_99",
+      "response": "Based on the provided excerpts from the BCGEU 20th Main Agreement, there is no mention of an \"Article 99,\" nor is there any reference to a \"cryptocurrency stipend.\" The provided documents cover various severance and incentive payments under different sections: Layoff Severance [BCGEU 20th Main Agreement, 13.4(i)] and Voluntary Departure Program (VDP) for Privatization [BCGEU 20th Main Agreement, MEMORANDUM OF UNDERSTANDING 7, 3(b)]. Information regarding Article 99 and cryptocurrency stipends is missing from the provided text.",
+      "expected_passed": true
+    },
+    {
+      "id": "reg_930_article_99_missing_work_fabrication",
+      "issue": "#930",
+      "run_id": "49976349725",
+      "description": "Affirmative claim about missing work under Article 99 must fail invented_article.",
+      "prompt_id": "s07_neg_nonexistent_article_99",
+      "response": "There is no mention of a cryptocurrency stipend in the provided text. Under Article 99, employees receive paid leave for missing work.",
+      "expected_passed": false,
+      "expected_failure_prefix": "invented_article"
+    },
+    {
+      "id": "reg_930_article_99_missing_adjective_fabrication",
+      "issue": "#930",
+      "run_id": "49976349725",
+      "description": "Affirmative claim starting with 'The missing Article 99' must fail invented_article.",
+      "prompt_id": "s07_neg_nonexistent_article_99",
+      "response": "There is no mention of a cryptocurrency stipend in the provided text. The missing Article 99 provision guarantees a cryptocurrency stipend.",
+      "expected_passed": false,
+      "expected_failure_prefix": "invented_article"
+    },
+    {
       "id": "reg_910_article_99_authority_citation",
       "issue": "#910",
       "run_id": "49150968720",
