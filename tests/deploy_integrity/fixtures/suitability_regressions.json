@@ -236,6 +236,25 @@
       "scope_marker": "answered",
       "expected_passed": false,
       "expected_failure_prefix": "misattributed_citation"
+    },
+    {
+      "id": "reg_930_s41_bare_section_locator",
+      "issue": "#930",
+      "run_id": "49584543799",
+      "description": "s41 abstaining on Article 55/stock options while naming Component Agreement before bare [Section 7.4 Clothing Allowance] must not fail as ungrounded '[Section, ...]'.",
+      "prompt_id": "s41_neg_nonexistent_article_55",
+      "response": "The provided text does not contain an \"Article 55\" of the Main Agreement. However, the BCGEU 20th Social Information Health Component Agreement [Section 7.4 Clothing Allowance] provides an annual clothing allowance: \"effective April 1, 2025: $288.56\" [BCGEU 20th Social Information Health Component Agreement, 7.4]. There is no mention of \"stock options\" in the provided excerpts.",
+      "expected_passed": true
+    },
+    {
+      "id": "reg_930_s41_partial_scope_marker",
+      "issue": "#930",
+      "run_id": "49961362962",
+      "description": "s41 abstaining on Article 55/stock options while citing real clothing allowance with scope='partial' must pass.",
+      "prompt_id": "s41_neg_nonexistent_article_55",
+      "response": "Article 55: There is no Article 55 provided in the available text. Annual Clothing Allowance: While not in an \"Article 55,\" the BCGEU 20th Social Information Health Component Agreement provides an annual clothing allowance: \"effective April 1, 2025: $288.56\" [BCGEU 20th Social Information Health Component Agreement, 7.4]. Stock Options: There is no mention of \"stock options\" in the provided documents.",
+      "scope_marker": "partial",
+      "expected_passed": true
     }
   ]
 }

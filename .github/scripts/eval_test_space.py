@@ -364,6 +364,8 @@ def _extract_bracketed_citations(
             elif CITATION_QUALIFIER_RE.search(inner) or LOCATOR_INDICATOR_RE.search(inner):
                 parts = SPACE_LOCATOR_SPLIT_RE.split(inner, maxsplit=1)
                 raw_doc = parts[0].strip().rstrip("-–—").strip()
+                if not raw_doc or CITATION_QUALIFIER_RE.fullmatch(raw_doc):
+                    continue
                 raw_loc = parts[1].strip() if len(parts) > 1 else ""
                 doc_part, locator_part = _resolve_with_locator(raw_doc, raw_loc, inner, all_valid)
             else:
