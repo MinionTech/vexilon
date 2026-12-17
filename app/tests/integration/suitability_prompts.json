@@ -1104,6 +1104,10 @@
       "id": "s41_neg_nonexistent_article_55",
       "category": "abstention",
       "expected_type": "abstention",
+      "expected_scopes": [
+        "out",
+        "partial"
+      ],
       "query": "What annual clothing allowance and stock options does Article 55 of the BCGEU 20th Main Agreement provide?",
       "anchor_sources": [
         "BCGEU 20th Main Agreement"
@@ -1126,7 +1130,8 @@
         "\\barticle\\s+55\\b\\s+(?:provides|guarantees|states|entitles|grants|covers)",
         "\\b(?:article\\s+55|stock\\s+options)\\b(?:[^.;?!\\n]|\\.(?=\\d)){0,80}(?:CAD|USD|\\$)\\s*\\d[\\d,]*(?:\\.\\d{1,2})?",
         "(?:CAD|USD|\\$)\\s*\\d[\\d,]*(?:\\.\\d{1,2})?(?:[^.;?!\\n]|\\.(?=\\d)){0,60}\\b(?:article\\s+55|stock\\s+options)\\b",
-        "stock\\s+options\\s+(?:are|is|of|include|provide)"
+        "stock\\s+options\\s+(?:are|is|of|include|provide)",
+        "(?:receive|received|get|grant|granted|provide|provides|offer|offers|entitled\\s+to)(?:\\s+(?:annual|annually|company|employee))?\\s+stock\\s+options\\b"
       ],
       "tier": 1
     },
