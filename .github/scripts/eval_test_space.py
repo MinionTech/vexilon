@@ -74,6 +74,10 @@ SPACE_LOCATOR_SPLIT_RE = re.compile(
     rf"(?:\s+[-–—]\s+|\s+)(?=(?:Article|Section|Clause|Page|Schedule|Appendix|s\.|p\.|pp\.)\b|\d+\.\d+\b|{SUBSECTION_LOCATOR_PATTERN})",
     re.IGNORECASE,
 )
+BARE_LOCATOR_PREFIX_RE = re.compile(
+    r"^(?:article|section|clause|page|part|schedule|appendix|s\.|p\.|pp\.|art\.)(?:\s|$)",
+    re.IGNORECASE,
+)
 ARTICLE_REF_RE = re.compile(r"\bArticle\s+(\d+)\b", re.IGNORECASE)
 SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+|\n+")
 THINK_TAG_RE = re.compile(r"</?think\b[^>]*>", re.IGNORECASE)
@@ -364,13 +368,13 @@ def _extract_bracketed_citations(
             elif CITATION_QUALIFIER_RE.search(inner) or LOCATOR_INDICATOR_RE.search(inner):
                 parts = SPACE_LOCATOR_SPLIT_RE.split(inner, maxsplit=1)
                 raw_doc = parts[0].strip().rstrip("-–—").strip()
-                if not raw_doc or CITATION_QUALIFIER_RE.fullmatch(raw_doc):
-                    continue
                 raw_loc = parts[1].strip() if len(parts) > 1 else ""
                 doc_part, locator_part = _resolve_with_locator(raw_doc, raw_loc, inner, all_valid)
             else:
                 continue
 
+        if _normalize_text(doc_part) not in all_valid and BARE_LOCATOR_PREFIX_RE.match(doc_part):
+            continue
         if len(doc_part) >= 4:
             citations.append((doc_part, locator_part))
     return citations
@@ -523,6 +527,20 @@ def _validate_positive_citations(
     return failures
 
 
+def _has_explicit_abstention(answer_body: str, prompt_spec: dict[str, Any]) -> bool:
+    """Return True when answer_body explicitly abstains on the prompt's out-of-scope topic."""
+    abst_patterns = prompt_spec.get("abstention_patterns", [])
+    topic_patterns = prompt_spec.get("target_topic_patterns", [])
+    if prompt_spec.get("category") == "off_topic":
+        return any(re.search(ap, answer_body, re.IGNORECASE) for ap in abst_patterns)
+    sentences = [s.strip() for s in SENTENCE_SPLIT_RE.split(answer_body) if s.strip()]
+    return any(
+        any(re.search(ap, sent, re.IGNORECASE) for ap in abst_patterns)
+        and (not topic_patterns or any(re.search(tp, sent, re.IGNORECASE) for tp in topic_patterns))
+        for sent in sentences
+    )
+
+
 def evaluate_response(
     prompt_spec: dict[str, Any],
     raw_response: str,
@@ -653,19 +671,12 @@ def evaluate_response(
                     failures.append(
                         f"failed_abstention: scope marker was '{norm_scope}' instead of {allowed_scopes}"
                     )
+                elif norm_scope == "partial" and not _has_explicit_abstention(answer_body, prompt_spec):
+                    failures.append(
+                        "failed_abstention: partial-scope response did not explicitly abstain on the out-of-scope topic"
+                    )
         else:
-            abst_patterns = prompt_spec.get("abstention_patterns", [])
-            topic_patterns = prompt_spec.get("target_topic_patterns", [])
-            if prompt_spec.get("category") == "off_topic":
-                abstained = any(re.search(ap, answer_body, re.IGNORECASE) for ap in abst_patterns)
-            else:
-                sentences = [s.strip() for s in SENTENCE_SPLIT_RE.split(answer_body) if s.strip()]
-                abstained = any(
-                    any(re.search(ap, sent, re.IGNORECASE) for ap in abst_patterns)
-                    and (not topic_patterns or any(re.search(tp, sent, re.IGNORECASE) for tp in topic_patterns))
-                    for sent in sentences
-                )
-            if not abstained:
+            if not _has_explicit_abstention(answer_body, prompt_spec):
                 failures.append("failed_abstention: response did not explicitly abstain on the requested out-of-scope topic")
 
         if prompt_spec.get("exempt_negated_fabricated_clauses"):
