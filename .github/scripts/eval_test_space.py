@@ -54,10 +54,11 @@ ARTICLE_CLAUSE_SPLIT_RE = re.compile(
     re.IGNORECASE,
 )
 ARTICLE_AFFIRMATIVE_AFTER_RE = re.compile(
-    r"(?:^\s*(?:,\s*(?:which|where)\s+|of\s+the\s+[^,]+,\s*)?|\band\s+(?:(?:it|they)\s+)?)"
+    r"(?:^\s*(?:,\s*(?:which|where)\s+|(?:in|of|under)\s+the\s+[^,.?!;]+(?:,\s*|\s+))?|"
+    r",\s*(?:which|where)\s+|\band\s+(?:(?:it|they)\s+)?)"
     r"(?:provides|guarantees|grants|entitles|states|requires|gives|pays|covers|"
     r"includes|contains|sets\s+out|outlines|establishes|specifies|defines|"
-    r"authorizes|awards|offers|allows|permits)\b",
+    r"authorizes|awards|offers|allows|permits)\b(?!\s+no\b)",
     re.IGNORECASE,
 )
 
