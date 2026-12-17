@@ -1076,6 +1076,18 @@
         "BCGEU Grievance Form Guide",
         "Grievance Form Guide"
       ],
+      "supplementary_citation_sources": [
+        "BCGEU Steward Resources"
+      ],
+      "locator_source_bindings": [
+        {
+          "locator_pattern": "\\bsections?\\s+[abc]\\b|\\bparts?\\s+0\\b",
+          "allowed_sources": [
+            "BCGEU Grievance Form Guide",
+            "Grievance Form Guide"
+          ]
+        }
+      ],
       "required_section_patterns": [
         "grievance|section\\s+[abc]|part\\s+0|instructions"
       ],

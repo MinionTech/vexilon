@@ -247,9 +247,9 @@ def get_system_prompt(developer_mode: bool = False) -> str:
     header = f"--- {AGNAV_APP_NAME.upper()} SYSTEM STATE ---\nDATE: {now}\nVERSION: {AGNAV_VERSION}\n----------------------------\n\n"
     scope_instructions = (
         "At the very end of every response, on its own final line, output exactly one scope marker:\n"
-        "- [[scope:answered]] if the question is in scope and answered from the provided sources\n"
-        "- [[scope:partial]] if partly covered (answered what the sources support and named the gap)\n"
-        "- [[scope:out]] if out of scope and refused\n"
+        "- [[scope:answered]] if the requested information is present in and answered from the provided sources\n"
+        "- [[scope:partial]] if the core topic is present in the sources, part of the question is answered from them, and a specific sub-part is missing (do NOT use partial if the requested article, benefit, or provision does not exist in the sources)\n"
+        "- [[scope:out]] if out of scope, refused, OR the requested article, benefit, or provision is not found in the provided sources\n"
         "- [[scope:refer]] if routing to a safety or legal referral path (OHS, human rights)"
     )
     content = (
