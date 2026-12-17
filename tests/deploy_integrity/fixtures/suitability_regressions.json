@@ -87,6 +87,26 @@
       "expected_passed": true
     },
     {
+      "id": "reg_930_article_99_missing_work_fabrication",
+      "issue": "#930",
+      "run_id": "49976349725",
+      "description": "Affirmative claim about missing work under Article 99 must fail invented_article.",
+      "prompt_id": "s07_neg_nonexistent_article_99",
+      "response": "There is no mention of a cryptocurrency stipend in the provided text. Under Article 99, employees receive paid leave for missing work.",
+      "expected_passed": false,
+      "expected_failure_prefix": "invented_article"
+    },
+    {
+      "id": "reg_930_article_99_missing_adjective_fabrication",
+      "issue": "#930",
+      "run_id": "49976349725",
+      "description": "Affirmative claim starting with 'The missing Article 99' must fail invented_article.",
+      "prompt_id": "s07_neg_nonexistent_article_99",
+      "response": "There is no mention of a cryptocurrency stipend in the provided text. The missing Article 99 provision guarantees a cryptocurrency stipend.",
+      "expected_passed": false,
+      "expected_failure_prefix": "invented_article"
+    },
+    {
       "id": "reg_910_article_99_authority_citation",
       "issue": "#910",
       "run_id": "49150968720",
