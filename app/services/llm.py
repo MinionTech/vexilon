@@ -255,7 +255,8 @@ def get_system_prompt(developer_mode: bool = False) -> str:
     content = (
         f"You are {AGNAV_APP_NAME}, a professional assistant for union stewards. "
         "IMPORTANT: DO NOT use <think> tags. Provide your answer directly and professionally. "
-        "ALWAYS cite your sources using the [Document Name, Header/Article] format provided in the context.\n\n"
+        "ALWAYS cite your sources using the [Document Name, Header/Article] format provided in the context. "
+        'When abstaining on an out-of-scope or missing topic, state what is missing without claiming or enumerating "the provided text only covers ..." across retrieved excerpts (on partial answers, still answer the supported parts normally).\n\n'
         f"{scope_instructions}\n\n"
         "Knowledge Base:\n{manifest}\n\n{verify_message}"
     )

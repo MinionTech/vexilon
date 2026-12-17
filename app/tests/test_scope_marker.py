@@ -72,3 +72,9 @@ def test_record_scope_telemetry_logs_without_user_content(caplog) -> None:
     assert res == "out"
     assert SCOPE_COUNTS["out"] == before + 1
     assert any("[scope-telemetry] scope=out" in r.message for r in caplog.records)
+
+
+def test_abstention_avoids_chunk_inventory_enumeration() -> None:
+    prompt = get_system_prompt()
+    assert 'without claiming or enumerating "the provided text only covers ..."' in prompt
+    assert "on partial answers, still answer the supported parts normally" in prompt

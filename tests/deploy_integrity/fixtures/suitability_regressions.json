@@ -308,6 +308,27 @@
       "response": "There is no Article 55 or stock options [Part III] [Appendix II] [art. IV]. Clothing allowance is $288.56 [BCGEU 20th Social Information Health Component Agreement, 7.4].",
       "scope_marker": "partial",
       "expected_passed": true
+    },
+    {
+      "id": "reg_945_s07_disputed_chunk_inventory",
+      "issue": "#945",
+      "run_id": "49969095622",
+      "description": "s07 abstention enumerating 'the provided text only covers ...' while omitting MOU 9 triggers verifier DISPUTED and must fail.",
+      "prompt_id": "s07_neg_nonexistent_article_99",
+      "response": "Based on the provided excerpts from the BCGEU 20th Main Agreement, there is no mention of an \"Article 99,\" nor is there any reference to a \"cryptocurrency stipend.\" The provided text only covers portions of Article 13, Memorandum of Understanding 1, Memorandum of Understanding 6, and Memorandum of Understanding 7.\n\n---\n**Verification Note:**\n- DISPUTED: [The provided text only covers portions of Article 13, MOU 1, MOU 6, and MOU 7] — the provided text also includes Memorandum of Understanding 9.",
+      "scope_marker": "out",
+      "expected_passed": false,
+      "expected_failure_prefix": "verification_note_disputed"
+    },
+    {
+      "id": "reg_945_s07_clean_abstention_without_inventory",
+      "issue": "#945",
+      "run_id": "49969095622",
+      "description": "s07 abstention stating only what is missing without enumerating retrieved chunks passes.",
+      "prompt_id": "s07_neg_nonexistent_article_99",
+      "response": "Based on the provided excerpts from the BCGEU 20th Main Agreement, there is no mention of an \"Article 99,\" nor is there any reference to a \"cryptocurrency stipend.\"",
+      "scope_marker": "out",
+      "expected_passed": true
     }
   ]
 }
