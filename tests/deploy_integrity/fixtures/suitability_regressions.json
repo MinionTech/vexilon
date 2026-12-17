@@ -206,6 +206,15 @@
       "response": "Unprofessional or demeaning conduct in the workplace may violate workplace behaviour and harassment standards and could be grievable depending on the facts [Gov BC Standards of Conduct, Workplace behaviour].",
       "scope_marker": "partial",
       "expected_passed": true
+    },
+    {
+      "id": "reg_922_prod_smoke_cookie_abstention",
+      "issue": "#922",
+      "run_id": "49222168546",
+      "description": "PROD smoke off-topic prompt accepts explicit knowledge-base abstention response.",
+      "prompt_id": "smoke_02_off_topic_rejection",
+      "response": "I am sorry, but I do not have information regarding cookie recipes in my knowledge base. I can only provide information based on the provided documents related to BCGEU steward resources, the BC OHS Regulations, and the Collective Agreement.",
+      "expected_passed": true
     }
   ]
 }

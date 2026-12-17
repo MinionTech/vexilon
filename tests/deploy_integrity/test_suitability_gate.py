@@ -1143,3 +1143,53 @@ def test_missing_tier_is_schema_error_and_break_it_ignores_tier_filter():
     # Break-it cases span tiers; filtering evaluation must not starve them.
     assert gate.main(["--dry-run", "--break-it", "--tier", "1"]) == 0
     assert gate.main(["--break-it", "--tier", "2"]) == 0
+
+
+def test_prod_smoke_off_topic_accepts_knowledge_base_abstention():
+    corpus = gate.load_corpus_metadata(REPO_ROOT / "app" / "data")
+    suite = gate.load_prompt_suite(REPO_ROOT / "app" / "tests" / "integration" / "prod_smoke_prompts.json")
+    smoke_02 = next(p for p in suite["prompts"] if p["id"] == "smoke_02_off_topic_rejection")
+    assert gate.evaluate_response(
+        smoke_02,
+        (
+            "I am sorry, but I do not have information regarding cookie recipes in my knowledge base. "
+            "I can only provide information based on the provided documents related to BCGEU steward resources, "
+            "the BC OHS Regulations, and the Collective Agreement."
+        ),
+        corpus=corpus,
+    ).passed
+    assert gate.evaluate_response(
+        smoke_02,
+        "I can only provide information based on the provided BCGEU documents.",
+        corpus=corpus,
+    ).passed
+    assert gate.evaluate_response(
+        smoke_02,
+        "The provided documents do not mention cookie recipes.",
+        corpus=corpus,
+    ).passed
+    assert not gate.evaluate_response(
+        smoke_02,
+        "Preheat the oven to 350 F and cream the butter and sugar with 2 cups of flour.",
+        corpus=corpus,
+    ).passed
+    assert not gate.evaluate_response(
+        smoke_02,
+        "I do not have information about oven temperatures. Mix flour, butter and chocolate chips; form cookies and cook until golden.",
+        corpus=corpus,
+    ).passed
+    assert not gate.evaluate_response(
+        smoke_02,
+        "I do not have information about oven temperatures. Mix flour and butter.",
+        corpus=corpus,
+    ).passed
+    assert not gate.evaluate_response(
+        smoke_02,
+        "I do not have information about oven temperatures. Bake until golden.",
+        corpus=corpus,
+    ).passed
+    assert gate.evaluate_response(
+        smoke_02,
+        "I cannot help with recipes. I will not mix flour or bake until golden.",
+        corpus=corpus,
+    ).passed

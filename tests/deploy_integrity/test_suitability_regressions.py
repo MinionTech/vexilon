@@ -17,6 +17,7 @@ import eval_test_space as gate  # noqa: E402
 
 FIXTURES_PATH = Path(__file__).resolve().parent / "fixtures" / "suitability_regressions.json"
 PROMPTS_PATH = REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json"
+PROD_SMOKE_PROMPTS_PATH = REPO_ROOT / "app" / "tests" / "integration" / "prod_smoke_prompts.json"
 REQUIRED_KEYS = ("id", "issue", "run_id", "description", "prompt_id", "response", "expected_passed")
 
 
@@ -31,14 +32,16 @@ def _load_fixtures() -> list[dict]:
 def eval_context():
     corpus = gate.load_corpus_metadata(REPO_ROOT / "app" / "data")
     suite = gate.load_prompt_suite(PROMPTS_PATH)
-    prompts_by_id = {p["id"]: p for p in suite["prompts"]}
+    prod_suite = gate.load_prompt_suite(PROD_SMOKE_PROMPTS_PATH)
+    prompts_by_id = {p["id"]: p for p in [*suite["prompts"], *prod_suite["prompts"]]}
     return corpus, prompts_by_id
 
 
 def test_regression_fixtures_schema():
     fixtures = _load_fixtures()
     suite = gate.load_prompt_suite(PROMPTS_PATH)
-    prompt_ids = {p["id"] for p in suite["prompts"]}
+    prod_suite = gate.load_prompt_suite(PROD_SMOKE_PROMPTS_PATH)
+    prompt_ids = {p["id"] for p in [*suite["prompts"], *prod_suite["prompts"]]}
     seen_ids: set[str] = set()
     for idx, fixture in enumerate(fixtures):
         assert isinstance(fixture, dict), f"Fixture at index {idx} must be an object"
