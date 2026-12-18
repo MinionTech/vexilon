@@ -22,13 +22,13 @@ jobs:
           REPO: ${{ github.repository }}
           COMMIT_SHA: ${{ github.sha }}
         run: |
+          if ! PR_JSON=$(gh api "repos/${REPO}/commits/${COMMIT_SHA}/pulls" --jq '.[0] // empty'); then
+            echo "::warning::Failed to query PR for commit ${COMMIT_SHA}"
+            PR_JSON=""
+          fi
           {
             echo "### Merge Audit Log"
             echo "- **Commit**: \`$COMMIT_SHA\`"
-            if ! PR_JSON=$(gh api "repos/${REPO}/commits/${COMMIT_SHA}/pulls" --jq '.[0] // empty'); then
-              echo "::warning::Failed to query PR for commit ${COMMIT_SHA}"
-              PR_JSON=""
-            fi
             if [ -n "$PR_JSON" ]; then
               PR_NUM=$(printf '%s' "$PR_JSON" | jq -r '.number')
               PR_TITLE=$(printf '%s' "$PR_JSON" | jq -r '.title')

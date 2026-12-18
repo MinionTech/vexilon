@@ -452,8 +452,7 @@ jobs:
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
         run: |
           SCRIPT_PATH=".github/scripts/classify_pr_change.py"
-          if git cat-file -e "${BASE_SHA}:.github/scripts/classify_pr_change.py" 2>/dev/null \
-            && ! git diff --name-only "${BASE_SHA}...${HEAD_SHA}" -- .github/scripts/classify_pr_change.py | grep -q .; then
+          if git cat-file -e "${BASE_SHA}:.github/scripts/classify_pr_change.py" 2>/dev/null; then
             TMP_SCRIPT="$(mktemp)"
             trap 'rm -f "$TMP_SCRIPT"' EXIT
             git show "${BASE_SHA}:.github/scripts/classify_pr_change.py" > "$TMP_SCRIPT"
