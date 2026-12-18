@@ -420,6 +420,53 @@ jobs:
             --dry-run \
             --break-it
 
+  change-class:
+    name: Change-Class Gate
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      change_class: ${{ steps.classify.outputs.change_class }}
+      auto_merge_eligible: ${{ steps.classify.outputs.auto_merge_eligible }}
+    timeout-minutes: 2
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15"
+
+      - name: Classify PR Changes
+        id: classify
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          SCRIPT_PATH=".github/scripts/classify_pr_change.py"
+          if git cat-file -e "${BASE_SHA}:.github/scripts/classify_pr_change.py" 2>/dev/null; then
+            TMP_SCRIPT="$(mktemp)"
+            trap 'rm -f "$TMP_SCRIPT"' EXIT
+            git show "${BASE_SHA}:.github/scripts/classify_pr_change.py" > "$TMP_SCRIPT"
+            SCRIPT_PATH="$TMP_SCRIPT"
+          fi
+          python "$SCRIPT_PATH" \
+            --base-sha="$BASE_SHA" \
+            --head-sha="$HEAD_SHA" \
+            --pr-title="$PR_TITLE" \
+            --head-ref="$HEAD_REF" \
+            --pr-author="$PR_AUTHOR" \
+            --summary-file="$GITHUB_STEP_SUMMARY" \
+            --github-output="$GITHUB_OUTPUT"
+
   # ==========================================================================
   # WARNING: This job acts as the required merge gate for this workflow.
   # If you add a new job to this workflow, you MUST add its ID to the 'needs'
@@ -427,7 +474,7 @@ jobs:
   # ==========================================================================
   results:
     name: PR Results
-    needs: [check, actionlint, prepare-tests, test-unit, analysis, build, test-integration-model, test-integration-app, test-ui-e2e, validate-cache, rehearse-eval-test]
+    needs: [check, actionlint, prepare-tests, test-unit, analysis, build, test-integration-model, test-integration-app, test-ui-e2e, validate-cache, rehearse-eval-test, change-class]
     if: always()
     runs-on: ubuntu-slim
     timeout-minutes: 1
