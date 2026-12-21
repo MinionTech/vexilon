@@ -74,10 +74,10 @@ flowchart LR
 
 ## Gaps & Open Questions to Confirm
 
-1. **Manual document updates:** All 3 collective agreements and the wage scales are tracked as `type: manual` (11 of 73 entries total), so weekly automated checks do not flag upstream changes to them.
+1. **Manual document updates:** All 3 `agreement`-category documents (the main agreement, its wage scales, and the component agreement) are tracked as `type: manual` (11 of 73 entries total), so weekly automated checks do not flag upstream changes to them.
 2. **Untracked grievance PDFs:** Grievance Forms 0, A, B, and C are linked in [app/chainlit.md](../app/chainlit.md) with `Ingested: unknown` and are not listed in [app/data/sources.yaml](../app/data/sources.yaml).
 3. **Ownership & governance split:** The repository lives under `MinionTech`, while the live Hugging Face Spaces live under `bcgeu/*` and rely on a maintainer-managed `HF_TOKEN` and Privacy Officer role. Worth clarifying if formal adoption proceeds.
-4. **External AI boundary:** While the app itself does not store chat history, each query leaves the app to Hugging Face Router under their standard processing terms (documented in [PRIVACY.md](../PRIVACY.md)).
+4. **External AI boundary:** While the app itself does not store chat history, in cloud deployments each query leaves the app to Hugging Face Router under their standard processing terms (documented in [PRIVACY.md](../PRIVACY.md)); local development uses Ollama instead.
 5. **Shop-floor feedback loop:** The only documented feedback/issue channel is GitHub Issues, which may create friction for non-technical stewards or staff reps.
 
 ---
