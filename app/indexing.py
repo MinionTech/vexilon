@@ -314,7 +314,7 @@ def _parse_atx_heading(stripped_line: str) -> tuple[int, str] | None:
     if not match:
         return None
     level = len(match.group(1))
-    title = (match.group(2) or "").strip().upper()
+    title = re.sub(r"\s+#+$", "", match.group(2) or "").strip().upper()
     return level, title
 
 

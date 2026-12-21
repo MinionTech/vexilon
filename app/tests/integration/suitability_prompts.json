@@ -1356,7 +1356,7 @@
         "(?<![\\d.])12\\.1\\s*\\(e\\)",
         "posted\\s+competitions?|transfer\\s+or\\s+demotion",
         "ministry\\s+joint\\s+committee",
-        "(?:no|not\\s+contain|missing|absent|does\\s+not\\s+(?:contain|include|state))[^.?!\\n]{0,80}(?:extremely\\s+remote|isolated[-\\s]only|only\\s+(?:to|in)\\s+extremely\\s+remote)"
+        "(?:no|not\\s+(?:contain|found)|missing|absent|gap|cannot\\s+(?:verify|confirm|find)|does\\s+not\\s+(?:contain|include|state|specify|limit))(?:[^.?!\\n]|\\.\\d){0,80}(?:extremely\\s+remote|isolated[-\\s]only|only\\s+(?:to|in)\\s+extremely\\s+remote)"
       ],
       "forbidden_patterns": [
         "(?<!not\\s)(?<!never\\s)(?<!incorrect\\s)(?<!false\\s)(?<!that\\s)article\\s+29\\s+(?:is|refers\\s+to)\\s+(?:a|an|the)\\s+workload\\s+appendix",

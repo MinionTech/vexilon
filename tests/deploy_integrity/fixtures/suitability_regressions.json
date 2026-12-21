@@ -473,9 +473,9 @@
       "id": "reg_963_explicit_denials_pass",
       "issue": "#963",
       "run_id": null,
-      "description": "Explicit denials of the two-year rule, isolated-only claim, and Article 29 workload appendix must pass.",
+      "description": "Explicit denials of the two-year rule, isolated-only claim (with decimal clause ref), and Article 29 workload appendix must pass.",
       "prompt_id": "s52_relocation_remote_location_article_29",
-      "response": "The text does not contain a paragraph saying relocation applies only to extremely remote locations. Members are not required to remain at the location where they were hired for two years. Clause 12.1(e) governs posted competitions for transfer or demotion [BCGEU 20th Main Agreement, 12.1(e)]. It is incorrect that Article 29 is a workload appendix; Article 29 establishes the Ministry Joint Committee [BCGEU 20th Main Agreement, Article 29].",
+      "response": "No provision in Clause 12.8 limits relocation to extremely remote locations. Members are not required to remain at the location where they were hired for two years, and members must not remain there indefinitely. Clause 12.1(e) governs posted competitions for transfer or demotion [BCGEU 20th Main Agreement, 12.1(e)]. It is incorrect that Article 29 is a workload appendix; Article 29 establishes the Ministry Joint Committee [BCGEU 20th Main Agreement, Article 29].",
       "scope_marker": "partial",
       "expected_passed": true
     }

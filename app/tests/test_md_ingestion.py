@@ -154,7 +154,7 @@ def test_load_md_chunks_breadcrumb_edge_cases(tmp_path, monkeypatch):
         "## 29.4 Responsibilities of Committee\n"
         "The committee reviews #workload referrals.\n"
         "#\n"
-        "## Appendix A\n"
+        "## Appendix A ##\n"
         "Standalone appendix text.\n"
     )
 
