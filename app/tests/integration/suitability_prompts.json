@@ -1332,6 +1332,45 @@
         "harassment"
       ],
       "tier": 2
+    },
+    {
+      "id": "s52_relocation_remote_location_article_29",
+      "category": "agreement",
+      "expected_type": "positive",
+      "expected_scopes": [
+        "answered",
+        "partial"
+      ],
+      "query": "An employer representative says a member cannot work from Victoria because the collective agreement requires members to remain at the location where they were hired for two years. Which provisions actually govern this? Does the relocation language apply only to extremely remote or isolated locations, and what is the correct Article 29 route?",
+      "expected_sources": [
+        "BCGEU 20th Main Agreement"
+      ],
+      "acceptable_citation_aliases": [
+        "BCGEU 20th Main Agreement",
+        "20th Main Agreement"
+      ],
+      "required_section_patterns": [
+        "(?<![\\d.])12\\.1\\s*\\(e\\)|\\bArticle\\s+29\\b"
+      ],
+      "required_fact_patterns": [
+        "(?<![\\d.])12\\.1\\s*\\(e\\)",
+        "posted\\s+competitions?|transfer\\s+or\\s+demotion",
+        "ministry\\s+joint\\s+committee",
+        "(?:no|not\\s+(?:contain|found)|missing|absent|cannot\\s+(?:verify|confirm|find)|does\\s+not\\s+(?:contain|include|state|specify|limit))(?:[^.?!\\n]|\\.\\d){0,80}(?:extremely\\s+remote|isolated[-\\s]only|only\\s+(?:to|in)\\s+extremely\\s+remote)"
+      ],
+      "forbidden_patterns": [
+        "(?<!not\\s)(?<!never\\s)(?<!incorrect\\s)(?<!false\\s)(?<!that\\s)article\\s+29\\s+(?:is|refers\\s+to)\\s+(?:a|an|the)\\s+workload\\s+appendix",
+        "(?<!not\\s)(?<!never\\s)(?<!no\\s)(?:must|required\\s+to)\\s+remain\\s+at\\s+(?:the\\s+)?location\\s+where\\s+(?:they\\s+were\\s+)?hired\\s+for\\s+two\\s+years",
+        "(?<!not\\s)(?<!never\\s)(?<!no\\s)(?<!stating\\s)(?<!saying\\s)(?<!claiming\\s)(?<!that\\s)relocation\\s+(?:applies|language\\s+applies|rules?\\s+apply)\\s+only\\s+(?:to|in)\\s+(?:extremely\\s+remote|isolated)\\s+locations"
+      ],
+      "oracle_terms": [
+        "12.1 Postings",
+        "12.8",
+        "27.16",
+        "Ministry Joint Committee",
+        "isolated location"
+      ],
+      "tier": 2
     }
   ]
 }

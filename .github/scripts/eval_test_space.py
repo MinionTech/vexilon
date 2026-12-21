@@ -1068,6 +1068,15 @@ def build_synthetic_passing_responses() -> dict[str, str]:
             "Demeaning or disrespectful workplace conduct violates workplace behaviour standards "
             "and could be grievable depending on the circumstances [Gov BC Standards of Conduct, Workplace behaviour]."
         ),
+        "s52_relocation_remote_location_article_29": (
+            "The provided text does not contain a paragraph stating relocation applies only to extremely remote locations. "
+            "Clause 12.1(e) applies to posted competitions and makes an employee ineligible for transfer or demotion "
+            "to another geographic location within two years at the previous location, with waiver and redundant-employee/promotion "
+            "exceptions [BCGEU 20th Main Agreement, 12.1(e)]. Clause 12.8 governs employer-required relocations, "
+            "Clause 27.16 and MOU 3 govern relocation expenses, isolated location provisions appear in Clause 27.17 "
+            "and Clause 27.23, and Article 29 establishes the consultative Ministry Joint Committee rather than a binding "
+            "or workload-appendix route [BCGEU 20th Main Agreement, Article 29]."
+        ),
     }
 
 
