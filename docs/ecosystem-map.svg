@@ -1,0 +1,190 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 960" width="1200" height="960" role="img" aria-labelledby="title desc">
+  <title id="title">Agreement Navigator (vexilon) Ecosystem Map</title>
+  <desc id="desc">A concentric-ring service design ecosystem map showing BCGEU stewards and union members at the core, surrounded by the Agreement Navigator service, union staff representatives, employer context, official content sources, and hosting and operations partners.</desc>
+
+  <defs>
+    <style>
+      .bg { fill: #ffffff; }
+      .title { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 26px; font-weight: 700; fill: #0f172a; }
+      .subtitle { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 14px; fill: #475569; }
+      .ring-label { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; fill: #475569; }
+      .node-title { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 13px; font-weight: 700; fill: #0f172a; text-anchor: middle; }
+      .node-sub { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 11px; fill: #475569; text-anchor: middle; }
+      .core-title { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 13px; font-weight: 700; fill: #1e3a8a; text-anchor: middle; }
+      .core-sub { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 10.5px; fill: #1e40af; text-anchor: middle; }
+      .card { fill: #ffffff; stroke-width: 1.5; rx: 10; ry: 10; }
+      .legend-title { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 11px; font-weight: 700; fill: #0f172a; }
+      .legend-text { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 11px; fill: #334155; }
+      .flow-primary { stroke: #2563eb; stroke-width: 2.2; fill: none; }
+      .flow-source { stroke: #475569; stroke-width: 1.8; fill: none; }
+      .flow-human { stroke: #0f766e; stroke-width: 1.8; stroke-dasharray: 6 4; fill: none; }
+      .flow-external { stroke: #b45309; stroke-width: 1.8; stroke-dasharray: 4 4; fill: none; }
+    </style>
+
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#2563eb"/>
+    </marker>
+    <marker id="arrow-slate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#475569"/>
+    </marker>
+    <marker id="arrow-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#0f766e"/>
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#b45309"/>
+    </marker>
+
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="125%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0f172a" flood-opacity="0.08"/>
+    </filter>
+  </defs>
+
+  <!-- Background -->
+  <rect class="bg" x="0" y="0" width="1200" height="960"/>
+
+  <!-- Header -->
+  <text class="title" x="600" y="42" text-anchor="middle">Agreement Navigator (vexilon) — Ecosystem Map</text>
+  <text class="subtitle" x="600" y="65" text-anchor="middle">Plain-language overview of people, content sources, and supporting services (Draft candidate)</text>
+
+  <!-- Concentric Rings (centered at 600, 470) -->
+  <circle cx="600" cy="470" r="390" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+  <circle cx="600" cy="470" r="295" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.5"/>
+  <circle cx="600" cy="470" r="195" fill="#ecfdf5" stroke="#6ee7b7" stroke-width="1.5"/>
+  <circle cx="600" cy="470" r="98" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+
+  <!-- Ring Labels -->
+  <text class="ring-label" x="600" y="99" text-anchor="middle">Hosting, Operations &amp; Analytics</text>
+  <text class="ring-label" x="600" y="196" text-anchor="middle">Official Content Sources</text>
+  <text class="ring-label" x="600" y="294" text-anchor="middle">Direct Service &amp; Union Context</text>
+  <text class="ring-label" x="600" y="395" text-anchor="middle" style="fill:#1e40af;">Core Users</text>
+
+  <!-- Flow Connectors (drawn under cards) -->
+  <!-- Stewards <-> Agreement Navigator -->
+  <path class="flow-primary" d="M 600 416 L 600 364" marker-start="url(#arrow-blue)" marker-end="url(#arrow-blue)"/>
+
+  <!-- Stewards -> Staff Reps -->
+  <path class="flow-human" d="M 548 486 Q 495 512 458 538" marker-end="url(#arrow-teal)"/>
+
+  <!-- Stewards <-> Employer / Management -->
+  <path class="flow-human" d="M 652 486 Q 705 512 742 538" marker-start="url(#arrow-teal)" marker-end="url(#arrow-teal)"/>
+
+  <!-- Agreement Navigator -> Hugging Face (queries leave app to AI host) -->
+  <path class="flow-external" d="M 510 330 Q 385 310 318 258" marker-start="url(#arrow-amber)" marker-end="url(#arrow-amber)"/>
+
+  <!-- Agreement Navigator -> GoatCounter (cookieless counts, PROD) -->
+  <path class="flow-external" d="M 520 356 Q 350 480 302 668" marker-end="url(#arrow-amber)"/>
+
+  <!-- Content Sources -> GitHub (reviewed updates) -->
+  <path class="flow-source" d="M 412 375 Q 640 245 818 218" marker-end="url(#arrow-slate)"/>
+  <path class="flow-source" d="M 835 288 Q 868 260 882 246" marker-end="url(#arrow-slate)"/>
+  <path class="flow-source" d="M 885 436 Q 945 340 926 246" marker-end="url(#arrow-slate)"/>
+  <path class="flow-source" d="M 686 708 Q 920 680 950 246" marker-end="url(#arrow-slate)"/>
+
+  <!-- GitHub -> Agreement Navigator (builds & updates) -->
+  <path class="flow-source" d="M 820 226 Q 725 275 676 314" marker-end="url(#arrow-slate)"/>
+
+  <!-- Maintainer <-> GitHub -->
+  <path class="flow-human" d="M 945 668 Q 985 460 945 246" marker-start="url(#arrow-teal)" marker-end="url(#arrow-teal)"/>
+
+  <!-- GitHub -> Hugging Face (deploys verified app) -->
+  <path class="flow-source" d="M 818 202 Q 600 130 378 218" marker-end="url(#arrow-slate)"/>
+
+  <!-- Core Ring Nodes -->
+  <g filter="url(#shadow)">
+    <rect x="524" y="416" width="152" height="50" rx="10" ry="10" fill="#2563eb"/>
+    <text class="node-title" x="600" y="438" style="fill:#ffffff;">BCGEU Stewards</text>
+    <text class="node-sub" x="600" y="454" style="fill:#dbeafe;">Primary user (mobile/field)</text>
+  </g>
+  <g>
+    <rect x="524" y="476" width="152" height="46" rx="10" ry="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.2"/>
+    <text class="core-title" x="600" y="497">Union Members</text>
+    <text class="core-sub" x="600" y="512">Indirect beneficiaries</text>
+  </g>
+
+  <!-- Ring 2: Direct Service & Union Context -->
+  <g filter="url(#shadow)">
+    <rect class="card" x="502" y="308" width="196" height="56" stroke="#0f766e"/>
+    <text class="node-title" x="600" y="332">Agreement Navigator</text>
+    <text class="node-sub" x="600" y="349">Cited answers &amp; draft PDFs</text>
+  </g>
+
+  <g filter="url(#shadow)">
+    <rect class="card" x="348" y="538" width="184" height="56" stroke="#0f766e"/>
+    <text class="node-title" x="440" y="562">BCGEU Staff Reps</text>
+    <text class="node-sub" x="440" y="579">Escalation &amp; final sign-off</text>
+  </g>
+
+  <g filter="url(#shadow)">
+    <rect class="card" x="668" y="538" width="184" height="56" stroke="#0f766e"/>
+    <text class="node-title" x="760" y="562">Employer / Management</text>
+    <text class="node-sub" x="760" y="579">BC Public Service</text>
+  </g>
+
+  <!-- Ring 3: Official Content Sources -->
+  <g filter="url(#shadow)">
+    <rect class="card" x="242" y="375" width="176" height="58" stroke="#3b82f6"/>
+    <text class="node-title" x="330" y="399">BCGEU</text>
+    <text class="node-sub" x="330" y="416">Agreements, wages &amp; forms</text>
+  </g>
+
+  <g filter="url(#shadow)">
+    <rect class="card" x="742" y="288" width="188" height="58" stroke="#3b82f6"/>
+    <text class="node-title" x="836" y="312">BC Gov MyHR</text>
+    <text class="node-sub" x="836" y="329">Conduct, benefits &amp; HR policy</text>
+  </g>
+
+  <g filter="url(#shadow)">
+    <rect class="card" x="786" y="436" width="176" height="58" stroke="#3b82f6"/>
+    <text class="node-title" x="874" y="460">BC Laws</text>
+    <text class="node-sub" x="874" y="477">Labour, OHS &amp; rights acts</text>
+  </g>
+
+  <g filter="url(#shadow)">
+    <rect class="card" x="506" y="688" width="188" height="56" stroke="#3b82f6"/>
+    <text class="node-title" x="600" y="712">Gov Canada (TBS)</text>
+    <text class="node-sub" x="600" y="729">Social media guidance</text>
+  </g>
+
+  <!-- Ring 4: Hosting, Operations & Analytics -->
+  <g filter="url(#shadow)">
+    <rect class="card" x="196" y="202" width="188" height="60" stroke="#b45309"/>
+    <text class="node-title" x="290" y="227">Hugging Face</text>
+    <text class="node-sub" x="290" y="244">App hosting &amp; AI processing</text>
+  </g>
+
+  <g filter="url(#shadow)">
+    <rect class="card" x="818" y="186" width="194" height="60" stroke="#64748b"/>
+    <text class="node-title" x="915" y="211">GitHub (MinionTech)</text>
+    <text class="node-sub" x="915" y="228">Source code, checks &amp; alerts</text>
+  </g>
+
+  <g filter="url(#shadow)">
+    <rect class="card" x="196" y="668" width="188" height="60" stroke="#b45309"/>
+    <text class="node-title" x="290" y="693">GoatCounter</text>
+    <text class="node-sub" x="290" y="710">Cookieless visit counts (PROD)</text>
+  </g>
+
+  <g filter="url(#shadow)">
+    <rect class="card" x="816" y="668" width="204" height="60" stroke="#64748b"/>
+    <text class="node-title" x="918" y="693">Maintainer / Privacy Officer</text>
+    <text class="node-sub" x="918" y="710">Reviews changes &amp; runs service</text>
+  </g>
+
+  <!-- Footer Legend -->
+  <rect x="40" y="876" width="1120" height="66" rx="10" ry="10" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1"/>
+  <text class="legend-title" x="62" y="900">FLOW KEY</text>
+
+  <line class="flow-primary" x1="142" y1="896" x2="178" y2="896" marker-end="url(#arrow-blue)"/>
+  <text class="legend-text" x="186" y="900">Questions, cited answers &amp; draft forms</text>
+
+  <line class="flow-source" x1="428" y1="896" x2="464" y2="896" marker-end="url(#arrow-slate)"/>
+  <text class="legend-text" x="472" y="900">Official documents &amp; app updates</text>
+
+  <line class="flow-human" x1="686" y1="896" x2="722" y2="896" marker-end="url(#arrow-teal)"/>
+  <text class="legend-text" x="730" y="900">Human review, oversight &amp; workplace context</text>
+
+  <line class="flow-external" x1="976" y1="896" x2="1012" y2="896" marker-end="url(#arrow-amber)"/>
+  <text class="legend-text" x="1020" y="900">External AI / counts</text>
+
+  <text class="legend-text" x="62" y="925" style="fill:#64748b;">Note: Chats are ephemeral and not saved in a database. Agreement Navigator is a research tool — it does not replace a BCGEU Staff Representative.</text>
+</svg>
