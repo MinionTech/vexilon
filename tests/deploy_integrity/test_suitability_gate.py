@@ -38,19 +38,32 @@ def test_prompt_suite_schema_and_corpus_alignment():
     assert classes == {"positive", "negative", "off_topic"}
 
 
-def test_split_chainlit_response_extracts_sections():
+@pytest.mark.parametrize(
+    "label",
+    ["💾 Save Session", "Save Session", "⬇️ Download Session", "Download Session"],
+)
+def test_split_chainlit_response_extracts_sections(label):
     raw = (
         "Answer line [BCGEU 20th Main Agreement, Article 8.3].\n\n"
         "### 📄 Reference Documents\n"
         "- [BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)\n\n"
         "---\n**Verification Note:**\n- DISPUTED: Example\n\n"
-        "⬇️ Download Session"
+        f"{label}"
     )
     body, refs, verif = gate.split_chainlit_response(raw)
     assert body == "Answer line [BCGEU 20th Main Agreement, Article 8.3]."
     assert "BCGEU 20th Main Agreement" in refs
     assert "DISPUTED: Example" in verif
-    assert "Download Session" not in body
+    # An unstripped label lands in verif (DOTALL capture), not body.
+    assert label not in body
+    assert label not in verif
+    assert "Session" not in verif
+
+
+def test_split_chainlit_response_keeps_prose_ending_in_label_words():
+    raw = "To keep a copy, click Download Session"
+    body, refs, verif = gate.split_chainlit_response(raw)
+    assert body == raw
 
 
 def test_dry_run_and_break_it_suite_pass():
