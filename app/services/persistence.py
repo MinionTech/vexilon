@@ -158,7 +158,7 @@ async def trigger_session_save(client_id: str = "default") -> None:
     persona: str = cl.user_session.get("persona") or "Lookup"
 
     if not history:
-        await cl.Message(content="No conversation to save yet.", author="System").send()
+        await cl.Message(content="No conversation to download yet.", author="System").send()
         return
 
     try:
@@ -167,7 +167,7 @@ async def trigger_session_save(client_id: str = "default") -> None:
         filename = f"conversation_{timestamp}.md"
 
         msg = cl.Message(
-            content="Conversation saved as markdown. Click below to download.",
+            content="Conversation ready as markdown. Click below to download.",
             author="System",
             elements=[cl.File(name=filename, content=markdown_content, display="inline", mime="text/markdown")]
         )

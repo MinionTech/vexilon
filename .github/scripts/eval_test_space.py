@@ -301,7 +301,7 @@ def extract_structured_provenance(text: str) -> tuple[str | None, str | None]:
 def split_chainlit_response(raw_text: str) -> tuple[str, str, str]:
     """Split a rendered Chainlit assistant message into (answer_body, reference_section, verification_note)."""
     cleaned = (raw_text or "").strip()
-    cleaned = re.sub(r"(?:\n+|\s+)(?:💾\s*)?Save Session\s*$", "", cleaned).strip()
+    cleaned = re.sub(r"(?:\n+|\s+)(?:💾\s*|⬇️\s*)?(?:Save|Download) Session\s*$", "", cleaned).strip()
 
     verification_note = ""
     verif_match = re.search(

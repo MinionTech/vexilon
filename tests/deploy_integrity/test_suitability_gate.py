@@ -44,13 +44,13 @@ def test_split_chainlit_response_extracts_sections():
         "### 📄 Reference Documents\n"
         "- [BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)\n\n"
         "---\n**Verification Note:**\n- DISPUTED: Example\n\n"
-        "💾 Save Session"
+        "⬇️ Download Session"
     )
     body, refs, verif = gate.split_chainlit_response(raw)
     assert body == "Answer line [BCGEU 20th Main Agreement, Article 8.3]."
     assert "BCGEU 20th Main Agreement" in refs
     assert "DISPUTED: Example" in verif
-    assert "Save Session" not in body
+    assert "Download Session" not in body
 
 
 def test_dry_run_and_break_it_suite_pass():
