@@ -68,17 +68,16 @@ flowchart LR
 | **Operations** | **GoatCounter** | Cookieless analytics (PROD only) | Counts anonymous visits and fixed UI feature-usage events on the public dashboard. |
 | **Operations** | **Maintainer / Privacy Officer** | Steward of the service | Reviews code and document updates, handles alerts, and serves as Privacy Officer under [PRIVACY.md](../PRIVACY.md). |
 
-*Source counts are derived from [app/data/sources.yaml](../app/data/sources.yaml): 73 registered entries (`statutory`: 48, `resources`: 17, `agreement`: 3, `conduct`: 3, `forms`: 2; types: `bclaws`: 46, `html_selector`: 16, `manual`: 11), plus 4 grievance PDF forms served from `app/public/docs/forms/`.*
+*The reference library draws from 73 registered documents (agreements, conduct policies, provincial legislation, benefits/workplace guides, and form guides) plus 4 downloadable BCGEU grievance PDF forms. For the full technical list, see [app/data/sources.yaml](../app/data/sources.yaml).*
 
 ---
 
-## Gaps & Open Questions to Confirm
+## Key Notes
 
-1. **Manual document updates:** All 3 `agreement`-category documents (the main agreement, its wage scales, and the component agreement) are tracked as `type: manual` (11 of 73 entries total), so weekly automated checks do not flag upstream changes to them.
-2. **Untracked grievance PDFs:** Grievance Forms 0, A, B, and C are linked in [app/chainlit.md](../app/chainlit.md) with `Ingested: unknown` and are not listed in [app/data/sources.yaml](../app/data/sources.yaml).
-3. **Ownership & governance split:** The repository lives under `MinionTech`, while the live Hugging Face Spaces live under `bcgeu/*` and rely on a maintainer-managed `HF_TOKEN` and Privacy Officer role. Worth clarifying if formal adoption proceeds.
-4. **External AI boundary:** While the app itself does not store chat history, in cloud deployments each query leaves the app to Hugging Face Router under their standard processing terms (documented in [PRIVACY.md](../PRIVACY.md)); local development uses Ollama instead.
-5. **Shop-floor feedback loop:** The only documented feedback/issue channel is GitHub Issues, which may create friction for non-technical stewards or staff reps.
+- **Human authority:** Agreement Navigator is a research and drafting tool. Stewards and BCGEU Staff Representatives remain responsible for reviewing and signing off on any grievance or workplace advice.
+- **Privacy & AI processing:** Conversations are ephemeral and are not saved in a database. In the live cloud service, questions are processed by Hugging Face Router under their standard processing terms (see [PRIVACY.md](../PRIVACY.md)); anonymous visit counts on the live site use GoatCounter.
+- **How updates work:** Legal and policy documents are reviewed by a human before entering the live app — the service never silently changes contract language on its own.
+- **Feedback:** Concerns, corrections, or suggestions can be raised through GitHub Issues or by contacting the maintainer.
 
 ---
 
