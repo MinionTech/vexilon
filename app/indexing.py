@@ -90,20 +90,21 @@ _BM25_B = 0.75
 # only breaks close ties (ranks 1-2) instead of letting distant Tier 1 chunks
 # override a rank-1 statutory/benefits chunk.
 _RRF_K = 3
-# Boost chunks whose section heading explicitly defines an Article/clause/MOU
-# named in the query so passing body-text mentions do not outrank the defining section.
+# Boost chunks whose defining section breadcrumb segment starts with an explicit
+# Article/clause/MOU named in the query so passing body-text or mid-title mentions
+# (e.g. "APPENDIX 7 ... pursuant to Clause 3.17") do not outrank the defining section.
 _HEADING_REF_BOOST = float(os.getenv("AGNAV_HEADING_REF_BOOST", "2.0"))
 _EXPLICIT_HEADER_REF_RE = re.compile(
     r"(?:\b(?:(article|art\.?)\s+(\d+(?:\.\d+)?)"
     r"|(clause|section|sec\.?)\s+(\d+(?:\.\d+)?)"
     r"|(mou|memorandum\s+of\s+understanding)\s+(\d+))"
-    r"|(?<![\d.,$])(\d+\.\d+))(?![\d.%])",
+    r"|(?<![\d.,$])(\d+\.\d+))(?![\d%]|\.\d)",
     re.IGNORECASE,
 )
 
 
 def _extract_explicit_header_ref_patterns(query: str) -> list[re.Pattern[str]]:
-    """Return compiled patterns matching defining headings for explicit Article/Clause/MOU refs."""
+    """Return compiled segment-start patterns matching defining section headings."""
     patterns: list[re.Pattern[str]] = []
     seen: set[str] = set()
     for match in _EXPLICIT_HEADER_REF_RE.finditer(query or ""):
@@ -111,27 +112,35 @@ def _extract_explicit_header_ref_patterns(query: str) -> list[re.Pattern[str]]:
         if art_kw and art_num:
             key = f"article:{art_num}"
             if "." in art_num:
-                pat = rf"(?<![\d.]){re.escape(art_num)}(?![\d.])"
+                pat = rf"^(?:article|art\.?|clause|section|sec\.?)?\s*{re.escape(art_num)}(?![\d%]|\.\d)"
             else:
-                pat = rf"\b(?:article|art\.?)\s+{re.escape(art_num)}(?![\d.])"
+                pat = rf"^(?:article|art\.?)\s+{re.escape(art_num)}(?![\d%]|\.\d)"
         elif sec_kw and sec_num:
             key = f"section:{sec_num}"
             if "." in sec_num:
-                pat = rf"(?<![\d.]){re.escape(sec_num)}(?![\d.])"
+                pat = rf"^(?:clause|section|sec\.?|article|art\.?)?\s*{re.escape(sec_num)}(?![\d%]|\.\d)"
             else:
-                pat = rf"\b(?:clause|section|sec\.?)\s+{re.escape(sec_num)}(?![\d.])"
+                pat = rf"^(?:clause|section|sec\.?)\s+{re.escape(sec_num)}(?![\d%]|\.\d)"
         elif mou_kw and mou_num:
             key = f"mou:{mou_num}"
-            pat = rf"\b(?:mou|memorandum\s+of\s+understanding)\s+{re.escape(mou_num)}(?![\d.])"
+            pat = rf"^(?:mou|memorandum\s+of\s+understanding)\s+{re.escape(mou_num)}(?![\d%]|\.\d)"
         elif bare_num:
             key = f"section:{bare_num}"
-            pat = rf"(?<![\d.]){re.escape(bare_num)}(?![\d.])"
+            pat = rf"^(?:clause|section|sec\.?|article|art\.?)?\s*{re.escape(bare_num)}(?![\d%]|\.\d)"
         else:
             continue
         if key not in seen:
             seen.add(key)
             patterns.append(re.compile(pat, re.IGNORECASE))
     return patterns
+
+
+def _header_matches_ref_patterns(header_text: str, patterns: list[re.Pattern[str]]) -> bool:
+    """Return True when any breadcrumb segment begins with one of the ref patterns."""
+    if not header_text or not patterns:
+        return False
+    segments = [seg.strip() for seg in header_text.split(">") if seg.strip()]
+    return any(pat.search(seg) for seg in segments for pat in patterns)
 _BM25_STOPWORDS = frozenset({
     "a", "an", "and", "are", "as", "at", "be", "been", "being", "but", "by",
     "can", "could", "did", "do", "does", "doing", "for", "from", "get", "gets",
@@ -841,10 +850,10 @@ def search_index_batch(index: "faiss.IndexFlatIP", chunks: list[dict], queries: 
                 chunk.get("source", ""),
                 chunk.get("path", "")
             )
-            if header_ref_patterns:
-                header_text = chunk.get("header") or ""
-                if header_text and any(pat.search(header_text) for pat in header_ref_patterns):
-                    weight *= _HEADING_REF_BOOST
+            if header_ref_patterns and _header_matches_ref_patterns(
+                chunk.get("header") or "", header_ref_patterns
+            ):
+                weight *= _HEADING_REF_BOOST
             candidates.append((chunk, fused_score * weight, chunk_idx))
         
         # Sort candidates by weighted score in descending order (tie-break by chunk index)

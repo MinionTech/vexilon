@@ -42,6 +42,30 @@ def test_split_retrieval_queries_empty_and_abbreviations():
         "Art. 29",
         "s. 21",
     ]
+    assert llm_service.split_retrieval_queries("See s. 1 and s. 2 of Schedule A. Does Article 29 apply?") == [
+        "See s. 1 and s. 2 of Schedule A. Does Article 29 apply?",
+        "See s. 1 and s. 2 of Schedule A.",
+        "Does Article 29 apply?",
+    ]
+
+
+def test_split_retrieval_queries_terminal_periods_and_short_topics():
+    """Terminal periods after refs still split; short topical questions split while generic filler is skipped."""
+    q_term = "Compare Article 12.1 and Article 29."
+    assert llm_service.split_retrieval_queries(q_term) == [q_term, "Article 12.1", "Article 29"]
+
+    q_term_int = "Compare Article 12 and Article 29."
+    assert llm_service.split_retrieval_queries(q_term_int) == [q_term_int, "Article 12", "Article 29"]
+
+    short_topics = "What are my dental benefits? What are my vacation entitlements?"
+    assert llm_service.split_retrieval_queries(short_topics) == [
+        short_topics,
+        "What are my dental benefits?",
+        "What are my vacation entitlements?",
+    ]
+
+    non_ref_decimals = "What is the rate for 3.5 hours at 12.25%?"
+    assert llm_service.split_retrieval_queries(non_ref_decimals) == [non_ref_decimals]
 
 
 def test_split_retrieval_queries_splits_s52_and_caps_count():
@@ -97,21 +121,45 @@ def test_extract_explicit_header_ref_patterns_ignores_nested_and_currency_number
 
 
 def test_extract_explicit_header_ref_patterns_matches_expected_headings():
-    """Explicit Article, Clause, MOU, and dotted refs compile to defining-heading patterns."""
+    """Explicit Article, Clause, MOU, and dotted refs match defining breadcrumb segment starts only."""
     patterns = indexing._extract_explicit_header_ref_patterns(
-        "Compare Article 29, Clause 12.1(e), MOU 47, and 27.16"
+        "Compare Article 29, Clause 12.1(e), MOU 47, and 27.16."
     )
     assert len(patterns) == 4
-    assert any(p.search("ARTICLE 29 - MINISTRY JOINT COMMITTEE > 29.1 Establishment") for p in patterns)
-    assert not any(p.search("APPENDIX 10 - Mental Health Supports") for p in patterns)
-    assert any(p.search("ARTICLE 12 - SERVICE CAREER POLICY > 12.1 Postings") for p in patterns)
-    assert any(p.search("DEFINITIONS > MEMORANDUM OF UNDERSTANDING 47") for p in patterns)
-    assert any(p.search("ARTICLE 27 - PAYMENT OF WAGES > 27.16 Relocation Expenses") for p in patterns)
-    # Unrelated sub-section number must not match Article 29
-    art29_only = indexing._extract_explicit_header_ref_patterns("what is the correct Article 29 route?")
-    assert len(art29_only) == 1
-    assert not art29_only[0].search("ARTICLE 290 - SOMETHING ELSE")
-    assert art29_only[0].search("ARTICLE 29 - MINISTRY JOINT COMMITTEE")
+    assert indexing._header_matches_ref_patterns(
+        "ARTICLE 29 - MINISTRY JOINT COMMITTEE > 29.1 Establishment", patterns
+    )
+    assert not indexing._header_matches_ref_patterns("APPENDIX 10 - Mental Health Supports", patterns)
+    assert indexing._header_matches_ref_patterns(
+        "ARTICLE 12 - SERVICE CAREER POLICY > 12.1 Postings", patterns
+    )
+    assert indexing._header_matches_ref_patterns(
+        "DEFINITIONS > MEMORANDUM OF UNDERSTANDING 47", patterns
+    )
+    assert indexing._header_matches_ref_patterns(
+        "ARTICLE 27 - PAYMENT OF WAGES > 27.16 Relocation Expenses", patterns
+    )
+    # Passing mid-title references must NOT match segment-start anchor
+    app7_pats = indexing._extract_explicit_header_ref_patterns("What does Clause 3.17 say?")
+    assert not indexing._header_matches_ref_patterns(
+        "APPENDIX 7 - Work Locations pursuant to Clause 3.17 - Change of Work Location", app7_pats
+    )
+    assert indexing._header_matches_ref_patterns(
+        "ARTICLE 3 > 3.17 Change of Work Location", app7_pats
+    )
+    app6_pats = indexing._extract_explicit_header_ref_patterns("What does Clause 8.5 say?")
+    assert not indexing._header_matches_ref_patterns(
+        "APPENDIX 6 - Vacation Units pursuant to Clause 8.5 - Preference in Vacation", app6_pats
+    )
+    assert indexing._header_matches_ref_patterns(
+        "ARTICLE 8 > 8.5 Preference in Vacation", app6_pats
+    )
+    # Terminal period after Article 29 must still match; Article 290 must not
+    art29_only = indexing._extract_explicit_header_ref_patterns("Compare Article 12 and Article 29.")
+    assert len(art29_only) == 2
+    assert indexing._header_matches_ref_patterns("ARTICLE 12 - SERVICE CAREER POLICY", art29_only)
+    assert indexing._header_matches_ref_patterns("ARTICLE 29 - MINISTRY JOINT COMMITTEE", art29_only)
+    assert not indexing._header_matches_ref_patterns("ARTICLE 290 - SOMETHING ELSE", art29_only)
 
 
 def test_search_index_batch_prefers_defining_article_29_heading(monkeypatch):
@@ -192,7 +240,62 @@ def test_search_index_batch_no_heading_boost_for_nonexistent_article(monkeypatch
     monkeypatch.setattr(indexing, "embed_texts", lambda texts: np.repeat(q, len(texts), axis=0))
 
     results = indexing.search_index_batch(index, chunks, ["What does Article 99 say?"], [2])
-    assert results[0] == chunks
+    assert [c["header"] for c in results[0]] == [chunks[0]["header"], chunks[1]["header"]]
+
+
+def test_real_corpus_s52_surfaces_article_29_main_agreement(monkeypatch):
+    """Real app/data/ markdown sections retrieve Main Agreement ARTICLE 29 on the s52 query."""
+    import pathlib
+    import re
+
+    data_dir = pathlib.Path(__file__).resolve().parent.parent / "data"
+    chunks: list[dict] = []
+    for path in sorted(data_dir.rglob("*.md")):
+        if path.name.endswith(".integrity.md"):
+            continue
+        rel = str(path.relative_to(data_dir))
+        src = indexing._get_source_name(path.stem)
+        h1 = h2 = cur = ""
+        buf: list[str] = []
+
+        def _flush() -> None:
+            if buf:
+                body = "\n".join(buf).strip()
+                if body:
+                    text = f"[{src} - {cur}] {body}" if cur else body
+                    chunks.append({"text": text, "source": src, "header": cur, "path": rel})
+                buf.clear()
+
+        for line in path.read_text(encoding="utf-8", errors="ignore").splitlines():
+            m = re.match(r"^(#{1,3})\s+(.*)$", line)
+            if m:
+                _flush()
+                lvl, title = len(m.group(1)), m.group(2).strip()
+                if lvl == 1:
+                    h1, h2, cur = title, "", title
+                elif lvl == 2:
+                    h2, cur = title, (f"{h1} > {title}" if h1 else title)
+                else:
+                    cur = " > ".join(x for x in (h1, h2, title) if x)
+            else:
+                buf.append(line)
+        _flush()
+
+    vecs = np.zeros((len(chunks), indexing.EMBED_DIM), dtype=np.float32)
+    vecs[:, 0] = 1.0
+    monkeypatch.setattr(indexing, "embed_texts", lambda texts: np.repeat(vecs[:1], len(texts), axis=0))
+    index = indexing.build_index_from_vectors(vecs)
+
+    subqueries = llm_service.split_retrieval_queries(S52_QUERY)
+    res = indexing.search_index_batch(index, chunks, subqueries, [5] * len(subqueries))
+    art29_hits = [
+        c for sq, hits in zip(subqueries, res) if "article 29" in sq.lower() and sq != S52_QUERY for c in hits
+    ]
+    assert any(
+        c["source"] == "BCGEU 20th Main Agreement"
+        and c["header"].startswith("ARTICLE 29 - MINISTRY JOINT COMMITTEE")
+        for c in art29_hits
+    )
 
 
 @pytest.mark.asyncio

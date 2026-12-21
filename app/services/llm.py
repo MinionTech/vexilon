@@ -2742,14 +2742,18 @@ _SPLIT_STOPWORDS = frozenset({
     "were", "what", "when", "where", "which", "who", "why", "will", "with",
     "would", "you", "your",
 })
+_GENERIC_FILLER_TOKENS = frozenset({
+    "actually", "applies", "apply", "article", "clause", "cover", "covers",
+    "govern", "governs", "here", "mean", "means", "provision", "provisions",
+    "rule", "rules", "section", "there", "thing", "things", "work", "works",
+})
 _SENTENCE_SPLIT_RE = re.compile(r"(?<=[.?!])\s+")
 _CONJUNCTION_QUESTION_SPLIT_RE = re.compile(
     r",\s+(?:and|or)\s+(?=(?:what|which|how|does|do|is|are|can|could|should|would|when|where|who|why)\b)",
     re.IGNORECASE,
 )
 _EXPLICIT_REF_EXTRACT_RE = re.compile(
-    r"(?:\b(?:article|art\.?|clause|section|sec\.?|ss?\.|mou|memorandum\s+of\s+understanding)\s+\d+(?:\.\d+)?"
-    r"|(?<![\d.,$])\d+\.\d+)(?![\d.%])",
+    r"\b(?:article|art\.?|clause|section|sec\.?|ss?\.|mou|memorandum\s+of\s+understanding)\s+\d+(?:\.\d+)?(?![\d%]|\.\d)",
     re.IGNORECASE,
 )
 
@@ -2761,7 +2765,7 @@ def _is_meaningful_subquery(fragment: str) -> bool:
         tok for tok in re.findall(r"[a-z0-9]+", fragment.lower())
         if len(tok) >= 3 and tok not in _SPLIT_STOPWORDS
     ]
-    return len(tokens) >= 4
+    return sum(1 for tok in tokens if tok not in _GENERIC_FILLER_TOKENS) >= 2
 
 
 def _split_sentences_preserving_abbrevs(text: str) -> list[str]:
@@ -2771,7 +2775,7 @@ def _split_sentences_preserving_abbrevs(text: str) -> list[str]:
         part = piece.strip()
         if not part:
             continue
-        if merged and _ABBREV_END_RE.search(merged[-1]):
+        if merged and _ABBREV_END_RE.search(merged[-1].rsplit(None, 1)[-1]):
             merged[-1] = f"{merged[-1]} {part}"
         else:
             merged.append(part)
