@@ -145,7 +145,7 @@ Agreement Navigator is a "content-blind" application designed for maximum privac
 
 For full technical disclosure and mapping to the 10 PIPA Fair Information Principles, see [PRIVACY.md](./PRIVACY.md). Aggregate cookieless visitor counts are publicly viewable on the [GoatCounter analytics dashboard](https://vexilon.goatcounter.com).
 
-For a plain-language overview of who uses Agreement Navigator, where its information comes from, and how surrounding organizations interact with it, see the [Ecosystem Map](./docs/ECOSYSTEM_MAP.md) ([SVG](./docs/ecosystem-map.svg)).
+For a plain-language overview of who uses Agreement Navigator, where its information comes from, and how surrounding organizations interact with it, see the [Ecosystem Map](./docs/ECOSYSTEM_MAP.md).
 
 ---
 

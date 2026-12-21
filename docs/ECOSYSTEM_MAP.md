@@ -2,10 +2,51 @@
 
 This is a **draft candidate** ecosystem map following the [Service Design Tools Ecosystem Map](https://servicedesigntools.org/tools/ecosystem-map) approach: it starts with the people using the tool, expands outward to the organizations and services around it, and highlights exchanges, boundaries, and gaps.
 
-![Agreement Navigator (vexilon) concentric-ring ecosystem map](./ecosystem-map.svg)
+```mermaid
+flowchart LR
+  subgraph L1["Core Users"]
+    Steward["BCGEU Stewards\n(Primary user — mobile/field)"]
+    Member["Union Members / Grievors\n(Indirect beneficiaries)"]
+  end
 
-> [!TIP]
-> You can open or download [ecosystem-map.svg](./ecosystem-map.svg) directly for slides, workshops, or non-technical handouts.
+  subgraph L2["Direct Service & Union Context"]
+    Vexilon["Agreement Navigator (vexilon)\nCited answers & draft PDFs"]
+    StaffRep["BCGEU Staff Reps\n(Escalation & sign-off)"]
+    Employer["Employer / Management\n(BC Public Service)"]
+  end
+
+  subgraph L3["Official Content Sources"]
+    BCGEU["BCGEU\n(Agreements, wages & forms)"]
+    GovBC["BC Gov MyHR\n(Conduct, benefits & HR policy)"]
+    BCLaws["BC Laws\n(Labour, OHS & rights acts)"]
+    Fed["Gov Canada (TBS)\n(Social media guidance)"]
+  end
+
+  subgraph L4["Hosting, Operations & Analytics"]
+    HF["Hugging Face\n(App hosting & AI processing)"]
+    GH["GitHub (MinionTech)\n(Code, checks & update alerts)"]
+    GC["GoatCounter\n(Cookieless visit counts, PROD)"]
+    Maint["Maintainer / Privacy Officer\n(Reviews & operations)"]
+  end
+
+  Member -- "Workplace issue facts" --> Steward
+  Steward -- "Questions & grievance intake" --> Vexilon
+  Vexilon -- "Cited answers & draft PDFs" --> Steward
+  Steward -- "Drafts & escalation" --> StaffRep
+  Steward -. "Meetings & grievances" .- Employer
+
+  Vexilon -. "Queries sent via TLS\n(not stored by app)" .-> HF
+  HF -. "Generated response" .-> Vexilon
+  Vexilon -. "Anonymous visit counts\n(PROD only)" .-> GC
+
+  BCGEU -- "Reviewed updates" --> GH
+  GovBC -- "Reviewed updates" --> GH
+  BCLaws -- "Reviewed updates" --> GH
+  Fed -- "Reviewed updates" --> GH
+  GH -- "Verified builds & content" --> Vexilon
+  GH -- "Deploys live app" --> HF
+  Maint -. "PR reviews & alerts" .- GH
+```
 
 ---
 
