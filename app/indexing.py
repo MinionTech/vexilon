@@ -77,7 +77,7 @@ EMBED_DIM = int(os.getenv("EMBED_DIM", "384"))
 # Bump when chunking, citation prefixes, or vector normalization change.
 # Document-cache identity includes this value. A chunking change that does not
 # bump it keeps serving stale chunks.
-CACHE_PIPELINE_VERSION = "v3"
+CACHE_PIPELINE_VERSION = "v4"
 SIMILARITY_TOP_K = int(os.getenv("SIMILARITY_TOP_K", 40))
 # Document score boosting weights
 TIER1_BOOST = float(os.getenv("AGNAV_TIER1_BOOST", "1.2"))
@@ -305,6 +305,20 @@ def _page_map_needle(
     return " ".join(" ".join(cells).split()), collapsed_pdf_pages, True
 
 
+def _update_header_stack(stack: list[tuple[int, str]], stripped_line: str) -> str:
+    """Update a Markdown heading hierarchy stack and return the joined breadcrumb."""
+    if not stripped_line.startswith("#"):
+        return " > ".join(title for _, title in stack)
+    title = stripped_line.lstrip("#").strip().upper()
+    if not title:
+        return " > ".join(t for _, t in stack)
+    level = len(stripped_line) - len(stripped_line.lstrip("#"))
+    while stack and stack[-1][0] >= level:
+        stack.pop()
+    stack.append((level, title))
+    return " > ".join(t for _, t in stack)
+
+
 def load_md_chunks(md_path: Path) -> list[dict]:
     content = md_path.read_text(encoding="utf-8").strip()
     if not content:
@@ -331,12 +345,13 @@ def load_md_chunks(md_path: Path) -> list[dict]:
     
     sections = []
     current_lines = []
+    header_stack: list[tuple[int, str]] = []
     for line in lines:
         stripped = line.strip()
         if stripped.startswith("#"):
             if current_lines:
                 sections.append((current_header, current_lines))
-            current_header = stripped.lstrip("#").strip().upper()
+            current_header = _update_header_stack(header_stack, stripped)
             current_lines = [line]
         else:
             current_lines.append(line)
@@ -355,13 +370,14 @@ def load_md_chunks(md_path: Path) -> list[dict]:
         return []
     
     current_header = ""
+    header_stack = []
     char_offset = 0
     current_pdf_page = 0
     
     for line in filtered_lines:
         stripped = line.strip()
         if stripped.startswith("#"):
-            current_header = stripped.lstrip("#").strip().upper()
+            current_header = _update_header_stack(header_stack, stripped)
         
         page_num: int | None = None
         if pdf_pages and stripped:

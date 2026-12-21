@@ -105,6 +105,40 @@ def test_load_md_chunks_tracks_headers(tmp_path, monkeypatch):
     assert len(art11_chunks) > 0
     assert "ARTICLE 11" in art11_chunks[0]["header"]
 
+
+def test_load_md_chunks_preserves_parent_header_breadcrumb(tmp_path, monkeypatch):
+    """Sub-headings keep parent # headings in chunk header/text so BM25 matches 'Article 29' (#963)."""
+    monkeypatch.setattr(indexing, "CHUNK_SIZE", 10)
+    monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 0)
+
+    md_file = tmp_path / "agreement.md"
+    md_file.write_text(
+        "# ARTICLE 29 - MINISTRY JOINT COMMITTEE\n"
+        "Intro text for the joint committee.\n"
+        "## 29.4 Responsibilities of Committee\n"
+        "The Committee shall not have jurisdiction over wages or power to bind either party.\n"
+        "# ARTICLE 30 - SECONDMENT\n"
+        "## 30.1 Definition\n"
+        "Secondment means assigning an employee to another employer.\n"
+    )
+
+    chunks = indexing.load_md_chunks(md_file)
+    resp_chunks = [c for c in chunks if "29.4 RESPONSIBILITIES OF COMMITTEE" in c["header"]]
+    assert resp_chunks
+    assert resp_chunks[0]["header"] == "ARTICLE 29 - MINISTRY JOINT COMMITTEE > 29.4 RESPONSIBILITIES OF COMMITTEE"
+    assert "ARTICLE 29 - MINISTRY JOINT COMMITTEE" in resp_chunks[0]["text"]
+
+    # Sibling top-level heading resets the parent breadcrumb
+    art30_chunks = [c for c in chunks if "30.1 DEFINITION" in c["header"]]
+    assert art30_chunks
+    assert art30_chunks[0]["header"] == "ARTICLE 30 - SECONDMENT > 30.1 DEFINITION"
+    assert "ARTICLE 29" not in art30_chunks[0]["header"]
+
+    # BM25 must surface 29.4 when querying "Article 29 power to bind"
+    bm25 = indexing._BM25Index([c["text"] for c in chunks])
+    top_idx = bm25.search("Article 29 power to bind", 1)[0]
+    assert "29.4 RESPONSIBILITIES OF COMMITTEE" in chunks[top_idx]["header"]
+
 def test_md_toc_blocks_skipped(tmp_path, monkeypatch):
     """load_md_chunks must skip Markdown blocks that look like TOC dot-leaders."""
     monkeypatch.setattr(indexing, "CHUNK_SIZE", 100)
