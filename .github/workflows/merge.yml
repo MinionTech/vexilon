@@ -28,7 +28,7 @@ jobs:
 
   deploy-test:
     name: Deploy to HF TEST
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     environment: test
     concurrency:
       group: huggingface-test-space
