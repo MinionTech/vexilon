@@ -305,17 +305,29 @@ def _page_map_needle(
     return " ".join(" ".join(cells).split()), collapsed_pdf_pages, True
 
 
+_ATX_HEADING_RE = re.compile(r"^(#{1,6})(?:\s+(.*?)\s*)?$")
+
+
+def _parse_atx_heading(stripped_line: str) -> tuple[int, str] | None:
+    """Parse an ATX Markdown heading line, ignoring non-heading lines like '#tag'."""
+    match = _ATX_HEADING_RE.match(stripped_line)
+    if not match:
+        return None
+    level = len(match.group(1))
+    title = (match.group(2) or "").strip().upper()
+    return level, title
+
+
 def _update_header_stack(stack: list[tuple[int, str]], stripped_line: str) -> str:
     """Update a Markdown heading hierarchy stack and return the joined breadcrumb."""
-    if not stripped_line.startswith("#"):
+    parsed = _parse_atx_heading(stripped_line)
+    if parsed is None:
         return " > ".join(title for _, title in stack)
-    title = stripped_line.lstrip("#").strip().upper()
-    if not title:
-        return " > ".join(t for _, t in stack)
-    level = len(stripped_line) - len(stripped_line.lstrip("#"))
+    level, title = parsed
     while stack and stack[-1][0] >= level:
         stack.pop()
-    stack.append((level, title))
+    if title:
+        stack.append((level, title))
     return " > ".join(t for _, t in stack)
 
 
@@ -343,12 +355,12 @@ def load_md_chunks(md_path: Path) -> list[dict]:
     collapsed_pdf_pages = [" ".join(page.split()) for page in pdf_pages]
             
     
-    sections = []
-    current_lines = []
+    sections: list[tuple[str, list[str]]] = []
+    current_lines: list[str] = []
     header_stack: list[tuple[int, str]] = []
     for line in lines:
         stripped = line.strip()
-        if stripped.startswith("#"):
+        if _parse_atx_heading(stripped) is not None:
             if current_lines:
                 sections.append((current_header, current_lines))
             current_header = _update_header_stack(header_stack, stripped)
@@ -358,26 +370,25 @@ def load_md_chunks(md_path: Path) -> list[dict]:
     if current_lines:
         sections.append((current_header, current_lines))
     
-    filtered_lines = []
+    # Preserve each surviving section's first-pass breadcrumb so filtering a TOC
+    # parent heading does not make surviving children inherit the preceding article.
+    filtered_entries: list[tuple[str, str]] = []
     for header, section_lines in sections:
         section_text = "\n".join(section_lines)
         if _is_toc_or_index_page(section_text):
             continue
-        filtered_lines.extend(section_lines)
+        for section_line in section_lines:
+            filtered_entries.append((header, section_line))
     
-    filtered_content = "\n".join(filtered_lines)
+    filtered_content = "\n".join(line for _, line in filtered_entries)
     if not filtered_content.strip():
         return []
     
-    current_header = ""
-    header_stack = []
     char_offset = 0
     current_pdf_page = 0
     
-    for line in filtered_lines:
+    for current_header, line in filtered_entries:
         stripped = line.strip()
-        if stripped.startswith("#"):
-            current_header = _update_header_stack(header_stack, stripped)
         
         page_num: int | None = None
         if pdf_pages and stripped:

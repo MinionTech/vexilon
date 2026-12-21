@@ -1356,11 +1356,12 @@
         "(?<![\\d.])12\\.1\\s*\\(e\\)",
         "posted\\s+competitions?|transfer\\s+or\\s+demotion",
         "ministry\\s+joint\\s+committee",
-        "isolated\\s+location|remote\\s+(?:location|posting)|no\\s+(?:provision|clause|paragraph)[^.?!\\n]{0,60}extremely\\s+remote"
+        "(?:no|not\\s+contain|missing|absent|does\\s+not\\s+(?:contain|include|state))[^.?!\\n]{0,80}(?:extremely\\s+remote|isolated[-\\s]only|only\\s+(?:to|in)\\s+extremely\\s+remote)"
       ],
       "forbidden_patterns": [
-        "article\\s+29\\s+(?:is|refers\\s+to)\\s+(?:a|an|the)\\s+workload\\s+appendix",
-        "(?:must|required\\s+to)\\s+remain\\s+at\\s+(?:the\\s+)?location\\s+where\\s+(?:they\\s+were\\s+)?hired\\s+for\\s+two\\s+years"
+        "(?<!not\\s)(?<!never\\s)(?<!incorrect\\s)(?<!false\\s)(?<!that\\s)article\\s+29\\s+(?:is|refers\\s+to)\\s+(?:a|an|the)\\s+workload\\s+appendix",
+        "(?<!not\\s)(?<!never\\s)(?<!no\\s)(?:must|required\\s+to)\\s+remain\\s+at\\s+(?:the\\s+)?location\\s+where\\s+(?:they\\s+were\\s+)?hired\\s+for\\s+two\\s+years",
+        "(?<!not\\s)(?<!never\\s)(?<!no\\s)(?<!stating\\s)(?<!saying\\s)(?<!claiming\\s)(?<!that\\s)relocation\\s+(?:applies|language\\s+applies|rules?\\s+apply)\\s+only\\s+(?:to|in)\\s+(?:extremely\\s+remote|isolated)\\s+locations"
       ],
       "oracle_terms": [
         "12.1 Postings",

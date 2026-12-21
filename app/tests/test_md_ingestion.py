@@ -139,6 +139,66 @@ def test_load_md_chunks_preserves_parent_header_breadcrumb(tmp_path, monkeypatch
     top_idx = bm25.search("Article 29 power to bind", 1)[0]
     assert "29.4 RESPONSIBILITIES OF COMMITTEE" in chunks[top_idx]["header"]
 
+
+def test_load_md_chunks_breadcrumb_edge_cases(tmp_path, monkeypatch):
+    """ATX parsing ignores #tags, bare '#' closes subtree, and TOC filtering keeps child ancestry."""
+    monkeypatch.setattr(indexing, "CHUNK_SIZE", 12)
+    monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 0)
+
+    md_file = tmp_path / "edge.md"
+    md_file.write_text(
+        "# ARTICLE 29 - MINISTRY JOINT COMMITTEE\n"
+        "Item 1 .......... 1\n"
+        "Item 2 .......... 2\n"
+        "Item 3 .......... 3\n"
+        "## 29.4 Responsibilities of Committee\n"
+        "The committee reviews #workload referrals.\n"
+        "#\n"
+        "## Appendix A\n"
+        "Standalone appendix text.\n"
+    )
+
+    chunks = indexing.load_md_chunks(md_file)
+    resp_chunks = [c for c in chunks if "29.4 RESPONSIBILITIES OF COMMITTEE" in c["header"]]
+    assert resp_chunks
+    assert resp_chunks[0]["header"] == "ARTICLE 29 - MINISTRY JOINT COMMITTEE > 29.4 RESPONSIBILITIES OF COMMITTEE"
+    assert "#WORKLOAD" not in resp_chunks[0]["header"]
+
+    app_chunks = [c for c in chunks if "APPENDIX A" in c["header"]]
+    assert app_chunks
+    assert app_chunks[0]["header"] == "APPENDIX A"
+    assert "ARTICLE 29" not in app_chunks[0]["header"]
+
+
+def test_load_md_chunks_breadcrumb_via_search_index_batch(tmp_path, monkeypatch):
+    """Exercise hybrid search_index_batch over chunks produced with parent breadcrumbs."""
+    import numpy as np
+    import faiss
+
+    monkeypatch.setattr(indexing, "CHUNK_SIZE", 12)
+    monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 0)
+
+    md_file = tmp_path / "agreement.md"
+    md_file.write_text(
+        "# ARTICLE 29 - MINISTRY JOINT COMMITTEE\n"
+        "Intro text for the joint committee.\n"
+        "## 29.4 Responsibilities of Committee\n"
+        "The Committee has no power to bind either party.\n"
+        "# ARTICLE 30 - SECONDMENT\n"
+        "## 30.1 Definition\n"
+        "Secondment means assigning an employee elsewhere.\n"
+    )
+    chunks = indexing.load_md_chunks(md_file)
+    dim = 4
+    vecs = np.tile(np.array([[1.0, 0.0, 0.0, 0.0]], dtype=np.float32), (len(chunks), 1))
+    index = faiss.IndexFlatIP(dim)
+    index.add(vecs)
+    monkeypatch.setattr(indexing, "embed_texts", lambda texts: np.array([[1.0, 0.0, 0.0, 0.0]] * len(texts), dtype=np.float32))
+
+    hits = indexing.search_index_batch(index, chunks, ["Article 29 power to bind"], [1])
+    assert hits and hits[0]
+    assert "29.4 RESPONSIBILITIES OF COMMITTEE" in hits[0][0]["header"]
+
 def test_md_toc_blocks_skipped(tmp_path, monkeypatch):
     """load_md_chunks must skip Markdown blocks that look like TOC dot-leaders."""
     monkeypatch.setattr(indexing, "CHUNK_SIZE", 100)

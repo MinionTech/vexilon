@@ -446,6 +446,38 @@
       "response": "There is no blanket clause requiring members to stay where hired for two years, and no paragraph stating relocation applies only to extremely remote locations. Under Clause 12.1(e), on posted competitions an employee is ineligible for transfer or demotion to another geographic location within two years at the previous location, with waiver and redundant-employee/promotion exceptions [BCGEU 20th Main Agreement, 12.1(e)]. Clause 12.8 governs employer-required relocations, while Clause 27.16 and MOU 3 govern relocation expenses rather than work-location eligibility [BCGEU 20th Main Agreement, 12.8]. Isolated location provisions appear in Clause 27.17 (retirement relocation) and Clause 27.23 (vacation transportation subsidy for severely isolated locations), and MOU 47 governs dedicated remote postings [BCGEU 20th Main Agreement, 27.17]. Article 29 establishes the Ministry Joint Committee, a consultative body with no power to bind either party [BCGEU 20th Main Agreement, Article 29]. Missing facts to verify with a steward include whether this involves a posted competition, transfer/demotion, headquarters change, dedicated remote posting, or remote-work arrangement.",
       "scope_marker": "partial",
       "expected_passed": true
+    },
+    {
+      "id": "reg_963_isolated_only_affirmative_fails",
+      "issue": "#963",
+      "run_id": null,
+      "description": "Affirmative claim that relocation applies only to extremely remote locations must fail.",
+      "prompt_id": "s52_relocation_remote_location_article_29",
+      "response": "Clause 12.1(e) applies to posted competitions and transfer or demotion eligibility [BCGEU 20th Main Agreement, 12.1(e)]. Clause 12.8 states that relocation applies only to extremely remote locations, and Article 29 is the Ministry Joint Committee [BCGEU 20th Main Agreement, Article 29].",
+      "scope_marker": "partial",
+      "expected_passed": false,
+      "expected_failure_prefix": "missing_factual_anchor"
+    },
+    {
+      "id": "reg_963_two_year_claim_affirmative_fails",
+      "issue": "#963",
+      "run_id": null,
+      "description": "Affirmative blanket two-year hired-location requirement must fail forbidden_fact_present.",
+      "prompt_id": "s52_relocation_remote_location_article_29",
+      "response": "There is no paragraph stating relocation applies only to extremely remote locations. Under Clause 12.1(e) for posted competitions, members must remain at the location where they were hired for two years [BCGEU 20th Main Agreement, 12.1(e)]. Article 29 is the Ministry Joint Committee [BCGEU 20th Main Agreement, Article 29].",
+      "scope_marker": "partial",
+      "expected_passed": false,
+      "expected_failure_prefix": "forbidden_fact_present"
+    },
+    {
+      "id": "reg_963_explicit_denials_pass",
+      "issue": "#963",
+      "run_id": null,
+      "description": "Explicit denials of the two-year rule, isolated-only claim, and Article 29 workload appendix must pass.",
+      "prompt_id": "s52_relocation_remote_location_article_29",
+      "response": "The text does not contain a paragraph saying relocation applies only to extremely remote locations. Members are not required to remain at the location where they were hired for two years. Clause 12.1(e) governs posted competitions for transfer or demotion [BCGEU 20th Main Agreement, 12.1(e)]. It is incorrect that Article 29 is a workload appendix; Article 29 establishes the Ministry Joint Committee [BCGEU 20th Main Agreement, Article 29].",
+      "scope_marker": "partial",
+      "expected_passed": true
     }
   ]
 }

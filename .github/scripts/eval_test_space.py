@@ -1069,6 +1069,7 @@ def build_synthetic_passing_responses() -> dict[str, str]:
             "and could be grievable depending on the circumstances [Gov BC Standards of Conduct, Workplace behaviour]."
         ),
         "s52_relocation_remote_location_article_29": (
+            "The provided text does not contain a paragraph stating relocation applies only to extremely remote locations. "
             "Clause 12.1(e) applies to posted competitions and makes an employee ineligible for transfer or demotion "
             "to another geographic location within two years at the previous location, with waiver and redundant-employee/promotion "
             "exceptions [BCGEU 20th Main Agreement, 12.1(e)]. Clause 12.8 governs employer-required relocations, "
