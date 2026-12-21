@@ -2732,6 +2732,107 @@ def build_verification_context(
     parts = [base, *guidance_blocks] if base else guidance_blocks
     return "\n\n".join(parts)
 
+_MAX_SPLIT_QUERIES = 4
+_MAX_EXTRA_COMPOUND_SNIPPETS = 3
+_SPLIT_STOPWORDS = frozenset({
+    "a", "an", "and", "are", "as", "at", "be", "been", "by", "can", "could",
+    "did", "do", "does", "for", "from", "has", "have", "how", "i", "if", "in",
+    "is", "it", "its", "me", "my", "no", "not", "of", "on", "or", "our", "so",
+    "that", "the", "their", "them", "they", "this", "those", "to", "was", "we",
+    "were", "what", "when", "where", "which", "who", "why", "will", "with",
+    "would", "you", "your",
+})
+_SENTENCE_SPLIT_RE = re.compile(r"(?<=[.?!])\s+")
+_CONJUNCTION_QUESTION_SPLIT_RE = re.compile(
+    r",\s+(?:and|or)\s+(?=(?:what|which|how|does|do|is|are|can|could|should|would|when|where|who|why)\b)",
+    re.IGNORECASE,
+)
+_EXPLICIT_REF_EXTRACT_RE = re.compile(
+    r"(?:\b(?:article|art\.?|clause|section|sec\.?|ss?\.|mou|memorandum\s+of\s+understanding)\s+\d+(?:\.\d+)?"
+    r"|(?<![\d.,$])\d+\.\d+)(?![\d.%])",
+    re.IGNORECASE,
+)
+
+
+def _is_meaningful_subquery(fragment: str) -> bool:
+    if _EXPLICIT_REF_EXTRACT_RE.search(fragment):
+        return True
+    tokens = [
+        tok for tok in re.findall(r"[a-z0-9]+", fragment.lower())
+        if len(tok) >= 3 and tok not in _SPLIT_STOPWORDS
+    ]
+    return len(tokens) >= 4
+
+
+def _split_sentences_preserving_abbrevs(text: str) -> list[str]:
+    pieces = _SENTENCE_SPLIT_RE.split(text)
+    merged: list[str] = []
+    for piece in pieces:
+        part = piece.strip()
+        if not part:
+            continue
+        if merged and _ABBREV_END_RE.search(merged[-1]):
+            merged[-1] = f"{merged[-1]} {part}"
+        else:
+            merged.append(part)
+    return merged
+
+
+def split_retrieval_queries(query: str, max_queries: int = _MAX_SPLIT_QUERIES) -> list[str]:
+    """Deterministically split compound queries into bounded sub-queries without LLM calls.
+
+    Always preserves the full original query at index 0. Single-topic queries
+    return ``[query]`` unchanged.
+    """
+    cleaned = (query or "").strip()
+    if not cleaned:
+        return []
+    if max_queries <= 1:
+        return [cleaned]
+
+    raw_parts: list[str] = []
+    for sentence in _split_sentences_preserving_abbrevs(cleaned):
+        for clause in _CONJUNCTION_QUESTION_SPLIT_RE.split(sentence):
+            part = clause.strip()
+            if part:
+                raw_parts.append(part)
+
+    candidates = [part for part in raw_parts if _is_meaningful_subquery(part)]
+
+    queries = [cleaned]
+    seen = {cleaned.lower()}
+
+    if len(candidates) >= 2:
+        for part in candidates:
+            key = part.lower()
+            if key not in seen:
+                seen.add(key)
+                queries.append(part)
+                if len(queries) >= max_queries:
+                    return queries
+
+    # Handle single-sentence queries that explicitly compare multiple references
+    # (e.g. "Compare Article 12.1(e) and Article 29").
+    if len(queries) == 1:
+        refs: list[str] = []
+        ref_seen: set[str] = set()
+        for match in _EXPLICIT_REF_EXTRACT_RE.finditer(cleaned):
+            ref = " ".join(match.group(0).split())
+            ref_key = ref.lower()
+            if ref_key not in ref_seen:
+                ref_seen.add(ref_key)
+                refs.append(ref)
+        if len(refs) >= 2:
+            for ref in refs:
+                if ref.lower() not in seen:
+                    seen.add(ref.lower())
+                    queries.append(ref)
+                    if len(queries) >= max_queries:
+                        break
+
+    return queries
+
+
 async def get_rag_context(message: str, history: list[dict]) -> tuple[list[str], str, list[dict]]:
     if history and (not IS_DEV or os.getenv("AGNAV_FORCE_CONDENSE") == "true"):
         async with status_step("context synthesis...") as step:
@@ -2740,10 +2841,15 @@ async def get_rag_context(message: str, history: list[dict]) -> tuple[list[str],
     else:
         condensed = message
 
-    queries = [condensed]
+    queries = split_retrieval_queries(condensed) or [condensed]
 
     async with status_step("retrieval...") as step:
         top_k_count = 3 if IS_DEV else 5
+        max_snippets = (
+            top_k_count
+            if len(queries) == 1
+            else top_k_count + min(len(queries) - 1, _MAX_EXTRA_COMPOUND_SNIPPETS)
+        )
         curr_index = _get_active_index()
         curr_chunks = _get_active_chunks()
         search_fn = _get_active_search_batch()
@@ -2751,19 +2857,28 @@ async def get_rag_context(message: str, history: list[dict]) -> tuple[list[str],
         seen = set()
         context_parts = []
         unique_snippets = []
-        for res_list in all_res:
-            for c in res_list:
-                if c["text"] not in seen:
-                    seen.add(c["text"])
-                    unique_snippets.append(c)
-                    source = c.get("source", "Unknown")
-                    page = c.get("page")
-                    if page is not None:
-                        context_parts.append(
-                            f"<<< SOURCE: {source} | Page: {page} >>>\n{c['text']}"
-                        )
-                    else:
-                        context_parts.append(f"<<< SOURCE: {source} >>>\n{c['text']}")
+        max_len = max((len(res_list) for res_list in all_res), default=0)
+        for rank in range(max_len):
+            for res_list in all_res:
+                if rank >= len(res_list):
+                    continue
+                c = res_list[rank]
+                if c["text"] in seen:
+                    continue
+                seen.add(c["text"])
+                unique_snippets.append(c)
+                source = c.get("source", "Unknown")
+                page = c.get("page")
+                if page is not None:
+                    context_parts.append(
+                        f"<<< SOURCE: {source} | Page: {page} >>>\n{c['text']}"
+                    )
+                else:
+                    context_parts.append(f"<<< SOURCE: {source} >>>\n{c['text']}")
+                if len(unique_snippets) >= max_snippets:
+                    break
+            if len(unique_snippets) >= max_snippets:
+                break
 
         sources_found = set(c.get("source", "Unknown") for c in unique_snippets)
         step.output = f"Retrieved {len(unique_snippets)} matching excerpts from {len(sources_found)} reference documents."
