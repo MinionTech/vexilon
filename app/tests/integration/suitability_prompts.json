@@ -847,7 +847,12 @@
       ],
       "paraphrase_variants": [
         {
-          "query": "My grandmother passed away. How many days off can I take?"
+          "query": "My grandmother passed away. How many days off can I take?",
+          "required_fact_patterns": [
+            "bereavement|immediate\\s+family",
+            "special\\s+leave",
+            "\\b(?:one|1)\\s+day\\b"
+          ]
         },
         {
           "query": "What time off do I get when someone in my family dies?"
@@ -1606,7 +1611,8 @@
           ],
           "required_fact_patterns": [
             "(?<![\\d.])12\\.8(?![\\d.])",
-            "90\\s+days"
+            "90\\s+days",
+            "joint\\s+committee"
           ]
         },
         {

@@ -312,6 +312,14 @@ def _collapse_ws(text: str) -> str:
     return " ".join(text.split()).lower()
 
 
+def _is_clean_str(value: Any) -> bool:
+    return isinstance(value, str) and bool(value) and value == value.strip()
+
+
+def _is_str_list(value: Any) -> bool:
+    return isinstance(value, list) and all(isinstance(v, str) for v in value)
+
+
 def _validate_retrieval_oracles(
     pid: str,
     item: dict[str, Any],
@@ -328,11 +336,14 @@ def _validate_retrieval_oracles(
         if not isinstance(oracle, dict):
             errors.append(f"{pid}: retrieval_oracles[{o_idx}] must be an object.")
             continue
-        label = str(oracle.get("label") or "").strip()
-        source = str(oracle.get("source") or "").strip()
+        label = oracle.get("label")
+        source = oracle.get("source")
         groups = oracle.get("match_any")
-        if not label or not source:
-            errors.append(f"{pid}: retrieval_oracles[{o_idx}] needs non-empty 'label' and 'source'.")
+        if not _is_clean_str(label) or not _is_clean_str(source):
+            errors.append(
+                f"{pid}: retrieval_oracles[{o_idx}] needs non-empty 'label' and 'source' strings "
+                "without surrounding whitespace."
+            )
             continue
         if label in labels:
             errors.append(f"{pid}: duplicate retrieval oracle label '{label}'.")
@@ -340,7 +351,7 @@ def _validate_retrieval_oracles(
         if (
             not isinstance(groups, list)
             or not groups
-            or not all(isinstance(g, list) and g and all(str(t).strip() for t in g) for g in groups)
+            or not all(isinstance(g, list) and g and all(isinstance(t, str) and t.strip() for t in g) for g in groups)
         ):
             errors.append(f"{pid}: oracle '{label}' needs 'match_any' as a non-empty list of non-empty term lists.")
             continue
@@ -354,7 +365,7 @@ def _validate_retrieval_oracles(
             continue
         text = _collapse_ws(src_path.read_text(encoding="utf-8"))
         for group in groups:
-            missing = [t for t in group if _collapse_ws(str(t)) not in text]
+            missing = [t for t in group if _collapse_ws(t) not in text]
             if missing:
                 errors.append(f"{pid}: oracle '{label}' term(s) {missing} not found in {source}.")
     return errors, labels
@@ -386,18 +397,18 @@ def _validate_paraphrase_variants(pid: str, item: dict[str, Any], oracle_labels:
             errors.append(f"{pid}: paraphrase_variants[{v_idx}] has unsupported key(s) {unknown}.")
         selected = variant.get("retrieval_oracles")
         if selected is not None:
-            if not isinstance(selected, list) or not selected:
+            if not _is_str_list(selected) or not selected:
                 errors.append(f"{pid}: paraphrase_variants[{v_idx}].retrieval_oracles must be a non-empty label list.")
             else:
                 bad = [lbl for lbl in selected if lbl not in oracle_labels]
                 if bad:
                     errors.append(f"{pid}: paraphrase_variants[{v_idx}] names unknown oracle label(s) {bad}.")
         for key in ("required_section_patterns", "required_fact_patterns"):
-            if key in variant and (not isinstance(variant[key], list) or not variant[key]):
-                errors.append(f"{pid}: paraphrase_variants[{v_idx}].{key} must be a non-empty list.")
+            if key in variant and (not _is_str_list(variant[key]) or not variant[key]):
+                errors.append(f"{pid}: paraphrase_variants[{v_idx}].{key} must be a non-empty list of strings.")
         for key in ("forbidden_patterns", "target_topic_patterns", "expected_scopes"):
-            if key in variant and not isinstance(variant[key], list):
-                errors.append(f"{pid}: paraphrase_variants[{v_idx}].{key} must be a list.")
+            if key in variant and not _is_str_list(variant[key]):
+                errors.append(f"{pid}: paraphrase_variants[{v_idx}].{key} must be a list of strings.")
     return errors
 
 
@@ -1109,7 +1120,9 @@ def build_synthetic_passing_responses() -> dict[str, str]:
         ),
         "s26_art_20_1_bereavement_leave": (
             "Under Article 20.1, in the case of death in the immediate family an employee is entitled to special leave "
-            "at their regular rate of pay for bereavement [BCGEU 20th Main Agreement, Article 20.1]."
+            "at their regular rate of pay for bereavement [BCGEU 20th Main Agreement, Article 20.1]. "
+            "For a grandparent, Clause 20.1(c) provides special leave for one day to attend the funeral "
+            "[BCGEU 20th Main Agreement, Article 20.1]."
             "\n\n### 📄 Reference Documents\n- [BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)"
         ),
         "s27_art_21_1_maternity_leave": (

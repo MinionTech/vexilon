@@ -1273,12 +1273,15 @@ def test_validate_paraphrase_variants_and_oracles():
         retrieval_oracles=[
             {"label": "Clause 10.8", "source": "BCGEU 20th Main Agreement", "match_any": [["no such phrase anywhere"]]},
             {"label": "Ghost", "source": "Not A Document", "match_any": [["x"]]},
+            {"label": " Padded ", "source": "BCGEU 20th Main Agreement", "match_any": [["Personnel File"]]},
+            {"label": "NonString", "source": "BCGEU 20th Main Agreement", "match_any": [[12]]},
         ],
         paraphrase_variants=[
             {"query": "Under Article 10.8, when may a steward attend?"},
             {"query": "ok", "retrieval_oracles": ["Missing"], "tier": 1},
             {"query": "ok2", "required_fact_patterns": []},
             {"query": "ok3", "forbidden_patterns": "not-a-list"},
+            {"query": "ok4", "required_fact_patterns": [123]},
         ],
     )
     errors = gate.validate_prompt_suite({"prompts": [bad]}, corpus=corpus)
@@ -1288,8 +1291,11 @@ def test_validate_paraphrase_variants_and_oracles():
     assert "repeats an earlier query" in joined
     assert "unknown oracle label(s) ['Missing']" in joined
     assert "unsupported key(s) ['tier']" in joined
-    assert "required_fact_patterns must be a non-empty list" in joined
-    assert "forbidden_patterns must be a list" in joined
+    assert "required_fact_patterns must be a non-empty list of strings" in joined
+    assert "forbidden_patterns must be a list of strings" in joined
+    assert "without surrounding whitespace" in joined
+    assert "oracle 'NonString' needs 'match_any'" in joined
+    assert joined.count("required_fact_patterns must be a non-empty list of strings") == 2
 
     reserved = _variant_parent(id="p~v1")
     assert any("reserved for paraphrase variants" in e for e in gate.validate_prompt_suite({"prompts": [reserved]}))

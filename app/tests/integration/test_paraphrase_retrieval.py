@@ -55,6 +55,10 @@ def test_every_retrieval_oracle_matches_a_corpus_chunk(loaded_corpus):
 def test_paraphrase_provision_recall_meets_committed_baseline(loaded_corpus, capsys):
     index, chunks = loaded_corpus
     baseline = json.loads(BASELINE_PATH.read_text(encoding="utf-8"))
+    assert llm.PROD_TOP_K == baseline["top_k"], (
+        f"PROD_TOP_K is {llm.PROD_TOP_K} but the baseline was measured at top_k={baseline['top_k']}: "
+        "re-measure and update paraphrase_retrieval_baseline.json in the same PR"
+    )
     report = evaluate_variant_retrieval(_prompts(), _retrieve(index, chunks))
 
     with capsys.disabled():
