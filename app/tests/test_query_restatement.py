@@ -30,6 +30,15 @@ def test_parse_restated_queries_cleans_dedupes_and_caps():
     ]
 
 
+def test_parse_restated_queries_keeps_leading_clause_numbers():
+    reply = "12.1(e) eligibility for transfer between geographic locations.\n27.16 relocation expenses.\n2) Article 29 joint committee.\n"
+    assert llm_service.parse_restated_queries(reply, []) == [
+        "12.1(e) eligibility for transfer between geographic locations.",
+        "27.16 relocation expenses.",
+        "Article 29 joint committee.",
+    ]
+
+
 def test_parse_restated_queries_ignores_reasoning_and_preambles():
     reply = (
         "<think>The member asks about a steward.\nI should mention discipline.</think>\n"
@@ -176,6 +185,28 @@ async def test_get_rag_context_runs_real_restatement_path_end_to_end(monkeypatch
     assert queries == [STUCK_QUERY]
     assert calls == [[STUCK_QUERY], ["Minimum tenure requirements for geographic transfer."]]
     assert [s["text"] for s in snippets] == ["original", "12.1(e) two-year rule"]
+
+
+@pytest.mark.asyncio
+async def test_get_rag_context_keeps_original_excerpts_when_restated_search_fails(monkeypatch, caplog):
+    monkeypatch.setattr(app, "_index", MagicMock())
+    monkeypatch.setattr(app, "_chunks", [])
+    monkeypatch.setattr(llm_service, "IS_DEV", False)
+    monkeypatch.setattr(llm_service, "restate_query", AsyncMock(return_value=["Transfer eligibility."]))
+
+    def mock_search(index, chunks, queries, top_ks):
+        if queries == [STUCK_QUERY]:
+            return [[{"text": "original", "source": "Doc"}]]
+        raise RuntimeError("encoder exploded")
+
+    monkeypatch.setattr(app, "search_index_batch", mock_search)
+
+    with caplog.at_level("WARNING"):
+        queries, context, snippets = await llm_service.get_rag_context(STUCK_QUERY, [])
+    assert queries == [STUCK_QUERY]
+    assert [s["text"] for s in snippets] == ["original"]
+    assert "original" in context
+    assert "restated retrieval failed" in caplog.text
 
 
 @pytest.mark.asyncio

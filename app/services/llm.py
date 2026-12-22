@@ -2852,7 +2852,8 @@ _RESTATE_PROMPT = (
     "Return only the queries, one per line, with no numbering or commentary.\n\n"
     "QUESTION: {question}"
 )
-_RESTATED_LINE_PREFIX_RE = re.compile(r"^(?:[-*\u2022]+|\d+[.)])\s*")
+# A numbered-list marker needs trailing whitespace so "12.1(e) ..." keeps its clause number.
+_RESTATED_LINE_PREFIX_RE = re.compile(r"^(?:[-*\u2022]+\s*|\d+[.)]\s+)")
 _THINK_BLOCK_RE = re.compile(r"<think>.*?(?:</think>|$)", re.IGNORECASE | re.DOTALL)
 
 
@@ -2992,12 +2993,16 @@ async def get_rag_context(message: str, history: list[dict]) -> tuple[list[str],
         # Restated queries only add excerpts after the member's own retrieval, so
         # nothing the original wording found is ever displaced.
         if restated:
-            restated_res = await asyncio.to_thread(
-                search_fn, curr_index, curr_chunks, restated, [top_k_count] * len(restated)
-            )
-            for c in select_restated_snippets(restated_res, seen):
-                unique_snippets.append(c)
-                context_parts.append(_format_context_part(c))
+            try:
+                restated_res = await asyncio.to_thread(
+                    search_fn, curr_index, curr_chunks, restated, [top_k_count] * len(restated)
+                )
+            except Exception as exc:
+                logger.warning(f"[query-restatement] restated retrieval failed; keeping the original excerpts: {exc}")
+            else:
+                for c in select_restated_snippets(restated_res, seen):
+                    unique_snippets.append(c)
+                    context_parts.append(_format_context_part(c))
 
         sources_found = set(c.get("source", "Unknown") for c in unique_snippets)
         step.output = f"Retrieved {len(unique_snippets)} matching excerpts from {len(sources_found)} reference documents."
