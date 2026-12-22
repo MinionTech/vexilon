@@ -249,14 +249,14 @@ async def test_get_rag_context_without_restatement_matches_original_retrieval(mo
 
 def test_describe_retrieved_snippets_reports_headings_only():
     snippets = [
-        {"source": "BCGEU 20th Main Agreement", "header": "ARTICLE 12 - SERVICE CAREER POLICY > 12.8 Relocations", "text": "secret body"},
-        {"source": "BCGEU 20th Main Agreement", "header": "ARTICLE 12 - SERVICE CAREER POLICY > 12.1 Postings", "text": "other body"},
+        {"source": "BCGEU 20th Main Agreement", "header": "ARTICLE 12 - SERVICE CAREER POLICY > 12.8 Relocations", "text": "secret body", "chunk_index": 7},
+        {"source": "BCGEU 20th Main Agreement", "header": "ARTICLE 12 - SERVICE CAREER POLICY > 12.1 Postings", "text": "other body", "chunk_index": 3},
         {"source": "Doc", "text": "no header"},
     ]
     assert llm_service.describe_retrieved_snippets(snippets, restated_start=1) == [
-        {"source": "BCGEU 20th Main Agreement", "section": "12.8 Relocations", "via": "original"},
-        {"source": "BCGEU 20th Main Agreement", "section": "12.1 Postings", "via": "restated"},
-        {"source": "Doc", "section": "", "via": "restated"},
+        {"source": "BCGEU 20th Main Agreement", "section": "12.8 Relocations", "via": "original", "chunk": 7},
+        {"source": "BCGEU 20th Main Agreement", "section": "12.1 Postings", "via": "restated", "chunk": 3},
+        {"source": "Doc", "section": "", "via": "restated", "chunk": None},
     ]
 
 
@@ -269,8 +269,8 @@ async def test_get_rag_context_logs_restated_queries_and_retrieval_trace(monkeyp
 
     def mock_search(index, chunks, queries, top_ks):
         if queries == [STUCK_QUERY]:
-            return [[{"text": "a", "source": "Doc", "header": "X > 12.8 Relocations"}]]
-        return [[{"text": "b", "source": "Doc", "header": "X > 12.1 Postings"}]]
+            return [[{"text": "SECRET-EXCERPT-ORIGINAL", "source": "Doc", "header": "X > 12.8 Relocations"}]]
+        return [[{"text": "SECRET-EXCERPT-RESTATED", "source": "Doc", "header": "X > 12.1 Postings"}]]
 
     monkeypatch.setattr(app, "search_index_batch", mock_search)
     with caplog.at_level("INFO"):
@@ -278,3 +278,4 @@ async def test_get_rag_context_logs_restated_queries_and_retrieval_trace(monkeyp
     assert '[query-restatement] restated=["Transfer eligibility within two years."]' in caplog.text
     assert '"section": "12.8 Relocations", "via": "original"' in caplog.text
     assert '"section": "12.1 Postings", "via": "restated"' in caplog.text
+    assert "SECRET-EXCERPT" not in caplog.text

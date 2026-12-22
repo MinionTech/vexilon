@@ -2936,16 +2936,18 @@ def select_restated_snippets(
 
 
 def describe_retrieved_snippets(snippets: list[dict], restated_start: int) -> list[dict]:
-    """Source and section heading of each excerpt sent to the model, for retrieval logs.
+    """Source, section heading and chunk number of each excerpt sent to the model, for retrieval logs.
 
-    Headings only: no excerpt text and no member wording. ``via`` says whether the
-    excerpt came from the member's own wording or from a restated query.
+    No excerpt text. ``section`` is the heading where the chunk starts, and ``chunk``
+    identifies the exact chunk within its source. ``via`` says whether the excerpt came
+    from the member's own wording or from a restated query.
     """
     return [
         {
             "source": c.get("source", "Unknown"),
             "section": (c.get("header") or "").split(">")[-1].strip(),
             "via": "original" if i < restated_start else "restated",
+            "chunk": c.get("chunk_index"),
         }
         for i, c in enumerate(snippets)
     ]
