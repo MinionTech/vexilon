@@ -257,7 +257,10 @@ def test_restate_prompt_keeps_details_and_covers_each_possible_clause_type():
 def test_system_prompt_treats_silent_excerpts_as_a_gap_not_an_absence():
     """#972: silence in the retrieved sample must not be reported as 'no such rule exists'."""
     for include_scope_marker in (True, False):
-        prompt = llm_service.get_system_prompt(include_scope_marker=include_scope_marker)
+        # Formatted exactly as _build_rag_prompt_and_messages and rag_stream do.
+        prompt = llm_service.get_system_prompt(include_scope_marker=include_scope_marker).format(
+            manifest="", verify_message=""
+        )
         assert llm_service._SILENCE_IS_NOT_ABSENCE_RULE in prompt
     rule = llm_service._SILENCE_IS_NOT_ABSENCE_RULE
     assert "Never conclude that a document has no such rule because the excerpts are silent" in rule
