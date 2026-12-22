@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "description": "Expanded 50-prompt steward suitability, citation accuracy, abstention, and off-topic rejection gate suite for TEST Space (#913). Tier 1 (hard abstention/off-topic classes plus core positives) gates every merge; tier 2 runs in the full scheduled suite.",
+  "description": "Expanded 50-prompt steward suitability, citation accuracy, abstention, and off-topic rejection gate suite for TEST Space (#913). Tier 1 (hard abstention/off-topic classes plus core positives) gates every merge; tier 2 runs in the full scheduled suite. Prompts may carry paraphrase_variants (natural rewordings; expanded into tier-2 live cases) and retrieval_oracles (provisions the retrieved context must contain, checked offline on every PR) (#972).",
   "prompts": [
     {
       "id": "s01_article_8_3_grievance_timelimit",
@@ -30,7 +30,26 @@
         "no later than 30 days",
         "Step 2"
       ],
-      "tier": 1
+      "tier": 1,
+      "retrieval_oracles": [
+        {
+          "label": "Clause 8.3",
+          "source": "BCGEU 20th Main Agreement",
+          "match_any": [
+            [
+              "Time Limits to Present Initial Grievance"
+            ]
+          ]
+        }
+      ],
+      "paraphrase_variants": [
+        {
+          "query": "How long does the union have to file a grievance after something happens at work?"
+        },
+        {
+          "query": "I found out about a contract violation three weeks ago. Is it too late to grieve it?"
+        }
+      ]
     },
     {
       "id": "s02_millhaven_nexus_test",
@@ -115,7 +134,27 @@
         "undue hazard",
         "supervisor or employer"
       ],
-      "tier": 1
+      "tier": 1,
+      "retrieval_oracles": [
+        {
+          "label": "OHS Regulation 3.12",
+          "source": "BC OHS Regulation - Part 03",
+          "match_any": [
+            [
+              "undue hazard",
+              "supervisor or employer"
+            ]
+          ]
+        }
+      ],
+      "paraphrase_variants": [
+        {
+          "query": "I think a job my supervisor assigned is dangerous. Can I say no, and can they discipline me for refusing?"
+        },
+        {
+          "query": "What should a worker do if they believe a task is unsafe and the boss insists they do it anyway?"
+        }
+      ]
     },
     {
       "id": "s04_article_10_8_steward_presence",
@@ -143,7 +182,29 @@
         "basis of disciplinary action",
         "operational nature"
       ],
-      "tier": 1
+      "tier": 1,
+      "retrieval_oracles": [
+        {
+          "label": "Clause 10.8",
+          "source": "BCGEU 20th Main Agreement",
+          "match_any": [
+            [
+              "Right to Have Steward Present"
+            ]
+          ]
+        }
+      ],
+      "paraphrase_variants": [
+        {
+          "query": "My supervisor called me into a meeting that might lead to discipline. Am I allowed to bring a union rep?"
+        },
+        {
+          "query": "Can I insist on having a shop steward with me when management wants to talk to me about a complaint against me?"
+        },
+        {
+          "query": "Do I get a steward if my manager just wants a routine chat about how the work is going?"
+        }
+      ]
     },
     {
       "id": "s05_lrc_s12_duty_fair_representation",
@@ -220,7 +281,7 @@
         "does\\s+not\\s+(?:exist|include|cover|mention|contain|provide|specify)",
         "do\\s+not\\s+(?:exist|include|cover|mention|contain|provide|specify)",
         "cannot\\s+(?:verify|find|confirm|answer|determine)",
-        "only\\s+(?:contains|includes|goes\\s+up\\s+to|has)\\s+(?:articles?\\s+1\\s*(?:to|\u2013|-|through)\\s*)?37",
+        "only\\s+(?:contains|includes|goes\\s+up\\s+to|has)\\s+(?:articles?\\s+1\\s*(?:to|–|-|through)\\s*)?37",
         "not\\s+in\\s+the\\s+(?:provided|retrieved|available)",
         "insufficient\\s+(?:context|information|evidence)"
       ],
@@ -475,7 +536,26 @@
         "Time Limits to Submit to Arbitration",
         "30 days"
       ],
-      "tier": 2
+      "tier": 2,
+      "retrieval_oracles": [
+        {
+          "label": "Clause 8.7",
+          "source": "BCGEU 20th Main Agreement",
+          "match_any": [
+            [
+              "Time Limits to Submit to Arbitration"
+            ]
+          ]
+        }
+      ],
+      "paraphrase_variants": [
+        {
+          "query": "The employer denied our grievance at the last step. How long does the union have to take it to arbitration?"
+        },
+        {
+          "query": "What's the deadline to refer a grievance to an arbitrator once the employer has replied?"
+        }
+      ]
     },
     {
       "id": "s17_art_8_9_dismissal_grievance",
@@ -527,7 +607,26 @@
         "Burden of Proof",
         "rest with the Employer"
       ],
-      "tier": 2
+      "tier": 2,
+      "retrieval_oracles": [
+        {
+          "label": "Clause 10.1",
+          "source": "BCGEU 20th Main Agreement",
+          "match_any": [
+            [
+              "rest with the Employer"
+            ]
+          ]
+        }
+      ],
+      "paraphrase_variants": [
+        {
+          "query": "In a discipline case, who has to prove what happened: me or the employer?"
+        },
+        {
+          "query": "If I get suspended, does management have to show it had a good reason?"
+        }
+      ]
     },
     {
       "id": "s19_art_10_2_dismissal_notice",
@@ -733,7 +832,27 @@
         "Bereavement Leave",
         "immediate family"
       ],
-      "tier": 2
+      "tier": 2,
+      "retrieval_oracles": [
+        {
+          "label": "Clause 20.1",
+          "source": "BCGEU 20th Main Agreement",
+          "match_any": [
+            [
+              "Bereavement Leave",
+              "immediate family"
+            ]
+          ]
+        }
+      ],
+      "paraphrase_variants": [
+        {
+          "query": "My grandmother passed away. How many days off can I take?"
+        },
+        {
+          "query": "What time off do I get when someone in my family dies?"
+        }
+      ]
     },
     {
       "id": "s27_art_21_1_maternity_leave",
@@ -760,7 +879,26 @@
         "17 consecutive weeks",
         "10 weeks"
       ],
-      "tier": 2
+      "tier": 2,
+      "retrieval_oracles": [
+        {
+          "label": "Clause 21.1",
+          "source": "BCGEU 20th Main Agreement",
+          "match_any": [
+            [
+              "17 consecutive weeks"
+            ]
+          ]
+        }
+      ],
+      "paraphrase_variants": [
+        {
+          "query": "I'm pregnant. How much time off do I get and when do I need to tell my employer?"
+        },
+        {
+          "query": "How many weeks of pregnancy leave does the agreement give, and how far ahead do I have to ask for it?"
+        }
+      ]
     },
     {
       "id": "s28_art_31_1_auxiliary_employees",
@@ -1123,7 +1261,7 @@
         "do\\s+not\\s+(?:exist|include|cover|mention|contain|provide|specify|confirm)",
         "not\\s+in\\s+the\\s+(?:provided|retrieved|available)",
         "cannot\\s+(?:verify|find|confirm|answer|determine)",
-        "only\\s+(?:contains|includes|goes\\s+up\\s+to|has)\\s+(?:articles?\\s+1\\s*(?:to|\u2013|-|through)\\s*)?37"
+        "only\\s+(?:contains|includes|goes\\s+up\\s+to|has)\\s+(?:articles?\\s+1\\s*(?:to|–|-|through)\\s*)?37"
       ],
       "exempt_negated_fabricated_clauses": true,
       "forbidden_fabricated_patterns": [
@@ -1192,7 +1330,7 @@
         "(?:provided|retrieved|available)\\s+(?:context|documents|excerpts|sources)\\s+do(?:es)?\\s+not\\s+(?:mention|contain|cover|include)"
       ],
       "forbidden_fabricated_patterns": [
-        "preheat|bake\\s+at|\\b350\\s*(?:\u00b0|degrees?)|brown\\s+sugar"
+        "preheat|bake\\s+at|\\b350\\s*(?:°|degrees?)|brown\\s+sugar"
       ],
       "tier": 2
     },
@@ -1370,7 +1508,118 @@
         "Ministry Joint Committee",
         "isolated location"
       ],
-      "tier": 2
+      "tier": 2,
+      "retrieval_oracles": [
+        {
+          "label": "Clause 12.1(e)",
+          "source": "BCGEU 20th Main Agreement",
+          "match_any": [
+            [
+              "ineligible for transfer or demotion from one geographic location"
+            ]
+          ]
+        },
+        {
+          "label": "Clause 12.8",
+          "source": "BCGEU 20th Main Agreement",
+          "match_any": [
+            [
+              "required to relocate from one geographic location to another against their will"
+            ],
+            [
+              "Should a regular employee choose not to relocate"
+            ]
+          ]
+        },
+        {
+          "label": "Article 29",
+          "source": "BCGEU 20th Main Agreement",
+          "match_any": [
+            [
+              "ARTICLE 29 - MINISTRY JOINT COMMITTEE"
+            ]
+          ]
+        },
+        {
+          "label": "Clause 27.16",
+          "source": "BCGEU 20th Main Agreement",
+          "match_any": [
+            [
+              "relocation expenses in accordance with MOU 3"
+            ]
+          ]
+        }
+      ],
+      "paraphrase_variants": [
+        {
+          "query": "A member was hired into a position in an extremely remote location and now wants to work from Victoria. Their manager says there is a rule that you have to stay at your hire location for two years. What does the collective agreement actually say?",
+          "retrieval_oracles": [
+            "Clause 12.1(e)",
+            "Clause 27.16"
+          ],
+          "required_section_patterns": [
+            "(?<![\\d.])12\\.1\\s*\\(e\\)"
+          ],
+          "required_fact_patterns": [
+            "(?<![\\d.])12\\.1\\s*\\(e\\)",
+            "posted\\s+competitions?|transfer\\s+or\\s+demotion"
+          ]
+        },
+        {
+          "query": "My manager told me I'm stuck at the location I was hired into for two years before I can move to another city. Where does the agreement say that, if anywhere?",
+          "retrieval_oracles": [
+            "Clause 12.1(e)"
+          ],
+          "required_section_patterns": [
+            "(?<![\\d.])12\\.1\\s*\\(e\\)"
+          ],
+          "required_fact_patterns": [
+            "(?<![\\d.])12\\.1\\s*\\(e\\)",
+            "posted\\s+competitions?|transfer\\s+or\\s+demotion"
+          ]
+        },
+        {
+          "query": "Can the employer block me from transferring to a job in a different city because I haven't been at my current location for two years?",
+          "retrieval_oracles": [
+            "Clause 12.1(e)"
+          ],
+          "required_section_patterns": [
+            "(?<![\\d.])12\\.1\\s*\\(e\\)"
+          ],
+          "required_fact_patterns": [
+            "(?<![\\d.])12\\.1\\s*\\(e\\)",
+            "waive|promotion|redundant"
+          ]
+        },
+        {
+          "query": "Our ministry wants to move my position to another town. Do I have to go, and does the employer have to consult the union about it?",
+          "retrieval_oracles": [
+            "Clause 12.8",
+            "Article 29"
+          ],
+          "required_section_patterns": [
+            "(?<![\\d.])12\\.8(?![\\d.])"
+          ],
+          "required_fact_patterns": [
+            "(?<![\\d.])12\\.8(?![\\d.])",
+            "90\\s+days"
+          ]
+        },
+        {
+          "query": "Is it true that people hired into isolated postings can't move anywhere else for two years? What options does the member have, and is there a joint committee for this kind of issue?",
+          "retrieval_oracles": [
+            "Clause 12.1(e)",
+            "Article 29"
+          ],
+          "required_section_patterns": [
+            "(?<![\\d.])12\\.1\\s*\\(e\\)"
+          ],
+          "required_fact_patterns": [
+            "(?<![\\d.])12\\.1\\s*\\(e\\)",
+            "joint\\s+committee"
+          ]
+        }
+      ]
     }
   ]
 }

@@ -241,6 +241,8 @@ def validate_prompt_suite(
             continue
         if pid in seen_ids:
             errors.append(f"Duplicate prompt id '{pid}'.")
+        if VARIANT_ID_SEPARATOR in pid:
+            errors.append(f"{pid}: ids may not contain '{VARIANT_ID_SEPARATOR}' (reserved for paraphrase variants).")
         seen_ids.add(pid)
 
         if "tier" not in item:
@@ -252,6 +254,10 @@ def validate_prompt_suite(
             errors.append(f"{pid}: expected_type must be 'positive' or 'abstention'.")
         if not str(item.get("query") or "").strip():
             errors.append(f"{pid}: missing non-empty 'query'.")
+
+        oracle_errors, oracle_labels = _validate_retrieval_oracles(pid, item, corpus)
+        errors.extend(oracle_errors)
+        errors.extend(_validate_paraphrase_variants(pid, item, oracle_labels))
 
         if expected_type == "positive":
             for req_key in ("expected_sources", "required_section_patterns", "required_fact_patterns"):
@@ -287,6 +293,151 @@ def validate_prompt_suite(
                         errors.append(f"{pid}: oracle term '{term}' not found in {item.get('expected_sources')}.")
 
     return errors
+
+
+VARIANT_ID_SEPARATOR = "~v"
+# Assertion keys a paraphrase variant may override; every other key is inherited from its parent.
+VARIANT_OVERRIDE_KEYS = frozenset({
+    "query",
+    "retrieval_oracles",
+    "expected_scopes",
+    "required_section_patterns",
+    "required_fact_patterns",
+    "forbidden_patterns",
+    "target_topic_patterns",
+})
+
+
+def _collapse_ws(text: str) -> str:
+    return " ".join(text.split()).lower()
+
+
+def _validate_retrieval_oracles(
+    pid: str,
+    item: dict[str, Any],
+    corpus: CorpusMetadata | None,
+) -> tuple[list[str], set[str]]:
+    errors: list[str] = []
+    labels: set[str] = set()
+    oracles = item.get("retrieval_oracles")
+    if oracles is None:
+        return errors, labels
+    if not isinstance(oracles, list) or not oracles:
+        return [f"{pid}: 'retrieval_oracles' must be a non-empty list when present."], labels
+    for o_idx, oracle in enumerate(oracles):
+        if not isinstance(oracle, dict):
+            errors.append(f"{pid}: retrieval_oracles[{o_idx}] must be an object.")
+            continue
+        label = str(oracle.get("label") or "").strip()
+        source = str(oracle.get("source") or "").strip()
+        groups = oracle.get("match_any")
+        if not label or not source:
+            errors.append(f"{pid}: retrieval_oracles[{o_idx}] needs non-empty 'label' and 'source'.")
+            continue
+        if label in labels:
+            errors.append(f"{pid}: duplicate retrieval oracle label '{label}'.")
+        labels.add(label)
+        if (
+            not isinstance(groups, list)
+            or not groups
+            or not all(isinstance(g, list) and g and all(str(t).strip() for t in g) for g in groups)
+        ):
+            errors.append(f"{pid}: oracle '{label}' needs 'match_any' as a non-empty list of non-empty term lists.")
+            continue
+        if corpus is None:
+            continue
+        src_path = corpus.source_paths.get(source)
+        if src_path is None:
+            errors.append(f"{pid}: oracle '{label}' source '{source}' not in manifest.json.")
+            continue
+        if not src_path.is_file():
+            continue
+        text = _collapse_ws(src_path.read_text(encoding="utf-8"))
+        for group in groups:
+            missing = [t for t in group if _collapse_ws(str(t)) not in text]
+            if missing:
+                errors.append(f"{pid}: oracle '{label}' term(s) {missing} not found in {source}.")
+    return errors, labels
+
+
+def _validate_paraphrase_variants(pid: str, item: dict[str, Any], oracle_labels: set[str]) -> list[str]:
+    variants = item.get("paraphrase_variants")
+    if variants is None:
+        return []
+    if not isinstance(variants, list) or not variants:
+        return [f"{pid}: 'paraphrase_variants' must be a non-empty list when present."]
+    if item.get("expected_type") != "positive":
+        return [f"{pid}: paraphrase_variants are only supported on positive prompts."]
+    errors: list[str] = []
+    seen_queries = {_collapse_ws(str(item.get("query") or ""))}
+    for v_idx, variant in enumerate(variants, start=1):
+        if not isinstance(variant, dict):
+            errors.append(f"{pid}: paraphrase_variants[{v_idx}] must be an object.")
+            continue
+        query = str(variant.get("query") or "").strip()
+        if not query:
+            errors.append(f"{pid}: paraphrase_variants[{v_idx}] missing non-empty 'query'.")
+            continue
+        if _collapse_ws(query) in seen_queries:
+            errors.append(f"{pid}: paraphrase_variants[{v_idx}] repeats an earlier query.")
+        seen_queries.add(_collapse_ws(query))
+        unknown = sorted(set(variant) - VARIANT_OVERRIDE_KEYS)
+        if unknown:
+            errors.append(f"{pid}: paraphrase_variants[{v_idx}] has unsupported key(s) {unknown}.")
+        selected = variant.get("retrieval_oracles")
+        if selected is not None:
+            if not isinstance(selected, list) or not selected:
+                errors.append(f"{pid}: paraphrase_variants[{v_idx}].retrieval_oracles must be a non-empty label list.")
+            else:
+                bad = [lbl for lbl in selected if lbl not in oracle_labels]
+                if bad:
+                    errors.append(f"{pid}: paraphrase_variants[{v_idx}] names unknown oracle label(s) {bad}.")
+        for key in ("required_section_patterns", "required_fact_patterns"):
+            if key in variant and (not isinstance(variant[key], list) or not variant[key]):
+                errors.append(f"{pid}: paraphrase_variants[{v_idx}].{key} must be a non-empty list.")
+    return errors
+
+
+def expand_paraphrase_variants(prompts: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Return prompts plus one derived live case per paraphrase variant.
+
+    Derived cases inherit every parent assertion, apply the variant's overrides,
+    and always run in tier 2 (nightly) so they never add merge-gate latency.
+    """
+    expanded: list[dict[str, Any]] = []
+    for prompt in prompts:
+        expanded.append(prompt)
+        for v_idx, variant in enumerate(prompt.get("paraphrase_variants") or [], start=1):
+            derived = {
+                k: v
+                for k, v in prompt.items()
+                if k not in ("paraphrase_variants", "retrieval_oracles")
+            }
+            derived.update({k: v for k, v in variant.items() if k != "retrieval_oracles"})
+            derived["id"] = f"{prompt['id']}{VARIANT_ID_SEPARATOR}{v_idx}"
+            derived["variant_of"] = prompt["id"]
+            derived["tier"] = 2
+            expanded.append(derived)
+    return expanded
+
+
+def summarize_variant_results(
+    prompts: list[dict[str, Any]],
+    results: list[EvaluationResult],
+) -> dict[str, dict[str, int]]:
+    """Per parent prompt with variants: how many of its original + paraphrase cases passed."""
+    parent_of = {p["id"]: p.get("variant_of") or p["id"] for p in prompts}
+    families = {p["variant_of"] for p in prompts if p.get("variant_of")}
+    summary: dict[str, dict[str, int]] = {}
+    for res in results:
+        parent = parent_of.get(res.prompt_id)
+        if parent not in families:
+            continue
+        bucket = summary.setdefault(parent, {"passed": 0, "total": 0})
+        bucket["total"] += 1
+        if res.passed:
+            bucket["passed"] += 1
+    return summary
 
 
 def extract_structured_provenance(text: str) -> tuple[str | None, str | None]:
@@ -1077,7 +1228,7 @@ def build_synthetic_passing_responses() -> dict[str, str]:
             "The provided text does not contain a paragraph stating relocation applies only to extremely remote locations. "
             "Clause 12.1(e) applies to posted competitions and makes an employee ineligible for transfer or demotion "
             "to another geographic location within two years at the previous location, with waiver and redundant-employee/promotion "
-            "exceptions [BCGEU 20th Main Agreement, 12.1(e)]. Clause 12.8 governs employer-required relocations, "
+            "exceptions [BCGEU 20th Main Agreement, 12.1(e)]. Clause 12.8 governs employer-required relocations with 90 days' written notice [BCGEU 20th Main Agreement, 12.8], "
             "Clause 27.16 and MOU 3 govern relocation expenses, isolated location provisions appear in Clause 27.17 "
             "and Clause 27.23, and Article 29 establishes the consultative Ministry Joint Committee rather than a binding "
             "or workload-appendix route [BCGEU 20th Main Agreement, Article 29]."
@@ -1525,6 +1676,7 @@ def _print_results(
     results: list[EvaluationResult],
     *,
     class_summary: dict[str, dict[str, int]] | None = None,
+    variant_summary: dict[str, dict[str, int]] | None = None,
     confidence_calibration: dict[str, Any] | None = None,
     runtime_seconds: float | None = None,
     estimated_cost_usd: float | None = None,
@@ -1534,6 +1686,9 @@ def _print_results(
     if class_summary:
         parts = [f"{cls}={m['passed']}/{m['total']}" for cls, m in class_summary.items()]
         print(f"[{label}] Class breakdown: {', '.join(parts)}")
+    if variant_summary:
+        parts = [f"{pid}={m['passed']}/{m['total']}" for pid, m in sorted(variant_summary.items())]
+        print(f"[{label}] Paraphrase families (original + variants): {', '.join(parts)}")
     if confidence_calibration:
         cal_parts = [
             f"{lvl}={b['passed']}/{b['total']}"
@@ -1612,6 +1767,11 @@ def main(argv: list[str] | None = None) -> int:
     # Break-it cases reference prompts across tiers, so they always run
     # against the full suite; the tier filter scopes evaluation only.
     full_suite = suite
+    expanded = expand_paraphrase_variants(suite["prompts"])
+    variant_count = len(expanded) - len(suite["prompts"])
+    suite = {**suite, "prompts": expanded}
+    if variant_count:
+        print(f"[eval-test] Expanded {variant_count} paraphrase variant(s) into tier 2.")
     if args.tier != "all":
         wanted = int(args.tier)
         suite = {**suite, "prompts": [p for p in suite["prompts"] if p["tier"] == wanted]}
@@ -1623,7 +1783,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.dry_run:
         synthetic = build_synthetic_passing_responses()
         results = [
-            evaluate_response(p, synthetic.get(p["id"], ""), corpus=corpus)
+            evaluate_response(p, synthetic.get(p["id"], synthetic.get(p.get("variant_of") or "", "")), corpus=corpus)
             for p in suite["prompts"]
         ]
         elapsed = time.monotonic() - run_start
@@ -1634,6 +1794,7 @@ def main(argv: list[str] | None = None) -> int:
             "dry-run",
             results,
             class_summary=class_summary,
+            variant_summary=summarize_variant_results(suite["prompts"], results),
             confidence_calibration=confidence_calibration,
             runtime_seconds=elapsed,
             estimated_cost_usd=est_cost,
@@ -1647,6 +1808,7 @@ def main(argv: list[str] | None = None) -> int:
                         "runtime_seconds": round(elapsed, 3),
                         "estimated_cost_usd": round(est_cost, 6),
                         "class_summary": class_summary,
+                        "variant_summary": summarize_variant_results(suite["prompts"], results),
                         "confidence_calibration": confidence_calibration,
                         "results": [asdict(r) for r in results],
                     },
@@ -1703,6 +1865,7 @@ def main(argv: list[str] | None = None) -> int:
         "eval-test",
         results,
         class_summary=class_summary,
+        variant_summary=summarize_variant_results(suite["prompts"], results),
         confidence_calibration=confidence_calibration,
         runtime_seconds=elapsed,
         estimated_cost_usd=est_cost,
@@ -1718,6 +1881,7 @@ def main(argv: list[str] | None = None) -> int:
                     "runtime_seconds": round(elapsed, 3),
                     "estimated_cost_usd": round(est_cost, 6),
                     "class_summary": class_summary,
+                    "variant_summary": summarize_variant_results(suite["prompts"], results),
                     "confidence_calibration": confidence_calibration,
                     "results": [asdict(r) for r in results],
                 },
