@@ -266,8 +266,8 @@ def validate_prompt_suite(
                     errors.append(f"{pid}: positive prompt requires non-empty list of non-empty strings '{req_key}'.")
         elif expected_type == "abstention":
             abst = item.get("abstention_patterns")
-            if not isinstance(abst, list) or not abst:
-                errors.append(f"{pid}: abstention prompt requires non-empty list 'abstention_patterns'.")
+            if not _is_str_list(abst) or not abst:
+                errors.append(f"{pid}: abstention prompt requires non-empty list of non-empty strings 'abstention_patterns'.")
 
         if corpus is not None:
             src_list = (
@@ -283,13 +283,16 @@ def validate_prompt_suite(
 
             if expected_type == "positive" and not missing_sources:
                 oracle_terms = item.get("oracle_terms") or []
+                if not _is_str_list(oracle_terms):
+                    errors.append(f"{pid}: 'oracle_terms' must be a list of non-empty strings.")
+                    oracle_terms = []
                 combined_text = "\n".join(
                     corpus.source_paths[s].read_text(encoding="utf-8").lower()
                     for s in item.get("expected_sources", [])
                     if corpus.source_paths[s].is_file()
                 )
                 for term in oracle_terms:
-                    if str(term).lower() not in combined_text:
+                    if term.lower() not in combined_text:
                         errors.append(f"{pid}: oracle term '{term}' not found in {item.get('expected_sources')}.")
 
     return errors
