@@ -436,7 +436,7 @@ async def on_message(message: cl.Message) -> None:
             name="save_conversation",
             value="save",
             payload={},
-            label="💾 Save Session"
+            label="⬇️ Download Session"
         )
     ]
     await out.update()

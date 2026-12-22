@@ -405,7 +405,7 @@
         "event/persona-lookup": "Persona: Lookup",
         "event/persona-grieve": "Persona: Grieve",
         "event/knowledge-base-open": "Knowledge Base open",
-        "event/session-save": "Session save",
+        "event/session-save": "Session download",
         "event/error-ui": "UI error",
     };
     const PERSONA_EVENTS = {
@@ -585,7 +585,7 @@
             const actionBtn = target.closest("button");
             if (actionBtn && !actionBtn.disabled) {
                 const label = (actionBtn.textContent || "").replace(/\s+/g, " ").trim();
-                if (label === "💾 Save Session" || label === "Save Session") {
+                if (label === "⬇️ Download Session" || label === "Download Session") {
                     trackGoatCounterEvent("event/session-save");
                 }
             }

@@ -192,7 +192,7 @@ def test_goatcounter_feature_events_knowledge_base_and_personas(page: Page, app_
 
 
 def test_goatcounter_chat_submit_and_session_save_events(page: Page, app_url: str):
-    """Chat submit and Save Session emit allowlisted events without query text or filenames."""
+    """Chat submit and Download Session emit allowlisted events without query text or filenames."""
     blocked = _block_goatcounter_hits(page)
     _stub_goatcounter_config(page, TEST_CODE)
     _install_goatcounter_spy(page)
@@ -217,7 +217,7 @@ def test_goatcounter_chat_submit_and_session_save_events(page: Page, app_url: st
     _wait_for_event_path(page, "event/chat-submit")
     _wait_for_event_path(page, "event/persona-lookup")
 
-    save_btn = page.get_by_role("button", name="💾 Save Session")
+    save_btn = page.get_by_role("button", name="⬇️ Download Session")
     save_btn.wait_for(state="visible", timeout=120000)
     save_btn.click()
     _wait_for_event_path(page, "event/session-save")
