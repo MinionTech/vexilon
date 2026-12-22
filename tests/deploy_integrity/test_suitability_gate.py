@@ -60,10 +60,36 @@ def test_split_chainlit_response_extracts_sections(label):
     assert "Session" not in verif
 
 
-def test_split_chainlit_response_keeps_prose_ending_in_label_words():
-    raw = "To keep a copy, click Download Session"
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "To keep a copy, click Download Session",
+        "To keep a copy, click Save Session",
+        "Answer ⬇️ Save Session",
+        "Answer 💾 Download Session",
+    ],
+)
+def test_split_chainlit_response_keeps_prose_and_mismatched_emoji(raw):
     body, refs, verif = gate.split_chainlit_response(raw)
     assert body == raw
+    assert refs == ""
+    assert verif == ""
+
+
+@pytest.mark.parametrize(
+    "suffix",
+    [
+        " 💾 Save Session",
+        " ⬇️ Download Session",
+        "\nSave Session",
+        "\n  Download Session",
+    ],
+)
+def test_split_chainlit_response_strips_trailing_session_footer_variants(suffix):
+    body, refs, verif = gate.split_chainlit_response(f"Answer line.{suffix}")
+    assert body == "Answer line."
+    assert refs == ""
+    assert verif == ""
 
 
 def test_dry_run_and_break_it_suite_pass():
