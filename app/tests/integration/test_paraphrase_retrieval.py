@@ -72,6 +72,10 @@ def test_paraphrase_provision_recall_meets_committed_baseline(loaded_corpus, cap
                 f"    * MISS {miss['prompt_id']} v{miss['variant']} {miss['missing']}: {miss['query']}"
             )
 
+    assert report["checks"] == baseline["checks"], (
+        f"Variant set changed ({report['checks']} checks vs baseline {baseline['checks']}): "
+        "re-measure and update paraphrase_retrieval_baseline.json in the same PR"
+    )
     for metric in ("recall", "original_recall", "variant_recall"):
         assert report[metric] >= baseline[metric] - 1e-9, (
             f"{metric} regressed: {report[metric]:.4f} < baseline {baseline[metric]:.4f}"

@@ -395,6 +395,9 @@ def _validate_paraphrase_variants(pid: str, item: dict[str, Any], oracle_labels:
         for key in ("required_section_patterns", "required_fact_patterns"):
             if key in variant and (not isinstance(variant[key], list) or not variant[key]):
                 errors.append(f"{pid}: paraphrase_variants[{v_idx}].{key} must be a non-empty list.")
+        for key in ("forbidden_patterns", "target_topic_patterns", "expected_scopes"):
+            if key in variant and not isinstance(variant[key], list):
+                errors.append(f"{pid}: paraphrase_variants[{v_idx}].{key} must be a list.")
     return errors
 
 

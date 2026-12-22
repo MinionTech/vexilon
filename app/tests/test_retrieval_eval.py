@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -11,7 +12,10 @@ from retrieval_eval import (
     VALID_CATEGORIES,
     chunk_matches,
     evaluate_retrieval,
+    evaluate_variant_retrieval,
+    expand_retrieval_cases,
     load_golden_questions,
+    oracle_matches_chunk,
 )
 
 GOLDEN_PATH = Path(__file__).resolve().parent / "integration" / "golden_questions.json"
@@ -99,12 +103,6 @@ def test_evaluate_retrieval_computes_top5_top10_and_categories():
 
 # ─── Paraphrase-variant provision recall (#972) ─────────────────────────────
 
-from retrieval_eval import (  # noqa: E402
-    evaluate_variant_retrieval,
-    expand_retrieval_cases,
-    oracle_matches_chunk,
-)
-
 _ORACLE_E = {
     "label": "Clause 12.1(e)",
     "source": "BCGEU 20th Main Agreement",
@@ -182,8 +180,6 @@ def test_evaluate_variant_retrieval_separates_original_and_paraphrase_recall():
 
 def test_suite_variant_cases_are_wired_into_retrieval_eval():
     """The live suite's paraphrase variants are the same set the offline recall check runs."""
-    import json
-
     suite = json.loads((Path(__file__).resolve().parent / "integration" / "suitability_prompts.json").read_text())
     cases = expand_retrieval_cases(suite["prompts"])
     s52 = [c for c in cases if c["prompt_id"] == "s52_relocation_remote_location_article_29"]

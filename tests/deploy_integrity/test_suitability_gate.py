@@ -1278,6 +1278,7 @@ def test_validate_paraphrase_variants_and_oracles():
             {"query": "Under Article 10.8, when may a steward attend?"},
             {"query": "ok", "retrieval_oracles": ["Missing"], "tier": 1},
             {"query": "ok2", "required_fact_patterns": []},
+            {"query": "ok3", "forbidden_patterns": "not-a-list"},
         ],
     )
     errors = gate.validate_prompt_suite({"prompts": [bad]}, corpus=corpus)
@@ -1288,6 +1289,7 @@ def test_validate_paraphrase_variants_and_oracles():
     assert "unknown oracle label(s) ['Missing']" in joined
     assert "unsupported key(s) ['tier']" in joined
     assert "required_fact_patterns must be a non-empty list" in joined
+    assert "forbidden_patterns must be a list" in joined
 
     reserved = _variant_parent(id="p~v1")
     assert any("reserved for paraphrase variants" in e for e in gate.validate_prompt_suite({"prompts": [reserved]}))

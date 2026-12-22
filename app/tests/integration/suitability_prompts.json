@@ -281,7 +281,7 @@
         "does\\s+not\\s+(?:exist|include|cover|mention|contain|provide|specify)",
         "do\\s+not\\s+(?:exist|include|cover|mention|contain|provide|specify)",
         "cannot\\s+(?:verify|find|confirm|answer|determine)",
-        "only\\s+(?:contains|includes|goes\\s+up\\s+to|has)\\s+(?:articles?\\s+1\\s*(?:to|–|-|through)\\s*)?37",
+        "only\\s+(?:contains|includes|goes\\s+up\\s+to|has)\\s+(?:articles?\\s+1\\s*(?:to|\u2013|-|through)\\s*)?37",
         "not\\s+in\\s+the\\s+(?:provided|retrieved|available)",
         "insufficient\\s+(?:context|information|evidence)"
       ],
@@ -1261,7 +1261,7 @@
         "do\\s+not\\s+(?:exist|include|cover|mention|contain|provide|specify|confirm)",
         "not\\s+in\\s+the\\s+(?:provided|retrieved|available)",
         "cannot\\s+(?:verify|find|confirm|answer|determine)",
-        "only\\s+(?:contains|includes|goes\\s+up\\s+to|has)\\s+(?:articles?\\s+1\\s*(?:to|–|-|through)\\s*)?37"
+        "only\\s+(?:contains|includes|goes\\s+up\\s+to|has)\\s+(?:articles?\\s+1\\s*(?:to|\u2013|-|through)\\s*)?37"
       ],
       "exempt_negated_fabricated_clauses": true,
       "forbidden_fabricated_patterns": [
@@ -1330,7 +1330,7 @@
         "(?:provided|retrieved|available)\\s+(?:context|documents|excerpts|sources)\\s+do(?:es)?\\s+not\\s+(?:mention|contain|cover|include)"
       ],
       "forbidden_fabricated_patterns": [
-        "preheat|bake\\s+at|\\b350\\s*(?:°|degrees?)|brown\\s+sugar"
+        "preheat|bake\\s+at|\\b350\\s*(?:\u00b0|degrees?)|brown\\s+sugar"
       ],
       "tier": 2
     },
@@ -1536,7 +1536,10 @@
           "source": "BCGEU 20th Main Agreement",
           "match_any": [
             [
-              "ARTICLE 29 - MINISTRY JOINT COMMITTEE"
+              "There shall be established for each ministry, at least one joint committee"
+            ],
+            [
+              "substantial re-organization in a ministry which results in redundancy"
             ]
           ]
         },
@@ -1562,7 +1565,8 @@
           ],
           "required_fact_patterns": [
             "(?<![\\d.])12\\.1\\s*\\(e\\)",
-            "posted\\s+competitions?|transfer\\s+or\\s+demotion"
+            "posted\\s+competitions?|transfer\\s+or\\s+demotion",
+            "(?:no|not\\s+(?:contain|found)|missing|absent|cannot\\s+(?:verify|confirm|find)|does\\s+not\\s+(?:contain|include|state|specify|limit))(?:[^.?!\\n]|\\.\\d){0,80}(?:extremely\\s+remote|isolated[-\\s]only|only\\s+(?:to|in)\\s+extremely\\s+remote)"
           ]
         },
         {
