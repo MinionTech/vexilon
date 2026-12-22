@@ -2853,15 +2853,18 @@ _RESTATE_PROMPT = (
     "QUESTION: {question}"
 )
 _RESTATED_LINE_PREFIX_RE = re.compile(r"^(?:[-*\u2022]+|\d+[.)])\s*")
+_THINK_BLOCK_RE = re.compile(r"<think>.*?(?:</think>|$)", re.IGNORECASE | re.DOTALL)
 
 
 def parse_restated_queries(text: str, existing: list[str]) -> list[str]:
     """Turn the model's line-per-query reply into clean, bounded, de-duplicated search queries."""
     seen = {q.strip().lower() for q in existing}
     out: list[str] = []
-    for raw in (text or "").splitlines():
+    cleaned = _THINK_BLOCK_RE.sub("", text or "")
+    for raw in cleaned.splitlines():
         line = _RESTATED_LINE_PREFIX_RE.sub("", raw.strip()).strip(" \t\"'")
-        if not line or len(line) > _RESTATED_QUERY_MAX_CHARS:
+        # Skip preambles such as "Here are the queries:" and stray reasoning tags.
+        if not line or len(line) > _RESTATED_QUERY_MAX_CHARS or line.endswith(":") or line.startswith("<"):
             continue
         key = line.lower()
         if key in seen:
@@ -2918,7 +2921,9 @@ def select_restated_snippets(
     max_len = max((len(res) for res in restated_results), default=0)
     for rank in range(max_len):
         for res in restated_results:
-            if rank >= len(res) or len(picked) >= limit:
+            if len(picked) >= limit:
+                return picked
+            if rank >= len(res):
                 continue
             chunk = res[rank]
             if chunk["text"] in seen_texts:
@@ -2926,6 +2931,14 @@ def select_restated_snippets(
             seen_texts.add(chunk["text"])
             picked.append(chunk)
     return picked
+
+
+def _format_context_part(chunk: dict) -> str:
+    source = chunk.get("source", "Unknown")
+    page = chunk.get("page")
+    if page is not None:
+        return f"<<< SOURCE: {source} | Page: {page} >>>\n{chunk['text']}"
+    return f"<<< SOURCE: {source} >>>\n{chunk['text']}"
 
 
 async def get_rag_context(message: str, history: list[dict]) -> tuple[list[str], str, list[dict]]:
@@ -2938,9 +2951,13 @@ async def get_rag_context(message: str, history: list[dict]) -> tuple[list[str],
 
     queries = split_retrieval_queries(condensed) or [condensed]
 
-    async with status_step("query restatement...") as step:
-        restated = await restate_query(condensed, queries)
-        step.output = "; ".join(restated) if restated else "No restatement; using the original wording."
+    restated: list[str] = []
+    # Local dev runs a lightweight model; like condensing, restate only in deployed
+    # environments unless explicitly forced.
+    if not IS_DEV or os.getenv("AGNAV_FORCE_RESTATE") == "true":
+        async with status_step("query restatement...") as step:
+            restated = await restate_query(condensed, queries)
+            step.output = "; ".join(restated) if restated else "No restatement; using the original wording."
 
     async with status_step("retrieval...") as step:
         top_k_count = 3 if IS_DEV else 5
@@ -2966,14 +2983,7 @@ async def get_rag_context(message: str, history: list[dict]) -> tuple[list[str],
                     continue
                 seen.add(c["text"])
                 unique_snippets.append(c)
-                source = c.get("source", "Unknown")
-                page = c.get("page")
-                if page is not None:
-                    context_parts.append(
-                        f"<<< SOURCE: {source} | Page: {page} >>>\n{c['text']}"
-                    )
-                else:
-                    context_parts.append(f"<<< SOURCE: {source} >>>\n{c['text']}")
+                context_parts.append(_format_context_part(c))
                 if len(unique_snippets) >= max_snippets:
                     break
             if len(unique_snippets) >= max_snippets:
@@ -2987,12 +2997,7 @@ async def get_rag_context(message: str, history: list[dict]) -> tuple[list[str],
             )
             for c in select_restated_snippets(restated_res, seen):
                 unique_snippets.append(c)
-                source = c.get("source", "Unknown")
-                page = c.get("page")
-                if page is not None:
-                    context_parts.append(f"<<< SOURCE: {source} | Page: {page} >>>\n{c['text']}")
-                else:
-                    context_parts.append(f"<<< SOURCE: {source} >>>\n{c['text']}")
+                context_parts.append(_format_context_part(c))
 
         sources_found = set(c.get("source", "Unknown") for c in unique_snippets)
         step.output = f"Retrieved {len(unique_snippets)} matching excerpts from {len(sources_found)} reference documents."

@@ -30,6 +30,17 @@ def test_parse_restated_queries_cleans_dedupes_and_caps():
     ]
 
 
+def test_parse_restated_queries_ignores_reasoning_and_preambles():
+    reply = (
+        "<think>The member asks about a steward.\nI should mention discipline.</think>\n"
+        "Here are the queries:\n"
+        "Union representation during disciplinary meetings.\n"
+    )
+    assert llm_service.parse_restated_queries(reply, []) == ["Union representation during disciplinary meetings."]
+    # An unterminated reasoning block (token budget ran out) yields nothing rather than reasoning text.
+    assert llm_service.parse_restated_queries("<think>still thinking about clauses", []) == []
+
+
 def test_parse_restated_queries_drops_repeats_of_existing_queries():
     assert llm_service.parse_restated_queries("What are my dental benefits?\n", ["What are my dental benefits?"]) == []
     assert llm_service.parse_restated_queries("", ["q"]) == []
@@ -138,6 +149,51 @@ async def test_get_rag_context_appends_restated_excerpts_after_original_ones(mon
         "27.16 relocation expenses",
     ]
     assert "<<< SOURCE: BCGEU 20th Main Agreement | Page: 40 >>>\n12.1(e) ineligible" in context
+
+
+@pytest.mark.asyncio
+async def test_get_rag_context_runs_real_restatement_path_end_to_end(monkeypatch):
+    """Only the model call is stubbed: restate_query, parsing and appending run for real."""
+    monkeypatch.setattr(app, "_index", MagicMock())
+    monkeypatch.setattr(app, "_chunks", [])
+    monkeypatch.setattr(llm_service, "IS_DEV", False)
+    monkeypatch.setattr(
+        llm_service,
+        "unified_chat_create",
+        AsyncMock(return_value="Here are the queries:\n1. Minimum tenure requirements for geographic transfer.\n"),
+    )
+    calls: list[list[str]] = []
+
+    def mock_search(index, chunks, queries, top_ks):
+        calls.append(list(queries))
+        if queries == [STUCK_QUERY]:
+            return [[{"text": "original", "source": "Doc"}]]
+        return [[{"text": "12.1(e) two-year rule", "source": "BCGEU 20th Main Agreement"}]]
+
+    monkeypatch.setattr(app, "search_index_batch", mock_search)
+
+    queries, _context, snippets = await llm_service.get_rag_context(STUCK_QUERY, [])
+    assert queries == [STUCK_QUERY]
+    assert calls == [[STUCK_QUERY], ["Minimum tenure requirements for geographic transfer."]]
+    assert [s["text"] for s in snippets] == ["original", "12.1(e) two-year rule"]
+
+
+@pytest.mark.asyncio
+async def test_get_rag_context_skips_restatement_in_dev_unless_forced(monkeypatch):
+    monkeypatch.setattr(app, "_index", MagicMock())
+    monkeypatch.setattr(app, "_chunks", [])
+    monkeypatch.setattr(llm_service, "IS_DEV", True)
+    restate = AsyncMock(return_value=[])
+    monkeypatch.setattr(llm_service, "restate_query", restate)
+    monkeypatch.setattr(app, "search_index_batch", lambda i, c, q, k: [[{"text": "x", "source": "Doc"}] for _ in q])
+
+    monkeypatch.delenv("AGNAV_FORCE_RESTATE", raising=False)
+    await llm_service.get_rag_context("What are my dental benefits?", [])
+    restate.assert_not_awaited()
+
+    monkeypatch.setenv("AGNAV_FORCE_RESTATE", "true")
+    await llm_service.get_rag_context("What are my dental benefits?", [])
+    restate.assert_awaited_once()
 
 
 @pytest.mark.asyncio
