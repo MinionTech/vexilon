@@ -91,7 +91,12 @@ def no_query_restatement(request, monkeypatch):
     which is slow and hides what the test exercises. Tests of restatement itself
     use @pytest.mark.real_restatement and mock the model call directly.
     """
-    if "integration" in str(request.path) or request.node.get_closest_marker("real_restatement"):
+    try:
+        rel_parts = Path(request.path).resolve().relative_to(Path(__file__).resolve().parent).parts
+    except ValueError:
+        rel_parts = ()
+    # Match a path segment under app/, not any "integration" in the absolute checkout path.
+    if "integration" in rel_parts or request.node.get_closest_marker("real_restatement"):
         return
     from services import llm as llm_service
 
