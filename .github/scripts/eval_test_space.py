@@ -282,8 +282,10 @@ def validate_prompt_suite(
                 errors.append(f"{pid}: unknown source(s) not in manifest.json: {missing_sources}")
 
             if expected_type == "positive" and not missing_sources:
-                oracle_terms = item.get("oracle_terms") or []
-                if not _is_str_list(oracle_terms):
+                oracle_terms = item.get("oracle_terms")
+                if oracle_terms is None:
+                    oracle_terms = []
+                elif not _is_str_list(oracle_terms):
                     errors.append(f"{pid}: 'oracle_terms' must be a list of non-empty strings.")
                     oracle_terms = []
                 combined_text = "\n".join(

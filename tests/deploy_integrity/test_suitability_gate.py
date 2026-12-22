@@ -1304,8 +1304,12 @@ def test_validate_paraphrase_variants_and_oracles():
         for e in gate.validate_prompt_suite({"prompts": [non_string_parent]})
     )
 
-    bad_terms = _variant_parent(oracle_terms=[123])
-    assert any("'oracle_terms' must be a list of non-empty strings" in e for e in gate.validate_prompt_suite({"prompts": [bad_terms]}, corpus=corpus))
+    for bad_value in ([123], ""):
+        bad_terms = _variant_parent(oracle_terms=bad_value)
+        assert any(
+            "'oracle_terms' must be a list of non-empty strings" in e
+            for e in gate.validate_prompt_suite({"prompts": [bad_terms]}, corpus=corpus)
+        )
     empty_abstention = _variant_parent(expected_type="abstention", abstention_patterns=[""], paraphrase_variants=None)
     assert any(
         "requires non-empty list of non-empty strings 'abstention_patterns'" in e

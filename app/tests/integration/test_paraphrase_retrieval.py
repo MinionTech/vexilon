@@ -13,6 +13,8 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import indexing
@@ -80,7 +82,11 @@ def test_paraphrase_provision_recall_meets_committed_baseline(loaded_corpus, cap
         f"Variant set changed ({report['checks']} checks vs baseline {baseline['checks']}): "
         "re-measure and update paraphrase_retrieval_baseline.json in the same PR"
     )
+    # Recall over a fixed corpus and case set is deterministic, so the baseline must
+    # match exactly: a regression fails, and an improvement must raise the baseline
+    # in the same PR so it cannot later regress unnoticed.
     for metric in ("recall", "original_recall", "variant_recall"):
-        assert report[metric] >= baseline[metric] - 1e-9, (
-            f"{metric} regressed: {report[metric]:.4f} < baseline {baseline[metric]:.4f}"
+        assert report[metric] == pytest.approx(baseline[metric], abs=1e-3), (
+            f"{metric} is {report[metric]:.4f} but baseline is {baseline[metric]:.4f}: "
+            "a drop is a regression; a rise must be recorded in paraphrase_retrieval_baseline.json"
         )
