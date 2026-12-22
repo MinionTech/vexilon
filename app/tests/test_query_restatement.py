@@ -247,7 +247,7 @@ async def test_get_rag_context_without_restatement_matches_original_retrieval(mo
     assert len(snippets) == 5
 
 
-def test_describe_retrieved_snippets_reports_headings_only():
+def test_describe_retrieved_snippets_reports_sections_and_chunks_not_text():
     snippets = [
         {"source": "BCGEU 20th Main Agreement", "header": "ARTICLE 12 - SERVICE CAREER POLICY > 12.8 Relocations", "text": "secret body", "chunk_index": 7},
         {"source": "BCGEU 20th Main Agreement", "header": "ARTICLE 12 - SERVICE CAREER POLICY > 12.1 Postings", "text": "other body", "chunk_index": 3},
