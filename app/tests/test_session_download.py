@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime
 import re
 from unittest.mock import AsyncMock
 
@@ -72,6 +73,7 @@ async def test_trigger_session_save_rate_limited_short_circuits(monkeypatch):
     assert len(sent) == 1
     assert sent[0].content == "Slow down."
     assert sent[0].elements == []
+    assert sent[0].send.await_count == 1
 
 
 @pytest.mark.asyncio
@@ -95,7 +97,7 @@ async def test_trigger_session_save_attaches_round_trippable_markdown_file(monke
     parsed_history, persona, saved_at, warnings = persistence.deserialize_conversation(export_file.content)
     assert parsed_history == history
     assert persona == "Grieve"
-    assert saved_at is not None
+    assert datetime.datetime.fromisoformat(saved_at).tzinfo is not None
     assert warnings == []
 
 
