@@ -245,3 +245,23 @@ async def test_get_rag_context_without_restatement_matches_original_retrieval(mo
     assert queries == ["What are my dental benefits?"]
     assert calls == [["What are my dental benefits?"]]
     assert len(snippets) == 5
+
+
+def test_restate_prompt_keeps_details_and_covers_each_possible_clause_type():
+    prompt = llm_service._RESTATE_PROMPT
+    assert "Keep the concrete details from the question" in prompt
+    assert "write one query for each possibility" in prompt
+    assert prompt.count("{question}") == 1
+
+
+def test_system_prompt_treats_silent_excerpts_as_a_gap_not_an_absence():
+    """#972: silence in the retrieved sample must not be reported as 'no such rule exists'."""
+    for include_scope_marker in (True, False):
+        prompt = llm_service.get_system_prompt(include_scope_marker=include_scope_marker)
+        assert llm_service._SILENCE_IS_NOT_ABSENCE_RULE in prompt
+    rule = llm_service._SILENCE_IS_NOT_ABSENCE_RULE
+    assert "Never conclude that a document has no such rule because the excerpts are silent" in rule
+    assert "Say this first, before any related provisions." in rule
+    assert "staff representative" in rule
+    # The rule must survive the .format() call that fills the manifest placeholders.
+    assert "{" not in rule and "}" not in rule

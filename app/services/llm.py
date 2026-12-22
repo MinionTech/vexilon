@@ -269,6 +269,19 @@ class ScopeMarkerStreamFilter:
         return cleaned
 
 
+# Retrieved context is a search sample, not the whole document. Members are harmed
+# most when silence in the sample is reported as "the agreement has no such rule" (#972).
+_SILENCE_IS_NOT_ABSENCE_RULE = (
+    "The context holds search excerpts, not the complete documents. When the question asks whether a specific rule, "
+    "limit, right, or obligation exists (including one someone else has claimed) and no excerpt states it, say that the "
+    "retrieved excerpts do not show it, that this does not establish whether the agreement or law contains it, and that "
+    "it should be confirmed against the full document or with a staff representative. Say this first, before any related "
+    "provisions. Never conclude that a document has no such rule because the excerpts are silent, and do not write "
+    "\"there is no provision\", \"no such rule\", or similar for it; state that a provision does not exist only when an "
+    "excerpt says so or the question names an article or section number that the document does not have."
+)
+
+
 def get_system_prompt(developer_mode: bool = False, *, include_scope_marker: bool = True) -> str:
     now = datetime.datetime.now().strftime("%Y-%m-%d")
     header = f"--- {AGNAV_APP_NAME.upper()} SYSTEM STATE ---\nDATE: {now}\nVERSION: {AGNAV_VERSION}\n----------------------------\n\n"
@@ -290,6 +303,7 @@ def get_system_prompt(developer_mode: bool = False, *, include_scope_marker: boo
         "IMPORTANT: DO NOT use <think> tags. Provide your answer directly and professionally. "
         "ALWAYS cite your sources using the [Document Name, Header/Article] format provided in the context. "
         'When abstaining on an out-of-scope or missing topic, state what is missing without claiming or enumerating "the provided text only covers ..." across retrieved excerpts (on partial answers, still answer the supported parts normally).\n\n'
+        f"{_SILENCE_IS_NOT_ABSENCE_RULE}\n\n"
     )
     if include_scope_marker:
         content += f"{scope_instructions}\n\n"
@@ -2848,6 +2862,9 @@ _RESTATE_PROMPT = (
     "Rewrite the question below as 1 to 3 search queries. Each query is one complete sentence that describes one distinct issue in the question "
     "and uses the formal wording a collective agreement or statute would use for that issue (the kind of words found in "
     "clause headings and clause text), not the asker's informal wording.\n"
+    "Keep the concrete details from the question, such as time periods, amounts, places, and what the person wants to do, "
+    "because clause text states those details.\n"
+    "If different kinds of clauses could govern the question, write one query for each possibility.\n"
     "Do not answer the question. Do not add clause or article numbers unless the question states them. "
     "Return only the queries, one per line, with no numbering or commentary.\n\n"
     "QUESTION: {question}"
