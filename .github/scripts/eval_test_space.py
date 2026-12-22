@@ -301,9 +301,9 @@ def extract_structured_provenance(text: str) -> tuple[str | None, str | None]:
 def split_chainlit_response(raw_text: str) -> tuple[str, str, str]:
     """Split a rendered Chainlit assistant message into (answer_body, reference_section, verification_note)."""
     cleaned = (raw_text or "").strip()
-    # Strip trailing button labels: emoji-prefixed anywhere at the end, or bare on its own final line.
+    # Strip trailing or sole button labels: emoji-prefixed anywhere at the end, or bare on its own line.
     cleaned = re.sub(
-        r"(?:\s+(?:💾\s*Save|⬇️\s*Download)|\n+[ \t]*(?:Save|Download)) Session\s*$",
+        r"(?:(?:^|\s+)(?:💾\s*Save|⬇️\s*Download)|(?:^|\n+[ \t]*)(?:Save|Download)) Session\s*$",
         "",
         cleaned,
     ).strip()
