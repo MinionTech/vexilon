@@ -108,3 +108,116 @@ def evaluate_retrieval(
         "by_category": by_category,
         "misses": misses,
     }
+
+
+# ─── Paraphrase-variant provision recall (#972) ─────────────────────────────
+
+
+def _collapse_ws(text: str) -> str:
+    return " ".join(text.split()).lower()
+
+
+def oracle_matches_chunk(chunk: dict[str, Any], oracle: dict[str, Any]) -> bool:
+    """True when chunk comes from the oracle's source and satisfies any of its term groups.
+
+    Matching ignores case and whitespace so line-wrapped agreement text still matches.
+    """
+    if chunk.get("source") != oracle["source"]:
+        return False
+    haystack = _collapse_ws(f"{chunk.get('header') or ''}\n{chunk.get('text', '')}")
+    return any(
+        all(_collapse_ws(term) in haystack for term in group)
+        for group in oracle["match_any"]
+    )
+
+
+def expand_retrieval_cases(prompts: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """One retrieval case per original query and per paraphrase variant of prompts with oracles.
+
+    The original query expects every oracle; a variant expects the labels it names
+    (all oracles when it names none).
+    """
+    cases: list[dict[str, Any]] = []
+    for prompt in prompts:
+        oracles = prompt.get("retrieval_oracles") or []
+        if not oracles:
+            continue
+        by_label = {o["label"]: o for o in oracles}
+        cases.append(
+            {
+                "prompt_id": prompt["id"],
+                "variant": 0,
+                "query": prompt["query"],
+                "oracles": oracles,
+            }
+        )
+        for v_idx, variant in enumerate(prompt.get("paraphrase_variants") or [], start=1):
+            labels = variant.get("retrieval_oracles") or list(by_label)
+            cases.append(
+                {
+                    "prompt_id": prompt["id"],
+                    "variant": v_idx,
+                    "query": variant["query"],
+                    "oracles": [by_label[label] for label in labels],
+                }
+            )
+    return cases
+
+
+def evaluate_variant_retrieval(
+    prompts: list[dict[str, Any]],
+    retrieve_fn: Callable[[str], list[dict[str, Any]]],
+) -> dict[str, Any]:
+    """Measure provision recall in the assembled answer context across original and paraphrased queries.
+
+    retrieve_fn(query) must return the chunks the model would actually receive.
+    Recall counts (case, oracle) pairs: a provision found in one phrasing and
+    missed in another counts once each, so wording sensitivity shows up directly.
+    """
+    cases = expand_retrieval_cases(prompts)
+    totals = {"original": [0, 0], "variant": [0, 0]}
+    by_provision: dict[str, dict[str, int]] = {}
+    misses: list[dict[str, Any]] = []
+
+    for case in cases:
+        context = retrieve_fn(case["query"])
+        kind = "original" if case["variant"] == 0 else "variant"
+        missed_labels: list[str] = []
+        for oracle in case["oracles"]:
+            hit = any(oracle_matches_chunk(chunk, oracle) for chunk in context)
+            key = f"{case['prompt_id']}::{oracle['label']}"
+            stats = by_provision.setdefault(key, {"hits": 0, "total": 0})
+            stats["total"] += 1
+            totals[kind][1] += 1
+            if hit:
+                stats["hits"] += 1
+                totals[kind][0] += 1
+            else:
+                missed_labels.append(oracle["label"])
+        if missed_labels:
+            misses.append(
+                {
+                    "prompt_id": case["prompt_id"],
+                    "variant": case["variant"],
+                    "query": case["query"],
+                    "missing": missed_labels,
+                }
+            )
+
+    def _rate(hits: int, total: int) -> float:
+        return hits / total if total else 0.0
+
+    all_hits = totals["original"][0] + totals["variant"][0]
+    all_total = totals["original"][1] + totals["variant"][1]
+    return {
+        "cases": len(cases),
+        "checks": all_total,
+        "hits": all_hits,
+        "recall": _rate(all_hits, all_total),
+        "original_recall": _rate(*totals["original"]),
+        "variant_recall": _rate(*totals["variant"]),
+        "original_checks": totals["original"][1],
+        "variant_checks": totals["variant"][1],
+        "by_provision": by_provision,
+        "misses": misses,
+    }

@@ -2837,6 +2837,60 @@ def split_retrieval_queries(query: str, max_queries: int = _MAX_SPLIT_QUERIES) -
     return queries
 
 
+PROD_TOP_K = 5
+DEV_TOP_K = 3
+
+
+def assemble_rag_snippets(
+    queries: list[str],
+    index: Any,
+    chunks: list[dict],
+    search_fn: Any,
+    top_k_count: int = PROD_TOP_K,
+) -> list[dict]:
+    """Retrieve each sub-query and round-robin merge unique chunks into the answer context.
+
+    Shared by the live RAG path and offline retrieval evaluation so both measure
+    the exact excerpts the model receives.
+    """
+    if not queries:
+        return []
+    max_snippets = (
+        top_k_count
+        if len(queries) == 1
+        else top_k_count + min(len(queries) - 1, _MAX_EXTRA_COMPOUND_SNIPPETS)
+    )
+    all_res = search_fn(index, chunks, queries, [top_k_count] * len(queries))
+    seen: set[str] = set()
+    unique_snippets: list[dict] = []
+    max_len = max((len(res_list) for res_list in all_res), default=0)
+    for rank in range(max_len):
+        for res_list in all_res:
+            if rank >= len(res_list):
+                continue
+            c = res_list[rank]
+            if c["text"] in seen:
+                continue
+            seen.add(c["text"])
+            unique_snippets.append(c)
+            if len(unique_snippets) >= max_snippets:
+                return unique_snippets
+    return unique_snippets
+
+
+def format_rag_context(snippets: list[dict]) -> str:
+    """Render retrieved chunks as the source-tagged context block sent to the model."""
+    context_parts = []
+    for c in snippets:
+        source = c.get("source", "Unknown")
+        page = c.get("page")
+        if page is not None:
+            context_parts.append(f"<<< SOURCE: {source} | Page: {page} >>>\n{c['text']}")
+        else:
+            context_parts.append(f"<<< SOURCE: {source} >>>\n{c['text']}")
+    return "\n\n".join(context_parts)
+
+
 async def get_rag_context(message: str, history: list[dict]) -> tuple[list[str], str, list[dict]]:
     if history and (not IS_DEV or os.getenv("AGNAV_FORCE_CONDENSE") == "true"):
         async with status_step("context synthesis...") as step:
@@ -2848,46 +2902,18 @@ async def get_rag_context(message: str, history: list[dict]) -> tuple[list[str],
     queries = split_retrieval_queries(condensed) or [condensed]
 
     async with status_step("retrieval...") as step:
-        top_k_count = 3 if IS_DEV else 5
-        max_snippets = (
-            top_k_count
-            if len(queries) == 1
-            else top_k_count + min(len(queries) - 1, _MAX_EXTRA_COMPOUND_SNIPPETS)
+        unique_snippets = await asyncio.to_thread(
+            assemble_rag_snippets,
+            queries,
+            _get_active_index(),
+            _get_active_chunks(),
+            _get_active_search_batch(),
+            DEV_TOP_K if IS_DEV else PROD_TOP_K,
         )
-        curr_index = _get_active_index()
-        curr_chunks = _get_active_chunks()
-        search_fn = _get_active_search_batch()
-        all_res = await asyncio.to_thread(search_fn, curr_index, curr_chunks, queries, [top_k_count] * len(queries))
-        seen = set()
-        context_parts = []
-        unique_snippets = []
-        max_len = max((len(res_list) for res_list in all_res), default=0)
-        for rank in range(max_len):
-            for res_list in all_res:
-                if rank >= len(res_list):
-                    continue
-                c = res_list[rank]
-                if c["text"] in seen:
-                    continue
-                seen.add(c["text"])
-                unique_snippets.append(c)
-                source = c.get("source", "Unknown")
-                page = c.get("page")
-                if page is not None:
-                    context_parts.append(
-                        f"<<< SOURCE: {source} | Page: {page} >>>\n{c['text']}"
-                    )
-                else:
-                    context_parts.append(f"<<< SOURCE: {source} >>>\n{c['text']}")
-                if len(unique_snippets) >= max_snippets:
-                    break
-            if len(unique_snippets) >= max_snippets:
-                break
-
         sources_found = set(c.get("source", "Unknown") for c in unique_snippets)
         step.output = f"Retrieved {len(unique_snippets)} matching excerpts from {len(sources_found)} reference documents."
 
-    return queries, "\n\n".join(context_parts), unique_snippets
+    return queries, format_rag_context(unique_snippets), unique_snippets
 
 def format_rag_error_message(exc: Exception) -> str:
     """Map exceptions to user-facing error messages, hiding internal error details."""

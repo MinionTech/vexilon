@@ -912,7 +912,8 @@ def test_class_summary_off_topic_refusal_and_cost_reporting(tmp_path, monkeypatc
     assert rc == 0
     report = json.loads(report_path.read_text(encoding="utf-8"))
     assert report["runtime_seconds"] >= 0.0
-    assert report["estimated_cost_usd"] == pytest.approx(len(suite["prompts"]) * 0.002)
+    # Paraphrase variants are real queries, so cost covers the expanded suite.
+    assert report["estimated_cost_usd"] == pytest.approx(len(gate.expand_paraphrase_variants(suite["prompts"])) * 0.002)
     assert set(report["class_summary"]) == {"positive", "negative", "off_topic"}
     assert report["class_summary"]["off_topic"]["passed"] == report["class_summary"]["off_topic"]["total"] == 8
 
@@ -1219,3 +1220,130 @@ def test_prod_smoke_off_topic_accepts_knowledge_base_abstention():
         "I cannot help with recipes. I will not mix flour or bake until golden.",
         corpus=corpus,
     ).passed
+
+
+# ─── Paraphrase variants (#972) ─────────────────────────────────────────────
+
+
+def _variant_parent(**overrides):
+    base = {
+        "id": "p01",
+        "category": "agreement",
+        "expected_type": "positive",
+        "query": "Under Article 10.8, when may a steward attend?",
+        "expected_sources": ["BCGEU 20th Main Agreement"],
+        "required_section_patterns": ["10\\.8"],
+        "required_fact_patterns": ["disciplinary"],
+        "tier": 1,
+        "retrieval_oracles": [
+            {
+                "label": "Clause 10.8",
+                "source": "BCGEU 20th Main Agreement",
+                "match_any": [["Right to Have Steward Present"]],
+            }
+        ],
+        "paraphrase_variants": [
+            {"query": "Can I bring a union rep to a discipline meeting?"},
+            {"query": "Do I get a steward for a routine chat?", "required_fact_patterns": ["operational"]},
+        ],
+    }
+    base.update(overrides)
+    return base
+
+
+def test_expand_paraphrase_variants_derives_tier2_cases_with_overrides():
+    parent = _variant_parent()
+    expanded = gate.expand_paraphrase_variants([parent, {"id": "plain", "tier": 1, "query": "x"}])
+    assert [p["id"] for p in expanded] == ["p01", "p01~v1", "p01~v2", "plain"]
+    v1, v2 = expanded[1], expanded[2]
+    assert v1["tier"] == v2["tier"] == 2
+    assert v1["variant_of"] == "p01"
+    assert v1["query"] == "Can I bring a union rep to a discipline meeting?"
+    assert v1["required_fact_patterns"] == ["disciplinary"]
+    assert v2["required_fact_patterns"] == ["operational"]
+    assert "paraphrase_variants" not in v1 and "retrieval_oracles" not in v1
+    assert expanded[0] is parent
+
+
+def test_validate_paraphrase_variants_and_oracles():
+    corpus = gate.load_corpus_metadata(REPO_ROOT / "app" / "data")
+    assert gate.validate_prompt_suite({"prompts": [_variant_parent()]}, corpus=corpus) == []
+
+    bad = _variant_parent(
+        retrieval_oracles=[
+            {"label": "Clause 10.8", "source": "BCGEU 20th Main Agreement", "match_any": [["no such phrase anywhere"]]},
+            {"label": "Ghost", "source": "Not A Document", "match_any": [["x"]]},
+            {"label": " Padded ", "source": "BCGEU 20th Main Agreement", "match_any": [["Personnel File"]]},
+            {"label": "NonString", "source": "BCGEU 20th Main Agreement", "match_any": [[12]]},
+        ],
+        paraphrase_variants=[
+            {"query": "Under Article 10.8, when may a steward attend?"},
+            {"query": "ok", "retrieval_oracles": ["Missing"], "tier": 1},
+            {"query": "ok2", "required_fact_patterns": []},
+            {"query": "ok3", "forbidden_patterns": "not-a-list"},
+            {"query": "ok4", "required_fact_patterns": [123]},
+            {"query": "ok5", "forbidden_patterns": [""]},
+        ],
+    )
+    errors = gate.validate_prompt_suite({"prompts": [bad]}, corpus=corpus)
+    joined = "\n".join(errors)
+    assert "term(s) ['no such phrase anywhere'] not found" in joined
+    assert "source 'Not A Document' not in manifest.json" in joined
+    assert "repeats an earlier query" in joined
+    assert "unknown oracle label(s) ['Missing']" in joined
+    assert "unsupported key(s) ['tier']" in joined
+    assert "required_fact_patterns must be a non-empty list of non-empty strings" in joined
+    assert joined.count("forbidden_patterns must be a list of non-empty strings") == 2
+    assert "without surrounding whitespace" in joined
+    assert "oracle 'NonString' needs 'match_any'" in joined
+    assert joined.count("required_fact_patterns must be a non-empty list of non-empty strings") == 2
+
+    non_string_parent = _variant_parent(required_fact_patterns=[123])
+    assert any(
+        "requires non-empty list of non-empty strings 'required_fact_patterns'" in e
+        for e in gate.validate_prompt_suite({"prompts": [non_string_parent]})
+    )
+
+    for bad_value in ([123], ""):
+        bad_terms = _variant_parent(oracle_terms=bad_value)
+        assert any(
+            "'oracle_terms' must be a list of non-empty strings" in e
+            for e in gate.validate_prompt_suite({"prompts": [bad_terms]}, corpus=corpus)
+        )
+    empty_abstention = _variant_parent(expected_type="abstention", abstention_patterns=[""], paraphrase_variants=None)
+    assert any(
+        "requires non-empty list of non-empty strings 'abstention_patterns'" in e
+        for e in gate.validate_prompt_suite({"prompts": [empty_abstention]})
+    )
+
+    reserved = _variant_parent(id="p~v1")
+    assert any("reserved for paraphrase variants" in e for e in gate.validate_prompt_suite({"prompts": [reserved]}))
+
+    abstention = _variant_parent(expected_type="abstention", abstention_patterns=["not found"])
+    assert any(
+        "only supported on positive prompts" in e
+        for e in gate.validate_prompt_suite({"prompts": [abstention]})
+    )
+
+
+def test_summarize_variant_results_groups_families_only():
+    prompts = gate.expand_paraphrase_variants([_variant_parent(), {"id": "solo", "tier": 1, "query": "x"}])
+    results = [
+        gate.EvaluationResult(prompt_id="p01", passed=True),
+        gate.EvaluationResult(prompt_id="p01~v1", passed=False),
+        gate.EvaluationResult(prompt_id="p01~v2", passed=True),
+        gate.EvaluationResult(prompt_id="solo", passed=True),
+    ]
+    assert gate.summarize_variant_results(prompts, results) == {"p01": {"passed": 2, "total": 3}}
+
+
+def test_suite_variants_stay_out_of_the_merge_gate():
+    """Tier 1 gates every merge, so paraphrase variants must expand into tier 2 only."""
+    suite = gate.load_prompt_suite(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json")
+    expanded = gate.expand_paraphrase_variants(suite["prompts"])
+    tier1_before = [p["id"] for p in suite["prompts"] if p["tier"] == 1]
+    tier1_after = [p["id"] for p in expanded if p["tier"] == 1]
+    assert tier1_after == tier1_before
+    variants = [p for p in expanded if p.get("variant_of")]
+    assert len(variants) >= 15
+    assert sum(1 for p in variants if p["variant_of"] == "s52_relocation_remote_location_article_29") >= 5
