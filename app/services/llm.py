@@ -1,3 +1,4 @@
+import json
 import os
 import re
 import time
@@ -2908,7 +2909,7 @@ async def restate_query(query: str, existing: list[str]) -> list[str]:
         logger.warning(f"[query-restatement] failed; retrieving with the original wording only: {exc}")
         return []
     restated = parse_restated_queries(text, existing)
-    logger.info(f"[query-restatement] {len(restated)} restated quer{'y' if len(restated) == 1 else 'ies'}")
+    logger.info(f"[query-restatement] restated={json.dumps(restated)}")
     return restated
 
 
@@ -2932,6 +2933,22 @@ def select_restated_snippets(
             seen_texts.add(chunk["text"])
             picked.append(chunk)
     return picked
+
+
+def describe_retrieved_snippets(snippets: list[dict], restated_start: int) -> list[dict]:
+    """Source and section heading of each excerpt sent to the model, for retrieval logs.
+
+    Headings only: no excerpt text and no member wording. ``via`` says whether the
+    excerpt came from the member's own wording or from a restated query.
+    """
+    return [
+        {
+            "source": c.get("source", "Unknown"),
+            "section": (c.get("header") or "").split(">")[-1].strip(),
+            "via": "original" if i < restated_start else "restated",
+        }
+        for i, c in enumerate(snippets)
+    ]
 
 
 def _format_context_part(chunk: dict) -> str:
@@ -3014,6 +3031,7 @@ async def get_rag_context(message: str, history: list[dict]) -> tuple[list[str],
         unique_snippets = await asyncio.to_thread(
             assemble_rag_snippets, queries, curr_index, curr_chunks, search_fn, top_k_count
         )
+        restated_start = len(unique_snippets)
 
         # Restated queries only add excerpts after the member's own retrieval, so
         # nothing the original wording found is ever displaced.
@@ -3028,6 +3046,7 @@ async def get_rag_context(message: str, history: list[dict]) -> tuple[list[str],
                 seen = {c["text"] for c in unique_snippets}
                 unique_snippets.extend(select_restated_snippets(restated_res, seen))
 
+        logger.info(f"[retrieval-trace] {json.dumps(describe_retrieved_snippets(unique_snippets, restated_start))}")
         sources_found = set(c.get("source", "Unknown") for c in unique_snippets)
         step.output = f"Retrieved {len(unique_snippets)} matching excerpts from {len(sources_found)} reference documents."
 

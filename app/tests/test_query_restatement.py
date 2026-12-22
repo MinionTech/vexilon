@@ -245,3 +245,36 @@ async def test_get_rag_context_without_restatement_matches_original_retrieval(mo
     assert queries == ["What are my dental benefits?"]
     assert calls == [["What are my dental benefits?"]]
     assert len(snippets) == 5
+
+
+def test_describe_retrieved_snippets_reports_headings_only():
+    snippets = [
+        {"source": "BCGEU 20th Main Agreement", "header": "ARTICLE 12 - SERVICE CAREER POLICY > 12.8 Relocations", "text": "secret body"},
+        {"source": "BCGEU 20th Main Agreement", "header": "ARTICLE 12 - SERVICE CAREER POLICY > 12.1 Postings", "text": "other body"},
+        {"source": "Doc", "text": "no header"},
+    ]
+    assert llm_service.describe_retrieved_snippets(snippets, restated_start=1) == [
+        {"source": "BCGEU 20th Main Agreement", "section": "12.8 Relocations", "via": "original"},
+        {"source": "BCGEU 20th Main Agreement", "section": "12.1 Postings", "via": "restated"},
+        {"source": "Doc", "section": "", "via": "restated"},
+    ]
+
+
+@pytest.mark.asyncio
+async def test_get_rag_context_logs_restated_queries_and_retrieval_trace(monkeypatch, caplog):
+    monkeypatch.setattr(app, "_index", MagicMock())
+    monkeypatch.setattr(app, "_chunks", [])
+    monkeypatch.setattr(llm_service, "IS_DEV", False)
+    monkeypatch.setattr(llm_service, "unified_chat_create", AsyncMock(return_value="Transfer eligibility within two years.\n"))
+
+    def mock_search(index, chunks, queries, top_ks):
+        if queries == [STUCK_QUERY]:
+            return [[{"text": "a", "source": "Doc", "header": "X > 12.8 Relocations"}]]
+        return [[{"text": "b", "source": "Doc", "header": "X > 12.1 Postings"}]]
+
+    monkeypatch.setattr(app, "search_index_batch", mock_search)
+    with caplog.at_level("INFO"):
+        await llm_service.get_rag_context(STUCK_QUERY, [])
+    assert '[query-restatement] restated=["Transfer eligibility within two years."]' in caplog.text
+    assert '"section": "12.8 Relocations", "via": "original"' in caplog.text
+    assert '"section": "12.1 Postings", "via": "restated"' in caplog.text
