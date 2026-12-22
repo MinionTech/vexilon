@@ -1,0 +1,160 @@
+"""Unit tests for agreement-language query restatement in retrieval (#972)."""
+
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
+
+import main as app
+from services import llm as llm_service
+
+pytestmark = pytest.mark.real_restatement
+
+# One sentence, so split_retrieval_queries keeps it as a single query.
+STUCK_QUERY = "Can my manager keep me at the location I was hired into for two years before I move cities?"
+
+
+def test_parse_restated_queries_cleans_dedupes_and_caps():
+    reply = (
+        "1. Employee transfer and relocation restrictions.\n"
+        "- Minimum tenure requirements for geographic transfer.\n"
+        "\n"
+        "* employee transfer and relocation restrictions.\n"
+        f"{'x' * 301}\n"
+        '"Employee mobility and posting restrictions."\n'
+        "Fourth query beyond the cap.\n"
+    )
+    assert llm_service.parse_restated_queries(reply, [STUCK_QUERY]) == [
+        "Employee transfer and relocation restrictions.",
+        "Minimum tenure requirements for geographic transfer.",
+        "Employee mobility and posting restrictions.",
+    ]
+
+
+def test_parse_restated_queries_drops_repeats_of_existing_queries():
+    assert llm_service.parse_restated_queries("What are my dental benefits?\n", ["What are my dental benefits?"]) == []
+    assert llm_service.parse_restated_queries("", ["q"]) == []
+
+
+@pytest.mark.asyncio
+async def test_restate_query_uses_condense_model_deterministically(monkeypatch):
+    create = AsyncMock(return_value="Burden of proof in disciplinary proceedings.\n")
+    monkeypatch.setattr(llm_service, "unified_chat_create", create)
+
+    out = await llm_service.restate_query("Who has to prove what happened in my discipline case?", [])
+
+    assert out == ["Burden of proof in disciplinary proceedings."]
+    kwargs = create.await_args.kwargs
+    assert kwargs["model"] == llm_service.CONDENSE_MODEL
+    assert kwargs["temperature"] == 0
+    assert "Who has to prove what happened" in kwargs["messages"][0]["content"]
+    assert "Do not answer the question" in kwargs["messages"][0]["content"]
+
+
+@pytest.mark.asyncio
+async def test_restate_query_failure_falls_back_to_original_wording_and_logs(monkeypatch, caplog):
+    monkeypatch.setattr(llm_service, "unified_chat_create", AsyncMock(side_effect=RuntimeError("provider down")))
+    with caplog.at_level("WARNING"):
+        assert await llm_service.restate_query("Can I bring a union rep?", []) == []
+    assert "[query-restatement] failed" in caplog.text
+    assert "provider down" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_restate_query_times_out_to_original_wording(monkeypatch, caplog):
+    import asyncio
+
+    async def slow(**_kwargs):
+        await asyncio.sleep(5)
+        return "too late"
+
+    monkeypatch.setattr(llm_service, "unified_chat_create", slow)
+    monkeypatch.setattr(llm_service, "_RESTATE_TIMEOUT_SECONDS", 0.05)
+    with caplog.at_level("WARNING"):
+        assert await llm_service.restate_query("Can I bring a union rep?", []) == []
+    assert "[query-restatement] timed out" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_restate_query_skips_blank_input(monkeypatch):
+    create = AsyncMock()
+    monkeypatch.setattr(llm_service, "unified_chat_create", create)
+    assert await llm_service.restate_query("   ", []) == []
+    create.assert_not_awaited()
+
+
+def test_select_restated_snippets_round_robins_skips_seen_and_caps():
+    seen = {"already in context"}
+    results = [
+        [{"text": "already in context"}, {"text": "a2"}, {"text": "a3"}],
+        [{"text": "b1"}, {"text": "b2"}],
+    ]
+    picked = llm_service.select_restated_snippets(results, seen, limit=3)
+    assert [c["text"] for c in picked] == ["b1", "a2", "b2"]
+    assert {"b1", "a2", "b2"} <= seen
+
+
+@pytest.mark.asyncio
+async def test_get_rag_context_appends_restated_excerpts_after_original_ones(monkeypatch):
+    """The member's own retrieval is kept intact and first; restatements only add excerpts."""
+    monkeypatch.setattr(app, "_index", MagicMock())
+    monkeypatch.setattr(app, "_chunks", [])
+    monkeypatch.setattr(llm_service, "IS_DEV", False)
+    restated = [
+        "Employee transfer and relocation restrictions.",
+        "Minimum tenure requirements for geographic transfer.",
+    ]
+    monkeypatch.setattr(llm_service, "restate_query", AsyncMock(return_value=restated))
+
+    calls: list[list[str]] = []
+    original = [{"text": f"original {i}", "source": "BCGEU 20th Main Agreement"} for i in range(5)]
+    by_query = {
+        restated[0]: [
+            {"text": "original 0", "source": "BCGEU 20th Main Agreement"},
+            {"text": "12.8 Relocations", "source": "BCGEU 20th Main Agreement"},
+        ],
+        restated[1]: [
+            {"text": "12.1(e) ineligible for transfer within two years", "source": "BCGEU 20th Main Agreement", "page": 40},
+            {"text": "27.16 relocation expenses", "source": "BCGEU 20th Main Agreement"},
+        ],
+    }
+
+    def mock_search(index, chunks, queries, top_ks):
+        calls.append(list(queries))
+        if queries == [STUCK_QUERY]:
+            return [original]
+        return [by_query[q] for q in queries]
+
+    monkeypatch.setattr(app, "search_index_batch", mock_search)
+
+    queries, context, snippets = await llm_service.get_rag_context(STUCK_QUERY, [])
+
+    assert queries == [STUCK_QUERY]
+    assert calls == [[STUCK_QUERY], restated]
+    texts = [s["text"] for s in snippets]
+    assert texts[:5] == [c["text"] for c in original]
+    assert texts[5:] == [
+        "12.1(e) ineligible for transfer within two years",
+        "12.8 Relocations",
+        "27.16 relocation expenses",
+    ]
+    assert "<<< SOURCE: BCGEU 20th Main Agreement | Page: 40 >>>\n12.1(e) ineligible" in context
+
+
+@pytest.mark.asyncio
+async def test_get_rag_context_without_restatement_matches_original_retrieval(monkeypatch):
+    monkeypatch.setattr(app, "_index", MagicMock())
+    monkeypatch.setattr(app, "_chunks", [])
+    monkeypatch.setattr(llm_service, "IS_DEV", False)
+    monkeypatch.setattr(llm_service, "restate_query", AsyncMock(return_value=[]))
+    calls: list[list[str]] = []
+
+    def mock_search(index, chunks, queries, top_ks):
+        calls.append(list(queries))
+        return [[{"text": f"chunk {i}", "source": "Doc"} for i in range(top_ks[0])]]
+
+    monkeypatch.setattr(app, "search_index_batch", mock_search)
+
+    queries, _context, snippets = await llm_service.get_rag_context("What are my dental benefits?", [])
+    assert queries == ["What are my dental benefits?"]
+    assert calls == [["What are my dental benefits?"]]
+    assert len(snippets) == 5

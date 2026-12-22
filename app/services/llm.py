@@ -2837,6 +2837,97 @@ def split_retrieval_queries(query: str, max_queries: int = _MAX_SPLIT_QUERIES) -
     return queries
 
 
+_MAX_RESTATED_QUERIES = 3
+_MAX_RESTATED_SNIPPETS = 3
+_RESTATED_QUERY_MAX_CHARS = 300
+# Restatement is an enhancement on top of normal retrieval; a slow provider must not
+# stall every answer behind the shared helper's 60 s timeout and retries.
+_RESTATE_TIMEOUT_SECONDS = 10.0
+_RESTATE_PROMPT = (
+    "You prepare search queries for a database of collective agreement clauses, labour statutes, and workplace policies.\n"
+    "Rewrite the question below as 1 to 3 search queries. Each query is one complete sentence that describes one distinct issue in the question "
+    "and uses the formal wording a collective agreement or statute would use for that issue (the kind of words found in "
+    "clause headings and clause text), not the asker's informal wording.\n"
+    "Do not answer the question. Do not add clause or article numbers unless the question states them. "
+    "Return only the queries, one per line, with no numbering or commentary.\n\n"
+    "QUESTION: {question}"
+)
+_RESTATED_LINE_PREFIX_RE = re.compile(r"^(?:[-*\u2022]+|\d+[.)])\s*")
+
+
+def parse_restated_queries(text: str, existing: list[str]) -> list[str]:
+    """Turn the model's line-per-query reply into clean, bounded, de-duplicated search queries."""
+    seen = {q.strip().lower() for q in existing}
+    out: list[str] = []
+    for raw in (text or "").splitlines():
+        line = _RESTATED_LINE_PREFIX_RE.sub("", raw.strip()).strip(" \t\"'")
+        if not line or len(line) > _RESTATED_QUERY_MAX_CHARS:
+            continue
+        key = line.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(line)
+        if len(out) >= _MAX_RESTATED_QUERIES:
+            break
+    return out
+
+
+async def restate_query(query: str, existing: list[str]) -> list[str]:
+    """Ask the model to restate a question in agreement language for retrieval (#972).
+
+    Wording sensitivity is the failure this targets: members ask in their own words
+    and the governing clause uses different ones. The restatements are used only to
+    retrieve extra excerpts; they never replace the member's own query. If the call
+    fails or exceeds _RESTATE_TIMEOUT_SECONDS, retrieval continues with the member's
+    wording and the failure is logged.
+    """
+    if not (query or "").strip():
+        return []
+    try:
+        text = await asyncio.wait_for(
+            unified_chat_create(
+                model=CONDENSE_MODEL,
+                max_tokens=220,
+                temperature=0,
+                messages=[{"role": "user", "content": _RESTATE_PROMPT.format(question=query)}],
+            ),
+            timeout=_RESTATE_TIMEOUT_SECONDS,
+        )
+    except TimeoutError:
+        logger.warning(
+            f"[query-restatement] timed out after {_RESTATE_TIMEOUT_SECONDS:.0f}s; "
+            "retrieving with the original wording only"
+        )
+        return []
+    except Exception as exc:
+        logger.warning(f"[query-restatement] failed; retrieving with the original wording only: {exc}")
+        return []
+    restated = parse_restated_queries(text, existing)
+    logger.info(f"[query-restatement] {len(restated)} restated quer{'y' if len(restated) == 1 else 'ies'}")
+    return restated
+
+
+def select_restated_snippets(
+    restated_results: list[list[dict]],
+    seen_texts: set[str],
+    limit: int = _MAX_RESTATED_SNIPPETS,
+) -> list[dict]:
+    """Round-robin the restated queries' results, skipping excerpts already in context."""
+    picked: list[dict] = []
+    max_len = max((len(res) for res in restated_results), default=0)
+    for rank in range(max_len):
+        for res in restated_results:
+            if rank >= len(res) or len(picked) >= limit:
+                continue
+            chunk = res[rank]
+            if chunk["text"] in seen_texts:
+                continue
+            seen_texts.add(chunk["text"])
+            picked.append(chunk)
+    return picked
+
+
 async def get_rag_context(message: str, history: list[dict]) -> tuple[list[str], str, list[dict]]:
     if history and (not IS_DEV or os.getenv("AGNAV_FORCE_CONDENSE") == "true"):
         async with status_step("context synthesis...") as step:
@@ -2846,6 +2937,10 @@ async def get_rag_context(message: str, history: list[dict]) -> tuple[list[str],
         condensed = message
 
     queries = split_retrieval_queries(condensed) or [condensed]
+
+    async with status_step("query restatement...") as step:
+        restated = await restate_query(condensed, queries)
+        step.output = "; ".join(restated) if restated else "No restatement; using the original wording."
 
     async with status_step("retrieval...") as step:
         top_k_count = 3 if IS_DEV else 5
@@ -2883,6 +2978,21 @@ async def get_rag_context(message: str, history: list[dict]) -> tuple[list[str],
                     break
             if len(unique_snippets) >= max_snippets:
                 break
+
+        # Restated queries only add excerpts after the member's own retrieval, so
+        # nothing the original wording found is ever displaced.
+        if restated:
+            restated_res = await asyncio.to_thread(
+                search_fn, curr_index, curr_chunks, restated, [top_k_count] * len(restated)
+            )
+            for c in select_restated_snippets(restated_res, seen):
+                unique_snippets.append(c)
+                source = c.get("source", "Unknown")
+                page = c.get("page")
+                if page is not None:
+                    context_parts.append(f"<<< SOURCE: {source} | Page: {page} >>>\n{c['text']}")
+                else:
+                    context_parts.append(f"<<< SOURCE: {source} >>>\n{c['text']}")
 
         sources_found = set(c.get("source", "Unknown") for c in unique_snippets)
         step.output = f"Retrieved {len(unique_snippets)} matching excerpts from {len(sources_found)} reference documents."

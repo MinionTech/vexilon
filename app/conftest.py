@@ -80,3 +80,19 @@ def mock_llm_client():
     mock_client.chat = mock_chat
     
     return mock_client
+
+
+@pytest.fixture(autouse=True)
+def no_query_restatement(request, monkeypatch):
+    """Unit tests retrieve with the member's wording only unless they opt in (#972).
+
+    Query restatement is a live model call. Without this stub, every test that
+    reaches get_rag_context would try a real provider and fall back on failure,
+    which is slow and hides what the test exercises. Tests of restatement itself
+    use @pytest.mark.real_restatement and mock the model call directly.
+    """
+    if "integration" in str(request.path) or request.node.get_closest_marker("real_restatement"):
+        return
+    from services import llm as llm_service
+
+    monkeypatch.setattr(llm_service, "restate_query", AsyncMock(return_value=[]))
