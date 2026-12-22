@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime
+import logging
 import re
 from unittest.mock import AsyncMock
 
@@ -102,7 +103,7 @@ async def test_trigger_session_save_attaches_round_trippable_markdown_file(monke
 
 
 @pytest.mark.asyncio
-async def test_trigger_session_save_handles_serialization_error(monkeypatch):
+async def test_trigger_session_save_handles_serialization_error(monkeypatch, caplog):
     history = [{"role": "user", "content": "Hello"}]
     sent = _wire_chainlit(monkeypatch, {"history": history, "persona": "Lookup"})
 
@@ -111,10 +112,12 @@ async def test_trigger_session_save_handles_serialization_error(monkeypatch):
 
     monkeypatch.setattr(persistence, "serialize_conversation", boom)
 
-    await persistence.trigger_session_save("client-1")
+    with caplog.at_level(logging.ERROR):
+        await persistence.trigger_session_save("client-1")
 
     assert len(sent) == 1
     assert sent[0].elements == []
     assert sent[0].send.await_count == 1
     assert "download" in sent[0].content.lower()
-    assert "disk full" in sent[0].content
+    assert "disk full" not in sent[0].content
+    assert "disk full" in caplog.text
