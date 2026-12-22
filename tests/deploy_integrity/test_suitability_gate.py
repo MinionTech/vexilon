@@ -1282,6 +1282,7 @@ def test_validate_paraphrase_variants_and_oracles():
             {"query": "ok2", "required_fact_patterns": []},
             {"query": "ok3", "forbidden_patterns": "not-a-list"},
             {"query": "ok4", "required_fact_patterns": [123]},
+            {"query": "ok5", "forbidden_patterns": [""]},
         ],
     )
     errors = gate.validate_prompt_suite({"prompts": [bad]}, corpus=corpus)
@@ -1291,11 +1292,11 @@ def test_validate_paraphrase_variants_and_oracles():
     assert "repeats an earlier query" in joined
     assert "unknown oracle label(s) ['Missing']" in joined
     assert "unsupported key(s) ['tier']" in joined
-    assert "required_fact_patterns must be a non-empty list of strings" in joined
-    assert "forbidden_patterns must be a list of strings" in joined
+    assert "required_fact_patterns must be a non-empty list of non-empty strings" in joined
+    assert joined.count("forbidden_patterns must be a list of non-empty strings") == 2
     assert "without surrounding whitespace" in joined
     assert "oracle 'NonString' needs 'match_any'" in joined
-    assert joined.count("required_fact_patterns must be a non-empty list of strings") == 2
+    assert joined.count("required_fact_patterns must be a non-empty list of non-empty strings") == 2
 
     reserved = _variant_parent(id="p~v1")
     assert any("reserved for paraphrase variants" in e for e in gate.validate_prompt_suite({"prompts": [reserved]}))

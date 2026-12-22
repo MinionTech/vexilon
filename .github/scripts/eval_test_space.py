@@ -317,7 +317,7 @@ def _is_clean_str(value: Any) -> bool:
 
 
 def _is_str_list(value: Any) -> bool:
-    return isinstance(value, list) and all(isinstance(v, str) for v in value)
+    return isinstance(value, list) and all(isinstance(v, str) and v.strip() for v in value)
 
 
 def _validate_retrieval_oracles(
@@ -405,10 +405,10 @@ def _validate_paraphrase_variants(pid: str, item: dict[str, Any], oracle_labels:
                     errors.append(f"{pid}: paraphrase_variants[{v_idx}] names unknown oracle label(s) {bad}.")
         for key in ("required_section_patterns", "required_fact_patterns"):
             if key in variant and (not _is_str_list(variant[key]) or not variant[key]):
-                errors.append(f"{pid}: paraphrase_variants[{v_idx}].{key} must be a non-empty list of strings.")
+                errors.append(f"{pid}: paraphrase_variants[{v_idx}].{key} must be a non-empty list of non-empty strings.")
         for key in ("forbidden_patterns", "target_topic_patterns", "expected_scopes"):
             if key in variant and not _is_str_list(variant[key]):
-                errors.append(f"{pid}: paraphrase_variants[{v_idx}].{key} must be a list of strings.")
+                errors.append(f"{pid}: paraphrase_variants[{v_idx}].{key} must be a list of non-empty strings.")
     return errors
 
 
