@@ -261,7 +261,7 @@ def test_describe_retrieved_snippets_reports_sections_and_chunks_not_text():
 
 
 @pytest.mark.asyncio
-async def test_get_rag_context_logs_restated_queries_and_retrieval_trace(monkeypatch, caplog):
+async def test_get_rag_context_logs_restatement_count_and_retrieval_trace_without_content(monkeypatch, caplog):
     monkeypatch.setattr(app, "_index", MagicMock())
     monkeypatch.setattr(app, "_chunks", [])
     monkeypatch.setattr(llm_service, "IS_DEV", False)
@@ -275,7 +275,10 @@ async def test_get_rag_context_logs_restated_queries_and_retrieval_trace(monkeyp
     monkeypatch.setattr(app, "search_index_batch", mock_search)
     with caplog.at_level("INFO"):
         await llm_service.get_rag_context(STUCK_QUERY, [])
-    assert '[query-restatement] restated=["Transfer eligibility within two years."]' in caplog.text
+    assert "[query-restatement] 1 restated query" in caplog.text
+    # PRIVACY.md section 5: neither the question nor its restatement reaches the logs.
+    assert "Transfer eligibility within two years" not in caplog.text
+    assert STUCK_QUERY not in caplog.text
     assert '"section": "12.8 Relocations", "via": "original"' in caplog.text
     assert '"section": "12.1 Postings", "via": "restated"' in caplog.text
     assert "SECRET-EXCERPT" not in caplog.text

@@ -2909,7 +2909,9 @@ async def restate_query(query: str, existing: list[str]) -> list[str]:
         logger.warning(f"[query-restatement] failed; retrieving with the original wording only: {exc}")
         return []
     restated = parse_restated_queries(text, existing)
-    logger.info(f"[query-restatement] restated={json.dumps(restated)}")
+    # Count only: restatements rewrite the member's question, and PRIVACY.md section 5
+    # promises logs never carry the content of user queries.
+    logger.info(f"[query-restatement] {len(restated)} restated quer{'y' if len(restated) == 1 else 'ies'}")
     return restated
 
 
