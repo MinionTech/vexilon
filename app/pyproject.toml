@@ -60,6 +60,9 @@ torch = [{ index = "pytorch-cpu" }]
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
+markers = [
+    "real_restatement: run the real restate_query instead of the autouse no-restatement stub",
+]
 # Upstream deprecation warnings from FAISS/SWIG when running on Python 3.14.
 # These cannot be fixed in application code and are purely cosmetic.
 filterwarnings = [
