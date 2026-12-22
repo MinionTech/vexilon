@@ -1298,6 +1298,12 @@ def test_validate_paraphrase_variants_and_oracles():
     assert "oracle 'NonString' needs 'match_any'" in joined
     assert joined.count("required_fact_patterns must be a non-empty list of non-empty strings") == 2
 
+    non_string_parent = _variant_parent(required_fact_patterns=[123])
+    assert any(
+        "requires non-empty list of non-empty strings 'required_fact_patterns'" in e
+        for e in gate.validate_prompt_suite({"prompts": [non_string_parent]})
+    )
+
     reserved = _variant_parent(id="p~v1")
     assert any("reserved for paraphrase variants" in e for e in gate.validate_prompt_suite({"prompts": [reserved]}))
 

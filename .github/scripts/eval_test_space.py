@@ -262,8 +262,8 @@ def validate_prompt_suite(
         if expected_type == "positive":
             for req_key in ("expected_sources", "required_section_patterns", "required_fact_patterns"):
                 val = item.get(req_key)
-                if not isinstance(val, list) or not val:
-                    errors.append(f"{pid}: positive prompt requires non-empty list '{req_key}'.")
+                if not _is_str_list(val) or not val:
+                    errors.append(f"{pid}: positive prompt requires non-empty list of non-empty strings '{req_key}'.")
         elif expected_type == "abstention":
             abst = item.get("abstention_patterns")
             if not isinstance(abst, list) or not abst:
