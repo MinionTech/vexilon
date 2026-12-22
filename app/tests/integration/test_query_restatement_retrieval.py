@@ -59,14 +59,6 @@ CASES = [
 ]
 
 
-@pytest.fixture(scope="module")
-def real_corpus():
-    index, chunks = indexing.load_precomputed_index()
-    if index is None or not chunks:
-        pytest.fail("Precomputed FAISS index and chunks must be available")
-    return index, chunks
-
-
 def _has(snippets: list[dict], phrase: str) -> bool:
     needle = " ".join(phrase.split()).lower()
     return any(
@@ -75,8 +67,8 @@ def _has(snippets: list[dict], phrase: str) -> bool:
     )
 
 
-async def _context(monkeypatch, real_corpus, query: str, restated: list[str]) -> list[dict]:
-    index, chunks = real_corpus
+async def _context(monkeypatch, loaded_corpus, query: str, restated: list[str]) -> list[dict]:
+    index, chunks = loaded_corpus
     monkeypatch.setattr(app, "_index", index)
     monkeypatch.setattr(app, "_chunks", chunks)
     monkeypatch.setattr(app, "search_index_batch", indexing.search_index_batch)
@@ -88,9 +80,9 @@ async def _context(monkeypatch, real_corpus, query: str, restated: list[str]) ->
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(("query", "restated", "phrase"), CASES)
-async def test_restatement_surfaces_provision_natural_wording_missed(monkeypatch, real_corpus, query, restated, phrase):
-    without = await _context(monkeypatch, real_corpus, query, [])
-    with_restatement = await _context(monkeypatch, real_corpus, query, restated)
+async def test_restatement_surfaces_provision_natural_wording_missed(monkeypatch, loaded_corpus, query, restated, phrase):
+    without = await _context(monkeypatch, loaded_corpus, query, [])
+    with_restatement = await _context(monkeypatch, loaded_corpus, query, restated)
 
     assert not _has(without, phrase), "fixture no longer reproduces the original miss; pick a harder case"
     assert _has(with_restatement, phrase)

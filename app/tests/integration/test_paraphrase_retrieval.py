@@ -1,0 +1,89 @@
+"""Integration: provision recall across paraphrased queries over the real FAISS index (#972).
+
+Each suitability prompt with ``retrieval_oracles`` names the provisions its answer
+needs. This test runs the original query and every ``paraphrase_variants`` query
+through the same split + search + round-robin assembly the live app uses, and
+checks whether each provision reaches the model's context. Recall is measured
+separately for original and paraphrased wording so wording sensitivity is visible.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import indexing
+from retrieval_eval import evaluate_variant_retrieval, expand_retrieval_cases, oracle_matches_chunk
+from services import llm
+
+INTEGRATION_DIR = Path(__file__).resolve().parent
+SUITE_PATH = INTEGRATION_DIR / "suitability_prompts.json"
+BASELINE_PATH = INTEGRATION_DIR / "paraphrase_retrieval_baseline.json"
+
+
+def _prompts() -> list[dict]:
+    return json.loads(SUITE_PATH.read_text(encoding="utf-8"))["prompts"]
+
+
+def _retrieve(index, chunks):
+    def retrieve(query: str) -> list[dict]:
+        queries = llm.split_retrieval_queries(query) or [query]
+        return llm.assemble_rag_snippets(
+            queries, index, chunks, indexing.search_index_batch, llm.PROD_TOP_K
+        )
+
+    return retrieve
+
+
+def test_every_retrieval_oracle_matches_a_corpus_chunk(loaded_corpus):
+    """An oracle no chunk can satisfy would count as a permanent miss, so reject it up front."""
+    _, chunks = loaded_corpus
+    unmatched = sorted(
+        {
+            f"{case['prompt_id']}::{oracle['label']}"
+            for case in expand_retrieval_cases(_prompts())
+            for oracle in case["oracles"]
+            if not any(oracle_matches_chunk(chunk, oracle) for chunk in chunks)
+        }
+    )
+    assert not unmatched, f"Retrieval oracles with 0 matching chunks in corpus: {unmatched}"
+
+
+def test_paraphrase_provision_recall_meets_committed_baseline(loaded_corpus, capsys):
+    index, chunks = loaded_corpus
+    baseline = json.loads(BASELINE_PATH.read_text(encoding="utf-8"))
+    assert llm.PROD_TOP_K == baseline["top_k"], (
+        f"PROD_TOP_K is {llm.PROD_TOP_K} but the baseline was measured at top_k={baseline['top_k']}: "
+        "re-measure and update paraphrase_retrieval_baseline.json in the same PR"
+    )
+    report = evaluate_variant_retrieval(_prompts(), _retrieve(index, chunks))
+
+    with capsys.disabled():
+        print(
+            f"\n[paraphrase-retrieval] cases={report['cases']} checks={report['checks']} "
+            f"recall={report['hits']}/{report['checks']} ({report['recall']:.1%}) "
+            f"[baseline={baseline['recall']:.1%}] | "
+            f"original={report['original_recall']:.1%} [baseline={baseline['original_recall']:.1%}] | "
+            f"paraphrase={report['variant_recall']:.1%} [baseline={baseline['variant_recall']:.1%}]"
+        )
+        for key, stats in sorted(report["by_provision"].items()):
+            print(f"  - {key}: {stats['hits']}/{stats['total']}")
+        for miss in report["misses"]:
+            print(
+                f"    * MISS {miss['prompt_id']} v{miss['variant']} {miss['missing']}: {miss['query']}"
+            )
+
+    assert report["checks"] == baseline["checks"], (
+        f"Variant set changed ({report['checks']} checks vs baseline {baseline['checks']}): "
+        "re-measure and update paraphrase_retrieval_baseline.json in the same PR"
+    )
+    # A floor, like the golden-question test: unrelated changes (knowledge-base
+    # updates, embedding bumps from Renovate) may raise recall without editing
+    # this file. A PR that improves retrieval should raise the baseline itself.
+    for metric in ("recall", "original_recall", "variant_recall"):
+        assert report[metric] >= baseline[metric] - 1e-9, (
+            f"{metric} regressed: {report[metric]:.4f} < baseline {baseline[metric]:.4f}"
+        )
