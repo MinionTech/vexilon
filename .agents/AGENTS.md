@@ -40,6 +40,10 @@ To prevent accidental regression and "downgrades" that frustrate the team, the f
 - **Verification**: Any change affecting `compose.yml`, `Containerfile`, or `pyproject.toml` MUST be double-checked against these constraints.
 
 ## 8. Verification Protocol
+- **Research & Discovery Queries (Use TEST):**
+  - Run exploratory, research, and answer/retrieval discovery queries against the TEST deployment (`https://bcgeu-navigator-test.hf.space`).
+  - Do **not** run discovery queries against PROD, as that pollutes analytics.
+  - Local dev builds run a lightweight model (e.g., `tinyllama`) and are intended primarily for UI and smoke checks, not answer-quality or model-behavior findings.
 - **Incremental Verification (The "Dev" Check)**: 
   - For iterative work, use container dev verification (e.g. `podman compose up --build dev`) to verify logs and manual output.
   - **The Log Receipt**: If you claim a feature is running, you must show the relevant log lines from the container output.

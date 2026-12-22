@@ -77,7 +77,7 @@ EMBED_DIM = int(os.getenv("EMBED_DIM", "384"))
 # Bump when chunking, citation prefixes, or vector normalization change.
 # Document-cache identity includes this value. A chunking change that does not
 # bump it keeps serving stale chunks.
-CACHE_PIPELINE_VERSION = "v3"
+CACHE_PIPELINE_VERSION = "v4"
 SIMILARITY_TOP_K = int(os.getenv("SIMILARITY_TOP_K", 40))
 # Document score boosting weights
 TIER1_BOOST = float(os.getenv("AGNAV_TIER1_BOOST", "1.2"))
@@ -90,6 +90,57 @@ _BM25_B = 0.75
 # only breaks close ties (ranks 1-2) instead of letting distant Tier 1 chunks
 # override a rank-1 statutory/benefits chunk.
 _RRF_K = 3
+# Boost chunks whose defining section breadcrumb segment starts with an explicit
+# Article/clause/MOU named in the query so passing body-text or mid-title mentions
+# (e.g. "APPENDIX 7 ... pursuant to Clause 3.17") do not outrank the defining section.
+_HEADING_REF_BOOST = float(os.getenv("AGNAV_HEADING_REF_BOOST", "2.0"))
+_EXPLICIT_HEADER_REF_RE = re.compile(
+    r"(?:\b(?:(article|art\.?)\s+(\d+(?:\.\d+)?)"
+    r"|(clause|section|sec\.?)\s+(\d+(?:\.\d+)?)"
+    r"|(mou|memorandum\s+of\s+understanding)\s+(\d+))"
+    r"|(?<![\d.,$])(\d+\.\d+))(?![\d%]|\.\d)",
+    re.IGNORECASE,
+)
+
+
+def _extract_explicit_header_ref_patterns(query: str) -> list[re.Pattern[str]]:
+    """Return compiled segment-start patterns matching defining section headings."""
+    patterns: list[re.Pattern[str]] = []
+    seen: set[str] = set()
+    for match in _EXPLICIT_HEADER_REF_RE.finditer(query or ""):
+        art_kw, art_num, sec_kw, sec_num, mou_kw, mou_num, bare_num = match.groups()
+        if art_kw and art_num:
+            key = f"article:{art_num}"
+            if "." in art_num:
+                pat = rf"^(?:article|art\.?|clause|section|sec\.?)?\s*{re.escape(art_num)}(?![\d%]|\.\d)"
+            else:
+                pat = rf"^(?:article|art\.?)\s+{re.escape(art_num)}(?![\d%]|\.\d)"
+        elif sec_kw and sec_num:
+            key = f"section:{sec_num}"
+            if "." in sec_num:
+                pat = rf"^(?:clause|section|sec\.?|article|art\.?)?\s*{re.escape(sec_num)}(?![\d%]|\.\d)"
+            else:
+                pat = rf"^(?:clause|section|sec\.?)\s+{re.escape(sec_num)}(?![\d%]|\.\d)"
+        elif mou_kw and mou_num:
+            key = f"mou:{mou_num}"
+            pat = rf"^(?:mou|memorandum\s+of\s+understanding)\s+{re.escape(mou_num)}(?![\d%]|\.\d)"
+        elif bare_num:
+            key = f"section:{bare_num}"
+            pat = rf"^(?:clause|section|sec\.?|article|art\.?)?\s*{re.escape(bare_num)}(?![\d%]|\.\d)"
+        else:
+            continue
+        if key not in seen:
+            seen.add(key)
+            patterns.append(re.compile(pat, re.IGNORECASE))
+    return patterns
+
+
+def _header_matches_ref_patterns(header_text: str, patterns: list[re.Pattern[str]]) -> bool:
+    """Return True when any breadcrumb segment begins with one of the ref patterns."""
+    if not header_text or not patterns:
+        return False
+    segments = [seg.strip() for seg in header_text.split(">") if seg.strip()]
+    return any(pat.search(seg) for seg in segments for pat in patterns)
 _BM25_STOPWORDS = frozenset({
     "a", "an", "and", "are", "as", "at", "be", "been", "being", "but", "by",
     "can", "could", "did", "do", "does", "doing", "for", "from", "get", "gets",
@@ -305,6 +356,32 @@ def _page_map_needle(
     return " ".join(" ".join(cells).split()), collapsed_pdf_pages, True
 
 
+_ATX_HEADING_RE = re.compile(r"^(#{1,6})(?:\s+(.*?)\s*)?$")
+
+
+def _parse_atx_heading(stripped_line: str) -> tuple[int, str] | None:
+    """Parse an ATX Markdown heading line, ignoring non-heading lines like '#tag'."""
+    match = _ATX_HEADING_RE.match(stripped_line)
+    if not match:
+        return None
+    level = len(match.group(1))
+    title = re.sub(r"\s+#+$", "", match.group(2) or "").strip().upper()
+    return level, title
+
+
+def _update_header_stack(stack: list[tuple[int, str]], stripped_line: str) -> str:
+    """Update a Markdown heading hierarchy stack and return the joined breadcrumb."""
+    parsed = _parse_atx_heading(stripped_line)
+    if parsed is None:
+        return " > ".join(title for _, title in stack)
+    level, title = parsed
+    while stack and stack[-1][0] >= level:
+        stack.pop()
+    if title:
+        stack.append((level, title))
+    return " > ".join(t for _, t in stack)
+
+
 def load_md_chunks(md_path: Path) -> list[dict]:
     content = md_path.read_text(encoding="utf-8").strip()
     if not content:
@@ -329,39 +406,40 @@ def load_md_chunks(md_path: Path) -> list[dict]:
     collapsed_pdf_pages = [" ".join(page.split()) for page in pdf_pages]
             
     
-    sections = []
-    current_lines = []
+    sections: list[tuple[str, list[str]]] = []
+    current_lines: list[str] = []
+    header_stack: list[tuple[int, str]] = []
     for line in lines:
         stripped = line.strip()
-        if stripped.startswith("#"):
+        if _parse_atx_heading(stripped) is not None:
             if current_lines:
                 sections.append((current_header, current_lines))
-            current_header = stripped.lstrip("#").strip().upper()
+            current_header = _update_header_stack(header_stack, stripped)
             current_lines = [line]
         else:
             current_lines.append(line)
     if current_lines:
         sections.append((current_header, current_lines))
     
-    filtered_lines = []
+    # Preserve each surviving section's first-pass breadcrumb so filtering a TOC
+    # parent heading does not make surviving children inherit the preceding article.
+    filtered_entries: list[tuple[str, str]] = []
     for header, section_lines in sections:
         section_text = "\n".join(section_lines)
         if _is_toc_or_index_page(section_text):
             continue
-        filtered_lines.extend(section_lines)
+        for section_line in section_lines:
+            filtered_entries.append((header, section_line))
     
-    filtered_content = "\n".join(filtered_lines)
+    filtered_content = "\n".join(line for _, line in filtered_entries)
     if not filtered_content.strip():
         return []
     
-    current_header = ""
     char_offset = 0
     current_pdf_page = 0
     
-    for line in filtered_lines:
+    for current_header, line in filtered_entries:
         stripped = line.strip()
-        if stripped.startswith("#"):
-            current_header = stripped.lstrip("#").strip().upper()
         
         page_num: int | None = None
         if pdf_pages and stripped:
@@ -761,7 +839,10 @@ def search_index_batch(index: "faiss.IndexFlatIP", chunks: list[dict], queries: 
         for chunk_idx, r in bm25_ranks.items():
             rrf_scores[chunk_idx] = rrf_scores.get(chunk_idx, 0.0) + 1.0 / (_RRF_K + r)
 
-        # Apply existing document-tier score boosting to fused RRF scores
+        header_ref_patterns = _extract_explicit_header_ref_patterns(normalized_queries[i])
+
+        # Apply existing document-tier score boosting (plus defining-heading boost
+        # when the query names an explicit Article/clause/MOU) to fused RRF scores
         candidates = []
         for chunk_idx, fused_score in rrf_scores.items():
             chunk = chunks[chunk_idx]
@@ -769,6 +850,10 @@ def search_index_batch(index: "faiss.IndexFlatIP", chunks: list[dict], queries: 
                 chunk.get("source", ""),
                 chunk.get("path", "")
             )
+            if header_ref_patterns and _header_matches_ref_patterns(
+                chunk.get("header") or "", header_ref_patterns
+            ):
+                weight *= _HEADING_REF_BOOST
             candidates.append((chunk, fused_score * weight, chunk_idx))
         
         # Sort candidates by weighted score in descending order (tie-break by chunk index)
