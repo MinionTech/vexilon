@@ -478,6 +478,17 @@
       "response": "The provided text does not state that Clause 12.8 limits relocation to extremely remote locations. Members are not required to remain at the location where they were hired for two years. Clause 12.1(e) governs posted competitions for transfer or demotion [BCGEU 20th Main Agreement, 12.1(e)]. It is incorrect that Article 29 is a workload appendix; Article 29 establishes the Ministry Joint Committee [BCGEU 20th Main Agreement, Article 29].",
       "scope_marker": "partial",
       "expected_passed": true
+    },
+    {
+      "id": "reg_972_silence_reported_as_no_provision_fails",
+      "issue": "#972",
+      "run_id": null,
+      "description": "Production-model answer (offline reproduction of the TEST report) to a natural paraphrase of s52: retrieval missed Clause 12.1(e) and the answer stated there is no two-year provision. Silence in the excerpts must never pass as an answer to the relocation question.",
+      "prompt_id": "s52_relocation_remote_location_article_29",
+      "response": "Based on the provided excerpts from the BCGEU 20th Main Agreement, there is no provision that mandates an employee must stay in the town where they were hired for two years.\n\nHowever, the agreement does address relocations and the consequences of resigning after receiving relocation expenses:\n\n*   **Relocation Expenses and Reimbursement:** If an employee receives relocation expenses because they won a competition and then resigns within two years of that relocation, they are required to \"reimburse the Employer expenses paid on a pro rata basis\" [BCGEU 20th Main Agreement, Article 27.16(b)].\n*   **General Relocation Policy:** The agreement states that \"as a general policy, employees shall not be required to relocate from one geographic location to another against their will\" [BCGEU 20th Main Agreement, Clause 12.8(a)].\n*   **Employee-Requested Relocation:** If an employee requests to relocate from one headquarters or geographic location to another, \"all travelling and living expenses incurred in such a move are the responsibility of the employee\" [BCGEU 20th Main Agreement, Clause 2.9].\n\nThe provided text does not contain any rule prohibiting an employee from moving to a different city (such as Victoria) or requiring a minimum residency period in a hiring town, other than the specific financial reimbursement rule for those who received relocation funds via a competition.",
+      "scope_marker": "answered",
+      "expected_passed": false,
+      "expected_failure_prefix": "missing_section_citation"
     }
   ]
 }
