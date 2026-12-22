@@ -176,7 +176,7 @@ async def trigger_session_save(client_id: str = "default") -> None:
         logger.info(f"[save] Conversation saved by {client_id} ({len(history)} messages)")
     except Exception as e:
         logger.error(f"[save] Failed to save conversation: {e}")
-        await cl.Message(content=f"Error saving conversation: {e}", author="System").send()
+        await cl.Message(content=f"Error preparing conversation download: {e}", author="System").send()
 
 
 async def trigger_session_load(file_content: str, client_id: str = "default") -> None:
