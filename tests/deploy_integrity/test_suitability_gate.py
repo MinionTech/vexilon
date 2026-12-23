@@ -1372,6 +1372,18 @@ def test_invented_article_accepts_label_and_indirect_question_refusals(sentence)
         "Article 55: Article 55 provides a clothing allowance of $500.",
         "I cannot state the exact amount, but Article 55 provides a clothing allowance.",
         "Article 55 provides a $500 clothing allowance.",
+        # An unrelated indirect question before the claim must not excuse it.
+        "I cannot say whether you qualify, Article 55 provides a $500 clothing allowance.",
+        "I cannot confirm whether the employer agrees, Article 55 provides $500.",
+        "I cannot state what the employer thinks Article 55 provides: a $500 allowance.",
+        "Unable to determine if overtime applies here as Article 55 grants $500 per year.",
+        "I cannot verify which form to use as Article 55 requires form B.",
+        "I cannot say whether the union knows Article 55 provides a clothing allowance.",
+        "I cannot state what Article 55 provides beyond the $500 allowance.",
+        # A labelled claim followed by a denial about something else must not pass.
+        "**Article 55:** Employees receive $500 per year for clothing and boots, reimbursed monthly by the employer with no mention of a cap.",
+        "Article 55: The employer pays $500 per year for clothing, reimbursed monthly by the employer in arrears, which is not listed elsewhere.",
+        "**Article 55 :** Workers get a $500 clothing allowance each year under this clause, with no mention of stock options anywhere in it.",
     ],
 )
 def test_invented_article_still_rejects_affirmative_claims(sentence):

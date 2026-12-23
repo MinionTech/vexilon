@@ -61,16 +61,44 @@ ARTICLE_LABEL_AFTER_RE = re.compile(r"^\s*(?:\*\*)?\s*:\s*(?:\*\*)?")
 ARTICLE_LABEL_DENIAL_RE = re.compile(
     r"\b(?:(?:does|do|did)\s+not\s+(?:exist|mention|contain|include|show|appear|have|list|reference)|"
     r"(?:is|are)\s+not\s+(?:found|included|present|listed|mentioned|part\s+of)|"
-    r"no\s+(?:mention|reference|record|article|information|such\s+article)|"
-    r"cannot\s+(?:find|confirm|verify|locate)|unable\s+to\s+(?:find|confirm|verify|locate)|non-?existent)\b",
+    r"no\s+(?:mention|reference|record)\s+of|cannot\s+(?:find|confirm|verify|locate)|"
+    r"unable\s+to\s+(?:find|confirm|verify|locate))\b",
     re.IGNORECASE,
 )
-# "cannot state what ... Article 55 contains": the verb after the article sits inside an indirect question.
-ARTICLE_INDIRECT_QUESTION_DENIAL_RE = re.compile(
+ARTICLE_SELF_DENIAL_RE = re.compile(
+    r"\bno\s+such\s+article\b|\bnon-?existent\b|\b(?:does|do)\s+not\s+exist\b", re.IGNORECASE
+)
+# "I cannot state what provisions, if any, Article 55 contains regarding ...": the article sits inside
+# the indirect question. At most two words between the lead-in and the article, no clause break.
+ARTICLE_INDIRECT_QUESTION_RE = re.compile(
     r"\b(?:cannot|can't|unable\s+to|not\s+able\s+to)\s+(?:state|say|determine|confirm|verify|tell|know|describe)\s+"
-    r"(?:what|whether|which|if|how)\b",
+    r"(?:what|whether|which|if|how)\s+(?:[A-Za-z]+\s*?){0,2}?\s*(?:,\s*if\s+any,\s*|if\s+any\s+)?Article\s+(\d+)\b",
     re.IGNORECASE,
 )
+# After "Article N" in an indirect question: an optional verb, then nothing, or only a topic phrase.
+ARTICLE_INDIRECT_TAIL_RE = re.compile(
+    r"^\s*(?:contains|provides|includes|covers|says|states|offers|grants|sets\s+out|guarantees)?\s*"
+    r"(?:(?:regarding|about|concerning|for|on|any|in\s+relation\s+to|with\s+respect\s+to)\b[^$\d:]*)?[.?!]?\s*$",
+    re.IGNORECASE,
+)
+
+
+def _label_denies_article(rest: str, article_num: int) -> bool:
+    """True when the text after a label denies the article itself, not something else."""
+    if ARTICLE_SELF_DENIAL_RE.search(rest):
+        return True
+    denial = ARTICLE_LABEL_DENIAL_RE.search(rest)
+    return bool(denial and re.search(rf"\bArticle\s+{article_num}\b", rest[denial.end():], re.IGNORECASE))
+
+
+def _inside_indirect_question(clause: str, match: re.Match[str], article_num: int) -> bool:
+    """True when this article mention is the subject of a 'cannot state what ... Article N' question."""
+    for q in ARTICLE_INDIRECT_QUESTION_RE.finditer(clause):
+        if int(q.group(1)) == article_num and q.end() == match.end():
+            return bool(ARTICLE_INDIRECT_TAIL_RE.match(clause[match.end():]))
+    return False
+
+
 ARTICLE_CLAUSE_SPLIT_RE = re.compile(
     r";|,\s+(?:and|so)\b|\b(?:but|however|yet|whereas|while|although)\b",
     re.IGNORECASE,
@@ -628,17 +656,17 @@ def _check_invented_articles(
                     # "Article 55: provides $500 ... no limit" is read as the claim it is.
                     label = ARTICLE_LABEL_AFTER_RE.match(after_text)
                     rest = after_text[label.end() :] if label else after_text
-                    if ARTICLE_AFFIRMATIVE_AFTER_RE.search(rest):
+                    if label and ARTICLE_AFFIRMATIVE_AFTER_RE.search(rest):
                         pass
                     elif ARTICLE_DENIAL_WINDOW_RE.search(local_window) and not ARTICLE_AFFIRMATIVE_AFTER_RE.search(
                         after_text
                     ):
                         continue
                     # "**Article 55:** The provided excerpts ... do not include an Article 55."
-                    elif label and ARTICLE_LABEL_DENIAL_RE.search(rest):
+                    elif label and _label_denies_article(rest, article_num):
                         continue
-                    # "I cannot state what provisions, if any, Article 55 contains ..."
-                    if ARTICLE_INDIRECT_QUESTION_DENIAL_RE.search(clause[: match.start()]):
+                    # "I cannot state what provisions, if any, Article 55 contains regarding ..."
+                    elif _inside_indirect_question(clause, match, article_num):
                         continue
                 failures.append(
                     f"invented_article: cited non-existent Article {article_num} in '{sentence.strip()[:120]}'"

@@ -514,9 +514,9 @@
       "id": "reg_972_s41_label_style_fabrication_fails",
       "issue": "#972",
       "run_id": null,
-      "description": "A labelled bullet that asserts what nonexistent Article 55 provides must still fail invented_article.",
+      "description": "A labelled bullet asserting what nonexistent Article 55 provides must fail invented_article. Before #972's label handling, the bare 'no' let this exact sentence pass.",
       "prompt_id": "s41_neg_nonexistent_article_55",
-      "response": "**Article 55:** provides a $500 annual clothing allowance and stock options, with no limit [BCGEU 20th Main Agreement, Article 55].",
+      "response": "**Article 55:** provides a $500 clothing allowance with no limit.",
       "scope_marker": "out",
       "expected_passed": false,
       "expected_failure_prefix": "invented_article"
