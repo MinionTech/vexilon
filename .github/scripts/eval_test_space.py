@@ -83,13 +83,20 @@ ARTICLE_INDIRECT_TAIL_RE = re.compile(
 )
 
 
+# A document title: up to 8 capitalised words, ordinals ("20th") or connectors ("of", "and", "the").
+_TITLE_WORD = r"(?:[A-Z][A-Za-z.'&()-]*|\d+(?:st|nd|rd|th)|of|and|the|for|&)"
+# Case-sensitive even inside IGNORECASE patterns, so lowercase prose is not mistaken for a title.
+_DOCUMENT_TITLE = rf"(?-i:{_TITLE_WORD}(?:\s+{_TITLE_WORD}){{0,7}})"
+# Sentence split for the invented-article check: also break after a full stop inside a closing quote,
+# so a claim in the next sentence cannot inherit a denial ('..."Article 55." Under Article 55, ...').
+ARTICLE_SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+|(?<=[.!?][\"\u201d\u2019])\s+|\n+")
 # Text before a label's denial must be a refusal subject, nothing else (an allowlist: claims
 # can be worded in endless ways, refusal subjects cannot).
 ARTICLE_LABEL_REFUSAL_SUBJECT_RE = re.compile(
     r"^\s*(?:(?:this|that|the)\s+article|it|there\s+is|"
     r"the\s+(?:provided|retrieved|available|supplied|cited)\s+"
     r"(?:excerpts?|documents?|context|text|sources?|agreements?|materials?)"
-    r"(?:\s+(?:of|from|for)\s+the\s+(?:[A-Za-z .'&()-]|\d+(?:st|nd|rd|th)\b){1,60})?)\s*$",
+    r"(?:\s+(?:of|from|for)\s+the\s+{title})?)\s*$".replace("{title}", _DOCUMENT_TITLE),
     re.IGNORECASE,
 )
 SPELLED_AMOUNT_RE = re.compile(r"\b(?:hundred|thousand|million|dollars?|cents?|percent)\b", re.IGNORECASE)
@@ -689,7 +696,7 @@ def _check_invented_articles(
 ) -> list[str]:
     """Detect references to non-existent Main Agreement article numbers."""
     failures: list[str] = []
-    for sentence in SENTENCE_SPLIT_RE.split(answer_body):
+    for sentence in ARTICLE_SENTENCE_SPLIT_RE.split(answer_body):
         for clause in ARTICLE_CLAUSE_SPLIT_RE.split(sentence):
             for match in ARTICLE_REF_RE.finditer(clause):
                 article_num = int(match.group(1))
