@@ -36,7 +36,7 @@ To prevent accidental regression and "downgrades" that frustrate the team, the f
 - **Python**: MUST be **3.14** or newer (targeting **3.15**). Any version below 3.14 (including 3.12, 3.13, or lower) is FORBIDDEN.
 - **`onnxruntime` Excluded (`app/pyproject.toml`)**: `[tool.uv] exclude-dependencies = ["onnxruntime"]` intentionally drops `onnxruntime` (pulled in by `pymupdf>=2.0` for `pymupdf.layout` and `pymupdf4llm`) because `onnxruntime` lacks Python 3.15 wheels and `vexilon` only uses core `pymupdf`/`fitz`. **Do NOT** call `pymupdf.layout`, `page.get_layout()`, or `pymupdf4llm` (they will no-op or fail with `ModuleNotFoundError`/`NotImplementedError`), and **do NOT** remove this exclusion unless `onnxruntime` ships wheels for every target Python version.
 - **LLM Models**: **Gemma 4** (`google/gemma-4-31B-it`, `DEFAULT_HF_MODEL_ID` in `app/core/config.py`) is the production target for TEST and PROD. Do not switch production configurations to another model family or an older model without discussion.
-- **Exemptions**: Lightweight models for CI/testing (e.g., `tinyllama` in `compose.yml`) are EXEMPT from the model regression rule, but the core application logic must target Gemma 4.
+- **Exemptions**: Lightweight models for CI/testing (e.g., `tinyllama` in `compose.yml`) are EXEMPT from the model regression rule, but the runtime models (answer, restatement, condense, verification) must target Gemma 4. The offline PDF conversion tool (`CONVERT_MODEL`/`CONSENSUS_MODEL` in `app/scripts/pdf_to_md.py`) has its own defaults and is outside this rule.
 - **Verification**: Any change affecting `compose.yml`, `Containerfile`, or `pyproject.toml` MUST be double-checked against these constraints.
 
 ## 8. Verification Protocol
