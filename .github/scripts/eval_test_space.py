@@ -83,13 +83,15 @@ ARTICLE_INDIRECT_TAIL_RE = re.compile(
 )
 
 
-# A document title: up to 8 capitalised words, ordinals ("20th") or connectors ("of", "and", "the").
+# A document title: up to 6 capitalised words, ordinals ("20th") or connectors ("of", "and", "the"),
+# ending in a document noun ("Agreement", "Act", "Regulation", ...).
 _TITLE_WORD = r"(?:[A-Z][A-Za-z.'&()-]*|\d+(?:st|nd|rd|th)|of|and|the|for|&)"
 # Case-sensitive even inside IGNORECASE patterns, so lowercase prose is not mistaken for a title.
-_DOCUMENT_TITLE = rf"(?-i:{_TITLE_WORD}(?:\s+{_TITLE_WORD}){{0,7}})"
+_DOCUMENT_NOUN = r"(?:Agreements?|Act|Code|Regulations?|Polic(?:y|ies)|Guides?|Guidelines|Standards|Plan|Benefits|Procedures|Resources)"
+_DOCUMENT_TITLE = rf"(?-i:(?:{_TITLE_WORD}\s+){{0,6}}{_DOCUMENT_NOUN})"
 # Sentence split for the invented-article check: also break after a full stop inside a closing quote,
 # so a claim in the next sentence cannot inherit a denial ('..."Article 55." Under Article 55, ...').
-ARTICLE_SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+|(?<=[.!?][\"\u201d\u2019])\s+|\n+")
+ARTICLE_SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+|(?<=[.!?][\"'\u201d\u2019])\s+|\n+")
 # Text before a label's denial must be a refusal subject, nothing else (an allowlist: claims
 # can be worded in endless ways, refusal subjects cannot).
 ARTICLE_LABEL_REFUSAL_SUBJECT_RE = re.compile(

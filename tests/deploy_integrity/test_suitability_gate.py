@@ -1411,6 +1411,8 @@ def test_invented_article_accepts_label_and_indirect_question_refusals(sentence)
         # A claim in the next sentence after a quoted denial; a claim hidden in the "of the <...>" phrase.
         '**Article 55:** The provided excerpts of the BCGEU 20th Main Agreement do not include an "Article 55." Under Article 55, workers get $500 yearly.',
         '**Article 55:** The provided excerpts of the clothing grant it pays every worker yearly do not include "Article 55."',
+        "**Article 55:** The provided excerpts of the BCGEU 20th Main Agreement do not include an 'Article 55.' Under Article 55, workers get $500 yearly.",
+        '**Article 55:** The provided excerpts of the Clothing Grant Paying Every Worker Yearly do not include "Article 55."',
     ],
 )
 def test_invented_article_still_rejects_affirmative_claims(sentence):
