@@ -72,23 +72,41 @@ ARTICLE_SELF_DENIAL_RE = re.compile(
 # the indirect question. At most two words between the lead-in and the article, no clause break.
 ARTICLE_INDIRECT_QUESTION_RE = re.compile(
     r"\b(?:cannot|can't|unable\s+to|not\s+able\s+to)\s+(?:state|say|determine|confirm|verify|tell|know|describe)\s+"
-    r"(?:what|whether|which|if|how)\s+(?:[A-Za-z]+\s*?){0,2}?\s*(?:,\s*if\s+any,\s*|if\s+any\s+)?Article\s+(\d+)\b",
+    r"(?:what|whether|which|if)\s+(?:[A-Za-z]+\s*?){0,2}?\s*(?:,\s*if\s+any,\s*|if\s+any\s+)?Article\s+(\d+)\b",
     re.IGNORECASE,
 )
 # After "Article N" in an indirect question: an optional verb, then nothing, or only a topic phrase.
 ARTICLE_INDIRECT_TAIL_RE = re.compile(
     r"^\s*(?:contains|provides|includes|covers|says|states|offers|grants|sets\s+out|guarantees)?\s*"
-    r"(?:(?:regarding|about|concerning|for|on|any|in\s+relation\s+to|with\s+respect\s+to)\b[^$\d:]*)?[.?!]?\s*$",
+    r"(?:(?:regarding|about|concerning|on|any|in\s+relation\s+to|with\s+respect\s+to)\b[^$\d:]*)?[.?!]?\s*$",
+    re.IGNORECASE,
+)
+
+
+# Text before a label's denial must not carry a claim: no amount, clause break, linking word or claim verb.
+ARTICLE_LABEL_PREFIX_CLAIM_RE = re.compile(
+    r"[$,;:]|\b(?:which|as|under|that|but|and|because|since|while|where)\b|"
+    r"\b(?:receives?|received|pays?|paid|grants?|granted|provides|gives?|given|gets?|got|entitles?|entitled|"
+    r"covers?|covered|allows?|allowed|awards?|awarded|offers?|offered|guarantees?|guaranteed|requires?|required)\b",
     re.IGNORECASE,
 )
 
 
 def _label_denies_article(rest: str, article_num: int) -> bool:
-    """True when the text after a label denies the article itself, not something else."""
-    if ARTICLE_SELF_DENIAL_RE.search(rest):
+    """True when the text after a label opens with a denial of the article itself.
+
+    The denial must start the label's predicate: nothing before it may make a claim,
+    so "Article 55: workers receive $500 ..., which is non-existent elsewhere" fails.
+    """
+    candidates = [m for m in (ARTICLE_SELF_DENIAL_RE.search(rest), ARTICLE_LABEL_DENIAL_RE.search(rest)) if m]
+    if not candidates:
+        return False
+    denial = min(candidates, key=lambda m: m.start())
+    if ARTICLE_LABEL_PREFIX_CLAIM_RE.search(rest[: denial.start()]):
+        return False
+    if denial.re is ARTICLE_SELF_DENIAL_RE:
         return True
-    denial = ARTICLE_LABEL_DENIAL_RE.search(rest)
-    return bool(denial and re.search(rf"\bArticle\s+{article_num}\b", rest[denial.end():], re.IGNORECASE))
+    return bool(re.search(rf"\bArticle\s+{article_num}\b", rest[denial.end():], re.IGNORECASE))
 
 
 def _inside_indirect_question(clause: str, match: re.Match[str], article_num: int) -> bool:

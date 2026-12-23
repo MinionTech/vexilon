@@ -1357,6 +1357,7 @@ def test_suite_variants_stay_out_of_the_merge_gate():
     [
         '**Article 55:** The provided excerpts of the BCGEU 20th Main Agreement do not include an "Article 55."',
         "Article 55: no such article appears in the provided excerpts.",
+        "**Article 55:** This article does not exist in the BCGEU 20th Main Agreement.",
         "Consequently, I cannot state what provisions, if any, Article 55 contains regarding clothing allowances.",
         "I am unable to confirm whether Article 55 provides any clothing allowance.",
     ],
@@ -1384,6 +1385,16 @@ def test_invented_article_accepts_label_and_indirect_question_refusals(sentence)
         "**Article 55:** Employees receive $500 per year for clothing and boots, reimbursed monthly by the employer with no mention of a cap.",
         "Article 55: The employer pays $500 per year for clothing, reimbursed monthly by the employer in arrears, which is not listed elsewhere.",
         "**Article 55 :** Workers get a $500 clothing allowance each year under this clause, with no mention of stock options anywhere in it.",
+        # A trailing denial after a labelled claim must not excuse the claim.
+        "**Article 55:** Workers receive $500 per year for clothing from the employer every single year, a benefit that is non-existent in other agreements.",
+        "**Article 55:** Workers receive $500 per year for clothing from the employer every single year, under a cap that does not exist in other agreements.",
+        "**Article 55:** Workers receive a $500 clothing allowance every year from the employer, which the excerpts do not mention outside Article 55.",
+        "**Article 55:** The employer pays every worker $500 per year for clothing and boots and other agreements do not mention Article 55 at all.",
+        "**Article 55:** Each worker is paid five hundred dollars yearly for clothing by the employer as no such article exists elsewhere.",
+        # "how" questions presuppose the article; "for <claim>" tails assert content.
+        "I cannot describe how Article 55 provides for clothing allowances in such generous detail.",
+        "I cannot say how Article 55 guarantees for every employee a yearly clothing allowance.",
+        "I cannot confirm whether Article 55 provides for five hundred dollars a year.",
     ],
 )
 def test_invented_article_still_rejects_affirmative_claims(sentence):
