@@ -74,6 +74,8 @@ async def _context(monkeypatch, loaded_corpus, query: str, restated: list[str]) 
     monkeypatch.setattr(app, "search_index_batch", indexing.search_index_batch)
     monkeypatch.setattr(llm_service, "IS_DEV", False)
     monkeypatch.setattr(llm_service, "restate_query", AsyncMock(return_value=restated))
+    # This test isolates restatement; the coverage gap check has its own tests.
+    monkeypatch.setattr(llm_service, "check_context_gap", AsyncMock(return_value=None))
     _queries, _ctx, snippets = await llm_service.get_rag_context(query, [])
     return snippets
 

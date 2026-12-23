@@ -62,6 +62,7 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 markers = [
     "real_restatement: run the real restate_query instead of the autouse no-restatement stub",
+    "real_gap_check: run the real check_context_gap instead of the autouse no-gap-check stub",
 ]
 # Upstream deprecation warnings from FAISS/SWIG when running on Python 3.14.
 # These cannot be fixed in application code and are purely cosmetic.

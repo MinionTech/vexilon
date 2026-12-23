@@ -101,3 +101,17 @@ def no_query_restatement(request, monkeypatch):
     from services import llm as llm_service
 
     monkeypatch.setattr(llm_service, "restate_query", AsyncMock(return_value=[]))
+
+
+@pytest.fixture(autouse=True)
+def no_gap_check(request, monkeypatch):
+    """Unit tests skip the live coverage gap check unless marked @pytest.mark.real_gap_check (#972)."""
+    try:
+        rel_parts = Path(request.path).resolve().relative_to(Path(__file__).resolve().parent).parts
+    except ValueError:
+        rel_parts = ()
+    if "integration" in rel_parts or request.node.get_closest_marker("real_gap_check"):
+        return
+    from services import llm as llm_service
+
+    monkeypatch.setattr(llm_service, "check_context_gap", AsyncMock(return_value=None))

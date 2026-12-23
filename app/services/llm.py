@@ -1,3 +1,4 @@
+import json
 import os
 import re
 import time
@@ -2951,6 +2952,90 @@ def select_restated_snippets(
     return picked
 
 
+# ─── Coverage gap check (#972) ───────────────────────────────────────────────
+# A separate model call asks whether the retrieved excerpts state the rule the
+# question asks about. When they do not, one targeted search adds excerpts before
+# the answer is generated. The answer prompt itself is untouched.
+_MAX_GAP_SNIPPETS = 3
+_GAP_QUERY_MAX_CHARS = 300
+_GAP_CHECK_TIMEOUT_SECONDS = 10.0
+_GAP_CHECK_PROMPT = (
+    "You check whether search excerpts answer a question about collective agreement, statute, or workplace policy "
+    "provisions.\n\n"
+    "QUESTION: {question}\n\n"
+    "EXCERPTS:\n{excerpts}\n\n"
+    "Does any excerpt state the specific rule, limit, right, entitlement, or obligation the question asks about? "
+    "Answer covered true if one does, or if the question asks for general information rather than about a specific "
+    "rule. Otherwise answer covered false and give one search query for the missing provision, written in the formal "
+    "wording a collective agreement or statute would use and keeping the question's concrete details such as time "
+    "periods and places.\n"
+    'Reply with only JSON: {{"covered": true}} or {{"covered": false, "search_query": "<query>"}}'
+)
+_JSON_OBJECT_RE = re.compile(r"\{.*\}", re.DOTALL)
+
+
+def parse_gap_check_reply(text: str) -> str | None:
+    """Return the search query when the reply says the excerpts miss the rule, else None.
+
+    Anything unparseable counts as covered: the check only ever adds a search.
+    """
+    cleaned = _THINK_BLOCK_RE.sub("", text or "")
+    match = _JSON_OBJECT_RE.search(cleaned)
+    if not match:
+        return None
+    try:
+        data = json.loads(match.group(0))
+    except (ValueError, TypeError):
+        return None
+    if not isinstance(data, dict) or data.get("covered") is not False:
+        return None
+    query = data.get("search_query")
+    if not isinstance(query, str):
+        return None
+    query = " ".join(query.split())[:_GAP_QUERY_MAX_CHARS]
+    return query or None
+
+
+async def check_context_gap(question: str, context: str) -> str | None:
+    """Ask the model whether the excerpts state the rule asked about; return a search query if not."""
+    if not (question or "").strip() or not (context or "").strip():
+        return None
+    try:
+        text = await asyncio.wait_for(
+            unified_chat_create(
+                model=CONDENSE_MODEL,
+                max_tokens=160,
+                temperature=0,
+                messages=[{"role": "user", "content": _GAP_CHECK_PROMPT.format(question=question, excerpts=context)}],
+            ),
+            timeout=_GAP_CHECK_TIMEOUT_SECONDS,
+        )
+    except TimeoutError:
+        logger.warning(f"[gap-check] timed out after {_GAP_CHECK_TIMEOUT_SECONDS:.0f}s; answering from the retrieved excerpts")
+        return None
+    except Exception as exc:
+        logger.warning(f"[gap-check] failed; answering from the retrieved excerpts: {exc}")
+        return None
+    query = parse_gap_check_reply(text)
+    # PRIVACY.md section 5: log the outcome only, never the question-derived query.
+    logger.info(f"[gap-check] covered={query is None}")
+    return query
+
+
+def select_gap_snippets(results: list[dict], seen_texts: set[str], limit: int = _MAX_GAP_SNIPPETS) -> list[dict]:
+    """Gap-search excerpts not already in the context, in rank order, at most ``limit``."""
+    picked: list[dict] = []
+    for chunk in results:
+        text = chunk.get("text", "")
+        if not text or text in seen_texts:
+            continue
+        seen_texts.add(text)
+        picked.append(chunk)
+        if len(picked) >= limit:
+            break
+    return picked
+
+
 def _format_context_part(chunk: dict) -> str:
     source = chunk.get("source", "Unknown")
     page = chunk.get("page")
@@ -3045,8 +3130,26 @@ async def get_rag_context(message: str, history: list[dict]) -> tuple[list[str],
                 seen = {c["text"] for c in unique_snippets}
                 unique_snippets.extend(select_restated_snippets(restated_res, seen))
 
+        # Coverage gap check: like restatement, only in deployed environments unless forced.
+        gap_note = ""
+        if unique_snippets and (not IS_DEV or os.getenv("AGNAV_FORCE_GAP_CHECK") == "true"):
+            gap_query = await check_context_gap(condensed, format_rag_context(unique_snippets))
+            if gap_query:
+                added: list[dict] = []
+                try:
+                    gap_res = await asyncio.to_thread(search_fn, curr_index, curr_chunks, [gap_query], [top_k_count])
+                except Exception as exc:
+                    logger.warning(f"[gap-check] gap search failed; keeping the retrieved excerpts: {exc}")
+                else:
+                    added = select_gap_snippets(gap_res[0] if gap_res else [], {c["text"] for c in unique_snippets})
+                    unique_snippets.extend(added)
+                logger.info(f"[gap-check] added_excerpts={len(added)}")
+                gap_note = f" Searched again for a missing provision and added {len(added)}."
+
         sources_found = set(c.get("source", "Unknown") for c in unique_snippets)
-        step.output = f"Retrieved {len(unique_snippets)} matching excerpts from {len(sources_found)} reference documents."
+        step.output = (
+            f"Retrieved {len(unique_snippets)} matching excerpts from {len(sources_found)} reference documents.{gap_note}"
+        )
 
     return queries, format_rag_context(unique_snippets), unique_snippets
 

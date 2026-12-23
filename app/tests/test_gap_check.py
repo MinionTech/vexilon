@@ -1,0 +1,144 @@
+"""Unit tests for the coverage gap check before answering (#972)."""
+
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
+
+import main as app
+from services import llm as llm_service
+
+QUESTION = "Can my manager keep me at the location I was hired into for two years before I move cities?"
+
+
+def test_parse_gap_check_reply():
+    assert llm_service.parse_gap_check_reply('{"covered": true}') is None
+    assert llm_service.parse_gap_check_reply(
+        '```json\n{"covered": false, "search_query": "ineligible for  transfer within two years"}\n```'
+    ) == "ineligible for transfer within two years"
+    assert llm_service.parse_gap_check_reply('<think>hmm</think>{"covered": false, "search_query": "q"}') == "q"
+    # Anything unclear counts as covered, so the check can only ever add a search.
+    for reply in ("", "not json", '{"covered": "no"}', '{"covered": false}', '{"covered": false, "search_query": ""}',
+                  '{"covered": false, "search_query": 7}', "[1, 2]"):
+        assert llm_service.parse_gap_check_reply(reply) is None
+    assert len(llm_service.parse_gap_check_reply('{"covered": false, "search_query": "' + "x" * 500 + '"}')) == 300
+
+
+@pytest.mark.real_gap_check
+@pytest.mark.asyncio
+async def test_check_context_gap_sends_question_and_excerpts(monkeypatch, caplog):
+    create = AsyncMock(return_value='{"covered": false, "search_query": "transfer eligibility within two years"}')
+    monkeypatch.setattr(llm_service, "unified_chat_create", create)
+    with caplog.at_level("INFO"):
+        out = await llm_service.check_context_gap(QUESTION, "<<< SOURCE: Doc >>>\n12.8 text")
+    assert out == "transfer eligibility within two years"
+    kwargs = create.await_args.kwargs
+    assert kwargs["model"] == llm_service.CONDENSE_MODEL and kwargs["temperature"] == 0
+    content = kwargs["messages"][0]["content"]
+    assert QUESTION in content and "12.8 text" in content
+    assert "[gap-check] covered=False" in caplog.text
+    # PRIVACY.md section 5: neither the question nor the derived query is logged.
+    assert QUESTION not in caplog.text and "transfer eligibility within two years" not in caplog.text
+
+
+@pytest.mark.real_gap_check
+@pytest.mark.asyncio
+async def test_check_context_gap_failures_fall_back_to_covered(monkeypatch, caplog):
+    import asyncio
+
+    monkeypatch.setattr(llm_service, "unified_chat_create", AsyncMock(side_effect=RuntimeError("down")))
+    with caplog.at_level("WARNING"):
+        assert await llm_service.check_context_gap(QUESTION, "ctx") is None
+    assert "[gap-check] failed" in caplog.text
+
+    async def slow(**_kwargs):
+        await asyncio.sleep(5)
+
+    monkeypatch.setattr(llm_service, "unified_chat_create", slow)
+    monkeypatch.setattr(llm_service, "_GAP_CHECK_TIMEOUT_SECONDS", 0.05)
+    assert await llm_service.check_context_gap(QUESTION, "ctx") is None
+    assert "[gap-check] timed out" in caplog.text
+    assert await llm_service.check_context_gap("  ", "ctx") is None
+    assert await llm_service.check_context_gap(QUESTION, "") is None
+
+
+def test_select_gap_snippets_skips_known_and_caps():
+    seen = {"known"}
+    res = [{"text": "known"}, {"text": "a"}, {"text": "a"}, {"text": "b"}, {"text": "c"}, {"text": "d"}]
+    assert [c["text"] for c in llm_service.select_gap_snippets(res, seen, limit=3)] == ["a", "b", "c"]
+
+
+def _wire(monkeypatch, search):
+    monkeypatch.setattr(app, "_index", MagicMock())
+    monkeypatch.setattr(app, "_chunks", [])
+    monkeypatch.setattr(llm_service, "IS_DEV", False)
+    monkeypatch.setattr(app, "search_index_batch", search)
+
+
+@pytest.mark.asyncio
+async def test_get_rag_context_adds_gap_excerpts_after_retrieved_ones(monkeypatch):
+    calls: list[list[str]] = []
+
+    def search(index, chunks, queries, top_ks):
+        calls.append(list(queries))
+        if queries == [QUESTION]:
+            return [[{"text": "12.8 Relocations", "source": "BCGEU 20th Main Agreement"}]]
+        return [[
+            {"text": "12.8 Relocations", "source": "BCGEU 20th Main Agreement"},
+            {"text": "12.1(e) ineligible for transfer within two years", "source": "BCGEU 20th Main Agreement"},
+        ]]
+
+    _wire(monkeypatch, search)
+    check = AsyncMock(return_value="ineligible for transfer within two years at the previous location")
+    monkeypatch.setattr(llm_service, "check_context_gap", check)
+
+    queries, context, snippets = await llm_service.get_rag_context(QUESTION, [])
+
+    assert queries == [QUESTION]
+    assert calls == [[QUESTION], ["ineligible for transfer within two years at the previous location"]]
+    assert [s["text"] for s in snippets] == ["12.8 Relocations", "12.1(e) ineligible for transfer within two years"]
+    assert "12.1(e) ineligible" in context
+    assert check.await_args.args[0] == QUESTION
+    assert "12.8 Relocations" in check.await_args.args[1]
+
+
+@pytest.mark.asyncio
+async def test_get_rag_context_covered_runs_no_extra_search(monkeypatch):
+    calls: list[list[str]] = []
+
+    def search(index, chunks, queries, top_ks):
+        calls.append(list(queries))
+        return [[{"text": "x", "source": "Doc"}]]
+
+    _wire(monkeypatch, search)
+    monkeypatch.setattr(llm_service, "check_context_gap", AsyncMock(return_value=None))
+    await llm_service.get_rag_context(QUESTION, [])
+    assert calls == [[QUESTION]]
+
+
+@pytest.mark.asyncio
+async def test_get_rag_context_gap_search_failure_keeps_retrieved_excerpts(monkeypatch, caplog):
+    def search(index, chunks, queries, top_ks):
+        if queries == [QUESTION]:
+            return [[{"text": "x", "source": "Doc"}]]
+        raise RuntimeError("index gone")
+
+    _wire(monkeypatch, search)
+    monkeypatch.setattr(llm_service, "check_context_gap", AsyncMock(return_value="q"))
+    with caplog.at_level("WARNING"):
+        _q, _c, snippets = await llm_service.get_rag_context(QUESTION, [])
+    assert [s["text"] for s in snippets] == ["x"]
+    assert "[gap-check] gap search failed" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_get_rag_context_skips_gap_check_in_dev_unless_forced(monkeypatch):
+    _wire(monkeypatch, lambda i, c, q, k: [[{"text": "x", "source": "Doc"}] for _ in q])
+    monkeypatch.setattr(llm_service, "IS_DEV", True)
+    check = AsyncMock(return_value=None)
+    monkeypatch.setattr(llm_service, "check_context_gap", check)
+    monkeypatch.delenv("AGNAV_FORCE_GAP_CHECK", raising=False)
+    await llm_service.get_rag_context(QUESTION, [])
+    check.assert_not_awaited()
+    monkeypatch.setenv("AGNAV_FORCE_GAP_CHECK", "true")
+    await llm_service.get_rag_context(QUESTION, [])
+    check.assert_awaited_once()
