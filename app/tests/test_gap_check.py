@@ -10,6 +10,12 @@ from services import llm as llm_service
 QUESTION = "Can my manager keep me at the location I was hired into for two years before I move cities?"
 
 
+def test_gap_check_prompt_formats_with_literal_json_examples():
+    prompt = llm_service._GAP_CHECK_PROMPT.format(question="q?", excerpts="e")
+    assert "QUESTION: q?" in prompt and "EXCERPTS:\ne" in prompt
+    assert prompt.count('"covered"') == 2
+
+
 def test_parse_gap_check_reply():
     assert llm_service.parse_gap_check_reply('{"covered": true}') is None
     assert llm_service.parse_gap_check_reply(
@@ -56,16 +62,23 @@ async def test_check_context_gap_failures_fall_back_to_covered(monkeypatch, capl
 
     monkeypatch.setattr(llm_service, "unified_chat_create", slow)
     monkeypatch.setattr(llm_service, "_GAP_CHECK_TIMEOUT_SECONDS", 0.05)
-    assert await llm_service.check_context_gap(QUESTION, "ctx") is None
+    with caplog.at_level("WARNING"):
+        assert await llm_service.check_context_gap(QUESTION, "ctx") is None
     assert "[gap-check] timed out" in caplog.text
+
+    # Blank inputs never reach the model.
+    create = AsyncMock(return_value='{"covered": false, "search_query": "q"}')
+    monkeypatch.setattr(llm_service, "unified_chat_create", create)
     assert await llm_service.check_context_gap("  ", "ctx") is None
     assert await llm_service.check_context_gap(QUESTION, "") is None
+    create.assert_not_awaited()
 
 
 def test_select_gap_snippets_skips_known_and_caps():
     seen = {"known"}
     res = [{"text": "known"}, {"text": "a"}, {"text": "a"}, {"text": "b"}, {"text": "c"}, {"text": "d"}]
     assert [c["text"] for c in llm_service.select_gap_snippets(res, seen, limit=3)] == ["a", "b", "c"]
+    assert llm_service.select_gap_snippets([{"text": "z"}], set(), limit=0) == []
 
 
 def _wire(monkeypatch, search):
@@ -111,8 +124,10 @@ async def test_get_rag_context_covered_runs_no_extra_search(monkeypatch):
         return [[{"text": "x", "source": "Doc"}]]
 
     _wire(monkeypatch, search)
-    monkeypatch.setattr(llm_service, "check_context_gap", AsyncMock(return_value=None))
+    check = AsyncMock(return_value=None)
+    monkeypatch.setattr(llm_service, "check_context_gap", check)
     await llm_service.get_rag_context(QUESTION, [])
+    check.assert_awaited_once()
     assert calls == [[QUESTION]]
 
 
@@ -129,6 +144,7 @@ async def test_get_rag_context_gap_search_failure_keeps_retrieved_excerpts(monke
         _q, _c, snippets = await llm_service.get_rag_context(QUESTION, [])
     assert [s["text"] for s in snippets] == ["x"]
     assert "[gap-check] gap search failed (RuntimeError)" in caplog.text
+    assert "added_excerpts" not in caplog.text
     assert "index gone" not in caplog.text
 
 

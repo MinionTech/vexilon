@@ -3027,13 +3027,13 @@ def select_gap_snippets(results: list[dict], seen_texts: set[str], limit: int = 
     """Gap-search excerpts not already in the context, in rank order, at most ``limit``."""
     picked: list[dict] = []
     for chunk in results:
+        if len(picked) >= limit:
+            break
         text = chunk.get("text", "")
         if not text or text in seen_texts:
             continue
         seen_texts.add(text)
         picked.append(chunk)
-        if len(picked) >= limit:
-            break
     return picked
 
 
@@ -3136,16 +3136,16 @@ async def get_rag_context(message: str, history: list[dict]) -> tuple[list[str],
         if unique_snippets and (not IS_DEV or os.getenv("AGNAV_FORCE_GAP_CHECK") == "true"):
             gap_query = await check_context_gap(condensed, format_rag_context(unique_snippets))
             if gap_query:
-                added: list[dict] = []
                 try:
                     gap_res = await asyncio.to_thread(search_fn, curr_index, curr_chunks, [gap_query], [top_k_count])
                 except Exception as exc:
                     logger.warning(f"[gap-check] gap search failed ({type(exc).__name__}); keeping the retrieved excerpts")
+                    gap_note = " A search for a missing provision failed."
                 else:
                     added = select_gap_snippets(gap_res[0] if gap_res else [], {c["text"] for c in unique_snippets})
                     unique_snippets.extend(added)
-                logger.info(f"[gap-check] added_excerpts={len(added)}")
-                gap_note = f" Searched again for a missing provision and added {len(added)}."
+                    logger.info(f"[gap-check] added_excerpts={len(added)}")
+                    gap_note = f" Searched again for a missing provision and added {len(added)}."
 
         sources_found = set(c.get("source", "Unknown") for c in unique_snippets)
         step.output = (
