@@ -1429,6 +1429,14 @@ def test_invented_article_accepts_label_and_indirect_question_refusals(sentence)
         "**Article 55:** There is no information provided regarding an \"Article 55\" in the retrieved excerpts, but it pays $500.",
         "**Article 55:** There is no Article 55 provided in the excerpts, it pays $500.",
         "Article 55: There is no cap; Article 55 pays $500.",
+        "**Article 55:** Missing pay is reimbursed within thirty days.",
+        "**Article 55:** Absent employees receive sick leave at full pay.",
+        "**Article 55:** Unavailable employees get standby pay weekly.",
+        "**Article 55:** Missing clothing is replaced by the employer.",
+        "Article 55: missing shifts are paid at double time.",
+        "**Article 55:** The provided excerpts of the BCGEU 20th Main Agreement do not include an \"Article 55.\" under Article 55, workers get $500 yearly.",
+        "The $500 clothing allowance is set by \"Article 55.\" The provided excerpts do not include Article 55.",
+        "Workers get a yearly clothing grant under \"Article 55.\" The excerpts do not mention Article 55.",
     ],
 )
 def test_invented_article_still_rejects_affirmative_claims(sentence):

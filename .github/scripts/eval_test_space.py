@@ -68,7 +68,8 @@ ARTICLE_LABEL_DENIAL_RE = re.compile(
 )
 ARTICLE_SELF_DENIAL_RE = re.compile(
     r"\bno\s+such\s+article\b|\bnon-?existent\b|\b(?:does|do)\s+not\s+exist\b|"
-    r"\b(?:(?:is|was)\s+)?(?:not\s+(?:found|included|present|listed|mentioned|available)|missing|absent|unavailable)\b",
+    r"\bnot\s+(?:found|included|present|listed|mentioned)\b|"
+    r"\b(?:is|was|are|were)\s+(?:not\s+available|missing|absent|unavailable)\b",
     re.IGNORECASE,
 )
 # "I cannot state what provisions, if any, Article 55 contains regarding ...": the article sits inside
@@ -94,6 +95,7 @@ _DOCUMENT_NOUN = r"(?:Agreements?|Act|Code|Regulations?|Polic(?:y|ies)|Guides?|G
 _DOCUMENT_TITLE = rf"(?-i:(?:{_TITLE_WORD}\s+){{0,6}}{_DOCUMENT_NOUN})"
 # Sentence split for the invented-article check: also break after a full stop inside a closing quote,
 # so a claim in the next sentence cannot inherit a denial ('..."Article 55." Under Article 55, ...').
+QUOTED_STOP_RE = re.compile(r"[.!?][\"'\u201d\u2019]\s")
 ARTICLE_SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+|(?<=[.!?][\"'\u201d\u2019])\s+(?=[A-Z*\[(])|\n+")
 # Text before a label's denial must be a refusal subject, nothing else (an allowlist: claims
 # can be worded in endless ways, refusal subjects cannot).
@@ -181,6 +183,15 @@ def _quoted_mention_denied_next(clause: str, match: re.Match[str], next_sentence
     """A quoted mention is a reference, not a claim, when the next sentence explicitly denies that article."""
     before = clause[: match.start()].rstrip()
     after = clause[match.end():]
+    # 'The $500 allowance is set by "Article 55."' makes a claim before the quote: no excuse.
+    before_text = re.sub(r"\bArticle\s+\d+\b", "", before, flags=re.IGNORECASE)
+    if (
+        NON_ORDINAL_DIGIT_RE.search(before_text)
+        or SPELLED_AMOUNT_RE.search(before_text)
+        or INDIRECT_TOPIC_BAD_RE.search(re.sub(r"[,;]", " ", before_text))
+        or re.search(r"\b(?:set|get|gets|is|are|was|were|under|by)\b", before_text, re.IGNORECASE)
+    ):
+        return False
     quoted = before.endswith(("\"", "'", "\u201c", "\u2018")) and re.match(r"^[.!?]?[\"'\u201d\u2019]", after)
     if not quoted or not re.match(r"^[.!?]?[\"'\u201d\u2019][.!?]?\s*$", after):
         return False
@@ -765,7 +776,11 @@ def _check_invented_articles(
                     # Check the leading clause up to +60 chars after the article so long
                     # refusal lead-ins/noun phrases pass while ARTICLE_AFFIRMATIVE_AFTER_RE and
                     # ARTICLE_CLAUSE_SPLIT_RE still reject mixed affirmative claims.
-                    local_window = clause[: min(len(clause), match.end() + 60)]
+                    # Start the window at the last quoted stop before this mention, so a denial in an
+                    # earlier sentence ('... "Article 55." under Article 55, ...') is not inherited.
+                    stops = list(QUOTED_STOP_RE.finditer(clause, 0, match.start()))
+                    window_start = stops[-1].end() if stops else 0
+                    local_window = clause[window_start : min(len(clause), match.end() + 60)]
                     after_text = clause[match.end() :]
                     # Strip a label ("**Article 55:**") before looking for an affirmative verb, so
                     # "Article 55: provides $500 ... no limit" is read as the claim it is.
