@@ -3014,7 +3014,8 @@ async def check_context_gap(question: str, context: str) -> str | None:
         logger.warning(f"[gap-check] timed out after {_GAP_CHECK_TIMEOUT_SECONDS:.0f}s; answering from the retrieved excerpts")
         return None
     except Exception as exc:
-        logger.warning(f"[gap-check] failed; answering from the retrieved excerpts: {exc}")
+        # Exception type only: provider errors can echo the request, which holds the question.
+        logger.warning(f"[gap-check] failed ({type(exc).__name__}); answering from the retrieved excerpts")
         return None
     query = parse_gap_check_reply(text)
     # PRIVACY.md section 5: log the outcome only, never the question-derived query.
@@ -3139,7 +3140,7 @@ async def get_rag_context(message: str, history: list[dict]) -> tuple[list[str],
                 try:
                     gap_res = await asyncio.to_thread(search_fn, curr_index, curr_chunks, [gap_query], [top_k_count])
                 except Exception as exc:
-                    logger.warning(f"[gap-check] gap search failed; keeping the retrieved excerpts: {exc}")
+                    logger.warning(f"[gap-check] gap search failed ({type(exc).__name__}); keeping the retrieved excerpts")
                 else:
                     added = select_gap_snippets(gap_res[0] if gap_res else [], {c["text"] for c in unique_snippets})
                     unique_snippets.extend(added)

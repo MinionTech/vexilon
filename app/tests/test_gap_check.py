@@ -46,9 +46,11 @@ async def test_check_context_gap_failures_fall_back_to_covered(monkeypatch, capl
     import asyncio
 
     monkeypatch.setattr(llm_service, "unified_chat_create", AsyncMock(side_effect=RuntimeError("down")))
+    monkeypatch.setattr(llm_service, "unified_chat_create", AsyncMock(side_effect=RuntimeError(f"echo {QUESTION}")))
     with caplog.at_level("WARNING"):
         assert await llm_service.check_context_gap(QUESTION, "ctx") is None
-    assert "[gap-check] failed" in caplog.text
+    assert "[gap-check] failed (RuntimeError)" in caplog.text
+    assert QUESTION not in caplog.text
 
     async def slow(**_kwargs):
         await asyncio.sleep(5)
@@ -127,7 +129,8 @@ async def test_get_rag_context_gap_search_failure_keeps_retrieved_excerpts(monke
     with caplog.at_level("WARNING"):
         _q, _c, snippets = await llm_service.get_rag_context(QUESTION, [])
     assert [s["text"] for s in snippets] == ["x"]
-    assert "[gap-check] gap search failed" in caplog.text
+    assert "[gap-check] gap search failed (RuntimeError)" in caplog.text
+    assert "index gone" not in caplog.text
 
 
 @pytest.mark.asyncio
@@ -142,3 +145,33 @@ async def test_get_rag_context_skips_gap_check_in_dev_unless_forced(monkeypatch)
     monkeypatch.setenv("AGNAV_FORCE_GAP_CHECK", "true")
     await llm_service.get_rag_context(QUESTION, [])
     check.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_get_rag_context_orders_original_then_restated_then_gap_excerpts(monkeypatch):
+    by_query = {
+        QUESTION: [{"text": "orig", "source": "Doc"}],
+        "restated query": [{"text": "orig", "source": "Doc"}, {"text": "restated", "source": "Doc"}],
+        "gap query": [{"text": "restated", "source": "Doc"}, {"text": "orig", "source": "Doc"}, {"text": "gap", "source": "Doc"}],
+    }
+    _wire(monkeypatch, lambda i, c, queries, k: [by_query[q] for q in queries])
+    monkeypatch.setattr(llm_service, "restate_query", AsyncMock(return_value=["restated query"]))
+    check = AsyncMock(return_value="gap query")
+    monkeypatch.setattr(llm_service, "check_context_gap", check)
+
+    _q, context, snippets = await llm_service.get_rag_context(QUESTION, [])
+
+    assert [s["text"] for s in snippets] == ["orig", "restated", "gap"]
+    # The check sees the restated excerpts too.
+    assert "restated" in check.await_args.args[1]
+    assert context.index("orig") < context.index("restated") < context.index("gap")
+
+
+@pytest.mark.asyncio
+async def test_get_rag_context_skips_gap_check_when_nothing_retrieved(monkeypatch):
+    _wire(monkeypatch, lambda i, c, q, k: [[] for _ in q])
+    check = AsyncMock(return_value="q")
+    monkeypatch.setattr(llm_service, "check_context_gap", check)
+    _q, _c, snippets = await llm_service.get_rag_context(QUESTION, [])
+    assert snippets == []
+    check.assert_not_awaited()

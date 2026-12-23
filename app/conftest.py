@@ -82,6 +82,16 @@ def mock_llm_client():
     return mock_client
 
 
+def _uses_live_model_call(request, marker: str) -> bool:
+    """True for integration tests and tests opting in with ``marker``; those skip the autouse stubs."""
+    try:
+        rel_parts = Path(request.path).resolve().relative_to(Path(__file__).resolve().parent).parts
+    except ValueError:
+        rel_parts = ()
+    # Match a path segment under app/, not any "integration" in the absolute checkout path.
+    return "integration" in rel_parts or request.node.get_closest_marker(marker) is not None
+
+
 @pytest.fixture(autouse=True)
 def no_query_restatement(request, monkeypatch):
     """Unit tests retrieve with the member's wording only unless they opt in (#972).
@@ -91,12 +101,7 @@ def no_query_restatement(request, monkeypatch):
     which is slow and hides what the test exercises. Tests of restatement itself
     use @pytest.mark.real_restatement and mock the model call directly.
     """
-    try:
-        rel_parts = Path(request.path).resolve().relative_to(Path(__file__).resolve().parent).parts
-    except ValueError:
-        rel_parts = ()
-    # Match a path segment under app/, not any "integration" in the absolute checkout path.
-    if "integration" in rel_parts or request.node.get_closest_marker("real_restatement"):
+    if _uses_live_model_call(request, "real_restatement"):
         return
     from services import llm as llm_service
 
@@ -106,11 +111,7 @@ def no_query_restatement(request, monkeypatch):
 @pytest.fixture(autouse=True)
 def no_gap_check(request, monkeypatch):
     """Unit tests skip the live coverage gap check unless marked @pytest.mark.real_gap_check (#972)."""
-    try:
-        rel_parts = Path(request.path).resolve().relative_to(Path(__file__).resolve().parent).parts
-    except ValueError:
-        rel_parts = ()
-    if "integration" in rel_parts or request.node.get_closest_marker("real_gap_check"):
+    if _uses_live_model_call(request, "real_gap_check"):
         return
     from services import llm as llm_service
 
