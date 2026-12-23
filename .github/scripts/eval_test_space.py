@@ -89,10 +89,19 @@ ARTICLE_LABEL_REFUSAL_SUBJECT_RE = re.compile(
     r"^\s*(?:(?:this|that|the)\s+article|it|there\s+is|"
     r"the\s+(?:provided|retrieved|available|supplied|cited)\s+"
     r"(?:excerpts?|documents?|context|text|sources?|agreements?|materials?)"
-    r"(?:\s+(?:of|from|for)\s+the\s+[A-Za-z0-9 .'&()-]{1,60})?)\s*$",
+    r"(?:\s+(?:of|from|for)\s+the\s+(?:[A-Za-z .'&()-]|\d+(?:st|nd|rd|th)\b){1,60})?)\s*$",
     re.IGNORECASE,
 )
 SPELLED_AMOUNT_RE = re.compile(r"\b(?:hundred|thousand|million|dollars?|cents?|percent)\b", re.IGNORECASE)
+# End of the sentence holding a denial; a full stop may sit inside a closing quote ('"Article 55."').
+DENIAL_SENTENCE_END_RE = re.compile(r"[.!?][\"\u201d\u2019']?(?=\s|$)")
+# After "Article N" in a label denial: only closing quotes, brackets or punctuation.
+ARTICLE_DENIAL_TAIL_RE = re.compile(r"^[\s\"\u201d\u2019').,;!?\]]*$")
+# After a self-denial: a short place phrase at most ("appears in the provided excerpts").
+SELF_DENIAL_TAIL_LINK_RE = re.compile(
+    r"\b(?:which|that|who|even|though|although|but|while|because|since|so|and|as|whereas|yet|however)\b", re.IGNORECASE
+)
+NON_ORDINAL_DIGIT_RE = re.compile(r"\$|\d+(?!\d*(?:st|nd|rd|th)\b)")
 
 
 def _label_denies_article(rest: str, article_num: int) -> bool:
@@ -112,9 +121,20 @@ def _label_denies_article(rest: str, article_num: int) -> bool:
         and not SPELLED_AMOUNT_RE.search(prefix)
     ):
         return False
+    after = rest[denial.end():]
+    end = DENIAL_SENTENCE_END_RE.search(after)
+    sentence_tail = after[: end.end()] if end else after
     if denial.re is ARTICLE_SELF_DENIAL_RE:
-        return True
-    return bool(re.search(rf"\bArticle\s+{article_num}\b", rest[denial.end():], re.IGNORECASE))
+        # "no such article appears in the provided excerpts" -- nothing that could carry a claim.
+        return (
+            len(sentence_tail.split()) <= 8
+            and not SELF_DENIAL_TAIL_LINK_RE.search(sentence_tail)
+            and not NON_ORDINAL_DIGIT_RE.search(sentence_tail)
+            and not SPELLED_AMOUNT_RE.search(sentence_tail)
+        )
+    # "... do not include an "Article 55."" -- the article itself must end the sentence.
+    named = re.search(rf"\bArticle\s+{article_num}\b", sentence_tail, re.IGNORECASE)
+    return bool(named and ARTICLE_DENIAL_TAIL_RE.match(sentence_tail[named.end():]))
 
 
 def _inside_indirect_question(clause: str, match: re.Match[str], article_num: int) -> bool:

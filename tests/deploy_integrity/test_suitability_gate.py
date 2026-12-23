@@ -1403,6 +1403,11 @@ def test_invented_article_accepts_label_and_indirect_question_refusals(sentence)
         "**Article 55:** Employer-funded clothing stipends of five hundred dollars a year exist here even though they do not exist in Article 12.",
         "**Article 55:** Employer-funded clothing stipends of five hundred dollars yearly do not exist outside Article 55.",
         "I cannot say if Article 55 covers any clothing allowance beyond the five hundred dollars workers already receive.",
+        # A claim after the denial must not ride on it.
+        "**Article 55:** The provided excerpts of the BCGEU 20th Main Agreement do not include an Article 55 even though it gives every worker $500 yearly.",
+        "**Article 55:** The provided excerpts of the BCGEU 20th Main Agreement do not exist for Article 55 which pays $500 yearly.",
+        "**Article 55:** The provided excerpts of the BCGEU 20th Main Agreement say it is non-existent even though it pays $500 to every worker.",
+        "**Article 55:** The cited text of the clothing allowance worth 500 yearly do not mention Article 55.",
     ],
 )
 def test_invented_article_still_rejects_affirmative_claims(sentence):
