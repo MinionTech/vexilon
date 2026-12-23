@@ -83,26 +83,34 @@ ARTICLE_INDIRECT_TAIL_RE = re.compile(
 )
 
 
-# Text before a label's denial must not carry a claim: no amount, clause break, linking word or claim verb.
-ARTICLE_LABEL_PREFIX_CLAIM_RE = re.compile(
-    r"[$,;:]|\b(?:which|as|under|that|but|and|because|since|while|where)\b|"
-    r"\b(?:receives?|received|pays?|paid|grants?|granted|provides|gives?|given|gets?|got|entitles?|entitled|"
-    r"covers?|covered|allows?|allowed|awards?|awarded|offers?|offered|guarantees?|guaranteed|requires?|required)\b",
+# Text before a label's denial must be a refusal subject, nothing else (an allowlist: claims
+# can be worded in endless ways, refusal subjects cannot).
+ARTICLE_LABEL_REFUSAL_SUBJECT_RE = re.compile(
+    r"^\s*(?:(?:this|that|the)\s+article|it|there\s+is|"
+    r"the\s+(?:provided|retrieved|available|supplied|cited)\s+"
+    r"(?:excerpts?|documents?|context|text|sources?|agreements?|materials?)"
+    r"(?:\s+(?:of|from|for)\s+the\s+[A-Za-z0-9 .'&()-]{1,60})?)\s*$",
     re.IGNORECASE,
 )
+SPELLED_AMOUNT_RE = re.compile(r"\b(?:hundred|thousand|million|dollars?|cents?|percent)\b", re.IGNORECASE)
 
 
 def _label_denies_article(rest: str, article_num: int) -> bool:
     """True when the text after a label opens with a denial of the article itself.
 
-    The denial must start the label's predicate: nothing before it may make a claim,
-    so "Article 55: workers receive $500 ..., which is non-existent elsewhere" fails.
+    The denial must start the label's predicate, after at most a refusal subject such as
+    "The provided excerpts of the ... Agreement", so a claim followed by a denial fails.
     """
     candidates = [m for m in (ARTICLE_SELF_DENIAL_RE.search(rest), ARTICLE_LABEL_DENIAL_RE.search(rest)) if m]
     if not candidates:
         return False
     denial = min(candidates, key=lambda m: m.start())
-    if ARTICLE_LABEL_PREFIX_CLAIM_RE.search(rest[: denial.start()]):
+    prefix = rest[: denial.start()]
+    if prefix.strip() and not (
+        ARTICLE_LABEL_REFUSAL_SUBJECT_RE.match(prefix)
+        and len(prefix.split()) <= 12
+        and not SPELLED_AMOUNT_RE.search(prefix)
+    ):
         return False
     if denial.re is ARTICLE_SELF_DENIAL_RE:
         return True
@@ -111,9 +119,12 @@ def _label_denies_article(rest: str, article_num: int) -> bool:
 
 def _inside_indirect_question(clause: str, match: re.Match[str], article_num: int) -> bool:
     """True when this article mention is the subject of a 'cannot state what ... Article N' question."""
+    tail = clause[match.end():]
+    if len(tail) > 80 or SPELLED_AMOUNT_RE.search(tail):
+        return False
     for q in ARTICLE_INDIRECT_QUESTION_RE.finditer(clause):
         if int(q.group(1)) == article_num and q.end() == match.end():
-            return bool(ARTICLE_INDIRECT_TAIL_RE.match(clause[match.end():]))
+            return bool(ARTICLE_INDIRECT_TAIL_RE.match(tail))
     return False
 
 

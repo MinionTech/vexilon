@@ -1395,6 +1395,14 @@ def test_invented_article_accepts_label_and_indirect_question_refusals(sentence)
         "I cannot describe how Article 55 provides for clothing allowances in such generous detail.",
         "I cannot say how Article 55 guarantees for every employee a yearly clothing allowance.",
         "I cannot confirm whether Article 55 provides for five hundred dollars a year.",
+        # Claims worded outside any verb list, followed by a denial, must still fail (allowlisted prefix).
+        "**Article 55:** Workers earn a five hundred dollar yearly clothing stipend from the employer non-existent in other agreements.",
+        "**Article 55:** The employer reimburses five hundred dollars of clothing per worker every year in a scheme non-existent elsewhere.",
+        "**Article 55:** Every employee has a five hundred dollar yearly clothing stipend from the employer in a form non-existent elsewhere.",
+        "**Article 55:** Workers are owed five hundred dollars yearly for clothing in a scheme non-existent elsewhere in the agreements.",
+        "**Article 55:** Employer-funded clothing stipends of five hundred dollars a year exist here even though they do not exist in Article 12.",
+        "**Article 55:** Employer-funded clothing stipends of five hundred dollars yearly do not exist outside Article 55.",
+        "I cannot say if Article 55 covers any clothing allowance beyond the five hundred dollars workers already receive.",
     ],
 )
 def test_invented_article_still_rejects_affirmative_claims(sentence):
