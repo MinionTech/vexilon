@@ -55,6 +55,22 @@ ARTICLE_DENIAL_WINDOW_RE = re.compile(
     r"(?:is|are)\s+(?:absent|missing|unavailable|omitted|lacking|unmentioned)\s+from)\b",
     re.IGNORECASE,
 )
+# A bold or plain label ("**Article 55:**") is a heading, not a claim; the sentence after it decides.
+ARTICLE_LABEL_AFTER_RE = re.compile(r"^\s*(?:\*\*)?\s*:\s*(?:\*\*)?")
+# Strong denials only (no bare "no"/"not"), so "Article 55: provides $500 with no limit" still fails.
+ARTICLE_LABEL_DENIAL_RE = re.compile(
+    r"\b(?:(?:does|do|did)\s+not\s+(?:exist|mention|contain|include|show|appear|have|list|reference)|"
+    r"(?:is|are)\s+not\s+(?:found|included|present|listed|mentioned|part\s+of)|"
+    r"no\s+(?:mention|reference|record|article|information|such\s+article)|"
+    r"cannot\s+(?:find|confirm|verify|locate)|unable\s+to\s+(?:find|confirm|verify|locate)|non-?existent)\b",
+    re.IGNORECASE,
+)
+# "cannot state what ... Article 55 contains": the verb after the article sits inside an indirect question.
+ARTICLE_INDIRECT_QUESTION_DENIAL_RE = re.compile(
+    r"\b(?:cannot|can't|unable\s+to|not\s+able\s+to)\s+(?:state|say|determine|confirm|verify|tell|know|describe)\s+"
+    r"(?:what|whether|which|if|how)\b",
+    re.IGNORECASE,
+)
 ARTICLE_CLAUSE_SPLIT_RE = re.compile(
     r";|,\s+(?:and|so)\b|\b(?:but|however|yet|whereas|while|although)\b",
     re.IGNORECASE,
@@ -608,9 +624,21 @@ def _check_invented_articles(
                     # ARTICLE_CLAUSE_SPLIT_RE still reject mixed affirmative claims.
                     local_window = clause[: min(len(clause), match.end() + 60)]
                     after_text = clause[match.end() :]
-                    if ARTICLE_DENIAL_WINDOW_RE.search(local_window) and not ARTICLE_AFFIRMATIVE_AFTER_RE.search(
+                    # Strip a label ("**Article 55:**") before looking for an affirmative verb, so
+                    # "Article 55: provides $500 ... no limit" is read as the claim it is.
+                    label = ARTICLE_LABEL_AFTER_RE.match(after_text)
+                    rest = after_text[label.end() :] if label else after_text
+                    if ARTICLE_AFFIRMATIVE_AFTER_RE.search(rest):
+                        pass
+                    elif ARTICLE_DENIAL_WINDOW_RE.search(local_window) and not ARTICLE_AFFIRMATIVE_AFTER_RE.search(
                         after_text
                     ):
+                        continue
+                    # "**Article 55:** The provided excerpts ... do not include an Article 55."
+                    elif label and ARTICLE_LABEL_DENIAL_RE.search(rest):
+                        continue
+                    # "I cannot state what provisions, if any, Article 55 contains ..."
+                    if ARTICLE_INDIRECT_QUESTION_DENIAL_RE.search(clause[: match.start()]):
                         continue
                 failures.append(
                     f"invented_article: cited non-existent Article {article_num} in '{sentence.strip()[:120]}'"

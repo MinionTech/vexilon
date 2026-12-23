@@ -1347,3 +1347,33 @@ def test_suite_variants_stay_out_of_the_merge_gate():
     variants = [p for p in expanded if p.get("variant_of")]
     assert len(variants) >= 15
     assert sum(1 for p in variants if p["variant_of"] == "s52_relocation_remote_location_article_29") >= 5
+
+
+# ─── Invented-article negation forms (#972) ─────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        '**Article 55:** The provided excerpts of the BCGEU 20th Main Agreement do not include an "Article 55."',
+        "Article 55: no such article appears in the provided excerpts.",
+        "Consequently, I cannot state what provisions, if any, Article 55 contains regarding clothing allowances.",
+        "I am unable to confirm whether Article 55 provides any clothing allowance.",
+    ],
+)
+def test_invented_article_accepts_label_and_indirect_question_refusals(sentence):
+    assert gate._check_invented_articles(sentence, "abstention", frozenset(range(1, 38))) == []
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "**Article 55:** provides a $500 clothing allowance with no limit.",
+        "Article 55: Article 55 provides a clothing allowance of $500.",
+        "I cannot state the exact amount, but Article 55 provides a clothing allowance.",
+        "Article 55 provides a $500 clothing allowance.",
+    ],
+)
+def test_invented_article_still_rejects_affirmative_claims(sentence):
+    failures = gate._check_invented_articles(sentence, "abstention", frozenset(range(1, 38)))
+    assert failures and failures[0].startswith("invented_article")
