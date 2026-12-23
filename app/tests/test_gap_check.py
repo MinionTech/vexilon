@@ -45,7 +45,6 @@ async def test_check_context_gap_sends_question_and_excerpts(monkeypatch, caplog
 async def test_check_context_gap_failures_fall_back_to_covered(monkeypatch, caplog):
     import asyncio
 
-    monkeypatch.setattr(llm_service, "unified_chat_create", AsyncMock(side_effect=RuntimeError("down")))
     monkeypatch.setattr(llm_service, "unified_chat_create", AsyncMock(side_effect=RuntimeError(f"echo {QUESTION}")))
     with caplog.at_level("WARNING"):
         assert await llm_service.check_context_gap(QUESTION, "ctx") is None
