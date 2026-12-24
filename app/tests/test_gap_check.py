@@ -143,6 +143,21 @@ async def test_get_rag_context_covered_runs_no_extra_search(monkeypatch):
     assert calls == [[QUESTION]]
 
 
+def _capture_steps(monkeypatch):
+    from contextlib import asynccontextmanager
+
+    steps = []
+
+    @asynccontextmanager
+    async def fake_step(_name):
+        step = MagicMock(output="")
+        steps.append(step)
+        yield step
+
+    monkeypatch.setattr(llm_service, "status_step", fake_step)
+    return steps
+
+
 @pytest.mark.asyncio
 async def test_get_rag_context_gap_search_failure_keeps_retrieved_excerpts(monkeypatch, caplog):
     def search(index, chunks, queries, top_ks):
@@ -151,6 +166,7 @@ async def test_get_rag_context_gap_search_failure_keeps_retrieved_excerpts(monke
         raise RuntimeError("index gone")
 
     _wire(monkeypatch, search)
+    steps = _capture_steps(monkeypatch)
     monkeypatch.setattr(llm_service, "check_context_gap", AsyncMock(return_value="q"))
     with caplog.at_level("INFO"):
         _q, _c, snippets = await llm_service.get_rag_context(QUESTION, [])
@@ -158,6 +174,7 @@ async def test_get_rag_context_gap_search_failure_keeps_retrieved_excerpts(monke
     assert "[gap-check] gap search failed (RuntimeError)" in caplog.text
     assert "added_excerpts" not in caplog.text
     assert "index gone" not in caplog.text
+    assert "A search for a missing provision failed." in steps[-1].output
 
 
 @pytest.mark.asyncio
@@ -204,21 +221,6 @@ async def test_get_rag_context_skips_gap_check_when_nothing_retrieved(monkeypatc
     check.assert_not_awaited()
 
 
-def _capture_steps(monkeypatch):
-    from contextlib import asynccontextmanager
-
-    steps = []
-
-    @asynccontextmanager
-    async def fake_step(_name):
-        step = MagicMock(output="")
-        steps.append(step)
-        yield step
-
-    monkeypatch.setattr(llm_service, "status_step", fake_step)
-    return steps
-
-
 @pytest.mark.asyncio
 async def test_get_rag_context_skips_duplicate_gap_query(monkeypatch):
     calls: list[list[str]] = []
@@ -257,19 +259,4 @@ async def test_get_rag_context_runs_real_gap_check_end_to_end(monkeypatch):
     _q, _c, snippets = await llm_service.get_rag_context(QUESTION, [])
     assert calls == [[QUESTION], ["ineligible for transfer within two years"]]
     assert [s["text"] for s in snippets] == ["12.8 Relocations", "12.1(e) two years"]
-    assert "Searched again for a missing provision and added 1." in steps[-1].output
-
-
-@pytest.mark.asyncio
-async def test_get_rag_context_gap_search_failure_sets_failure_note(monkeypatch):
-    def search(index, chunks, queries, top_ks):
-        if queries == [QUESTION]:
-            return [[{"text": "x", "source": "Doc"}]]
-        raise RuntimeError("index gone")
-
-    _wire(monkeypatch, search)
-    steps = _capture_steps(monkeypatch)
-    monkeypatch.setattr(llm_service, "check_context_gap", AsyncMock(return_value="q"))
-    _q, _c, snippets = await llm_service.get_rag_context(QUESTION, [])
-    assert [s["text"] for s in snippets] == ["x"]
-    assert "A search for a missing provision failed." in steps[-1].output
+    assert "Searched again for a missing provision and added 1 excerpt." in steps[-1].output

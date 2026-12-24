@@ -2971,6 +2971,8 @@ _GAP_CHECK_PROMPT = (
     "periods and places.\n"
     'Reply with only JSON: {{"covered": true}} or {{"covered": false, "search_query": "<query>"}}'
 )
+
+
 def _decode_gap_check_reply(text: str) -> tuple[bool, str | None]:
     """Return ``(parsed, search_query)``; only an explicit ``covered: false`` yields a query."""
     cleaned = _THINK_BLOCK_RE.sub("", text or "")
@@ -3162,7 +3164,8 @@ async def get_rag_context(message: str, history: list[dict]) -> tuple[list[str],
                     added = select_gap_snippets(gap_res[0] if gap_res else [], {c["text"] for c in unique_snippets})
                     unique_snippets.extend(added)
                     logger.info(f"[gap-check] added_excerpts={len(added)}")
-                    gap_note = f" Searched again for a missing provision and added {len(added)}."
+                    noun = "excerpt" if len(added) == 1 else "excerpts"
+                    gap_note = f" Searched again for a missing provision and added {len(added)} {noun}."
 
         sources_found = set(c.get("source", "Unknown") for c in unique_snippets)
         step.output = (
