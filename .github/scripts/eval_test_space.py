@@ -60,10 +60,10 @@ ARTICLE_LABEL_AFTER_RE = re.compile(r"^\s*(?:\*\*)?\s*:\s*(?:\*\*)?")
 # Strong denials only (no bare "no"/"not"), so "Article 55: provides $500 with no limit" still fails.
 ARTICLE_LABEL_DENIAL_RE = re.compile(
     r"\b(?:(?:does|do|did)\s+not\s+(?:exist|mention|contain|include|show|appear|have|list|reference)|"
+    r"never\s+(?:mention|include|contain|reference|list)(?:s|ed)?|"
     r"(?:is|are)\s+not\s+(?:found|included|present|listed|mentioned|part\s+of)|"
     r"no\s+(?:mention|reference|record)\s+of|no\s+(?:information|details)\b|no(?=\s+Article\s+\d)|"
-    r"cannot\s+(?:find|confirm|verify|locate)|"
-    r"unable\s+to\s+(?:find|confirm|verify|locate))\b",
+    r"(?:cannot|can't|(?:(?:am|are|'m|'re)\s+)?unable\s+to)\s+(?:find|confirm|verify|locate|provide|state|determine))\b",
     re.IGNORECASE,
 )
 ARTICLE_SELF_DENIAL_RE = re.compile(
@@ -95,15 +95,30 @@ _DOCUMENT_NOUN = r"(?:Agreements?|Act|Code|Regulations?|Polic(?:y|ies)|Guides?|G
 _DOCUMENT_TITLE = rf"(?-i:(?:{_TITLE_WORD}\s+){{0,6}}{_DOCUMENT_NOUN})"
 # Sentence split for the invented-article check: also break after a full stop inside a closing quote,
 # so a claim in the next sentence cannot inherit a denial ('..."Article 55." Under Article 55, ...').
+# Skip common inline abbreviations ('"Art." or Article 55') so the same sentence keeps its denial.
+_QUOTED_ABBREV_RE = re.compile(
+    r"\b(?:art|sec|cl|no|ch|pt|fig|app|sched|vs|e\.g|i\.e|pp?|s)$",
+    re.IGNORECASE,
+)
 QUOTED_STOP_RE = re.compile(r"[.!?][\"'\u201d\u2019]\s")
 ARTICLE_SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+|(?<=[.!?][\"'\u201d\u2019])\s+(?=[A-Z*\[(])|\n+")
 # Text before a label's denial must be a refusal subject, nothing else (an allowlist: claims
 # can be worded in endless ways, refusal subjects cannot).
 ARTICLE_LABEL_REFUSAL_SUBJECT_RE = re.compile(
-    r"^\s*(?:(?:this|that|the)\s+article|it|there\s+is|"
+    r"^\s*(?:(?:this|that|the)\s+article|it|i|we|there\s+is|"
     r"the\s+(?:provided|retrieved|available|supplied|cited)\s+"
     r"(?:excerpts?|documents?|context|text|sources?|agreements?|materials?)"
     r"(?:\s+(?:of|from|for)\s+the\s+{title})?)\s*$".replace("{title}", _DOCUMENT_TITLE),
+    re.IGNORECASE,
+)
+# Anaphor subject in a label denial ("This article is not included in the provided excerpts.").
+ARTICLE_LABEL_ANAPHOR_SUBJECT_RE = re.compile(r"^\s*(?:(?:this|that)\s+article|it)\s*$", re.IGNORECASE)
+# Reference-only lead-in before a quoted article ("You asked about \"Article 55.\"").
+QUOTED_REF_PREFIX_RE = re.compile(
+    r"^\s*(?:(?:you|the\s+(?:user|member|question|prompt|query))\s+"
+    r"(?:asked|inquired|mentioned|referenced|referred\s+to|cited|named|listed|specified)(?:\s+(?:about|to))?|"
+    r"(?:regarding|about|concerning|as\s+for|with\s+respect\s+to|reference\s+to|mention\s+of|the\s+term|the\s+label))\s+"
+    r"[\"'\u201c\u2018]\s*$",
     re.IGNORECASE,
 )
 SPELLED_AMOUNT_RE = re.compile(r"\b(?:hundred|thousand|million|dollars?|cents?|percent)\b", re.IGNORECASE)
@@ -118,21 +133,27 @@ _DENIAL_PLACE = (
 ARTICLE_DENIAL_TAIL_RE = re.compile(
     r"^[\"\u201d\u2019']?" + _DENIAL_PLACE + r"[\s\"\u201d\u2019').,;!?\]]*$", re.IGNORECASE
 )
-# After a self-denial: a short place phrase at most ("appears in the provided excerpts").
-SELF_DENIAL_TAIL_LINK_RE = re.compile(
-    r"\b(?:which|that|who|even|though|although|but|while|because|since|so|and|as|whereas|yet|however)\b", re.IGNORECASE
+# After a self-denial: a bounded place phrase at most ("appears in the provided excerpts"),
+# never a comma-spliced continuation (", workers get ten extra days.").
+ARTICLE_SELF_DENIAL_TAIL_RE = re.compile(
+    r"^\s*(?:(?:exists?|appears?|is\s+found)\b)?[\"\u201d\u2019']?"
+    + _DENIAL_PLACE
+    + r"(?:\s+at\s+all)?[\s\"\u201d\u2019'.!?\]]*$",
+    re.IGNORECASE,
 )
 NON_ORDINAL_DIGIT_RE = re.compile(r"\$|\d+(?!\d*(?:st|nd|rd|th)\b)")
 # Between a label denial and the article it names: a determiner, an opening quote or "mention of".
 DENIAL_TO_ARTICLE_GAP_RE = re.compile(
-    r"^\s*(?:(?:an?|the|any|such)\s+)?(?:(?:mention|reference|record)\s+(?:of|to)\s+)?"
+    r"^\s*(?:(?:an?|the|any|such)\s+)?(?:(?:mention|reference|record|text|wording|language|contents?|provisions?|details)\s+(?:of|to)\s+)?"
     r"(?:(?:provided\s+)?(?:regarding|about|on|concerning)\s+)?(?:an?\s+)?[\"'\u201c\u2018]?\s*$",
     re.IGNORECASE,
 )
-# A topic phrase after an indirect question ("regarding clothing allowances"): short, no new clause or claim.
+# A topic phrase after an indirect question ("regarding clothing allowances"): allow comma-separated
+# noun enumerations, but reject clause separators, clause links, auxiliaries, and claim verbs.
 INDIRECT_TOPIC_BAD_RE = re.compile(
-    r",|;|\b(?:though|although|as|because|since|it|they|which|that|and|but|while|so|yet|where|who)\b|"
-    r"\b(?:provides?|grants?|gives?|pays?|paid|receives?|earns?|entitles?|guarantees?|awards?|offers?|covers?|"
+    r";|\b(?:though|although|as|because|since|it|they|which|that|and|but|while|so|yet|where|who)\b|"
+    r"\b(?:is|are|was|were|be|been|have|has|had|can|could|will|would|shall|should|may|might|must)\b|"
+    r"\b(?:provides?|grants?|gives?|gets?|pays?|paid|receives?|earns?|entitles?|guarantees?|awards?|offers?|covers?|"
     r"allows?|requires?|owes?|owed|reimburses?|includes?|contains?)\b",
     re.IGNORECASE,
 )
@@ -144,6 +165,12 @@ def _label_denies_article(rest: str, article_num: int) -> bool:
     The denial must start the label's predicate, after at most a refusal subject such as
     "The provided excerpts of the ... Agreement", so a claim followed by a denial fails.
     """
+    # Accept a label whose whole body is an indirect-question refusal of the same article
+    # ("**Article 55:** I cannot state what Article 55 says about clothing allowances.").
+    body = re.sub(r"^\s*(?:(?:i|we)\s+)?", "", rest, count=1, flags=re.IGNORECASE)
+    iq = ARTICLE_INDIRECT_QUESTION_RE.match(body)
+    if iq and int(iq.group(1)) == article_num and _inside_indirect_question(body, iq, article_num):
+        return True
     candidates = [m for m in (ARTICLE_SELF_DENIAL_RE.search(rest), ARTICLE_LABEL_DENIAL_RE.search(rest)) if m]
     if not candidates:
         return False
@@ -159,19 +186,21 @@ def _label_denies_article(rest: str, article_num: int) -> bool:
     end = DENIAL_SENTENCE_END_RE.search(after)
     sentence_tail = after[: end.end()] if end else after
     if denial.re is ARTICLE_SELF_DENIAL_RE:
-        # "no such article appears in the provided excerpts" -- nothing that could carry a claim.
-        return (
-            len(sentence_tail.split()) <= 8
-            and not SELF_DENIAL_TAIL_LINK_RE.search(sentence_tail)
-            and not NON_ORDINAL_DIGIT_RE.search(sentence_tail)
-            and not SPELLED_AMOUNT_RE.search(sentence_tail)
-        )
+        # "no such article appears in the provided excerpts" -- bounded place phrase only, no commas.
+        return bool(ARTICLE_SELF_DENIAL_TAIL_RE.match(sentence_tail))
     # "... do not include an "Article 55."" -- the article itself must end the sentence.
     # Amounts anywhere in the denial's sentence mean a claim; article numbers themselves are fine.
     without_refs = re.sub(r"\bArticle\s+\d+\b", "", sentence_tail, flags=re.IGNORECASE)
     if NON_ORDINAL_DIGIT_RE.search(without_refs) or SPELLED_AMOUNT_RE.search(without_refs):
         return False
-    named = re.search(rf"\bArticle\s+{article_num}\b", sentence_tail, re.IGNORECASE)
+    # Passive refusal with an anaphor subject ("This article is not mentioned in the provided excerpts.").
+    if (
+        ARTICLE_LABEL_ANAPHOR_SUBJECT_RE.match(prefix)
+        and re.match(r"^(?:is|are)\s+not\b", denial.group(0), re.IGNORECASE)
+        and ARTICLE_DENIAL_TAIL_RE.match(sentence_tail)
+    ):
+        return True
+    named = re.search(rf"\b(?:Article\s+{article_num}|(?:this|that)\s+article)\b", sentence_tail, re.IGNORECASE)
     return bool(
         named
         and DENIAL_TO_ARTICLE_GAP_RE.match(sentence_tail[: named.start()])
@@ -183,14 +212,8 @@ def _quoted_mention_denied_next(clause: str, match: re.Match[str], next_sentence
     """A quoted mention is a reference, not a claim, when the next sentence explicitly denies that article."""
     before = clause[: match.start()].rstrip()
     after = clause[match.end():]
-    # 'The $500 allowance is set by "Article 55."' makes a claim before the quote: no excuse.
-    before_text = re.sub(r"\bArticle\s+\d+\b", "", before, flags=re.IGNORECASE)
-    if (
-        NON_ORDINAL_DIGIT_RE.search(before_text)
-        or SPELLED_AMOUNT_RE.search(before_text)
-        or INDIRECT_TOPIC_BAD_RE.search(re.sub(r"[,;]", " ", before_text))
-        or re.search(r"\b(?:set|get|gets|is|are|was|were|under|by)\b", before_text, re.IGNORECASE)
-    ):
+    # Allowlist reference-only prefixes ('You asked about "Article 55."'); reject substantive claims before the quote.
+    if not QUOTED_REF_PREFIX_RE.match(before):
         return False
     quoted = before.endswith(("\"", "'", "\u201c", "\u2018")) and re.match(r"^[.!?]?[\"'\u201d\u2019]", after)
     if not quoted or not re.match(r"^[.!?]?[\"'\u201d\u2019][.!?]?\s*$", after):
@@ -211,11 +234,16 @@ def _quoted_mention_denied_next(clause: str, match: re.Match[str], next_sentence
 def _inside_indirect_question(clause: str, match: re.Match[str], article_num: int) -> bool:
     """True when this article mention is the subject of a 'cannot state what ... Article N' question."""
     tail = clause[match.end():]
-    if len(tail) > 80 or SPELLED_AMOUNT_RE.search(tail):
+    if len(tail) > 120 or SPELLED_AMOUNT_RE.search(tail):
         return False
     verb = re.match(r"^\s*(?:contains|provides|includes|covers|says|states|offers|grants|sets\s+out|guarantees)?", tail, re.IGNORECASE)
     topic = tail[verb.end():] if verb else tail
-    if INDIRECT_TOPIC_BAD_RE.search(topic) or len(topic.split()) > 7:
+    topic_items = [item.strip() for item in topic.split(",")]
+    if (
+        len(topic.split()) > 16
+        or any(len(item.split()) > 10 for item in topic_items)
+        or INDIRECT_TOPIC_BAD_RE.search(topic)
+    ):
         return False
     for q in ARTICLE_INDIRECT_QUESTION_RE.finditer(clause):
         if int(q.group(1)) == article_num and q.end() == match.end():
@@ -778,7 +806,12 @@ def _check_invented_articles(
                     # ARTICLE_CLAUSE_SPLIT_RE still reject mixed affirmative claims.
                     # Start the window at the last quoted stop before this mention, so a denial in an
                     # earlier sentence ('... "Article 55." under Article 55, ...') is not inherited.
-                    stops = list(QUOTED_STOP_RE.finditer(clause, 0, match.start()))
+                    # Ignore inline quoted abbreviations ('"Art." or Article 55') that continue the sentence.
+                    stops = [
+                        s
+                        for s in QUOTED_STOP_RE.finditer(clause, 0, match.start())
+                        if not _QUOTED_ABBREV_RE.search(clause[: s.start()])
+                    ]
                     window_start = stops[-1].end() if stops else 0
                     local_window = clause[window_start : min(len(clause), match.end() + 60)]
                     after_text = clause[match.end() :]

@@ -1367,6 +1367,20 @@ def test_suite_variants_stay_out_of_the_merge_gate():
         "*   **Article 55:** The provided excerpts do not contain an Article 55 of the BCGEU 20th Main Agreement.",
         "Consequently, I cannot state what provisions, if any, Article 55 contains regarding clothing allowances.",
         "I am unable to confirm whether Article 55 provides any clothing allowance.",
+        # Review regressions: labelled refusals, anaphor subjects, inline quoted abbreviations, enumerated topics.
+        "**Article 55:** I cannot find Article 55 in the excerpts.",
+        "Article 55: I cannot find Article 55 in the provided excerpts.",
+        "Article 55: I am unable to find Article 55 in the provided excerpts.",
+        "**Article 55:** This article is not mentioned in the provided excerpts.",
+        "**Article 55:** This article is not included in the provided excerpts.",
+        "**Article 55:** The provided excerpts do not include this article.",
+        "**Article 55:** The provided excerpts never mention Article 55.",
+        "**Article 55:** I cannot state what Article 55 contains regarding clothing allowances.",
+        "**Article 55:** I cannot state what Article 55 says about clothing allowances.",
+        "**Article 55:** I cannot provide the wording of Article 55.",
+        'There is no entry for "Art." or Article 55 in the provided excerpts.',
+        "I cannot state what Article 55 contains regarding clothing allowances, stock options, or vacation.",
+        "I cannot state what Article 55 contains regarding annual clothing allowances for all staff members.",
     ],
 )
 def test_invented_article_accepts_label_and_indirect_question_refusals(sentence):
@@ -1437,6 +1451,12 @@ def test_invented_article_accepts_label_and_indirect_question_refusals(sentence)
         "**Article 55:** The provided excerpts of the BCGEU 20th Main Agreement do not include an \"Article 55.\" under Article 55, workers get $500 yearly.",
         "The $500 clothing allowance is set by \"Article 55.\" The provided excerpts do not include Article 55.",
         "Workers get a yearly clothing grant under \"Article 55.\" The excerpts do not mention Article 55.",
+        'Workers have a clothing allowance per "Article 55." The excerpts do not mention Article 55.',
+        'Workers benefit from a yearly clothing allowance through "Article 55." The provided excerpts of the BCGEU 20th Main Agreement do not include Article 55.',
+        "**Article 55:** This article is missing, workers get ten extra days.",
+        "**Article 55:** It is missing, workers get ten extra days.",
+        "**Article 55:** no information, but it pays $500.",
+        "I cannot state what Article 55 contains regarding leave, staff are eligible for ten days.",
     ],
 )
 def test_invented_article_still_rejects_affirmative_claims(sentence):
