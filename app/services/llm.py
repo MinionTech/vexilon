@@ -2971,7 +2971,33 @@ _GAP_CHECK_PROMPT = (
     "periods and places.\n"
     'Reply with only JSON: {{"covered": true}} or {{"covered": false, "search_query": "<query>"}}'
 )
-_JSON_OBJECT_RE = re.compile(r"\{.*\}", re.DOTALL)
+def _decode_gap_check_reply(text: str) -> tuple[bool, str | None]:
+    """Return ``(parsed, search_query)``; only an explicit ``covered: false`` yields a query."""
+    cleaned = _THINK_BLOCK_RE.sub("", text or "")
+    decoder = json.JSONDecoder()
+    data = None
+    pos = cleaned.find("{")
+    while pos != -1:
+        try:
+            candidate, _end = decoder.raw_decode(cleaned, pos)
+        except ValueError:
+            pos = cleaned.find("{", pos + 1)
+            continue
+        if isinstance(candidate, dict) and isinstance(candidate.get("covered"), bool):
+            data = candidate
+            break
+        pos = cleaned.find("{", pos + 1)
+    if data is None:
+        return False, None
+    if data["covered"] is not False:
+        return True, None
+    query = data.get("search_query")
+    if not isinstance(query, str):
+        return False, None
+    query = " ".join(query.split())[:_GAP_QUERY_MAX_CHARS]
+    if not query:
+        return False, None
+    return True, query
 
 
 def parse_gap_check_reply(text: str) -> str | None:
@@ -2979,21 +3005,8 @@ def parse_gap_check_reply(text: str) -> str | None:
 
     Anything unparseable counts as covered: the check only ever adds a search.
     """
-    cleaned = _THINK_BLOCK_RE.sub("", text or "")
-    match = _JSON_OBJECT_RE.search(cleaned)
-    if not match:
-        return None
-    try:
-        data = json.loads(match.group(0))
-    except (ValueError, TypeError):
-        return None
-    if not isinstance(data, dict) or data.get("covered") is not False:
-        return None
-    query = data.get("search_query")
-    if not isinstance(query, str):
-        return None
-    query = " ".join(query.split())[:_GAP_QUERY_MAX_CHARS]
-    return query or None
+    _parsed, query = _decode_gap_check_reply(text)
+    return query
 
 
 async def check_context_gap(question: str, context: str) -> str | None:
@@ -3017,9 +3030,12 @@ async def check_context_gap(question: str, context: str) -> str | None:
         # Exception type only: provider errors can echo the request, which holds the question.
         logger.warning(f"[gap-check] failed ({type(exc).__name__}); answering from the retrieved excerpts")
         return None
-    query = parse_gap_check_reply(text)
-    # PRIVACY.md section 5: log the outcome only, never the question-derived query.
-    logger.info(f"[gap-check] covered={query is None}")
+    parsed, query = _decode_gap_check_reply(text)
+    # PRIVACY.md section 5: log the outcome only, never the question-derived query or raw reply.
+    if not parsed:
+        logger.info("[gap-check] unparseable reply; treating as covered")
+    else:
+        logger.info(f"[gap-check] covered={query is None}")
     return query
 
 
@@ -3135,7 +3151,8 @@ async def get_rag_context(message: str, history: list[dict]) -> tuple[list[str],
         gap_note = ""
         if unique_snippets and (not IS_DEV or os.getenv("AGNAV_FORCE_GAP_CHECK") == "true"):
             gap_query = await check_context_gap(condensed, format_rag_context(unique_snippets))
-            if gap_query:
+            searched = {" ".join(q.split()).lower() for q in (*queries, *restated, condensed)}
+            if gap_query and " ".join(gap_query.split()).lower() not in searched:
                 try:
                     gap_res = await asyncio.to_thread(search_fn, curr_index, curr_chunks, [gap_query], [top_k_count])
                 except Exception as exc:

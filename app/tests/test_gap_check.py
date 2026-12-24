@@ -24,8 +24,12 @@ def test_parse_gap_check_reply():
     assert llm_service.parse_gap_check_reply('<think>hmm</think>{"covered": false, "search_query": "q"}') == "q"
     # Anything unclear counts as covered, so the check can only ever add a search.
     for reply in ("", "not json", '{"covered": "no"}', '{"covered": false}', '{"covered": false, "search_query": ""}',
-                  '{"covered": false, "search_query": 7}', "[1, 2]"):
+                  '{"covered": false, "search_query": "   "}', '{"covered": false, "search_query": 7}', "[1, 2]"):
         assert llm_service.parse_gap_check_reply(reply) is None
+    assert (
+        llm_service.parse_gap_check_reply('Note {see below}: {"covered": false, "search_query": "clause 12.1"} {end}')
+        == "clause 12.1"
+    )
     assert len(llm_service.parse_gap_check_reply('{"covered": false, "search_query": "' + "x" * 500 + '"}')) == 300
 
 
@@ -72,6 +76,14 @@ async def test_check_context_gap_failures_fall_back_to_covered(monkeypatch, capl
     assert await llm_service.check_context_gap("  ", "ctx") is None
     assert await llm_service.check_context_gap(QUESTION, "") is None
     create.assert_not_awaited()
+
+    # Unparseable reply logs privacy-safe status without leaking reply text.
+    monkeypatch.setattr(llm_service, "unified_chat_create", AsyncMock(return_value=f"truncated <think>{QUESTION}"))
+    caplog.clear()
+    with caplog.at_level("INFO"):
+        assert await llm_service.check_context_gap(QUESTION, "ctx") is None
+    assert "[gap-check] unparseable reply" in caplog.text
+    assert QUESTION not in caplog.text
 
 
 def test_select_gap_snippets_skips_known_and_caps():
@@ -190,3 +202,74 @@ async def test_get_rag_context_skips_gap_check_when_nothing_retrieved(monkeypatc
     _q, _c, snippets = await llm_service.get_rag_context(QUESTION, [])
     assert snippets == []
     check.assert_not_awaited()
+
+
+def _capture_steps(monkeypatch):
+    from contextlib import asynccontextmanager
+
+    steps = []
+
+    @asynccontextmanager
+    async def fake_step(_name):
+        step = MagicMock(output="")
+        steps.append(step)
+        yield step
+
+    monkeypatch.setattr(llm_service, "status_step", fake_step)
+    return steps
+
+
+@pytest.mark.asyncio
+async def test_get_rag_context_skips_duplicate_gap_query(monkeypatch):
+    calls: list[list[str]] = []
+
+    def search(index, chunks, queries, top_ks):
+        calls.append(list(queries))
+        return [[{"text": "x", "source": "Doc"}]]
+
+    _wire(monkeypatch, search)
+    steps = _capture_steps(monkeypatch)
+    monkeypatch.setattr(llm_service, "check_context_gap", AsyncMock(return_value=f"  {QUESTION.upper()}  "))
+    _q, _c, snippets = await llm_service.get_rag_context(QUESTION, [])
+    assert calls == [[QUESTION]]
+    assert [s["text"] for s in snippets] == ["x"]
+    assert "Searched again" not in steps[-1].output
+
+
+@pytest.mark.real_gap_check
+@pytest.mark.asyncio
+async def test_get_rag_context_runs_real_gap_check_end_to_end(monkeypatch):
+    calls: list[list[str]] = []
+
+    def search(index, chunks, queries, top_ks):
+        calls.append(list(queries))
+        if queries == [QUESTION]:
+            return [[{"text": "12.8 Relocations", "source": "Doc"}]]
+        return [[{"text": "12.1(e) two years", "source": "Doc"}]]
+
+    _wire(monkeypatch, search)
+    steps = _capture_steps(monkeypatch)
+    monkeypatch.setattr(
+        llm_service,
+        "unified_chat_create",
+        AsyncMock(return_value='{"covered": false, "search_query": "ineligible for transfer within two years"}'),
+    )
+    _q, _c, snippets = await llm_service.get_rag_context(QUESTION, [])
+    assert calls == [[QUESTION], ["ineligible for transfer within two years"]]
+    assert [s["text"] for s in snippets] == ["12.8 Relocations", "12.1(e) two years"]
+    assert "Searched again for a missing provision and added 1." in steps[-1].output
+
+
+@pytest.mark.asyncio
+async def test_get_rag_context_gap_search_failure_sets_failure_note(monkeypatch):
+    def search(index, chunks, queries, top_ks):
+        if queries == [QUESTION]:
+            return [[{"text": "x", "source": "Doc"}]]
+        raise RuntimeError("index gone")
+
+    _wire(monkeypatch, search)
+    steps = _capture_steps(monkeypatch)
+    monkeypatch.setattr(llm_service, "check_context_gap", AsyncMock(return_value="q"))
+    _q, _c, snippets = await llm_service.get_rag_context(QUESTION, [])
+    assert [s["text"] for s in snippets] == ["x"]
+    assert "A search for a missing provision failed." in steps[-1].output
