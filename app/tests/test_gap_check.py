@@ -140,7 +140,7 @@ async def test_get_rag_context_gap_search_failure_keeps_retrieved_excerpts(monke
 
     _wire(monkeypatch, search)
     monkeypatch.setattr(llm_service, "check_context_gap", AsyncMock(return_value="q"))
-    with caplog.at_level("WARNING"):
+    with caplog.at_level("INFO"):
         _q, _c, snippets = await llm_service.get_rag_context(QUESTION, [])
     assert [s["text"] for s in snippets] == ["x"]
     assert "[gap-check] gap search failed (RuntimeError)" in caplog.text
