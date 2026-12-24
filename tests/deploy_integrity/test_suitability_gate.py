@@ -1396,6 +1396,15 @@ def test_suite_variants_stay_out_of_the_merge_gate():
         'You asked about "Article 55." There is no such article in the provided excerpts.',
         'You asked about "Article 55." It does not exist in the provided excerpts.',
         'You asked about "Article 55." This article is not mentioned in the provided excerpts.',
+        "Article 55: The provided excerpts never included Article 55.",
+        "Article 55: no such article is included in the provided excerpts.",
+        "Article 55: no such article appears in the agreement.",
+        'The prompt asks about "Article 55." The provided excerpts do not mention Article 55.',
+        "*   **Article 55:** I cannot state what Article 55 contains regarding clothing allowances.",
+        "**Article 55:** **I cannot state what Article 55 contains regarding clothing allowances.**",
+        "**Article 55**: I cannot state what Article 55 contains regarding clothing allowances.",
+        "*   Consequently, I cannot state what provisions, if any, Article 55 contains regarding clothing allowances.",
+        "**Article 55:** The provided excerpts do not include Article 55 of the agreement.",
     ],
 )
 def test_invented_article_accepts_label_and_indirect_question_refusals(sentence):
@@ -1485,6 +1494,12 @@ def test_invented_article_accepts_label_and_indirect_question_refusals(sentence)
         "**Article 55:** I cannot state what Article 55 contains regarding leave, staff gain ten extra days.",
         "I cannot confirm whether Article 55 covers any ten extra vacation days for staff.",
         "I cannot state what Article 55 provides any clothing allowance for.",
+        "Workers get $500 under Article 55: the provided excerpts of the BCGEU 20th Main Agreement do not include Article 55.",
+        "Workers get $500 under **Article 55:** The provided excerpts of the BCGEU 20th Main Agreement do not include Article 55.",
+        "I cannot state what Article 55 contains regarding leave, staff take vacation.",
+        "I cannot state what Article 55 contains regarding leave, managers approve immediately.",
+        "I cannot state what Article 55 contains regarding leave, staff accrue ten extra days.",
+        'There is no entry for "Art." under Article 55, which allows a clothing allowance.',
     ],
 )
 def test_invented_article_still_rejects_affirmative_claims(sentence):
