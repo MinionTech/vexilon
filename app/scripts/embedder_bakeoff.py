@@ -7,7 +7,8 @@ so results are deterministic and comparable run to run.
 For each candidate it reports:
   - paraphrase provision recall (#973 oracles) at PROD_TOP_K and wider k
   - golden-question top-5 / top-10 hit rate (#801)
-  - the same paraphrase recall with BM25 disabled (dense only), to isolate the embedder
+  - the same paraphrase recall with BM25 disabled ("dense-only"; tier and heading boosts
+    still apply), to isolate the embedder from keyword matching
   - corpus embed time and per-text query embedding time on CPU
   - the rank of each s52 oracle for every s52 phrasing, plus what outranks it (up to 10 chunks)
 
@@ -15,7 +16,8 @@ Chunks come from the image's precomputed index, which was cut with the current
 embedder's tokenizer. Holding them fixed means only the vectors change.
 
 Usage (inside the builder image, network on so candidates can download):
-    python scripts/embedder_bakeoff.py [--only NAME ...] [--out reports/bakeoff.json]
+    python scripts/embedder_bakeoff.py [--only NAME ...] [--ablate] [--cache-dir DIR]
+        [--out reports/embedder_bakeoff.json]
 """
 
 from __future__ import annotations
@@ -37,6 +39,7 @@ import numpy as np  # noqa: E402
 
 import indexing  # noqa: E402
 from retrieval_eval import (  # noqa: E402
+    chunk_matches,
     evaluate_retrieval,
     evaluate_variant_retrieval,
     expand_retrieval_cases,
@@ -132,6 +135,27 @@ def _corpus_vectors(name: str, model, spec: dict[str, Any], texts: list[str]) ->
     return vecs, embed_s
 
 
+def _golden_eval(questions, search_fn) -> tuple[dict[str, Any], list[str]]:
+    """evaluate_retrieval plus the ids of golden questions with no top-5 hit.
+
+    evaluate_retrieval lists only top-10 misses; the ablation reports top-5, so the
+    ids that explain a lower golden@5 are taken from the same searches.
+    """
+    seen: dict[str, list[dict]] = {}
+
+    def recording(query: str, k: int) -> list[dict]:
+        seen[query] = search_fn(query, k)
+        return seen[query]
+
+    report = evaluate_retrieval(questions, recording)
+    misses = [
+        q["id"]
+        for q in questions
+        if not any(chunk_matches(c, q["expected_source"], q["expected_terms"]) for c in seen[q["query"]][:5])
+    ]
+    return report, misses
+
+
 def _recording_retrieve(retrieve, sizes: list[int]):
     """Wrap retrieve() to record each context's word count while it is evaluated."""
 
@@ -189,7 +213,7 @@ def run_ablation(name: str, spec: dict[str, Any], chunks, prompts, golden, rows:
                     indexing._HEADING_REF_BOOST = saved["_HEADING_REF_BOOST"] if heading else 1.0
                     # get_document_tier_weight is lru_cached: without this the tier patch is ignored
                     indexing.get_document_tier_weight.cache_clear()
-                    golden_report = evaluate_retrieval(
+                    golden_report, golden_misses = _golden_eval(
                         golden["questions"], lambda q, k: indexing.search_index(index, chunks, q, top_k=k)
                     )
                     for top_k in _ABLATE_TOP_K:
@@ -207,6 +231,7 @@ def run_ablation(name: str, spec: dict[str, Any], chunks, prompts, golden, rows:
                             "original_recall": round(rep["original_recall"], 4),
                             "variant_recall": round(rep["variant_recall"], 4),
                             "golden_top5": round(golden_report["top5_hit_rate"], 4),
+                            "golden_top5_misses": golden_misses,
                             "context_words": round(float(np.mean(sizes))) if sizes else 0,
                             "misses": [f"{m['prompt_id']} v{m['variant']} {m['missing']}" for m in rep["misses"]],
                         }
@@ -402,10 +427,17 @@ def main() -> int:
     prompts = json.loads((INTEGRATION / "suitability_prompts.json").read_text(encoding="utf-8"))["prompts"]
     golden = json.loads((INTEGRATION / "golden_questions.json").read_text(encoding="utf-8"))
     print(f"[bakeoff] chunks={len(chunks)} golden={len(golden['questions'])} PROD_TOP_K={llm.PROD_TOP_K}", flush=True)
+    # The comparison reports s52 ranks for every candidate: check the fixture before
+    # any model loads, not after hours of embedding. The ablation does not use it.
+    if not args.ablate and not any(
+        p["id"] == _FOCUS_PROMPT and (p.get("retrieval_oracles") or []) for p in prompts
+    ):
+        print(f"Focus prompt {_FOCUS_PROMPT!r} is missing or has no retrieval_oracles", file=sys.stderr)
+        return 2
 
     if args.only is not None and not args.only:
         parser.error("--only needs at least one candidate name")
-    names = args.only if args.only is not None else list(CANDIDATES)
+    names = list(dict.fromkeys(args.only)) if args.only is not None else list(CANDIDATES)
     unknown = [n for n in names if n not in CANDIDATES]
     if unknown:
         print(f"Unknown candidates: {unknown}", file=sys.stderr)
