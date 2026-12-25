@@ -130,8 +130,11 @@ def _corpus_vectors(name: str, model, spec: dict[str, Any], texts: list[str]) ->
     if cached:
         cached.parent.mkdir(parents=True, exist_ok=True)
         tmp = cached.with_suffix(f".{os.getpid()}.tmp.npy")  # unique per writer
-        np.save(tmp, vecs)
-        os.replace(tmp, cached)
+        try:
+            np.save(tmp, vecs)
+            os.replace(tmp, cached)
+        finally:
+            tmp.unlink(missing_ok=True)  # no-op after a successful replace
     return vecs, embed_s
 
 
@@ -419,6 +422,16 @@ def main() -> int:
     args = parser.parse_args()
     global _CACHE_DIR
     _CACHE_DIR = Path(args.cache_dir) if args.cache_dir else None
+    if _CACHE_DIR is not None:
+        # Find an unusable cache dir now, not after the first corpus embed.
+        try:
+            _CACHE_DIR.mkdir(parents=True, exist_ok=True)
+            probe = _CACHE_DIR / f".write-probe-{os.getpid()}"
+            probe.write_bytes(b"")
+            probe.unlink()
+        except OSError as exc:
+            print(f"--cache-dir {_CACHE_DIR} is not writable: {exc}", file=sys.stderr)
+            return 2
 
     _, chunks = indexing.load_precomputed_index()
     if not chunks:
@@ -466,17 +479,18 @@ def main() -> int:
         except Exception as exc:  # report and continue: one gated or broken model must not hide the rest
             failures[name] = f"{type(exc).__name__}: {exc}"[:300]
             print(f"[bakeoff] {name} FAILED: {failures[name]}", flush=True)
-            continue
-        results.append(r)
-        print(
-            f"[bakeoff] {name}: recall@{llm.PROD_TOP_K}={r['recall'][str(llm.PROD_TOP_K)]:.1%} "
-            f"(orig {r['original_recall']:.1%}, para {r['variant_recall']:.1%}) "
-            f"@10={r['recall']['10']:.1%} @20={r['recall']['20']:.1%} dense-only={r['dense_only_recall']:.1%} "
-            f"golden@5={r['golden_top5']:.1%} "
-            f"embed={'cached' if r['corpus_embed_s'] is None else str(r['corpus_embed_s']) + 's'} "
-            f"query-embed={r['query_embed_ms_per_text']}ms/text",
-            flush=True,
-        )
+        else:
+            results.append(r)
+            print(
+                f"[bakeoff] {name}: recall@{llm.PROD_TOP_K}={r['recall'][str(llm.PROD_TOP_K)]:.1%} "
+                f"(orig {r['original_recall']:.1%}, para {r['variant_recall']:.1%}) "
+                f"@10={r['recall']['10']:.1%} @20={r['recall']['20']:.1%} dense-only={r['dense_only_recall']:.1%} "
+                f"golden@5={r['golden_top5']:.1%} "
+                f"embed={'cached' if r['corpus_embed_s'] is None else str(r['corpus_embed_s']) + 's'} "
+                f"query-embed={r['query_embed_ms_per_text']}ms/text",
+                flush=True,
+            )
+        # Written after failures too, so a later crash still leaves them on disk.
         out.write_text(json.dumps({"results": results, "failures": failures}, indent=2), encoding="utf-8")
 
     out.write_text(json.dumps({"results": results, "failures": failures}, indent=2), encoding="utf-8")
