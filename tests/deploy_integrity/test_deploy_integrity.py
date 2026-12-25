@@ -353,14 +353,15 @@ def test_deploy_sh_lowercases_mixed_case_repository():
 # bash 5, so it cannot catch them by running the scripts. Other bash 4 syntax is left
 # to a real bash 3.2 check (#1007).
 _BASH4_CASE_EXPANSION = re.compile(
-    r"\$\{(?!!-)!?(?:[A-Za-z_][A-Za-z0-9_]*|[0-9]+|[@*$!?#-])(?:\[(?:[^][]|\[[^]]*\])*\]|(?<=[A-Za-z0-9_])[@*])?(?:,|\^|~|@[ULu])"
+    r"\$\{(?!!-)!?(?:[A-Za-z_][A-Za-z0-9_]*|[0-9]+|\$[A-Za-z_][A-Za-z0-9_]*|\$\{[A-Za-z_][A-Za-z0-9_]*\}|[@*$!?#-])(?:\[(?:[^][]|\[[^]]*\])*\]|(?<=[A-Za-z0-9_])[@*])?(?:,|\^|~|@[ULu])"
 )
 
 
 def _logical_lines(text):
     """Yield (first line number, line) with every backslash-newline joined.
 
-    Bash does not join inside comments or single quotes, or after an escaped `\\\\`;
+    Bash does not join inside comments, single quotes or quoted heredocs, or after an
+    escaped `\\\\`;
     joining there too errs strict.
     """
     start, parts = None, []
@@ -382,6 +383,13 @@ def test_case_expansion_check_covers_nested_array_index():
     assert _BASH4_CASE_EXPANSION.search("${a[b[0]],,}")
     assert _BASH4_CASE_EXPANSION.search("${names[${order[i]}]^^}")
     assert not _BASH4_CASE_EXPANSION.search("${a[0]} [x],")
+
+
+def test_case_expansion_check_covers_eval_built_indirection():
+    # eval "x=\${$n,,}": bash 3.2 reports bad substitution and leaves x empty.
+    assert _BASH4_CASE_EXPANSION.search('eval "x=\\${$n,,}"')
+    assert _BASH4_CASE_EXPANSION.search('eval "x=\\${${n}^^}"')
+    assert not _BASH4_CASE_EXPANSION.search('eval "x=\\${$n}"')
 
 
 def test_logical_lines_join_backslash_newline():
