@@ -460,10 +460,12 @@ FAKE_DOCKER = """#!/bin/bash
 # Fake docker: logs each call, answers inspect/exec from FAKE_* variables.
 printf '%s\\n' "docker $*" >> "$FAKE_LOG"
 case "$1" in
-  pull|run|rm|logs) ;;
+  pull|run|rm) ;;
+  logs) echo "container log for $2" ;;
   image) printf '%s\\n' "$FAKE_REVISION" ;;
   inspect) echo true ;;
   exec)
+    echo "INFO loading the embedding model"
     case "$2" in
       ab-a) printf '%s\\n' "$FAKE_SETTINGS_A" ;;
       ab-b) printf '%s\\n' "$FAKE_SETTINGS_B" ;;
@@ -477,17 +479,21 @@ FAKE_CURL = """#!/bin/bash
 printf '%s\\n' "curl $*" >> "$FAKE_LOG"
 """
 
-FAKE_EVAL = """import json, os, sys
+FAKE_EVAL = """import json, os, sys, time
 args = sys.argv[1:]
 with open(os.environ["FAKE_LOG"], "a") as log:
     log.write("eval " + " ".join(args) + "\\n")
+report = args[args.index("--json-report") + 1]
+if os.environ.get("FAKE_EVAL_SLOW_B") and os.path.basename(report).startswith("b-"):
+    time.sleep(0.5)
 url = args[args.index("--url") + 1] if "--url" in args else ""
 if os.environ.get("FAKE_EVAL_FAIL_PORT") and url.endswith(os.environ["FAKE_EVAL_FAIL_PORT"]):
     sys.exit(1)  # crashed before writing a report
-report = args[args.index("--json-report") + 1]
 mode = "dry-run" if "--dry-run" in args else "live"
 with open(report, "w") as f:
     json.dump({"mode": mode, "results": [{"prompt_id": "p1", "passed": True, "failures": []}]}, f)
+with open(os.environ["FAKE_LOG"], "a") as log:
+    log.write("done " + os.path.basename(report) + "\\n")
 sys.exit(1 if os.environ.get("FAKE_EVAL_EXIT_1") else 0)
 """
 
@@ -607,7 +613,7 @@ def test_start_fails_when_image_code_differs_from_the_head(tmp_path, changed):
     assert not _calls(env, "docker run")
 
 
-@pytest.mark.parametrize("revision, message", [("", "has no revision label"), ("f" * 40, "is not in this checkout")])
+@pytest.mark.parametrize("revision, message", [("", "has no revision label"), ("f" * 40, "cannot be fetched")])
 def test_start_fails_when_image_revision_is_unknown(tmp_path, revision, message):
     repo, env = _workspace(tmp_path)
     res = _ab(repo, env, "arm-b-settings", "start", MODE="rehearse", FAKE_REVISION=revision)
@@ -794,3 +800,58 @@ def test_workflow_has_results_gate_and_no_expressions_in_run_blocks():
         assert job.get("secrets") != "inherit"
         for step in job.get("steps", []):
             assert "${{" not in step.get("run", ""), step.get("name")
+
+
+def test_each_run_waits_for_both_arms_before_the_next(tmp_path):
+    repo, env = _workspace(tmp_path)
+    extra = {"MODE": "live", "AB_RUNS": "2", "HF_TOKEN": "t0k", "PR_BODY": "suitability-ab: AGNAV_TOP_K=15"}
+    res = _ab(repo, env, "arm-b-settings", "start", "eval", FAKE_EVAL_SLOW_B="1", **extra)
+    assert res.returncode == 0, res.stderr
+    lines = Path(env["FAKE_LOG"]).read_text().splitlines()
+    b1_done = lines.index("done b-1.json")
+    run2 = [i for i, line in enumerate(lines) if line.startswith("eval ") and "-2.json" in line]
+    assert run2 and all(i > b1_done for i in run2)
+
+
+def test_settings_probe_ignores_import_logging(tmp_path):
+    repo, env = _workspace(tmp_path)
+    extra = {"MODE": "live", "HF_TOKEN": "t0k", "PR_BODY": "suitability-ab: AGNAV_TOP_K=15"}
+    res = _ab(repo, env, "arm-b-settings", "start", **extra)
+    assert res.returncode == 0, res.stderr
+    assert json.loads((repo / ".tmp" / "ab" / "settings-b.json").read_text())["AGNAV_TOP_K"] == 15
+
+
+def test_start_fetches_a_squash_merged_image_revision(tmp_path):
+    # Images on main carry the merged PR's head, which squash merges keep off main.
+    repo, env = _workspace(tmp_path)
+    upstream = tmp_path / "upstream"
+    subprocess.run(["git", "clone", "-q", str(repo), str(upstream)], check=True)
+    (upstream / "NOTES.md").write_text("pr head\n", encoding="utf-8")
+    _git(upstream, "add", "-A")
+    _git(upstream, "commit", "-qm", "merged PR head")
+    pr_head = _git(upstream, "rev-parse", "HEAD")
+    _git(repo, "remote", "add", "origin", str(upstream))
+    extra = {"MODE": "live", "HF_TOKEN": "t0k", "PR_BODY": "suitability-ab: AGNAV_TOP_K=15", "FAKE_REVISION": pr_head}
+    res = _ab(repo, env, "arm-b-settings", "start", **extra)
+    assert res.returncode == 0, res.stderr
+    runs_before = len(_calls(env, "docker run"))
+    missing = {**extra, "FAKE_REVISION": "1" * 40}
+    res = _ab(repo, env, "arm-b-settings", "start", **missing)
+    assert res.returncode != 0
+    assert "cannot be fetched" in res.stderr
+    assert len(_calls(env, "docker run")) == runs_before
+
+
+@pytest.mark.parametrize("mode", ["live", "rehearse"])
+def test_live_container_logs_stay_out_of_the_artifact(tmp_path, mode):
+    repo, env = _workspace(tmp_path)
+    extra = {"MODE": mode, "HF_TOKEN": "t0k" if mode == "live" else "", "PR_BODY": "suitability-ab: AGNAV_TOP_K=15"}
+    res = _ab(repo, env, "arm-b-settings", "start", "stop", **extra)
+    assert res.returncode == 0, res.stderr
+    uploaded = {p.name for p in (repo / ".tmp" / "ab").iterdir()}
+    assert not any(name.endswith((".raw", ".err")) for name in uploaded)
+    if mode == "live":
+        assert not any(name.startswith("container-") for name in uploaded)
+        assert "container log for ab-a" in res.stdout and "container log for ab-b" in res.stdout
+    else:
+        assert {"container-a.log", "container-b.log"} <= uploaded

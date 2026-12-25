@@ -22,6 +22,10 @@
 set -euo pipefail
 
 AB_DIR="${AB_DIR:-.tmp/suitability-ab}"
+# Output of the arms' own code (the PR's image, which holds the token in live mode). Kept
+# out of AB_DIR, which is uploaded as a public artifact; GitHub masks secrets only in step
+# logs, so in live mode it is printed there instead.
+PRIVATE_DIR="$AB_DIR.private"
 AB_RUNS="${AB_RUNS:-3}"
 AB_HF_PROVIDER="${AB_HF_PROVIDER:-deepinfra}"
 AB_REHEARSE_SETTINGS="${AB_REHEARSE_SETTINGS:-AGNAV_TOP_K=15 AGNAV_RRF_K=20}"
@@ -193,11 +197,13 @@ print(json.dumps({
 
 record_settings() {
     local name="$1"
-    if ! docker exec "ab-$name" python -c "$KNOB_PROBE" > "$AB_DIR/settings-$name.raw" 2> "$AB_DIR/settings-$name.err"; then
-        tail -n 20 "$AB_DIR/settings-$name.err" >&2
+    mkdir -p "$PRIVATE_DIR"
+    if ! docker exec "ab-$name" python -c "$KNOB_PROBE" > "$PRIVATE_DIR/settings-$name.raw" 2> "$PRIVATE_DIR/settings-$name.err"; then
+        tail -n 20 "$PRIVATE_DIR/settings-$name.err" >&2
         die "could not read arm $name's settings from the app"
     fi
-    tail -n 1 "$AB_DIR/settings-$name.raw" > "$AB_DIR/settings-$name.json"
+    # The app may log while importing; the probe's JSON is its last line.
+    tail -n 1 "$PRIVATE_DIR/settings-$name.raw" > "$AB_DIR/settings-$name.json"
     echo "arm $name resolved: $(cat "$AB_DIR/settings-$name.json")"
 }
 
@@ -214,8 +220,12 @@ cmd_start() {
     # under the image paths changed since it was built.
     [ -n "$revision" ] || die "image $IMAGE has no revision label; cannot tell what code it holds"
     : "${HEAD_SHA:?}"
-    git cat-file -e "$revision^{commit}" 2> /dev/null \
-        || die "image revision $revision is not in this checkout; cannot tell what code it holds"
+    # Squash merges leave an ancestor image's revision (the merged PR's head) off main, so
+    # fetch it when the checkout lacks it.
+    if ! git cat-file -e "$revision^{commit}" 2> /dev/null; then
+        git fetch -q --no-tags origin "$revision" \
+            || die "image revision $revision cannot be fetched; cannot tell what code it holds"
+    fi
     git diff --quiet "$revision" "$HEAD_SHA" -- "${IMAGE_PATHS[@]}" \
         || die "image revision $revision differs from the PR head $HEAD_SHA under: ${IMAGE_PATHS[*]}"
     start_arm a "$PORT_A" ""
@@ -279,7 +289,13 @@ cmd_stop() {
     mkdir -p "$AB_DIR"
     local name
     for name in a b; do
-        docker logs "ab-$name" > "$AB_DIR/container-$name.log" 2>&1 || true
+        if [ "${MODE:-}" = live ]; then
+            echo "::group::arm $name container log"
+            docker logs "ab-$name" 2>&1 || true
+            echo "::endgroup::"
+        else
+            docker logs "ab-$name" > "$AB_DIR/container-$name.log" 2>&1 || true
+        fi
         docker rm -f "ab-$name" > /dev/null 2>&1 || true
     done
 }
