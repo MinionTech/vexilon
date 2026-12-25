@@ -677,7 +677,8 @@ def test_workflow_gates_live_runs_on_label_and_same_repo():
     assert plan["env"]["SAME_REPO"] == "${{ github.event.pull_request.head.repo.full_name == github.repository }}"
     assert '[ "$HAS_LABEL" = true ] && [ "$SAME_REPO" = true ]' in plan["run"]
     job = wf["jobs"]["ab"]
-    assert job["environment"] == "${{ needs.plan.outputs.mode == 'live' && 'suitability-ab' || '' }}"
+    # The token is a repository secret (the owner's choice); no environment gates it.
+    assert "environment" not in job
     assert job["if"] == "needs.plan.outputs.mode != 'skip'"
     assert wf["permissions"] == {}
     assert job["permissions"] == {"actions": "read", "contents": "read", "packages": "read", "pull-requests": "read"}

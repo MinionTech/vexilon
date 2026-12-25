@@ -8,10 +8,10 @@ name: Suitability A/B
 # ancestor image, when the PR does not rebuild it) in production mode and answer the
 # full suitability suite side by side, AB_RUNS times. It measures and never gates a
 # merge: the results job fails only when the run itself breaks, including when most
-# answers are errors. The environment's required reviewer is the control on the
-# token: the label alone is not, since a same-repository branch can edit this file.
+# answers are errors. The token is a repository secret, by the owner's choice: fork PRs
+# never receive it, and anyone who can push a branch here is trusted with it.
 # Rehearse: a PR that changes the A/B tooling runs the same steps with synthetic
-# answers (eval --dry-run), no environment and no inference.
+# answers (eval --dry-run), no token and no inference.
 
 on:
   pull_request:
@@ -78,8 +78,6 @@ jobs:
     needs: plan
     if: needs.plan.outputs.mode != 'skip'
     runs-on: ubuntu-26.04
-    # Live runs read the inference token from this environment; rehearsals use none.
-    environment: ${{ needs.plan.outputs.mode == 'live' && 'suitability-ab' || '' }}
     timeout-minutes: 300
     permissions:
       actions: read
@@ -139,8 +137,8 @@ jobs:
         env:
           IMAGE: ${{ steps.image.outputs.image }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          # Live mode only. The environment secret has its own name, so a missing one
-          # cannot fall back to a repo- or org-level HF_TOKEN with wider scopes.
+          # Live mode only. The secret has its own name, so a missing one cannot fall
+          # back to an org-level HF_TOKEN with wider scopes.
           HF_TOKEN: ${{ needs.plan.outputs.mode == 'live' && secrets.HF_INFERENCE_TOKEN || '' }}
         run: |
           echo "Image: $IMAGE"

@@ -162,7 +162,7 @@ start_arm() {
     local args=(run -d --name "ab-$name" -p "127.0.0.1:$port:7860"
         -e SPACE_ID=suitability-ab -e "AGNAV_HF_PROVIDER=$AB_HF_PROVIDER")
     if [ "$MODE" = live ]; then
-        [ -n "${HF_TOKEN:-}" ] || die "HF_TOKEN is empty: the suitability-ab environment secret HF_INFERENCE_TOKEN is missing"
+        [ -n "${HF_TOKEN:-}" ] || die "HF_TOKEN is empty: the repository secret HF_INFERENCE_TOKEN is missing"
         args+=(-e HF_TOKEN)
     fi
     [ -n "$settings_file" ] && args+=(--env-file "$settings_file")
