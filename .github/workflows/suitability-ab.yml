@@ -1,0 +1,157 @@
+name: Suitability A/B
+
+# Answer-level A/B of one image under two settings, without a Space (#1000).
+# Live: label a same-repository PR `suitability-ab` and add a body line such as
+#   suitability-ab: AGNAV_TOP_K=15 AGNAV_RRF_K=20
+# Arm A runs the image's defaults, arm B those overrides. Both arms run the PR's
+# own image (or main's, when the PR does not rebuild it) in production mode and
+# answer the full suitability suite side by side, AB_RUNS times. It measures and
+# never gates a merge: the results job fails only when the run itself breaks.
+# Rehearse: a PR that changes the A/B tooling runs the same steps with synthetic
+# answers (eval --dry-run), no environment and no inference.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+
+concurrency:
+  group: suitability-ab-${{ github.event.number }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  plan:
+    name: Plan A/B
+    runs-on: ubuntu-slim
+    timeout-minutes: 2
+    permissions:
+      contents: read
+    outputs:
+      mode: ${{ steps.plan.outputs.mode }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Choose mode
+        id: plan
+        env:
+          ACTION: ${{ github.event.action }}
+          LABEL: ${{ github.event.label.name }}
+          HAS_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'suitability-ab') }}
+          SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$ACTION" = labeled ] && [ "$LABEL" != suitability-ab ]; then
+            mode=skip
+          elif [ "$HAS_LABEL" = true ] && [ "$SAME_REPO" = true ]; then
+            mode=live
+          elif git diff --name-only "$BASE_SHA...$HEAD_SHA" \
+              | grep -qxE '\.github/workflows/suitability-ab\.yml|\.github/scripts/suitability_ab\.(py|sh)'; then
+            mode=rehearse
+          else
+            mode=skip
+          fi
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "Suitability A/B mode: $mode"
+
+  ab:
+    name: A/B on PR image
+    needs: plan
+    if: needs.plan.outputs.mode != 'skip'
+    runs-on: ubuntu-26.04
+    # Live runs read the inference token from this environment; rehearsals use none.
+    environment: ${{ needs.plan.outputs.mode == 'live' && 'suitability-ab' || '' }}
+    timeout-minutes: 300
+    permissions:
+      actions: read
+      contents: read
+      packages: read
+    env:
+      MODE: ${{ needs.plan.outputs.mode }}
+      AB_DIR: .tmp/suitability-ab
+      AB_RUNS: ${{ needs.plan.outputs.mode == 'live' && '3' || '2' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15"
+
+      - name: Install eval tools
+        run: |
+          python -m pip install -r .github/scripts/requirements-eval-test.txt
+          if [ "$MODE" = live ]; then
+            python -m playwright install chromium --with-deps
+          fi
+
+      - name: Read arm B settings
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: .github/scripts/suitability_ab.sh arm-b-settings
+
+      - name: Wait for the PR image build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: .github/scripts/suitability_ab.sh wait-build
+
+      - name: Resolve image
+        id: image
+        uses: bcgov/actions/image-tracker@4e1b94f9b87caa951ea18ff325024fd144b97c12 # v1.0.0
+        with:
+          packages: agnav
+          revision: ${{ github.event.pull_request.head.sha }}
+          max_depth: 100
+
+      - name: Start arms
+        env:
+          IMAGE: ${{ steps.image.outputs.image }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          echo "Image: $IMAGE"
+          .github/scripts/suitability_ab.sh start
+
+      - name: Run suite on both arms
+        run: .github/scripts/suitability_ab.sh eval
+
+      - name: Publish table
+        if: always()
+        run: |
+          if [ -f "$AB_DIR/ab.md" ]; then
+            cat "$AB_DIR/ab.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Stop arms
+        if: always()
+        run: .github/scripts/suitability_ab.sh stop
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: suitability-ab
+          path: .tmp/suitability-ab/
+          if-no-files-found: ignore
+
+  results:
+    name: Suitability A/B Results
+    needs: [plan, ab]
+    if: always()
+    runs-on: ubuntu-slim
+    timeout-minutes: 1
+    steps:
+      - uses: bcgov/actions/workflow-results@4e1b94f9b87caa951ea18ff325024fd144b97c12 # v1.0.0
+        with:
+          needs: ${{ toJson(needs) }}
