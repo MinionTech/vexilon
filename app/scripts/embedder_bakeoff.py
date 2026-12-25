@@ -264,8 +264,9 @@ def _load_encoder(spec: dict[str, Any]):
     from sentence_transformers import SentenceTransformer
 
     model = SentenceTransformer(spec["id"], device="cpu")
-    # Qwen3 and EmbeddingGemma ship bf16 weights; bf16 matmuls on CPUs without
-    # native bf16 support run many times slower than fp32. The Space is CPU-only.
+    # Qwen3 ships bf16 and mxbai fp16 weights; half-precision matmuls on CPUs without
+    # native support are much slower than fp32 (Qwen3's corpus embed went from an
+    # estimated 4h+ to about 70 minutes). The Space is CPU-only.
     model = model.float()
     model.max_seq_length = min(_MAX_SEQ, model.max_seq_length or _MAX_SEQ)
     return model
