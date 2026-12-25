@@ -3,10 +3,13 @@ name: Suitability A/B
 # Answer-level A/B of one image under two settings, without a Space (#1000).
 # Live: label a same-repository PR `suitability-ab` and add a body line such as
 #   suitability-ab: AGNAV_TOP_K=15 AGNAV_RRF_K=20
-# Arm A runs the image's defaults, arm B those overrides. Both arms run the PR's
-# own image (or main's, when the PR does not rebuild it) in production mode and
-# answer the full suitability suite side by side, AB_RUNS times. It measures and
-# never gates a merge: the results job fails only when the run itself breaks.
+# (keys: AGNAV_TOP_K, AGNAV_RRF_K, AGNAV_HEADING_REF_BOOST). Arm A runs the image's
+# defaults, arm B those overrides. Both arms run the PR's own image (or the newest
+# ancestor image, when the PR does not rebuild it) in production mode and answer the
+# full suitability suite side by side, AB_RUNS times. It measures and never gates a
+# merge: the results job fails only when the run itself breaks, including when most
+# answers are errors. The environment's required reviewer is the control on the
+# token: the label alone is not, since a same-repository branch can edit this file.
 # Rehearse: a PR that changes the A/B tooling runs the same steps with synthetic
 # answers (eval --dry-run), no environment and no inference.
 
@@ -14,8 +17,10 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, labeled]
 
+# A new push or the suitability-ab label restarts the A/B; any other label must not
+# cancel a live run that is hours in.
 concurrency:
-  group: suitability-ab-${{ github.event.number }}
+  group: suitability-ab-${{ github.event.number }}-${{ github.event.action == 'labeled' && github.event.label.name != 'suitability-ab' && github.run_id || 'ab' }}
   cancel-in-progress: true
 
 permissions: {}
@@ -71,6 +76,7 @@ jobs:
       actions: read
       contents: read
       packages: read
+      pull-requests: read
     env:
       MODE: ${{ needs.plan.outputs.mode }}
       AB_DIR: .tmp/suitability-ab
@@ -97,7 +103,9 @@ jobs:
 
       - name: Read arm B settings
         env:
-          PR_BODY: ${{ github.event.pull_request.body }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: .github/scripts/suitability_ab.sh arm-b-settings
 
       - name: Wait for the PR image build
@@ -118,6 +126,7 @@ jobs:
       - name: Start arms
         env:
           IMAGE: ${{ steps.image.outputs.image }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
           echo "Image: $IMAGE"

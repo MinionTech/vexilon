@@ -12,7 +12,12 @@ Usage:
       --report a=.tmp/a-1.json --report b=.tmp/b-1.json ... \
       --markdown .tmp/ab.md --json .tmp/ab.json
 
-Exit codes: 0 on success, 2 on bad input (missing, unreadable or mismatched reports).
+  suitability_ab.py check-settings settings-a.json settings-b.json arm-b.env
+
+Exit codes: 0 on success; 2 on bad input (missing, unreadable or mismatched reports);
+3 when an arm's answers are mostly errors (bad token, provider outage), so a broken run
+cannot pass as a measurement. check-settings exits 1 when arm B did not resolve the
+overrides asked of it, or both arms resolved the same settings.
 """
 
 from __future__ import annotations
@@ -24,6 +29,11 @@ from pathlib import Path
 from typing import Any
 
 CLASSES = ("positive", "negative", "off_topic")
+# eval_test_space.py: paraphrase variants are '<id>~v<n>' and always run in tier 2.
+VARIANT_ID_SEPARATOR = "~v"
+# Failure prefixes that mean the app or browser broke, not that the answer was wrong.
+ERROR_PREFIXES = ("runtime_error_banner", "transport_error")
+DEFAULT_MAX_ERROR_RATE = 0.2
 
 
 class InputError(Exception):
@@ -54,8 +64,14 @@ def load_tiers(prompts_path: Path) -> dict[str, str]:
 
 
 def tier_of(prompt_id: str, tiers: dict[str, str]) -> str:
-    """Paraphrase variants ('<id>~v2') take their base prompt's tier."""
-    return tiers.get(prompt_id) or tiers.get(prompt_id.split("~", 1)[0], "?")
+    """Paraphrase variants always run in tier 2, whatever their base prompt's tier."""
+    if VARIANT_ID_SEPARATOR in prompt_id:
+        return "2"
+    return tiers.get(prompt_id, "?")
+
+
+def is_error(result: dict[str, Any]) -> bool:
+    return any(str(f).startswith(ERROR_PREFIXES) for f in result.get("failures") or [])
 
 
 def load_report(path: Path) -> dict[str, Any]:
@@ -93,6 +109,7 @@ def aggregate(
         by_class = {cls: {"passed": 0, "total": 0} for cls in CLASSES}
         per_prompt: dict[str, dict[str, int]] = {}
         failed_runs = 0
+        errors = 0
         for report in reports[arm]:
             ids_this_run = set()
             for res in report["results"]:
@@ -108,6 +125,7 @@ def aggregate(
                 pp = per_prompt.setdefault(pid, {"passed": 0, "total": 0})
                 pp["total"] += 1
                 pp["passed"] += ok
+                errors += is_error(res)
             for cls in CLASSES:
                 counts = (report.get("class_summary") or {}).get(cls) or {}
                 by_class[cls]["passed"] += int(counts.get("passed", 0))
@@ -122,6 +140,7 @@ def aggregate(
             "by_class": by_class,
             "per_prompt": dict(sorted(per_prompt.items())),
             "runs_with_failures": failed_runs,
+            "errors": errors,
         }
 
     arm_names = list(arms)
@@ -134,17 +153,21 @@ def aggregate(
     return summary
 
 
-def render_markdown(summary: dict[str, Any]) -> str:
+def render_markdown(summary: dict[str, Any], notes: list[str] | None = None) -> str:
     arms = summary["arms"]
     names = list(arms)
     live = summary["modes"] == ["live"]
     title = "## Suitability A/B" if live else "## Suitability A/B rehearsal (dry-run, no inference: not a measurement)"
     lines = [title, ""]
+    for note in notes or []:
+        lines.append(f"- {note}")
+    if notes:
+        lines.append("")
     if not live:
         lines += [f"Report modes: {', '.join(summary['modes'])}. Pass rates below score synthetic answers.", ""]
     lines += [f"{summary['runs']} run(s) per arm, same prompts in each run.", ""]
     tiers = sorted({t for arm in arms.values() for t in arm["by_tier"]})
-    header = ["Arm", "Settings", "All prompts", *[f"Tier {t}" for t in tiers], *CLASSES, "Runs with a failure"]
+    header = ["Arm", "Settings", "All prompts", *[f"Tier {t}" for t in tiers], *CLASSES, "Runs with a failure", "Error answers"]
     lines.append("| " + " | ".join(header) + " |")
     lines.append("|" + "---|" * len(header))
     for name in names:
@@ -156,6 +179,7 @@ def render_markdown(summary: dict[str, Any]) -> str:
             *[_rate(arm["by_tier"].get(t, {}).get("passed", 0), arm["by_tier"].get(t, {}).get("total", 0)) for t in tiers],
             *[_rate(arm["by_class"][c]["passed"], arm["by_class"][c]["total"]) for c in CLASSES],
             f"{arm['runs_with_failures']}/{summary['runs']}",
+            f"{arm['errors']}/{arm['overall']['total']}",
         ]
         lines.append("| " + " | ".join(row) + " |")
     lines.append("")
@@ -173,11 +197,49 @@ def render_markdown(summary: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def _number(raw: Any) -> float:
+    return float(raw)
+
+
+def check_settings(settings_a: Path, settings_b: Path, arm_b_env: Path) -> list[str]:
+    """Problems with the arms' resolved settings; empty when arm B got what it asked for."""
+    try:
+        a = json.loads(settings_a.read_text(encoding="utf-8"))
+        b = json.loads(settings_b.read_text(encoding="utf-8"))
+        lines = [ln for ln in arm_b_env.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    except (OSError, ValueError) as exc:
+        return [f"cannot read settings: {exc}"]
+    problems = []
+    for line in lines:
+        key, _, value = line.partition("=")
+        if key not in b:
+            problems.append(f"arm B asked for {key}, which the app does not report")
+        elif _number(b[key]) != _number(value):
+            problems.append(f"arm B asked for {key}={value} but the app resolved {b[key]}")
+    if a == b:
+        problems.append(f"arms A and B resolved identical settings: {a}")
+    return problems
+
+
 def main(argv: list[str] | None = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ["check-settings"]:
+        if len(argv) != 4:
+            print("[suitability-ab] usage: check-settings settings-a.json settings-b.json arm-b.env", file=sys.stderr)
+            return 2
+        problems = check_settings(Path(argv[1]), Path(argv[2]), Path(argv[3]))
+        for problem in problems:
+            print(f"::error::{problem}", file=sys.stderr)
+        if not problems:
+            print("[suitability-ab] arm B resolved every override; the arms differ")
+        return 1 if problems else 0
+
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--prompts", type=Path, required=True)
     parser.add_argument("--arm", action="append", default=[], help="<arm>=<settings label>, in table order")
     parser.add_argument("--report", action="append", default=[], help="<arm>=<report.json>, one per run")
+    parser.add_argument("--note", action="append", default=[], help="line shown above the table")
+    parser.add_argument("--max-error-rate", type=float, default=DEFAULT_MAX_ERROR_RATE)
     parser.add_argument("--markdown", type=Path)
     parser.add_argument("--json", dest="json_out", type=Path)
     args = parser.parse_args(argv)
@@ -198,7 +260,7 @@ def main(argv: list[str] | None = None) -> int:
     except InputError as exc:
         print(f"[suitability-ab] error: {exc}", file=sys.stderr)
         return 2
-    markdown = render_markdown(summary)
+    markdown = render_markdown(summary, args.note)
     print(markdown)
     if args.markdown:
         args.markdown.parent.mkdir(parents=True, exist_ok=True)
@@ -206,6 +268,19 @@ def main(argv: list[str] | None = None) -> int:
     if args.json_out:
         args.json_out.parent.mkdir(parents=True, exist_ok=True)
         args.json_out.write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    broken = {
+        name: arm["errors"] / arm["overall"]["total"]
+        for name, arm in summary["arms"].items()
+        if arm["overall"]["total"] and arm["errors"] / arm["overall"]["total"] > args.max_error_rate
+    }
+    if broken:
+        rates = ", ".join(f"arm {n}: {100 * r:.0f}%" for n, r in broken.items())
+        print(
+            f"[suitability-ab] error: error answers above {100 * args.max_error_rate:.0f}% ({rates}); "
+            "the run broke (token, provider or app), so the table is not a measurement",
+            file=sys.stderr,
+        )
+        return 3
     return 0
 
 

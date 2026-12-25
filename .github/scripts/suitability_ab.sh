@@ -2,16 +2,20 @@
 # Answer-level A/B of one image under two settings (#1000).
 #
 # Usage: suitability_ab.sh <command>
-#   arm-b-settings  Read arm B's overrides from PR_BODY (a line "suitability-ab: K=V ...")
-#                   and write them to $AB_DIR/arm-b.env. Rehearse mode uses AB_REHEARSE_SETTINGS.
-#   wait-build      Wait for the PR workflow's image build for HEAD_SHA to finish.
+#   arm-b-settings  Read arm B's overrides from the PR body (a line "suitability-ab: K=V ...",
+#                   read live with gh so an edited body counts on re-run; PR_BODY overrides
+#                   it for tests) and write them to $AB_DIR/arm-b.env. Rehearse mode uses
+#                   AB_REHEARSE_SETTINGS.
+#   wait-build      Wait for the PR workflow's image build for HEAD_SHA to finish, and refuse
+#                   to go on when the build was skipped because unit tests failed.
 #   start           Start arm A (defaults) and arm B (overrides) from IMAGE, wait until they
-#                   serve, and record each arm's effective settings.
-#   eval            Run the suitability suite AB_RUNS times against both arms, the two arms
-#                   side by side in each run. MODE=rehearse scores synthetic answers (--dry-run).
+#                   serve (live: until /api/health reaches the model), record the image's
+#                   revision and check each arm resolved the settings asked of it.
+#   eval            Run the suitability suite AB_RUNS times against both arms, side by side
+#                   in each run, and aggregate. MODE=rehearse scores synthetic answers.
 #   stop            Save container logs and remove the arms.
 #
-# Inputs (environment): MODE (live|rehearse), AB_DIR, IMAGE, PR_BODY, HEAD_SHA, GH_REPO,
+# Inputs (environment): MODE (live|rehearse), AB_DIR, IMAGE, PR_NUMBER, HEAD_SHA, GH_REPO,
 # GH_TOKEN, HF_TOKEN (live only), AB_RUNS, AB_HF_PROVIDER, AB_REHEARSE_SETTINGS.
 set -euo pipefail
 
@@ -19,7 +23,18 @@ AB_DIR="${AB_DIR:-.tmp/suitability-ab}"
 AB_RUNS="${AB_RUNS:-3}"
 AB_HF_PROVIDER="${AB_HF_PROVIDER:-deepinfra}"
 AB_REHEARSE_SETTINGS="${AB_REHEARSE_SETTINGS:-AGNAV_TOP_K=15 AGNAV_RRF_K=20}"
+AB_POLL_SECONDS="${AB_POLL_SECONDS:-30}"
 PROMPTS="app/tests/integration/suitability_prompts.json"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+AGGREGATE="$SCRIPT_DIR/suitability_ab.py"
+# Job names in .github/workflows/pr.yml; tests/deploy_integrity pins them.
+BUILD_JOB="Build & Push to GHCR"
+UNIT_JOB="Unit Tests"
+# Arm B may set only retrieval knobs that start.sh can read back from the app. Keys such
+# as AGNAV_HF_PROVIDER (pinned for both arms), AGNAV_LLM_PROVIDER or AGNAV_PASSWORD would
+# change what is measured or break the browser eval. Extend this list, and
+# KNOB_PROBE below, to A/B another knob.
+ALLOWED_KEYS="AGNAV_TOP_K AGNAV_RRF_K AGNAV_HEADING_REF_BOOST"
 PORT_A=7861
 PORT_B=7862
 
@@ -35,58 +50,97 @@ require_mode() {
     esac
 }
 
-# Accept only AGNAV_* keys and plain values, one per token, so a PR body cannot
-# inject other variables or shell syntax into the container environment.
+key_allowed() {
+    local key="$1" allowed
+    for allowed in $ALLOWED_KEYS; do
+        [ "$key" = "$allowed" ] && return 0
+    done
+    return 1
+}
+
+# Accept only allowlisted keys with plain numeric values, so a PR body cannot inject
+# other variables or shell syntax into the container environment.
 write_settings() {
     local settings="$1" out="$2" token key value
     : > "$out"
+    set -f  # no globbing while splitting untrusted text into tokens
     for token in $settings; do
         key="${token%%=*}"
         value="${token#*=}"
-        if [[ "$token" != *=* ]] || ! [[ "$key" =~ ^AGNAV_[A-Z0-9_]{1,48}$ ]] || ! [[ "$value" =~ ^[A-Za-z0-9._:/-]{1,64}$ ]]; then
-            die "invalid arm B setting '$token': use AGNAV_NAME=value (value: letters, digits, . _ : / -)"
+        if [[ "$token" != *=* ]] || ! key_allowed "$key" || ! [[ "$value" =~ ^[0-9]{1,6}(\.[0-9]{1,6})?$ ]]; then
+            set +f
+            die "invalid arm B setting '$token': use KEY=number with KEY one of: $ALLOWED_KEYS"
         fi
         printf '%s=%s\n' "$key" "$value" >> "$out"
     done
+    set +f
     [ -s "$out" ] || die "arm B has no settings"
 }
 
 cmd_arm_b_settings() {
     require_mode
     mkdir -p "$AB_DIR"
-    local settings
+    local settings body
     if [ "$MODE" = rehearse ]; then
         settings="$AB_REHEARSE_SETTINGS"
     else
-        settings=$(printf '%s\n' "${PR_BODY:-}" | tr -d '\r' | sed -n 's/^suitability-ab:[[:space:]]*//p' | head -n 1)
-        [ -n "$settings" ] || die "add a line 'suitability-ab: AGNAV_NAME=value ...' to the PR body for arm B"
+        if [ -n "${PR_BODY+set}" ]; then
+            body="$PR_BODY"
+        else
+            : "${PR_NUMBER:?}" "${GH_REPO:?}"
+            body=$(gh pr view "$PR_NUMBER" --repo "$GH_REPO" --json body --jq .body)
+        fi
+        settings=$(printf '%s\n' "$body" | tr -d '\r' | sed -n 's/^suitability-ab:[[:space:]]*//p' | head -n 1)
+        [ -n "$settings" ] || die "add a line 'suitability-ab: KEY=number ...' to the PR body for arm B (keys: $ALLOWED_KEYS)"
     fi
     write_settings "$settings" "$AB_DIR/arm-b.env"
     echo "Arm B settings:"
     cat "$AB_DIR/arm-b.env"
 }
 
+# Prints "<status> <conclusion>" for a job of the run, or "missing none".
+job_state() {
+    local run_id="$1" name="$2"
+    gh api "repos/$GH_REPO/actions/runs/$run_id/jobs?per_page=100" \
+        --jq "[.jobs[] | select(.name == \"$name\")][0] | \"\(.status // \"missing\") \(.conclusion // \"none\")\""
+}
+
 cmd_wait_build() {
     : "${HEAD_SHA:?}" "${GH_REPO:?}"
-    local deadline=$((SECONDS + ${AB_BUILD_WAIT_SECONDS:-2400})) run_id status conclusion
+    local deadline=$((SECONDS + ${AB_BUILD_WAIT_SECONDS:-2400})) run_id build unit run_status
     while :; do
         run_id=$(gh api "repos/$GH_REPO/actions/workflows/pr.yml/runs?head_sha=$HEAD_SHA&event=pull_request&per_page=1" --jq '.workflow_runs[0].id // empty')
         if [ -n "$run_id" ]; then
-            read -r status conclusion < <(gh api "repos/$GH_REPO/actions/runs/$run_id/jobs?per_page=100" \
-                --jq '[.jobs[] | select(.name == "Build & Push to GHCR")][0] | "\(.status // "missing") \(.conclusion // "none")"')
-            case "$status $conclusion" in
-                "completed success"|"completed skipped")
-                    echo "PR run $run_id: image build $conclusion"
+            build=$(job_state "$run_id" "$BUILD_JOB")
+            case "$build" in
+                "completed success")
+                    echo "PR run $run_id: image build succeeded"
                     return 0
                     ;;
-                completed\ *) die "PR run $run_id: image build $conclusion; nothing to test" ;;
+                "completed skipped")
+                    # pr.yml skips the build both when the PR leaves the image alone and
+                    # when unit tests fail; only the first means main's image is current.
+                    unit=$(job_state "$run_id" "$UNIT_JOB")
+                    case "$unit" in
+                        "completed success"|"completed skipped")
+                            echo "PR run $run_id: image build skipped (unit tests: ${unit#completed }); using the newest ancestor image"
+                            return 0
+                            ;;
+                        *) die "PR run $run_id: image build skipped because '$UNIT_JOB' is '$unit'; fix the PR first" ;;
+                    esac
+                    ;;
+                completed\ *) die "PR run $run_id: image build ${build#completed }; nothing to test" ;;
+                "missing none")
+                    run_status=$(gh api "repos/$GH_REPO/actions/runs/$run_id" --jq .status)
+                    [ "$run_status" != completed ] || die "PR run $run_id has no job named '$BUILD_JOB'; update BUILD_JOB"
+                    ;;
             esac
-            echo "PR run $run_id: image build $status"
+            echo "PR run $run_id: image build $build"
         else
             echo "No PR workflow run for $HEAD_SHA yet"
         fi
         [ "$SECONDS" -lt "$deadline" ] || die "timed out waiting for the PR image build"
-        sleep 30
+        sleep "$AB_POLL_SECONDS"
     done
 }
 
@@ -103,30 +157,39 @@ start_arm() {
 }
 
 wait_serving() {
-    local name="$1" port="$2" deadline=$((SECONDS + 600))
-    until curl -fsS "http://127.0.0.1:$port/api/version" > /dev/null 2>&1; do
+    local name="$1" port="$2" path="/api/version" deadline=$((SECONDS + 600))
+    # Live arms must also reach the model: /api/health lists models with the token.
+    [ "$MODE" = live ] && path="/api/health"
+    until curl -fsS "http://127.0.0.1:$port$path" > /dev/null 2>&1; do
         if [ "$(docker inspect -f '{{.State.Running}}' "ab-$name" 2>/dev/null)" != true ]; then
             docker logs "ab-$name" 2>&1 | tail -n 50 >&2 || true
             die "arm $name exited before serving"
         fi
-        [ "$SECONDS" -lt "$deadline" ] || die "arm $name did not serve within 600s"
+        [ "$SECONDS" -lt "$deadline" ] || die "arm $name did not answer $path within 600s"
         sleep 5
     done
-    echo "arm $name serving on port $port"
+    echo "arm $name answers $path on port $port"
 }
 
-# Read the settings the app itself resolves, from inside each container.
+# The value the app resolved for each allowlisted key, read from inside the container.
+KNOB_PROBE='
+import json
+import indexing
+import services.llm as llm
+print(json.dumps({
+    "AGNAV_TOP_K": llm.PROD_TOP_K,
+    "AGNAV_RRF_K": indexing._RRF_K,
+    "AGNAV_HEADING_REF_BOOST": indexing._HEADING_REF_BOOST,
+}))'
+
 record_settings() {
     local name="$1"
-    docker exec "ab-$name" python -c '
-import json, os
-import indexing, services.llm as llm
-print(json.dumps({
-    "PROD_TOP_K": llm.PROD_TOP_K,
-    "RRF_K": indexing._RRF_K,
-    "AGNAV_env": {k: v for k, v in sorted(os.environ.items()) if k.startswith("AGNAV_")},
-}))' 2>/dev/null | tail -n 1 > "$AB_DIR/settings-$name.json"
-    echo "arm $name effective settings: $(cat "$AB_DIR/settings-$name.json")"
+    if ! docker exec "ab-$name" python -c "$KNOB_PROBE" > "$AB_DIR/settings-$name.raw" 2> "$AB_DIR/settings-$name.err"; then
+        tail -n 20 "$AB_DIR/settings-$name.err" >&2
+        die "could not read arm $name's settings from the app"
+    fi
+    tail -n 1 "$AB_DIR/settings-$name.raw" > "$AB_DIR/settings-$name.json"
+    echo "arm $name resolved: $(cat "$AB_DIR/settings-$name.json")"
 }
 
 cmd_start() {
@@ -134,15 +197,17 @@ cmd_start() {
     : "${IMAGE:?}"
     [ -s "$AB_DIR/arm-b.env" ] || die "run arm-b-settings first"
     docker pull -q "$IMAGE" > /dev/null
+    local revision
+    revision=$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$IMAGE")
+    printf 'Image: %s\nImage revision: %s\nPR head: %s\n' "$IMAGE" "${revision:-unknown}" "${HEAD_SHA:-unknown}" > "$AB_DIR/image.txt"
+    cat "$AB_DIR/image.txt"
     start_arm a "$PORT_A" ""
     start_arm b "$PORT_B" "$AB_DIR/arm-b.env"
     wait_serving a "$PORT_A"
     wait_serving b "$PORT_B"
     record_settings a
     record_settings b
-    if cmp -s "$AB_DIR/settings-a.json" "$AB_DIR/settings-b.json"; then
-        die "arms A and B resolved identical settings; arm B's overrides did not take effect"
-    fi
+    python "$AGGREGATE" check-settings "$AB_DIR/settings-a.json" "$AB_DIR/settings-b.json" "$AB_DIR/arm-b.env"
 }
 
 run_arm() {
@@ -153,20 +218,21 @@ run_arm() {
     else
         args+=(--url "http://127.0.0.1:$port")
     fi
-    # A failing prompt exits 1 and still writes the report; that is a measurement, not an error.
+    # A failing prompt exits 1 and still writes the report; that is a measurement. The
+    # aggregator then fails the run if too many answers are errors rather than answers.
     python .github/scripts/eval_test_space.py "${args[@]}" > "$AB_DIR/$name-$run.log" 2>&1 || true
     [ -s "$report" ] || { tail -n 40 "$AB_DIR/$name-$run.log" >&2; die "arm $name run $run wrote no report"; }
 }
 
 # One-line summary of the settings an arm resolved, for the table.
 effective() {
-    python -c 'import json, sys; d = json.load(open(sys.argv[1])); print("top_k %s, rrf_k %s" % (d["PROD_TOP_K"], d["RRF_K"]))' "$1"
+    python -c 'import json, sys; d = json.load(open(sys.argv[1])); print(", ".join("%s=%s" % kv for kv in sorted(d.items())))' "$1"
 }
 
 cmd_eval() {
     require_mode
     [[ "$AB_RUNS" =~ ^[1-9]$ ]] || die "AB_RUNS must be 1-9"
-    local run pid_a pid_b reports=()
+    local run pid_a pid_b reports=() notes=()
     for run in $(seq 1 "$AB_RUNS"); do
         echo "Run $run/$AB_RUNS: arms A and B side by side"
         run_arm a "$PORT_A" "$run" & pid_a=$!
@@ -176,14 +242,20 @@ cmd_eval() {
         reports+=(--report "a=$AB_DIR/a-$run.json" --report "b=$AB_DIR/b-$run.json")
     done
     # Assignments, not inline $(...): a failing substitution must stop the script.
-    local label_a label_b overrides
+    local label_a label_b overrides line
     label_a=$(effective "$AB_DIR/settings-a.json")
     label_b=$(effective "$AB_DIR/settings-b.json")
     overrides=$(tr '\n' ' ' < "$AB_DIR/arm-b.env")
-    python .github/scripts/suitability_ab.py --prompts "$PROMPTS" \
+    if [ -s "$AB_DIR/image.txt" ]; then
+        while IFS= read -r line; do
+            notes+=(--note "$line")
+        done < "$AB_DIR/image.txt"
+    fi
+    notes+=(--note "Provider: $AB_HF_PROVIDER on both arms")
+    python "$AGGREGATE" --prompts "$PROMPTS" \
         --arm "a=defaults -> $label_a" \
         --arm "b=${overrides}-> $label_b" \
-        "${reports[@]}" --markdown "$AB_DIR/ab.md" --json "$AB_DIR/ab.json"
+        "${notes[@]}" "${reports[@]}" --markdown "$AB_DIR/ab.md" --json "$AB_DIR/ab.json"
 }
 
 cmd_stop() {
