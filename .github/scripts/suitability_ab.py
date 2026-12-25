@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 from pathlib import Path
 from typing import Any
@@ -64,7 +65,15 @@ def load_tiers(prompts_path: Path) -> dict[str, str]:
         suite = json.loads(prompts_path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise InputError(f"cannot read prompts {prompts_path}: {exc}") from exc
-    return {str(p["id"]): str(p.get("tier", "")) for p in suite.get("prompts", [])}
+    prompts = suite.get("prompts") if isinstance(suite, dict) else None
+    if not isinstance(prompts, list) or not prompts:
+        raise InputError(f"prompts {prompts_path} has no prompts list")
+    tiers = {}
+    for i, p in enumerate(prompts):
+        if not isinstance(p, dict) or "id" not in p:
+            raise InputError(f"prompts {prompts_path}: entry {i} is not a prompt with an id")
+        tiers[str(p["id"])] = str(p.get("tier", ""))
+    return tiers
 
 
 def tier_of(prompt_id: str, tiers: dict[str, str]) -> str:
@@ -88,8 +97,11 @@ def load_report(path: Path) -> dict[str, Any]:
         report = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise InputError(f"cannot read report {path}: {exc}") from exc
-    if not isinstance(report.get("results"), list) or not report["results"]:
+    if not isinstance(report, dict) or not isinstance(report.get("results"), list) or not report["results"]:
         raise InputError(f"report {path} has no results")
+    for i, res in enumerate(report["results"]):
+        if not isinstance(res, dict) or "prompt_id" not in res or "passed" not in res:
+            raise InputError(f"report {path}: result {i} lacks prompt_id or passed")
     return report
 
 
@@ -227,8 +239,13 @@ def render_markdown(summary: dict[str, Any], notes: list[str] | None = None) -> 
     return "\n".join(lines)
 
 
-def _number(raw: Any) -> float:
-    return float(raw)
+def _number(raw: Any) -> float | None:
+    """raw as a finite number, or None."""
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        return None
+    return value if math.isfinite(value) else None
 
 
 SETTINGS_KEYS = frozenset({"AGNAV_TOP_K", "AGNAV_RRF_K", "AGNAV_HEADING_REF_BOOST"})
@@ -246,7 +263,7 @@ def settings_json(line: str) -> dict[str, float] | None:
         return None
     if not isinstance(data, dict) or set(data) != SETTINGS_KEYS:
         return None
-    if not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in data.values()):
+    if not all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in data.values()):
         return None
     return data
 
@@ -259,12 +276,16 @@ def check_settings(settings_a: Path, settings_b: Path, arm_b_env: Path) -> list[
         lines = [ln for ln in arm_b_env.read_text(encoding="utf-8").splitlines() if ln.strip()]
     except (OSError, ValueError) as exc:
         return [f"cannot read settings: {exc}"]
+    if not isinstance(a, dict) or not isinstance(b, dict):
+        return ["settings files must each hold a JSON object"]
     problems = []
     for line in lines:
-        key, _, value = line.partition("=")
-        if key not in b:
+        key, sep, value = line.partition("=")
+        if not sep or _number(value) is None:
+            problems.append(f"arm B setting line {line!r} is not KEY=number")
+        elif key not in b:
             problems.append(f"arm B asked for {key}, which the app does not report")
-        elif _number(b[key]) != _number(value):
+        elif _number(b[key]) is None or _number(b[key]) != _number(value):
             problems.append(f"arm B asked for {key}={value} but the app resolved {b[key]}")
     if a == b:
         problems.append(f"arms A and B resolved identical settings: {a}")
@@ -303,6 +324,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--markdown", type=Path)
     parser.add_argument("--json", dest="json_out", type=Path)
     args = parser.parse_args(argv)
+    if not (math.isfinite(args.max_error_rate) and 0 <= args.max_error_rate <= 1):
+        parser.error(f"--max-error-rate must be from 0 to 1, got {args.max_error_rate}")
     try:
         if len(args.arm) < 2:
             raise InputError("declare at least two --arm values")
@@ -311,6 +334,8 @@ def main(argv: list[str] | None = None) -> int:
             name, label = _split_pair(raw, "--arm")
             if name in arms:
                 raise InputError(f"arm {name!r} declared twice")
+            if name in ("prompt_id", "tier"):
+                raise InputError(f"arm name {name!r} is reserved")
             arms[name] = label
         reports: dict[str, list[dict[str, Any]]] = {}
         for raw in args.report:

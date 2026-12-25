@@ -25,6 +25,9 @@
 set -euo pipefail
 
 AB_DIR="${AB_DIR:-.tmp/suitability-ab}"
+# No trailing slash, so PRIVATE_DIR below is a sibling of AB_DIR, never inside it.
+while [[ "$AB_DIR" == */ ]]; do AB_DIR="${AB_DIR%/}"; done
+[ -n "$AB_DIR" ] || { echo "suitability-ab: AB_DIR must not be / or empty" >&2; exit 1; }
 # The settings probe's raw output (it runs the PR's code, which holds the token in live
 # mode). Kept out of AB_DIR, which is uploaded as a public artifact, and never printed:
 # only the tail of its stderr reaches the step log, on failure. Live container logs go to
@@ -71,19 +74,35 @@ key_allowed() {
     return 1
 }
 
-# Accept only allowlisted keys with plain numeric values, so a PR body cannot inject
-# other variables or shell syntax into the container environment.
+# The app's own rule for a value (indexing.positive_int_env, the boost's float()), so a
+# bad value fails here rather than as an arm that exits before serving.
+value_ok() {
+    local key="$1" value="$2"
+    case "$key" in
+        AGNAV_TOP_K) [[ "$value" =~ ^[0-9]{1,4}$ ]] && ((10#$value >= 1 && 10#$value <= 50)) ;;
+        AGNAV_RRF_K) [[ "$value" =~ ^[0-9]{1,4}$ ]] && ((10#$value >= 1 && 10#$value <= 1000)) ;;
+        *) [[ "$value" =~ ^[0-9]{1,6}(\.[0-9]{1,6})?$ ]] ;;
+    esac
+}
+
+# Accept only allowlisted keys, each once, with values the app accepts, so a PR body
+# cannot inject other variables or shell syntax into the container environment.
 write_settings() {
-    local settings="$1" out="$2" token key value
+    local settings="$1" out="$2" token key value seen=" "
     : > "$out"
     set -f  # no globbing while splitting untrusted text into tokens
     for token in $settings; do
         key="${token%%=*}"
         value="${token#*=}"
-        if [[ "$token" != *=* ]] || ! key_allowed "$key" || ! [[ "$value" =~ ^[0-9]{1,6}(\.[0-9]{1,6})?$ ]]; then
+        if [[ "$token" != *=* ]] || ! key_allowed "$key" || ! value_ok "$key" "$value"; then
             set +f
-            die "invalid arm B setting '$token': use KEY=number with KEY one of: $ALLOWED_KEYS"
+            die "invalid arm B setting '$token': use KEY=value with KEY one of $ALLOWED_KEYS (AGNAV_TOP_K 1-50, AGNAV_RRF_K 1-1000, AGNAV_HEADING_REF_BOOST a decimal)"
         fi
+        if [[ "$seen" == *" $key "* ]]; then
+            set +f
+            die "arm B setting $key is given more than once"
+        fi
+        seen+="$key "
         printf '%s=%s\n' "$key" "$value" >> "$out"
     done
     set +f
@@ -103,7 +122,9 @@ cmd_arm_b_settings() {
             : "${PR_NUMBER:?}" "${GH_REPO:?}"
             body=$(gh pr view "$PR_NUMBER" --repo "$GH_REPO" --json body --jq .body)
         fi
-        settings=$(printf '%s\n' "$body" | tr -d '\r' | sed -n 's/^suitability-ab:[[:space:]]*//p' | head -n 1)
+        # Every stage reads to EOF (no head), so pipefail cannot trip on SIGPIPE.
+        settings=$(printf '%s\n' "$body" | tr -d '\r' | sed -n 's/^suitability-ab:[[:space:]]*//p')
+        settings="${settings%%$'\n'*}"
         [ -n "$settings" ] || die "add a line 'suitability-ab: KEY=number ...' to the PR body for arm B (keys: $ALLOWED_KEYS)"
     fi
     write_settings "$settings" "$AB_DIR/arm-b.env"
@@ -210,7 +231,8 @@ print(json.dumps({
 record_settings() {
     local name="$1"
     mkdir -p "$PRIVATE_DIR"
-    if ! docker exec "ab-$name" python -c "$KNOB_PROBE" > "$PRIVATE_DIR/settings-$name.raw" 2> "$PRIVATE_DIR/settings-$name.err"; then
+    # Bounded: the probe imports the PR's code, which must not hang the job.
+    if ! timeout 120 docker exec "ab-$name" python -c "$KNOB_PROBE" > "$PRIVATE_DIR/settings-$name.raw" 2> "$PRIVATE_DIR/settings-$name.err"; then
         tail -n 20 "$PRIVATE_DIR/settings-$name.err" >&2
         die "could not read arm $name's settings from the app"
     fi
@@ -274,13 +296,18 @@ effective() {
 cmd_eval() {
     require_mode
     [[ "$AB_RUNS" =~ ^[1-9]$ ]] || die "AB_RUNS must be 1-9"
-    local run pid_a pid_b reports=() notes=()
+    local run pid_a pid_b status_a status_b reports=() notes=()
     for run in $(seq 1 "$AB_RUNS"); do
         echo "Run $run/$AB_RUNS: arms A and B side by side"
         run_arm a "$PORT_A" "$run" & pid_a=$!
         run_arm b "$PORT_B" "$run" & pid_b=$!
-        wait "$pid_a" || die "arm a run $run failed"
-        wait "$pid_b" || die "arm b run $run failed"
+        # Wait for both before failing, so no arm is left writing into AB_DIR while the
+        # workflow stops the containers and uploads it.
+        status_a=0 status_b=0
+        wait "$pid_a" || status_a=$?
+        wait "$pid_b" || status_b=$?
+        [ "$status_a" -eq 0 ] || die "arm a run $run failed"
+        [ "$status_b" -eq 0 ] || die "arm b run $run failed"
         reports+=(--report "a=$AB_DIR/a-$run.json" --report "b=$AB_DIR/b-$run.json")
     done
     # Assignments, not inline $(...): a failing substitution must stop the script.
@@ -301,6 +328,9 @@ cmd_eval() {
 }
 
 cmd_stop() {
+    # The mode decides whether container logs are printed (live) or saved into the public
+    # AB_DIR (rehearse), so it must be valid here too.
+    require_mode
     mkdir -p "$AB_DIR"
     local name
     for name in a b; do

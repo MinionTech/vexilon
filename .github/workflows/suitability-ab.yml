@@ -109,14 +109,19 @@ jobs:
             python -m playwright install chromium --with-deps
           fi
 
+      # The token-using steps run this checkout's script, which is the fork's own on a fork
+      # PR, so only same-repo PRs get the token. Forks need none: a rehearsal reads fixed
+      # settings, and plan rehearses a fork only when it leaves image code alone, so there
+      # is no PR build to wait for (start still checks the image revision against the head).
       - name: Read arm B settings
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.token || '' }}
           GH_REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: .github/scripts/suitability_ab.sh arm-b-settings
 
       - name: Wait for the PR image build
+        if: github.event.pull_request.head.repo.full_name == github.repository
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

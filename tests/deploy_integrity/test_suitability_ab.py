@@ -27,6 +27,10 @@ WORKFLOW = REPO_ROOT / ".github" / "workflows" / "suitability-ab.yml"
 # --- aggregator ---------------------------------------------------------------------
 
 
+# Every script, eval, git or probe call is bounded, so a broken polling loop fails fast.
+SUBPROCESS_TIMEOUT = 120
+
+
 def _prompts(tmp_path: Path) -> Path:
     path = tmp_path / "prompts.json"
     path.write_text(
@@ -107,13 +111,15 @@ def test_aggregates_pass_rates_per_arm_tier_class_and_differences(tmp_path):
 def test_variant_family_matches_eval_test_space():
     import eval_test_space as gate
 
-    prompts = [
-        {"id": "s01", "expected_type": "positive"},
-        {"id": "s01~v1", "variant_of": "s01"},
-        {"id": "s01~v2", "variant_of": "s01"},
-        {"id": "s02"},
+    base = [
+        {"id": "s01", "tier": 1, "query": "q", "expected_type": "positive",
+         "paraphrase_variants": [{"query": "q1"}, {"query": "q2"}]},
+        {"id": "s02", "tier": 1, "query": "q", "expected_type": "positive"},
     ]
-    outcomes = {"s01": True, "s01~v1": False, "s01~v2": True, "s02": True}
+    prompts = gate.expand_paraphrase_variants(base)
+    ids = [p["id"] for p in prompts]
+    assert len(ids) == 4
+    outcomes = dict(zip(ids, (True, False, True, True)))
     results = [
         gate.EvaluationResult(prompt_id=pid, passed=ok, failures=[], warnings=[], answer_preview="", answer_excerpt="")
         for pid, ok in outcomes.items()
@@ -126,9 +132,13 @@ def test_variant_family_matches_eval_test_space():
 def test_variant_tier_matches_eval_test_space():
     import eval_test_space as gate
 
-    assert ab.VARIANT_ID_SEPARATOR == gate.VARIANT_ID_SEPARATOR
-    assert ab.tier_of("s01~v2", {"s01": "1"}) == "2"
-    assert ab.tier_of("s01", {"s01": "1"}) == "1"
+    expanded = gate.expand_paraphrase_variants(
+        [{"id": "s01", "tier": 1, "query": "q", "paraphrase_variants": [{"query": "q1"}, {"query": "q2"}]}]
+    )
+    tiers = {"s01": "1"}
+    for prompt in expanded:
+        assert ab.tier_of(prompt["id"], tiers) == str(prompt["tier"]), prompt["id"]
+    assert [ab.family_of(p["id"]) for p in expanded] == ["s01"] * 3
 
 
 def test_dry_run_reports_are_labelled_as_a_rehearsal(tmp_path):
@@ -153,8 +163,6 @@ def test_mostly_error_answers_fail_the_run_but_still_publish(tmp_path, capsys):
 
 
 def test_error_prefixes_match_what_eval_test_space_emits():
-    import inspect
-
     import eval_test_space as gate
 
     spec = {"id": "p1", "expected_type": "positive"}
@@ -162,7 +170,13 @@ def test_error_prefixes_match_what_eval_test_space_emits():
     empty = gate.evaluate_response(spec, "")
     assert any(f.startswith(ab.ERROR_PREFIXES) for f in banner.failures), banner.failures
     assert empty.failures and all(f.startswith(ab.ERROR_PREFIXES) for f in empty.failures), empty.failures
-    assert 'f"transport_error: ' in inspect.getsource(gate)
+    def no_transport(url, query, timeout):
+        raise TimeoutError("Timeout 120000ms exceeded")
+
+    suite = {"prompts": [{"id": "p1", "query": "q", "expected_type": "positive"}]}
+    [transport] = gate.run_live_suite(suite, base_url="http://x", retries=0, query_fn=no_transport)
+    assert transport.failures and all(f.startswith(ab.ERROR_PREFIXES) for f in transport.failures), transport.failures
+    assert ab.is_error({"failures": transport.failures})
     assert ab.is_error({"failures": empty.failures})
     assert ab.is_error({"failures": banner.failures})
     assert ab.is_error({"failures": ["transport_error: Timeout 120000ms exceeded"]})
@@ -294,7 +308,7 @@ def test_check_settings_rejects_unapplied_or_identical(tmp_path, capsys, b, env,
 
 def _sh(tmp_path: Path, command: str, **env_extra):
     env = {**os.environ, "AB_DIR": str(tmp_path / "ab"), **env_extra}
-    return subprocess.run(["bash", str(SCRIPT), command], capture_output=True, text=True, env=env)
+    return subprocess.run(["bash", str(SCRIPT), command], capture_output=True, text=True, env=env, timeout=SUBPROCESS_TIMEOUT)
 
 
 def _arm_b(tmp_path: Path, mode: str, body: str | None):
@@ -341,6 +355,12 @@ def test_arm_b_rehearsal_uses_fixed_overrides(tmp_path):
         "suitability-ab: AGNAV_TOP_K",
         "suitability-ab: agnav_top_k=15",
         "suitability-ab: AGNAV_TOP_K=1234567",
+        "suitability-ab: AGNAV_TOP_K=0",
+        "suitability-ab: AGNAV_TOP_K=51",
+        "suitability-ab: AGNAV_TOP_K=15.0",
+        "suitability-ab: AGNAV_RRF_K=1001",
+        "suitability-ab: AGNAV_RRF_K=0",
+        "suitability-ab: AGNAV_HEADING_REF_BOOST=1e3",
         "suitability-ab: *",
     ],
 )
@@ -446,11 +466,16 @@ def test_wait_build_job_names_exist_in_pr_workflow():
 
 
 def test_image_paths_match_the_pr_workflow_image_filter():
-    import re
-
-    pr = (REPO_ROOT / ".github" / "workflows" / "pr.yml").read_text()
-    block = re.search(r"\n            image:\n((?:              - .*\n)+)", pr).group(1)
-    filters = sorted(line.strip()[2:] for line in block.splitlines())
+    pr = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "pr.yml").read_text())
+    blocks = [
+        yaml.safe_load(step["with"]["filters"])
+        for job in pr["jobs"].values()
+        for step in job.get("steps") or []
+        if isinstance(step.get("with"), dict) and "filters" in step["with"]
+    ]
+    images = [b["image"] for b in blocks if isinstance(b, dict) and "image" in b]
+    assert len(images) == 1, f"expected one 'image' filter in pr.yml, found {len(images)}"
+    filters = sorted(images[0])
     script_paths = re.search(r"^IMAGE_PATHS=\((.*)\)$", SCRIPT.read_text(), re.M).group(1).split()
     assert filters == sorted(f"{p}/**" for p in script_paths)
 
@@ -512,7 +537,16 @@ SETTINGS_B = '{"AGNAV_TOP_K": 15, "AGNAV_RRF_K": 20, "AGNAV_HEADING_REF_BOOST": 
 
 def _git(repo: Path, *args: str) -> str:
     env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
-    return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, check=True, env=env).stdout.strip()
+    return subprocess.run(
+        ["git", "-C", str(repo), *args], capture_output=True, text=True, check=True, env=env, timeout=SUBPROCESS_TIMEOUT
+    ).stdout.strip()
+
+
+FAKE_TIMEOUT = """#!/bin/bash
+printf '%s\\n' "timeout $*" >> "$FAKE_LOG"
+shift
+exec "$@"
+"""
 
 
 def _workspace(tmp_path: Path) -> tuple[Path, dict[str, str]]:
@@ -533,7 +567,7 @@ def _workspace(tmp_path: Path) -> tuple[Path, dict[str, str]]:
     _git(repo, "commit", "-qm", "docs only")
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
-    for name, body in (("docker", FAKE_DOCKER), ("curl", FAKE_CURL), ("gh", FAKE_GH_PR_BODY)):
+    for name, body in (("docker", FAKE_DOCKER), ("curl", FAKE_CURL), ("gh", FAKE_GH_PR_BODY), ("timeout", FAKE_TIMEOUT)):
         (bin_dir / name).write_text(body, encoding="utf-8")
         (bin_dir / name).chmod(0o755)
     python = bin_dir / "python"
@@ -556,7 +590,9 @@ def _workspace(tmp_path: Path) -> tuple[Path, dict[str, str]]:
 def _ab(repo: Path, env: dict[str, str], *commands: str, **extra: str):
     full = {**os.environ, **env, **extra}
     for command in commands:
-        res = subprocess.run(["bash", str(SCRIPT), command], capture_output=True, text=True, env=full, cwd=repo)
+        res = subprocess.run(
+            ["bash", str(SCRIPT), command], capture_output=True, text=True, env=full, cwd=repo, timeout=SUBPROCESS_TIMEOUT
+        )
         if res.returncode != 0:
             return res
     return res
@@ -591,9 +627,13 @@ def test_start_rehearse_passes_no_token_and_waits_on_version(tmp_path):
     runs = _calls(env, "docker run")
     assert len(runs) == 2 and all("HF_TOKEN" not in run for run in runs)
     assert all("AGNAV_HF_PROVIDER=deepinfra" in run for run in runs)
-    assert all("/api/version" in c for c in _calls(env, "curl"))
+    curls = _calls(env, "curl")
+    assert curls and all("/api/version" in c for c in curls)
     # Each readiness request is bounded, so a hung arm cannot outlast the 600 s deadline.
-    assert all(" --max-time 10 " in c for c in _calls(env, "curl"))
+    assert all(" --max-time 10 " in c for c in curls)
+    # The settings probe runs the PR's code, so it is bounded too.
+    probes = _calls(env, "timeout")
+    assert len(probes) == 2 and all(p.startswith("timeout 120 docker exec ab-") for p in probes), probes
 
 
 def test_start_fails_when_a_running_arm_never_answers(tmp_path):
@@ -740,13 +780,17 @@ def test_workflow_scopes_the_token_and_always_publishes_and_stops():
 
 
 def _plan(tmp_path: Path, repo: Path | None = None, **env_extra: str):
-    """Run the Choose mode step's script as GitHub runs it (bash -e)."""
+    """Run the Choose mode step's script under bash -e with pipefail: GitHub's default shell
+    is bash -e, and pipefail also catches pipelines that would race under a stricter shell."""
     script = _workflow()["jobs"]["plan"]["steps"][1]["run"]
     out = tmp_path / "plan-output"
     out.write_text("", encoding="utf-8")
     env = {**os.environ, "GITHUB_OUTPUT": str(out), "ACTION": "synchronize", "LABEL": "", "HAS_LABEL": "false",
            "SAME_REPO": "true", "BASE_SHA": "x", "HEAD_SHA": "y", **env_extra}
-    res = subprocess.run(["bash", "-e", "-c", script], capture_output=True, text=True, env=env, cwd=repo or tmp_path)
+    res = subprocess.run(
+        ["bash", "-eo", "pipefail", "-c", script], capture_output=True, text=True, env=env, cwd=repo or tmp_path,
+        timeout=SUBPROCESS_TIMEOUT,
+    )
     return res, out.read_text()
 
 
@@ -757,8 +801,24 @@ def test_plan_skips_other_labels_on_a_labelled_pr(tmp_path):
     assert out == "mode=skip\n"
     res, out = _plan(tmp_path, ACTION="labeled", LABEL="suitability-ab", HAS_LABEL="true")
     assert out == "mode=live\n"
-    res, out = _plan(tmp_path, ACTION="synchronize", HAS_LABEL="true", SAME_REPO="false", BASE_SHA="HEAD", HEAD_SHA="HEAD")
-    assert res.returncode != 0  # a fork with the label is never live; here git has no repo
+
+
+def test_plan_never_runs_a_labelled_fork_pr_live(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q")
+    (repo / "README.md").write_text("x\n", encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "base")
+    base = _git(repo, "rev-parse", "HEAD")
+    for path, mode in (("docs/x.md", "skip"), (".github/scripts/suitability_ab.sh", "rehearse")):
+        (repo / path).parent.mkdir(parents=True, exist_ok=True)
+        (repo / path).write_text("x\n", encoding="utf-8")
+        _git(repo, "add", "-A")
+        _git(repo, "commit", "-qm", path)
+        res, out = _plan(tmp_path, repo, HAS_LABEL="true", SAME_REPO="false", BASE_SHA=base, HEAD_SHA=_git(repo, "rev-parse", "HEAD"))
+        assert res.returncode == 0, res.stderr
+        assert out == f"mode={mode}\n"
 
 
 @pytest.mark.parametrize("path, mode", [(".github/scripts/eval_test_space.py", "rehearse"), ("app/indexing.py", "skip")])
@@ -859,7 +919,7 @@ def test_start_fetches_a_squash_merged_image_revision(tmp_path):
     # Images on main carry the merged PR's head, which squash merges keep off main.
     repo, env = _workspace(tmp_path)
     upstream = tmp_path / "upstream"
-    subprocess.run(["git", "clone", "-q", str(repo), str(upstream)], check=True)
+    subprocess.run(["git", "clone", "-q", str(repo), str(upstream)], check=True, timeout=SUBPROCESS_TIMEOUT)
     (upstream / "NOTES.md").write_text("pr head\n", encoding="utf-8")
     _git(upstream, "add", "-A")
     _git(upstream, "commit", "-qm", "merged PR head")
@@ -927,6 +987,16 @@ def test_ab_checkout_is_the_pr_head_without_credentials():
     assert plan_checkout["with"]["persist-credentials"] is False
 
 
+def test_fork_prs_never_get_the_github_token():
+    # A fork PR's checkout holds the fork's own script, so no step running it may hold a token.
+    same_repo = "github.event.pull_request.head.repo.full_name == github.repository"
+    steps = {s.get("name"): s for s in _workflow()["jobs"]["ab"]["steps"]}
+    holders = sorted(name for name, s in steps.items() if "github.token" in json.dumps(s))
+    assert holders == ["Read arm B settings", "Wait for the PR image build"]
+    assert steps["Read arm B settings"]["env"]["GH_TOKEN"] == f"${{{{ {same_repo} && github.token || '' }}}}"
+    assert steps["Wait for the PR image build"]["if"] == same_repo
+
+
 def test_start_fails_fast_when_an_arm_exits_before_serving(tmp_path):
     repo, env = _workspace(tmp_path)
     extra = {"MODE": "live", "HF_TOKEN": "t0k", "PR_BODY": "suitability-ab: AGNAV_TOP_K=15", "FAKE_CURL_FAIL": "1", "FAKE_RUNNING": "false"}
@@ -943,7 +1013,7 @@ def test_knob_probe_maps_each_setting_to_its_own_value(tmp_path):
     (tmp_path / "indexing.py").write_text("_RRF_K = 22\n_HEADING_REF_BOOST = 3.3\n", encoding="utf-8")
     (tmp_path / "services" / "__init__.py").write_text("", encoding="utf-8")
     (tmp_path / "services" / "llm.py").write_text("PROD_TOP_K = 11\n", encoding="utf-8")
-    res = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, cwd=tmp_path, check=True)
+    res = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, cwd=tmp_path, check=True, timeout=SUBPROCESS_TIMEOUT)
     assert json.loads(res.stdout) == {"AGNAV_TOP_K": 11, "AGNAV_RRF_K": 22, "AGNAV_HEADING_REF_BOOST": 3.3}
 
 
@@ -1009,3 +1079,133 @@ def test_arms_bind_to_localhost_only(tmp_path):
 def test_live_runs_install_the_browser_the_eval_drives():
     step = next(s for s in _workflow()["jobs"]["ab"]["steps"] if s.get("name") == "Install eval tools")
     assert 'if [ "$MODE" = live ]; then\n  python -m playwright install chromium --with-deps\nfi' in step["run"]
+
+
+# --- input guards (#1008 review) ----------------------------------------------------
+
+
+def test_arm_b_rejects_a_key_given_twice(tmp_path):
+    res, env_file = _arm_b(tmp_path, "live", "suitability-ab: AGNAV_TOP_K=15 AGNAV_TOP_K=9")
+    assert res.returncode != 0
+    assert "AGNAV_TOP_K is given more than once" in res.stderr
+
+
+def test_arm_b_accepts_the_app_bounds(tmp_path):
+    res, env_file = _arm_b(tmp_path, "live", "suitability-ab: AGNAV_TOP_K=50 AGNAV_RRF_K=1000")
+    assert res.returncode == 0, res.stderr
+    assert env_file == "AGNAV_TOP_K=50\nAGNAV_RRF_K=1000\n"
+
+
+def test_arm_b_reads_the_first_marker_of_many_under_pipefail(tmp_path):
+    # More matching text than a pipe buffer (~90 KB, near a PR body's limit): no stage may exit early.
+    body = "suitability-ab: AGNAV_TOP_K=15\n" + "suitability-ab: AGNAV_TOP_K=9\n" * 3000
+    res, env_file = _arm_b(tmp_path, "live", body)
+    assert res.returncode == 0, res.stderr
+    assert env_file == "AGNAV_TOP_K=15\n"
+
+
+def test_trailing_slash_on_ab_dir_keeps_private_output_outside_it(tmp_path):
+    repo, env = _workspace(tmp_path)
+    env["AB_DIR"] = str(repo / ".tmp" / "ab") + "//"
+    res = _ab(repo, env, "arm-b-settings", "start", MODE="rehearse")
+    assert res.returncode == 0, res.stderr
+    assert (repo / ".tmp" / "ab.private").is_dir()
+    assert not list((repo / ".tmp" / "ab").rglob("*.raw"))
+
+
+def test_stop_requires_a_valid_mode(tmp_path):
+    res = _sh(tmp_path, "stop", MODE="")
+    assert res.returncode != 0
+    assert "MODE must be live or rehearse" in res.stderr
+    assert not (tmp_path / "ab").exists()
+
+
+def test_a_failed_arm_does_not_leave_the_other_running(tmp_path):
+    repo, env = _workspace(tmp_path)
+    extra = {"MODE": "live", "AB_RUNS": "1", "HF_TOKEN": "t0k", "PR_BODY": "suitability-ab: AGNAV_TOP_K=15"}
+    assert _ab(repo, env, "arm-b-settings", "start", **extra).returncode == 0
+    # Output to files, not pipes: run() then returns when bash exits, not when the last
+    # child holding a pipe does, so an arm still running at exit shows up below.
+    full = {**os.environ, **env, **extra, "FAKE_EVAL_FAIL_PORT": "7861", "FAKE_EVAL_SLOW_B": "1"}
+    with open(tmp_path / "out", "w") as out, open(tmp_path / "err", "w") as err:
+        code = subprocess.run(["bash", str(SCRIPT), "eval"], stdout=out, stderr=err, env=full, cwd=repo, timeout=SUBPROCESS_TIMEOUT).returncode
+    assert code != 0
+    assert "arm a run 1 wrote no report" in (tmp_path / "err").read_text()
+    # Arm b had finished before the script failed.
+    assert "done b-1.json" in Path(env["FAKE_LOG"]).read_text()
+
+
+@pytest.mark.parametrize("rate", ["nan", "inf", "-0.1", "1.5"])
+def test_max_error_rate_must_be_a_fraction(tmp_path, rate):
+    a1 = _report(tmp_path, "a1", {"p1": True})
+    b1 = _report(tmp_path, "b1", {"p1": True})
+    with pytest.raises(SystemExit) as exc:
+        _run(tmp_path, [f"a={a1}", f"b={b1}"], extra=("--max-error-rate", rate))
+    assert exc.value.code == 2
+
+
+@pytest.mark.parametrize("name", ["prompt_id", "tier"])
+def test_reserved_arm_names_are_refused(tmp_path, capsys, name):
+    a1 = _report(tmp_path, "a1", {"p1": True})
+    code, _, _ = _run(tmp_path, [f"a={a1}", f"{name}={a1}"], arms=("a=x", f"{name}=y"))
+    assert code == 2
+    assert "is reserved" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "content, message",
+    [
+        ("[]", "has no results"),
+        ("null", "has no results"),
+        ('{"results": [{}]}', "lacks prompt_id or passed"),
+        ('{"results": ["x"]}', "lacks prompt_id or passed"),
+    ],
+)
+def test_malformed_reports_exit_2(tmp_path, capsys, content, message):
+    bad = tmp_path / "bad.json"
+    bad.write_text(content, encoding="utf-8")
+    b1 = _report(tmp_path, "b1", {"p1": True})
+    code, _, _ = _run(tmp_path, [f"a={bad}", f"b={b1}"])
+    assert code == 2
+    assert message in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("content", ["[]", '{"prompts": null}', '{"prompts": ["x"]}', '{"prompts": [{"tier": 1}]}', "{}"])
+def test_malformed_prompts_exit_2(tmp_path, capsys, content):
+    a1 = _report(tmp_path, "a1", {"p1": True})
+    b1 = _report(tmp_path, "b1", {"p1": True})
+    prompts = tmp_path / "bad-prompts.json"
+    prompts.write_text(content, encoding="utf-8")
+    argv = ["--prompts", str(prompts), "--arm", "a=x", "--arm", "b=y", "--report", f"a={a1}", "--report", f"b={b1}"]
+    assert ab.main(argv) == 2
+    assert "prompts" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("value", ["NaN", "Infinity", "-Infinity"])
+def test_settings_json_refuses_non_finite_numbers(value):
+    line = f'{{"AGNAV_TOP_K": {value}, "AGNAV_RRF_K": 3, "AGNAV_HEADING_REF_BOOST": 2.0}}'
+    assert ab.settings_json(line) is None
+
+
+@pytest.mark.parametrize(
+    "b, env, message",
+    [
+        ({**DEFAULTS, "AGNAV_TOP_K": 15}, "AGNAV_TOP_K\n", "is not KEY=number"),
+        ({**DEFAULTS, "AGNAV_TOP_K": 15}, "AGNAV_TOP_K=abc\n", "is not KEY=number"),
+        ({**DEFAULTS, "AGNAV_TOP_K": "abc"}, "AGNAV_TOP_K=15\n", "but the app resolved abc"),
+        ({**DEFAULTS, "AGNAV_HEADING_REF_BOOST": float("inf")}, "AGNAV_HEADING_REF_BOOST=inf\n", "is not KEY=number"),
+        ({**DEFAULTS, "AGNAV_TOP_K": float("inf")}, "AGNAV_TOP_K=15\n", "but the app resolved inf"),
+    ],
+)
+def test_check_settings_reports_bad_values_instead_of_crashing(tmp_path, capsys, b, env, message):
+    assert _settings(tmp_path, DEFAULTS, b, env) == 1
+    assert message in capsys.readouterr().err
+
+
+def test_check_settings_reports_a_non_object_file(tmp_path, capsys):
+    pa, pb, pe = tmp_path / "a.json", tmp_path / "b.json", tmp_path / "b.env"
+    pa.write_text("[]")
+    pb.write_text(json.dumps(DEFAULTS))
+    pe.write_text("AGNAV_TOP_K=15\n")
+    assert ab.main(["check-settings", str(pa), str(pb), str(pe)]) == 1
+    assert "must each hold a JSON object" in capsys.readouterr().err
