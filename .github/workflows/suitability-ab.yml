@@ -173,7 +173,8 @@ jobs:
         with:
           name: suitability-ab
           # AB_DIR is public. AB_DIR.private holds only the settings probe's raw output.
-          # Live container logs go to the step log; rehearsal container logs (no token) go into AB_DIR.
+          # Live container logs go to the step log; rehearsal container logs (no token)
+          # go into AB_DIR.
           path: ${{ env.AB_DIR }}/
           if-no-files-found: ignore
 

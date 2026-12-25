@@ -17,8 +17,8 @@ Usage:
   suitability_ab.py settings-json probe-last-line.txt settings.json
 
 Exit codes: 0 on success; 2 on bad input (missing, unreadable or mismatched reports);
-3 when more than 20% of an arm's answers are errors (bad token, provider outage), so a broken run
-cannot pass as a measurement. check-settings exits 1 when arm B did not resolve the
+3 when more than 20% of an arm's answers are errors (bad token, provider outage), so a
+broken run cannot pass as a measurement. check-settings exits 1 when arm B did not resolve the
 overrides asked of it, or both arms resolved the same settings. settings-json exits 1
 unless the probe's line is a JSON object of exactly the allowlisted numeric settings.
 """
@@ -104,6 +104,13 @@ def load_report(path: Path) -> dict[str, Any]:
             raise InputError(f"report {path}: result {i} lacks prompt_id or passed")
         if not isinstance(res.get("failures") or [], list):
             raise InputError(f"report {path}: result {i} failures is not a list")
+    classes = report.get("class_summary") or {}
+    if not isinstance(classes, dict) or not all(
+        isinstance(c, dict)
+        and all(isinstance(n, int) and not isinstance(n, bool) for n in (c.get("passed", 0), c.get("total", 0)))
+        for c in classes.values()
+    ):
+        raise InputError(f"report {path}: class_summary is not class -> passed/total counts")
     return report
 
 

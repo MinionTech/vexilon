@@ -357,6 +357,7 @@ def test_arm_b_rehearsal_uses_fixed_overrides(tmp_path):
         "suitability-ab: AGNAV_TOP_K=1234567",
         "suitability-ab: AGNAV_TOP_K=0",
         "suitability-ab: AGNAV_TOP_K=18446744073709551631",
+        "suitability-ab: AGNAV_RRF_K=18446744073709551617",
         "suitability-ab: AGNAV_TOP_K=51",
         "suitability-ab: AGNAV_TOP_K=15.0",
         "suitability-ab: AGNAV_RRF_K=1001",
@@ -1097,9 +1098,9 @@ def test_arm_b_accepts_the_app_bounds(tmp_path):
     assert res.returncode == 0, res.stderr
     assert env_file == "AGNAV_TOP_K=50\nAGNAV_RRF_K=1000\n"
     # Leading zeros are base 10, as the app's int() reads them, not octal.
-    res, env_file = _arm_b(tmp_path, "live", "suitability-ab: AGNAV_TOP_K=08 AGNAV_RRF_K=0050")
+    res, env_file = _arm_b(tmp_path, "live", "suitability-ab: AGNAV_TOP_K=08 AGNAV_RRF_K=0999")
     assert res.returncode == 0, res.stderr
-    assert env_file == "AGNAV_TOP_K=08\nAGNAV_RRF_K=0050\n"
+    assert env_file == "AGNAV_TOP_K=08\nAGNAV_RRF_K=0999\n"
 
 
 def test_arm_b_reads_the_first_marker_of_many_under_pipefail(tmp_path):
@@ -1169,6 +1170,10 @@ def test_reserved_arm_names_are_refused(tmp_path, capsys, name):
         ('{"results": [{"passed": true}]}', "lacks prompt_id or passed"),
         ('{"results": [["prompt_id", "passed"]]}', "lacks prompt_id or passed"),
         ('{"results": [{"prompt_id": "p1", "passed": false, "failures": "transport_error: x"}]}', "failures is not a list"),
+        ('{"results": [{"prompt_id": "p1", "passed": true}], "class_summary": [1]}', "class_summary is not"),
+        ('{"results": [{"prompt_id": "p1", "passed": true}], "class_summary": {"positive": [1]}}', "class_summary is not"),
+        ('{"results": [{"prompt_id": "p1", "passed": true}], "class_summary": {"positive": {"passed": "x"}}}', "class_summary is not"),
+        ('{"results": [{"prompt_id": "p1", "passed": true}], "class_summary": {"positive": {"total": true}}}', "class_summary is not"),
     ],
 )
 def test_malformed_reports_exit_2(tmp_path, capsys, content, message):
@@ -1245,3 +1250,25 @@ def test_huge_numbers_are_rejected_not_crashed_on(tmp_path, capsys):
     pe.write_text("AGNAV_TOP_K=15\n")
     assert ab.main(["check-settings", str(pa), str(pb), str(pe)]) == 1
     assert "but the app resolved 1000" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("runs", ["0", "10", "x"])
+def test_eval_refuses_a_run_count_outside_1_to_9(tmp_path, runs):
+    res = _sh(tmp_path, "eval", MODE="rehearse", AB_RUNS=runs)
+    assert res.returncode != 0
+    assert "AB_RUNS must be 1-9" in res.stderr
+
+
+@pytest.mark.parametrize("arm", ["a=", "=x", "a= "])
+def test_arm_with_an_empty_name_or_label_exits_2(tmp_path, capsys, arm):
+    a1 = _report(tmp_path, "a1", {"p1": True})
+    code, _, _ = _run(tmp_path, [f"a={a1}", f"b={a1}"], arms=("b=y", arm))
+    assert code == 2
+    assert "--arm must be <arm>=<value>" in capsys.readouterr().err
+
+
+def test_stop_removes_both_arms(tmp_path):
+    repo, env = _workspace(tmp_path)
+    res = _ab(repo, env, "stop", MODE="rehearse")
+    assert res.returncode == 0, res.stderr
+    assert {"docker rm -f ab-a", "docker rm -f ab-b"} <= set(_calls(env, "docker rm"))

@@ -46,10 +46,10 @@ UNIT_JOB="Unit Tests"
 CHECK_JOB="Check Triggers"
 # Paths whose change makes pr.yml rebuild the image (its diff-triggers 'image' filter).
 IMAGE_PATHS=(app tests)
-# Arm B may set only retrieval knobs that this script's start command reads back through KNOB_PROBE. Keys such
-# as AGNAV_HF_PROVIDER (pinned for both arms), AGNAV_LLM_PROVIDER or AGNAV_PASSWORD would
-# change what is measured or break the browser eval. Extend this list, and
-# KNOB_PROBE below, to A/B another knob.
+# Arm B may set only retrieval knobs that this script's start command reads back through
+# KNOB_PROBE. Keys such as AGNAV_HF_PROVIDER (pinned for both arms), AGNAV_LLM_PROVIDER or
+# AGNAV_PASSWORD would change what is measured or break the browser eval. Extend this
+# list, and KNOB_PROBE below, to A/B another knob.
 ALLOWED_KEYS="AGNAV_TOP_K AGNAV_RRF_K AGNAV_HEADING_REF_BOOST"
 PORT_A=7861
 PORT_B=7862
