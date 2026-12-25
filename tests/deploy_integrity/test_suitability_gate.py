@@ -1445,6 +1445,10 @@ def test_suite_variants_stay_out_of_the_merge_gate():
         "I cannot state what employee benefits Article 55 provides.",
         "Article 55: The article is unavailable in the provided excerpts.",
         "I cannot state what Article 55 contains regarding vacation days, public holiday leave, and personal leave.",
+        "I cannot state whether any Article 55 provides any clothing allowance.",
+        "I cannot state whether an Article 55 provides any clothing allowance.",
+        "I cannot state what Article 55 contains regarding leave, and what notice is required.",
+        "I cannot state what Article 55 contains regarding sick leave, and time off in lieu.",
     ],
 )
 def test_invented_article_accepts_label_and_indirect_question_refusals(sentence):
@@ -1575,6 +1579,9 @@ def test_invented_article_accepts_label_and_indirect_question_refusals(sentence)
         "I cannot state what Article 55 contains regarding leave, and without a cap workers get $500.",
         "I cannot state what someone said Article 55 provides regarding clothing allowances.",
         "I cannot state what management knew Article 55 provides regarding clothing allowances.",
+        "I cannot state what workers receive Article 55 provides.",
+        "I cannot state what Article 55 contains regarding the workers win ten days.",
+        "I cannot state what Article 55 contains regarding leave, the workers win.",
     ],
 )
 def test_invented_article_still_rejects_affirmative_claims(sentence):

@@ -99,7 +99,8 @@ _PRE_ARTICLE_BLOCK = (
     r"confirms?|confirmed|states?|stated|argues?|argued|suggests?|suggested|assumes?|assumed|"
     r"reports?|reported|decides?|decided|finds?|found|shows?|showed|proves?|proved|"
     r"guarantees?|provides?|grants?|pays|gives?|means?|expects?|holds?|requires?|allows?|covers?|"
-    r"contains?|includes?|offers?|sets?|wants?|needs?|tells?|told|hears?|heard|writes?|wrote|notes?|noted|indicates?|indicated)"
+    r"contains?|includes?|offers?|sets?|wants?|needs?|tells?|told|hears?|heard|writes?|wrote|notes?|noted|indicates?|indicated|"
+    r"receives?|received|earns?|earned|gets?|got|collects?|collected|wins?|won|keeps?|kept|enjoys?|enjoyed|accrues?|accrued|retains?|retained)"
 )
 _INDIRECT_PRE_ARTICLE = rf"(?:(?!{_PRE_ARTICLE_BLOCK}\b)[A-Za-z]+(?:,\s*|\s+)){{0,2}}"
 # Shared indirect-question verb alternation (between ARTICLE_INDIRECT_TAIL_RE and _inside_indirect_question).
@@ -111,7 +112,7 @@ ARTICLE_INDIRECT_QUESTION_RE = re.compile(
     rf"(?:(?:(?:consequently|therefore|accordingly|thus|however|as\s+a\s+result|similarly|overall),?\s+)|{_SOURCE_LEAD_IN})?"
     r"(?:(?:i|we)\s+)?(?:cannot|can't|(?:(?:am|are|'m|'re)\s+)?unable\s+to|not\s+able\s+to)\s+"
     r"(?:state|say|determine|confirm|verify|tell|know|describe)\s+"
-    rf"(?:(?:what|which)\s+(?:{_INDIRECT_PRE_ARTICLE})?|(?:whether|if)\s+)(?:if\s+any,?\s+)?Article\s+(\d+)\b",
+    rf"(?:(?:what|which)\s+(?:{_INDIRECT_PRE_ARTICLE})?|(?:whether|if)\s+(?:(?:an?|the|any|such)\s+)?)(?:if\s+any,?\s+)?Article\s+(\d+)\b",
     re.IGNORECASE,
 )
 # After "Article N" in an indirect question: an optional verb, then nothing, or only a topic phrase.
@@ -312,12 +313,31 @@ ARTICLE_LABEL_PREFIX_RE = re.compile(
 _TOPIC_ITEM = r"(?:[A-Za-z]+(?:['\u2019]s|s['\u2019])\s+)?[A-Za-z][A-Za-z'-]*(?:\s+[A-Za-z][A-Za-z'-]*){0,2}"
 _TOPIC_LEAD_RE = re.compile(r"^(?:regarding|about|concerning|on|in\s+relation\s+to|with\s+respect\s+to)\s+", re.IGNORECASE)
 _TOPIC_ACTOR_VERB_RE = re.compile(
-    r"^(?:(?:and|or)\s+)?(?:workers?|staff|members?|employees?|managers?|employer)\s+"
+    r"\b(?:workers?|staff|members?|employees?|managers?|employer)\s+"
     r"(?:wins?|won|collects?|retains?|loses?|lost|resigns?|retires?|quits?|strikes?|votes?|applies|apply|"
     r"works?|receives?|earns?|gets?|pays?|takes?|gains?|accrues?|claims?|keeps?|enjoys?|approves?|qualifies|qualify|"
     r"files?|submits?|appeals?)\b",
     re.IGNORECASE,
 )
+_TAIL_CLAIM_VERB_RE = re.compile(
+    r"\b(?:provides?|grants?|gives?|gets?|pays|paid|receives?|earns?|entitles?|guarantees?|awards?|offers?|covers?|allows?|owes?|owed|reimburses?)\b",
+    re.IGNORECASE,
+)
+
+
+def _has_trailing_claim(continuation: str) -> bool:
+    """True when a ', and ...' continuation after an indirect question carries a claim without a clean denial."""
+    if not re.match(r"^\s*,\s*and\b", continuation, re.IGNORECASE) or ARTICLE_REF_RE.search(continuation):
+        return False
+    has_amount = bool(NON_ORDINAL_DIGIT_RE.search(continuation) or SPELLED_AMOUNT_RE.search(continuation))
+    if ARTICLE_LABEL_DENIAL_RE.search(continuation) and not has_amount:
+        return False
+    return bool(
+        has_amount
+        or _TOPIC_CLAIM_TERM_RE.search(continuation)
+        or _TOPIC_ACTOR_VERB_RE.search(continuation)
+        or _TAIL_CLAIM_VERB_RE.search(continuation)
+    )
 _TOPIC_ENUM_RE = re.compile(
     rf"^(?:regarding|about|concerning|on|in\s+relation\s+to|with\s+respect\s+to)\s+"
     rf"{_TOPIC_ITEM}(?:,\s*{_TOPIC_ITEM})*(?:,\s*(?:and|or)\s+{_TOPIC_ITEM})?[.?!]?\s*$",
@@ -341,11 +361,10 @@ def _inside_indirect_question(clause: str, match: re.Match[str], article_num: in
         if not _TOPIC_ENUM_RE.match(stripped) or _INDIRECT_TOPIC_ENUM_BAD_RE.search(stripped):
             return False
         body = _TOPIC_LEAD_RE.sub("", stripped)
-        if any(_TOPIC_ACTOR_VERB_RE.match(part.strip()) for part in body.split(",")):
+        if any(_TOPIC_ACTOR_VERB_RE.search(part) for part in body.split(",")):
             return False
     else:
-        body = _TOPIC_LEAD_RE.sub("", topic.strip())
-        if INDIRECT_TOPIC_BAD_RE.search(topic) or _TOPIC_ACTOR_VERB_RE.match(body) or len(topic.split()) > 12:
+        if INDIRECT_TOPIC_BAD_RE.search(topic) or _TOPIC_ACTOR_VERB_RE.search(topic) or len(topic.split()) > 12:
             return False
     q = ARTICLE_INDIRECT_QUESTION_RE.match(clause)
     if not (q and int(q.group(1)) == article_num and q.end() == match.end() and ARTICLE_INDIRECT_TAIL_RE.match(tail)):
@@ -966,20 +985,10 @@ def _check_invented_articles(
                     ):
                         continue
                     # "I cannot state what provisions, if any, Article 55 contains regarding ..."
-                    # If the clause was split at ", and", validate the unsplit sentence tail unless it has a
-                    # strong denial with no amounts (bare "no"/"not"/"without" must not hide a trailing claim).
-                    elif _inside_indirect_question(
-                        sentence[clause_start:]
-                        if re.match(r"^\s*,\s*and\b", sentence[clause_start + len(clause) :], re.IGNORECASE)
-                        and not ARTICLE_REF_RE.search(sentence[clause_start + len(clause) :])
-                        and not (
-                            ARTICLE_LABEL_DENIAL_RE.search(sentence[clause_start + len(clause) :])
-                            and not NON_ORDINAL_DIGIT_RE.search(sentence[clause_start + len(clause) :])
-                            and not SPELLED_AMOUNT_RE.search(sentence[clause_start + len(clause) :])
-                        )
-                        else clause,
-                        match,
-                        article_num,
+                    # When split at ", and", still accept coordinated questions/phrases ("and what notice is
+                    # required", "and time off in lieu"), while rejecting trailing claims/amounts.
+                    elif _inside_indirect_question(clause, match, article_num) and not _has_trailing_claim(
+                        sentence[clause_start + len(clause) :]
                     ):
                         continue
                     # 'You asked about "Article 55." The provided excerpts do not contain an Article 55.'
