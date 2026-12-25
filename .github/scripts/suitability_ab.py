@@ -102,6 +102,8 @@ def load_report(path: Path) -> dict[str, Any]:
     for i, res in enumerate(report["results"]):
         if not isinstance(res, dict) or "prompt_id" not in res or "passed" not in res:
             raise InputError(f"report {path}: result {i} lacks prompt_id or passed")
+        if not isinstance(res.get("failures") or [], list):
+            raise InputError(f"report {path}: result {i} failures is not a list")
     return report
 
 

@@ -74,8 +74,10 @@ key_allowed() {
     return 1
 }
 
-# The app's own rule for a value (indexing.positive_int_env, the boost's float()), so a
-# bad value fails here rather than as an arm that exits before serving.
+# The app's integer bounds (indexing.positive_int_env) and, for the boost, a plain decimal
+# (a subset of what the app's float() accepts), so a bad value fails here rather than as
+# an arm that exits before serving. At most 4 digits, read as base 10: a longer number
+# could wrap in bash arithmetic, and a leading zero must not read as octal.
 value_ok() {
     local key="$1" value="$2"
     case "$key" in

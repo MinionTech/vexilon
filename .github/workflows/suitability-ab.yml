@@ -8,8 +8,9 @@ name: Suitability A/B
 # ancestor image, when the PR does not rebuild it) in production mode and answer the
 # full suitability suite side by side, AB_RUNS times. It measures and never gates a
 # merge: the results job fails only when the run itself breaks, including when more
-# than 20% of an arm's answers are errors. The token is a repository secret, by the owner's choice: fork PRs
-# never receive it, and anyone who can push a branch here is trusted with it.
+# than 20% of an arm's answers are errors. The token is a repository secret, by the
+# owner's choice: fork PRs never receive it, and anyone who can push a branch here is
+# trusted with it.
 # Rehearse: a PR that changes the A/B tooling (this workflow, its two scripts,
 # eval_test_space.py, its requirements or the suitability prompts) runs the same steps
 # with synthetic answers (eval --dry-run), no token, no inference, no browser, and
@@ -111,9 +112,10 @@ jobs:
 
       # These steps run this checkout's script, which is the fork's own on a fork PR, so
       # no step running fork code is handed the token (on fork PRs it is read-only in any
-      # case, and pinned actions later in the job still get it). Forks need none: a rehearsal reads fixed
-      # settings, and plan rehearses a fork only when it leaves image code alone, so there
-      # is no PR build to wait for (start still checks the image revision against the head).
+      # case, and pinned actions later in the job still get it). Forks need none: a
+      # rehearsal reads fixed settings, and plan rehearses a fork only when it leaves
+      # image code alone, so there is no PR build to wait for (start still checks the
+      # image revision against the head).
       - name: Read arm B settings
         env:
           GH_TOKEN: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.token || '' }}

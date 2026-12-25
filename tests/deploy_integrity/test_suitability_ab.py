@@ -356,6 +356,7 @@ def test_arm_b_rehearsal_uses_fixed_overrides(tmp_path):
         "suitability-ab: agnav_top_k=15",
         "suitability-ab: AGNAV_TOP_K=1234567",
         "suitability-ab: AGNAV_TOP_K=0",
+        "suitability-ab: AGNAV_TOP_K=18446744073709551631",
         "suitability-ab: AGNAV_TOP_K=51",
         "suitability-ab: AGNAV_TOP_K=15.0",
         "suitability-ab: AGNAV_RRF_K=1001",
@@ -1042,6 +1043,7 @@ def test_only_ab_dir_is_uploaded_and_private_output_sits_beside_it():
         ('{"AGNAV_TOP_K": 5, "AGNAV_RRF_K": 3, "AGNAV_HEADING_REF_BOOST": 2.0, "HF_TOKEN": 1}', False),
         ('{"AGNAV_TOP_K": "hf_secret", "AGNAV_RRF_K": 3, "AGNAV_HEADING_REF_BOOST": 2.0}', False),
         ('{"AGNAV_TOP_K": true, "AGNAV_RRF_K": 3, "AGNAV_HEADING_REF_BOOST": 2.0}', False),
+        ('{"AGNAV_TOP_K": "15", "AGNAV_RRF_K": 3, "AGNAV_HEADING_REF_BOOST": 2.0}', False),
         ("hf_secret printed at exit", False),
         ("[5, 3, 2.0]", False),
     ],
@@ -1094,6 +1096,10 @@ def test_arm_b_accepts_the_app_bounds(tmp_path):
     res, env_file = _arm_b(tmp_path, "live", "suitability-ab: AGNAV_TOP_K=50 AGNAV_RRF_K=1000")
     assert res.returncode == 0, res.stderr
     assert env_file == "AGNAV_TOP_K=50\nAGNAV_RRF_K=1000\n"
+    # Leading zeros are base 10, as the app's int() reads them, not octal.
+    res, env_file = _arm_b(tmp_path, "live", "suitability-ab: AGNAV_TOP_K=08 AGNAV_RRF_K=0050")
+    assert res.returncode == 0, res.stderr
+    assert env_file == "AGNAV_TOP_K=08\nAGNAV_RRF_K=0050\n"
 
 
 def test_arm_b_reads_the_first_marker_of_many_under_pipefail(tmp_path):
@@ -1161,6 +1167,8 @@ def test_reserved_arm_names_are_refused(tmp_path, capsys, name):
         ('{"results": ["x"]}', "lacks prompt_id or passed"),
         ('{"results": [{"prompt_id": "p1"}]}', "lacks prompt_id or passed"),
         ('{"results": [{"passed": true}]}', "lacks prompt_id or passed"),
+        ('{"results": [["prompt_id", "passed"]]}', "lacks prompt_id or passed"),
+        ('{"results": [{"prompt_id": "p1", "passed": false, "failures": "transport_error: x"}]}', "failures is not a list"),
     ],
 )
 def test_malformed_reports_exit_2(tmp_path, capsys, content, message):
@@ -1172,7 +1180,7 @@ def test_malformed_reports_exit_2(tmp_path, capsys, content, message):
     assert message in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("content", ["[]", '{"prompts": []}', '{"prompts": null}', '{"prompts": ["x"]}', '{"prompts": [{"tier": 1}]}', "{}"])
+@pytest.mark.parametrize("content", ["[]", '{"prompts": []}', '{"prompts": [["id"]]}', '{"prompts": null}', '{"prompts": ["x"]}', '{"prompts": [{"tier": 1}]}', "{}"])
 def test_malformed_prompts_exit_2(tmp_path, capsys, content):
     a1 = _report(tmp_path, "a1", {"p1": True})
     b1 = _report(tmp_path, "b1", {"p1": True})
