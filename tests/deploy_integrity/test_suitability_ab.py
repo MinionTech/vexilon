@@ -482,6 +482,8 @@ printf '%s\\n' "$FAKE_PR_BODY"
 
 FAKE_CURL = """#!/bin/bash
 printf '%s\\n' "curl $*" >> "$FAKE_LOG"
+# A non-2xx answer must fail the wait, so the script must pass -f.
+case " $* " in *" -fsS "*|*" -f "*) ;; *) exit 22 ;; esac
 [ -z "$FAKE_CURL_FAIL" ]
 """
 
@@ -686,6 +688,12 @@ def test_workflow_gates_live_runs_on_label_and_same_repo():
 
 def test_other_labels_do_not_share_the_live_concurrency_group():
     group = _workflow()["concurrency"]["group"]
+    # A push or the suitability-ab label shares one group per PR and cancels the run in
+    # progress; any other label gets its own group and cancels nothing.
+    assert group == (
+        "suitability-ab-${{ github.event.number }}-${{ github.event.action == 'labeled' "
+        "&& github.event.label.name != 'suitability-ab' && github.run_id || 'ab' }}"
+    )
     assert "github.event.label.name != 'suitability-ab' && github.run_id" in group
     assert _workflow()["concurrency"]["cancel-in-progress"] is True
 
@@ -977,3 +985,8 @@ def test_arms_bind_to_localhost_only(tmp_path):
     assert res.returncode == 0, res.stderr
     runs = _calls(env, "docker run")
     assert len(runs) == 2 and all(" -p 127.0.0.1:" in run for run in runs)
+
+
+def test_live_runs_install_the_browser_the_eval_drives():
+    step = next(s for s in _workflow()["jobs"]["ab"]["steps"] if s.get("name") == "Install eval tools")
+    assert 'if [ "$MODE" = live ]; then\n  python -m playwright install chromium --with-deps\nfi' in step["run"]
