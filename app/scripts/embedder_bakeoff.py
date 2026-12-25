@@ -156,6 +156,8 @@ def run_ablation(name: str, spec: dict[str, Any], chunks, prompts, golden) -> li
                     indexing.TIER1_BOOST = saved["TIER1_BOOST"] if tiers else 1.0
                     indexing.TIER3_BOOST = saved["TIER3_BOOST"] if tiers else 1.0
                     indexing._HEADING_REF_BOOST = saved["_HEADING_REF_BOOST"] if heading else 1.0
+                    # get_document_tier_weight is lru_cached: without this the tier patch is ignored
+                    indexing.get_document_tier_weight.cache_clear()
                     golden_report = evaluate_retrieval(
                         golden["questions"], lambda q, k: indexing.search_index(index, chunks, q, top_k=k)
                     )
@@ -186,6 +188,7 @@ def run_ablation(name: str, spec: dict[str, Any], chunks, prompts, golden) -> li
     finally:
         for attr, value in saved.items():
             setattr(indexing, attr, value)
+        indexing.get_document_tier_weight.cache_clear()
     return rows
 
 
