@@ -20,7 +20,7 @@ on:
     types: [opened, synchronize, reopened, labeled]
 
 # A new push or the suitability-ab label restarts the A/B; any other label must not
-# cancel a live run that is hours in.
+# cancel a live run in progress.
 concurrency:
   group: suitability-ab-${{ github.event.number }}-${{ github.event.action == 'labeled' && github.event.label.name != 'suitability-ab' && github.run_id || 'ab' }}
   cancel-in-progress: true

@@ -3,8 +3,8 @@
 
 Each arm is the same image run with different settings. eval_test_space.py writes
 one JSON report per run (--json-report); this script reads N reports per arm and
-prints pass rates and error answers per arm, per tier, per prompt class and per
-variant family, plus the prompts whose pass counts differ between arms. It never
+prints pass rates per arm, per tier, per prompt class and per variant family,
+error answers per arm, plus the prompts whose pass counts differ between arms. It never
 gates on pass rates; it exits 3 when the run broke (see Exit codes).
 
 Usage:
