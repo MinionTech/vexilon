@@ -346,13 +346,19 @@ def test_deploy_sh_lowercases_mixed_case_repository():
     assert "FROM ghcr.io/miniontech/vexilon/agnav:998" in res.stdout
 
 
-# Bash 4+ only: case-modifying expansions (${v,,} ${v^^} ${v,} ${v^}, also on $1, $@
-# and with a pattern), case and associative-array attributes (declare/local/typeset
-# -l -u -A), mapfile/readarray. macOS ships bash 3.2 and CI runs bash 5, so CI cannot
-# catch these by running the scripts; a local deploy fails with "bad substitution" (#1003).
+# Common bash 4+ only syntax. macOS ships bash 3.2 and CI runs bash 5, so CI cannot
+# catch these by running the scripts; a local deploy fails instead (#1003). This is a
+# heuristic list, not a parser: case-modifying expansions (${v,,} ${v^^} ${1,,} ${@^^},
+# with or without a pattern), declare/local/typeset with -A -l -u -n or -g in any option
+# group, mapfile/readarray, negative substring lengths and array indexes, [[ -v ]],
+# &>>, |& and coproc.
 _BASH4_ONLY = re.compile(
     r"\$\{!?(?:[A-Za-z_][A-Za-z0-9_]*|[0-9]+|[@*])(?:\[[^]]*\])?(?:,,?|\^\^?)[^}]*\}"
-    r"|\b(?:declare|local|typeset)\s+-[a-zA-Z]*[Alu]|\bmapfile\b|\breadarray\b"
+    r"|(?<![-\w.])(?:declare|local|typeset)(?:\s+[-+][a-zA-Z]+)*\s+[-+][a-zA-Z]*[Alung]"
+    r"|(?<![-\w.])(?:mapfile|readarray|coproc)\b"
+    r"|\$\{[A-Za-z_][A-Za-z0-9_]*:[^}:]*:\s*-[0-9]"
+    r"|\$\{[A-Za-z_][A-Za-z0-9_]*\[-[0-9]+\]\}"
+    r"|\[\[\s+-v\b|&>>|\|&"
 )
 
 
