@@ -44,7 +44,6 @@ from core.config import (
     _get_active_main,
 )
 from indexing import (
-    positive_int_env,
     DATA_DIR,
     CACHE_DIR,
     _get_source_name,
@@ -52,6 +51,7 @@ from indexing import (
     build_index_from_sources,
     get_integrity_report,
     load_precomputed_index,
+    positive_int_env,
     search_index_batch,
     _fetch_pdf_cache_if_missing,
 )

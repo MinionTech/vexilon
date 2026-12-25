@@ -97,10 +97,11 @@ def positive_int_env(name: str, default: int, maximum: int) -> int:
     raw = os.getenv(name)
     if raw is None or raw.strip() == "":
         return default
-    try:
-        value = int(raw)
-    except ValueError:
-        raise ValueError(f"{name} must be an integer from 1 to {maximum}, got {raw!r}") from None
+    digits = raw.strip()
+    # Plain ASCII digits only: int() would also take "2_0" and "+5", hiding a typo.
+    if not (digits.isascii() and digits.isdigit()):
+        raise ValueError(f"{name} must be an integer from 1 to {maximum}, got {raw!r}")
+    value = int(digits)
     if not 1 <= value <= maximum:
         raise ValueError(f"{name} must be an integer from 1 to {maximum}, got {value}")
     return value

@@ -63,7 +63,7 @@ def test_blank_override_keeps_default(monkeypatch):
     assert positive_int_env("AGNAV_RRF_K", 3, maximum=1000) == 3
 
 
-@pytest.mark.parametrize("raw", ["0", "-1", "abc", "2.5", "51"])
+@pytest.mark.parametrize("raw", ["0", "-1", "abc", "2.5", "51", "2_0", "+5", "١٥"])
 def test_invalid_override_fails_loudly(monkeypatch, raw):
     monkeypatch.setenv("AGNAV_TOP_K", raw)
     with pytest.raises(ValueError, match="AGNAV_TOP_K must be an integer from 1 to 50"):
