@@ -62,7 +62,7 @@ def test_named_article_outside_the_fused_pool_is_added_ahead_of_the_ranked_top_k
     chunks.append(defining)
     results = _search(monkeypatch, chunks, query, 5, {120})
     assert len(results) == 6
-    assert results[0][KEY] is True
+    assert results[0][KEY] == "article:29"
     assert _plain(results[:1]) == [defining]
     # The ranked top-k is kept whole: the named chunk is added, not swapped in.
     assert results[1:] == ranked_only
@@ -120,7 +120,7 @@ def test_named_provision_prefers_the_higher_tier_source(monkeypatch):
 
 def test_assembly_makes_room_for_named_chunks_without_dropping_ranked_ones():
     ranked = [{"text": f"r{i}"} for i in range(5)]
-    named = [{"text": "art29", KEY: True}, {"text": "art12", KEY: True}]
+    named = [{"text": "art29", KEY: "article:29"}, {"text": "art12", KEY: "article:12"}]
 
     def search_fn(index, chunks, queries, top_ks):
         return [named + ranked]
@@ -131,7 +131,7 @@ def test_assembly_makes_room_for_named_chunks_without_dropping_ranked_ones():
 
 def test_assembly_room_for_named_chunks_is_capped_and_deduplicated():
     ranked = [{"text": f"r{i}"} for i in range(6)]
-    named = [{"text": f"n{i}", KEY: True} for i in range(3)]
+    named = [{"text": f"n{i}", KEY: f"article:{i}"} for i in range(3)]
 
     def search_fn(index, chunks, queries, top_ks):
         # The same named chunk from two sub-queries counts once.
@@ -148,7 +148,7 @@ def test_named_chunks_do_not_shift_which_ranked_chunks_make_the_context():
     sub1 = [{"text": f"x{i}"} for i in range(5)]
     sub2 = [{"text": f"y{i}"} for i in range(5)]
     sub3 = [{"text": f"z{i}"} for i in range(5)]
-    art29 = {"text": "art29", KEY: True}
+    art29 = {"text": "art29", KEY: "article:29"}
 
     def plain(index, chunks, queries, top_ks):
         return [sub1, sub2, sub3]
@@ -170,3 +170,70 @@ def test_assembly_without_named_chunks_is_unchanged():
 
     snippets = llm_service.assemble_rag_snippets(["q"], None, [], search_fn, top_k_count=5)
     assert [c["text"] for c in snippets] == ["r0", "r1", "r2", "r3", "r4"]
+
+
+def test_bare_decimals_are_not_named_provisions(monkeypatch):
+    # "1.5 times" is a rate, not clause 1.5: it keeps the heading boost but adds no chunk.
+    chunks = _distractors(120)
+    clause = _chunk("ARTICLE 37 - TERM OF AGREEMENT > 1.5 INTEGRATION WITH OTHER DISABILITY INCOME", "Integration.", 120)
+    chunks.append(clause)
+    results = _search(monkeypatch, chunks, "Is overtime paid at 1.5 times my regular rate?", 5, {120})
+    assert len(results) == 5
+    assert all(KEY not in c for c in results)
+    assert clause["text"] not in {c["text"] for c in results}
+
+
+def test_a_provision_the_ranking_already_found_adds_nothing(monkeypatch):
+    # 29.4 ranks; 29.1 opens the Article but sits outside the pool. The provision is
+    # already in the context, so no second chunk of it is added.
+    # The opening chunk comes first in the corpus, so only the score preference (not the
+    # earliest-chunk tiebreak) keeps it from being added.
+    opening = _chunk("ARTICLE 29 - MINISTRY JOINT COMMITTEE > 29.1 Establishment", "Consultative body.", 0)
+    ranked_29 = _chunk("ARTICLE 29 - MINISTRY JOINT COMMITTEE > 29.4 Duties", "Article 29 route relocation duties", 1)
+    chunks = [opening, ranked_29, *_distractors(120, start=2)]
+    results = _search(monkeypatch, chunks, "What is the Article 29 route?", 5, {0})
+    assert len(results) == 5
+    assert ranked_29 in results
+    assert opening["text"] not in {c["text"] for c in results}
+
+
+def test_one_chunk_matching_two_named_references_is_added_once(monkeypatch):
+    chunks = _distractors(120)
+    defining = _chunk("ARTICLE 29 - MINISTRY JOINT COMMITTEE > 29.1 Establishment", "Consultative body.", 120)
+    chunks.append(defining)
+    results = _search(monkeypatch, chunks, "Does Article 29, clause 29.1, cover relocation?", 5, {120})
+    assert [c["text"] for c in results].count(defining["text"]) == 1
+    assert len(results) == 6
+
+
+def test_search_index_returns_only_the_ranked_top_k(monkeypatch):
+    chunks = _distractors(120)
+    chunks.append(_chunk("ARTICLE 29 - MINISTRY JOINT COMMITTEE > 29.1", "Consultative body.", 120))
+    index = _index(monkeypatch, chunks, {120})
+    results = indexing.search_index(index, chunks, "Does Article 29 cover relocation to a remote location?", top_k=5)
+    assert len(results) == 5
+    assert all(KEY not in c for c in results)
+
+
+def test_assembly_gives_one_slot_per_provision_across_sub_queries():
+    ranked = [{"text": f"r{i}"} for i in range(6)]
+    first = {"text": "29.1 text", KEY: "article:29"}
+    other = {"text": "29.3 text", KEY: "article:29"}
+    art12 = {"text": "12.1 text", KEY: "article:12"}
+
+    def search_fn(index, chunks, queries, top_ks):
+        return [[first, *ranked], [other, art12, *ranked]]
+
+    snippets = llm_service.assemble_rag_snippets(["q1", "q2"], None, [], search_fn, top_k_count=5)
+    assert [c["text"] for c in snippets[:2]] == ["29.1 text", "12.1 text"]
+    assert "29.3 text" not in {c["text"] for c in snippets}
+
+
+def test_restated_results_never_spend_slots_on_named_chunks():
+    restated = [
+        [{"text": "n0", KEY: "article:1"}, {"text": "a0"}],
+        [{"text": "n1", KEY: "article:2"}, {"text": "b0"}],
+        [{"text": "n2", KEY: "article:3"}, {"text": "c0"}],
+    ]
+    picked = llm_service.select_restated_snippets(restated, set())
+    assert [c["text"] for c in picked] == ["a0", "b0", "c0"]

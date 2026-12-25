@@ -87,3 +87,18 @@ def test_paraphrase_provision_recall_meets_committed_baseline(loaded_corpus, cap
         assert report[metric] >= baseline[metric] - 1e-9, (
             f"{metric} regressed: {report[metric]:.4f} < baseline {baseline[metric]:.4f}"
         )
+
+
+def test_s52_original_wording_brings_the_named_article_29_into_context(loaded_corpus):
+    """#986 regression: s52 names Article 29, whose defining chunk ranked 29th and never
+    reached the context, while Clause 12.1(e), which answers it, must stay."""
+    index, chunks = loaded_corpus
+    case = next(
+        c
+        for c in expand_retrieval_cases(_prompts())
+        if c["prompt_id"] == "s52_relocation_remote_location_article_29" and c["variant"] == 0
+    )
+    context = _retrieve(index, chunks)(case["query"])
+    for label in ("Article 29", "Clause 12.1(e)"):
+        oracle = next(o for o in case["oracles"] if o["label"] == label)
+        assert any(oracle_matches_chunk(c, oracle) for c in context), f"{label} missing from the s52 context"

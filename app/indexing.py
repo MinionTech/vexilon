@@ -127,7 +127,17 @@ _EXPLICIT_HEADER_REF_RE = re.compile(
 
 def _extract_explicit_header_ref_patterns(query: str) -> list[re.Pattern[str]]:
     """Return compiled segment-start patterns matching defining section headings."""
-    patterns: list[re.Pattern[str]] = []
+    return [pattern for _, pattern, _ in _explicit_header_refs(query)]
+
+
+def _explicit_header_refs(query: str) -> list[tuple[str, re.Pattern[str], bool]]:
+    """(provision key, heading pattern, named with a keyword) for each reference.
+
+    A bare number such as "1.5" is also a reference, but a weak one: it is as likely a
+    rate or an amount as a clause, so only keyword references (Article, Clause, Section,
+    MOU) are strong enough to add a chunk (#986).
+    """
+    refs: list[tuple[str, re.Pattern[str], bool]] = []
     seen: set[str] = set()
     for match in _EXPLICIT_HEADER_REF_RE.finditer(query or ""):
         art_kw, art_num, sec_kw, sec_num, mou_kw, mou_num, bare_num = match.groups()
@@ -153,39 +163,44 @@ def _extract_explicit_header_ref_patterns(query: str) -> list[re.Pattern[str]]:
             continue
         if key not in seen:
             seen.add(key)
-            patterns.append(re.compile(pat, re.IGNORECASE))
-    return patterns
+            refs.append((key, re.compile(pat, re.IGNORECASE), not bare_num))
+    return refs
 
 
 # A question that names a provision outright must get that provision's defining chunk,
 # even when neither dense nor BM25 ranking puts it in the fused pool (#986). Search adds
-# it ahead of the ranked top-k, marked with NAMED_PROVISION_KEY, so snippet assembly can
-# make room for it. At most this many named provisions per (sub-)query get a chunk, one
-# each, so a question listing many clauses cannot flood the context.
+# it ahead of the ranked top-k, as a copy whose NAMED_PROVISION_KEY holds the provision
+# key, so snippet assembly can add it without displacing a ranked chunk. At most this many
+# named provisions per (sub-)query get a chunk, one each, so a question listing many
+# clauses cannot flood the context.
 _MAX_NAMED_PROVISION_SLOTS = 2
 NAMED_PROVISION_KEY = "named_provision"
 
 
 def _named_provision_slots(
     chunks: list[dict],
-    patterns: list[re.Pattern[str]],
+    refs: list[tuple[str, re.Pattern[str], bool]],
     scores: dict[int, float],
     limit: int,
-) -> list[int]:
-    """Defining chunk indices for the provisions the query names, in order of mention.
+) -> list[tuple[int, str]]:
+    """(chunk index, provision key) for the provisions the query names by keyword.
 
-    For each named provision (up to ``limit``), take the chunks whose heading breadcrumb
-    defines it. Prefer the best-scoring one already in the fused pool; otherwise the
+    For each keyword reference, in order of mention and up to ``limit``, take the chunks
+    whose heading breadcrumb defines it. Prefer the best-scoring one already in the fused
+    pool, so a provision the ranking already found keeps that chunk; otherwise the
     highest-tier, earliest one, which is where the provision begins. A provision absent
-    from the corpus yields nothing.
+    from the corpus yields nothing, and no chunk is picked twice.
     """
-    reserved: list[int] = []
-    for pattern in patterns:
+    reserved: list[tuple[int, str]] = []
+    for ref_key, pattern, keyword in refs:
+        if not keyword:
+            continue
         if len(reserved) >= limit:
             break
+        taken = {idx for idx, _ in reserved}
         best: tuple[float, float, int] | None = None
         for idx, chunk in enumerate(chunks):
-            if idx in reserved:
+            if idx in taken:
                 continue
             if not _header_matches_ref_patterns(chunk.get("header") or "", [pattern]):
                 continue
@@ -194,7 +209,7 @@ def _named_provision_slots(
             if best is None or key < best:
                 best = key
         if best is not None:
-            reserved.append(best[2])
+            reserved.append((best[2], ref_key))
     return reserved
 
 
@@ -848,9 +863,11 @@ def search_index(index: "faiss.IndexFlatIP", chunks: list[dict], query: str, top
     if top_k is None:
         top_k = SIMILARITY_TOP_K
     
-    # Reuse the batch-based search implementation with score weighting
+    # Reuse the batch-based search implementation with score weighting. Only the ranked
+    # top-k: the evals that call this score rank, and a named provision's added chunk
+    # (#986) has none.
     results = search_index_batch(index, chunks, [query], [top_k])
-    return results[0] if results else []
+    return [c for c in results[0] if not c.get(NAMED_PROVISION_KEY)] if results else []
 
 def search_index_batch(index: "faiss.IndexFlatIP", chunks: list[dict], queries: list[str], top_ks: list[int]) -> list[list[dict]]:
     """
@@ -902,7 +919,8 @@ def search_index_batch(index: "faiss.IndexFlatIP", chunks: list[dict], queries: 
         for chunk_idx, r in bm25_ranks.items():
             rrf_scores[chunk_idx] = rrf_scores.get(chunk_idx, 0.0) + 1.0 / (_RRF_K + r)
 
-        header_ref_patterns = _extract_explicit_header_ref_patterns(normalized_queries[i])
+        header_refs = _explicit_header_refs(normalized_queries[i])
+        header_ref_patterns = [pattern for _, pattern, _ in header_refs]
 
         # Apply existing document-tier score boosting (plus defining-heading boost
         # when the query names an explicit Article/clause/MOU) to fused RRF scores
@@ -928,11 +946,11 @@ def search_index_batch(index: "faiss.IndexFlatIP", chunks: list[dict], queries: 
         in_ranked = {idx for _, _, idx in ranked}
         named = _named_provision_slots(
             chunks,
-            header_ref_patterns,
+            header_refs,
             {idx: score for _, score, idx in candidates},
             _MAX_NAMED_PROVISION_SLOTS,
         )
-        top_k_chunks = [{**chunks[idx], NAMED_PROVISION_KEY: True} for idx in named if idx not in in_ranked]
+        top_k_chunks = [{**chunks[idx], NAMED_PROVISION_KEY: key} for idx, key in named if idx not in in_ranked]
         top_k_chunks += [item[0] for item in ranked]
         results.append(top_k_chunks)
         

@@ -2937,7 +2937,12 @@ def select_restated_snippets(
     seen_texts: set[str],
     limit: int = _MAX_RESTATED_SNIPPETS,
 ) -> list[dict]:
-    """Round-robin the restated queries' results, skipping excerpts already in context."""
+    """Round-robin the restated queries' ranked results, skipping excerpts already in context.
+
+    A restatement's named-provision chunks (#986) are left out: they would take the few
+    restated slots, and the member's own wording already brought in what it names.
+    """
+    restated_results = [[c for c in res if not c.get(NAMED_PROVISION_KEY)] for res in restated_results]
     picked: list[dict] = []
     max_len = max((len(res) for res in restated_results), default=0)
     for rank in range(max_len):
@@ -2992,13 +2997,20 @@ def assemble_rag_snippets(
     # ranked one (#986): it goes first, then the round-robin below fills the usual
     # number of ranked slots exactly as it would without it. The cap keeps a list of
     # clause numbers from flooding the context.
+    # Sub-queries may pick different chunks of one provision; it still gets one slot.
     seen: set[str] = set()
+    provisions: set[str] = set()
     named: list[dict] = []
     for res_list in all_res:
         for c in res_list:
-            if c.get(NAMED_PROVISION_KEY) and c["text"] not in seen and len(named) < _MAX_NAMED_PROVISION_SLOTS:
-                seen.add(c["text"])
-                named.append(c)
+            provision = c.get(NAMED_PROVISION_KEY)
+            if not provision or provision in provisions or c["text"] in seen:
+                continue
+            if len(named) >= _MAX_NAMED_PROVISION_SLOTS:
+                break
+            provisions.add(provision)
+            seen.add(c["text"])
+            named.append(c)
     ranked_lists = [[c for c in res_list if not c.get(NAMED_PROVISION_KEY)] for res_list in all_res]
     unique_snippets: list[dict] = []
     max_len = max((len(res_list) for res_list in ranked_lists), default=0)
