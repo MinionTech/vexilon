@@ -292,6 +292,10 @@ def _focus_ranks(index, chunks, prompts) -> list[dict[str, Any]]:
 
     Uses the prompt's full oracle list, not the subset each variant is scored on,
     so a provision's rank shows even for phrasings that don't require it.
+
+    A top-40 search fuses a larger candidate pool (top_k * 3) than the live top-k
+    search (at least 50), so its first PROD_TOP_K entries can differ from what PROD
+    returns. in_prod_top_k records membership in the live-depth search itself.
     """
     focus = next((p for p in prompts if p["id"] == _FOCUS_PROMPT), None)
     all_oracles = (focus or {}).get("retrieval_oracles") or []
@@ -303,16 +307,19 @@ def _focus_ranks(index, chunks, prompts) -> list[dict[str, Any]]:
         if case["prompt_id"] != _FOCUS_PROMPT:
             continue
         ranked = indexing.search_index(index, chunks, case["query"], top_k=40)
-        ranks, outranked_by = {}, {}
+        prod = indexing.search_index(index, chunks, case["query"], top_k=llm.PROD_TOP_K)
+        ranks, outranked_by, in_prod = {}, {}, {}
         for oracle in all_oracles:
             pos = next((i + 1 for i, c in enumerate(ranked) if oracle_matches_chunk(c, oracle)), None)
             ranks[oracle["label"]] = pos
             above = ranked[: (pos - 1) if pos else len(ranked)][:10]
             outranked_by[oracle["label"]] = [_chunk_label(c) for c in above]
+            in_prod[oracle["label"]] = any(oracle_matches_chunk(c, oracle) for c in prod)
         rows.append(
             {
                 "variant": case["variant"],
                 "ranks": ranks,
+                "in_prod_top_k": in_prod,
                 # Chunks ranked above each oracle (first 10; all of the top 10 if it is absent).
                 "outranked_by": outranked_by,
             }
@@ -439,6 +446,13 @@ def main() -> int:
         if directory is not None and not _writable_dir(directory):
             print(f"{flag} directory {directory} is not writable", file=sys.stderr)
             return 2
+    try:
+        if out.exists():
+            with out.open("a", encoding="utf-8"):  # an existing file must be writable; a directory raises
+                pass
+    except OSError as exc:
+        print(f"--out {out} is not a writable file: {exc}", file=sys.stderr)
+        return 2
 
     _, chunks = indexing.load_precomputed_index()
     if not chunks:
