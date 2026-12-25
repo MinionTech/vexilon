@@ -102,3 +102,33 @@ def test_s52_original_wording_brings_the_named_article_29_into_context(loaded_co
     for label in ("Article 29", "Clause 12.1(e)"):
         oracle = next(o for o in case["oracles"] if o["label"] == label)
         assert any(oracle_matches_chunk(c, oracle) for c in context), f"{label} missing from the s52 context"
+
+
+def _main_agreement_provision(chunk: dict, heading: str) -> bool:
+    return "BCGEU_20th_Main_Agreement.md" in (chunk.get("path") or "") and any(
+        part.strip().upper().startswith(heading) for part in (chunk.get("header") or "").split(">")
+    )
+
+
+def test_a_bare_article_number_means_the_main_agreement_article(loaded_corpus):
+    """#986 review: the component agreement's Article 9 (safety and health) took the named
+    slot, and the Main Agreement's Article 9 (arbitration) never reached the context."""
+    index, chunks = loaded_corpus
+    context = _retrieve(index, chunks)("Under Article 9, what are my rights?")
+    assert any(_main_agreement_provision(c, "ARTICLE 9 ") for c in context)
+    assert all(
+        "BCGEU_20th_Main_Agreement.md" in (c.get("path") or "")
+        for c in context
+        if c.get(indexing.NAMED_PROVISION_KEY)
+    )
+
+
+def test_compound_question_keeps_every_named_provision(loaded_corpus):
+    """#986 review: at PROD_TOP_K, Article 13 and MOU 43 ranked in their sub-queries but the
+    compound cut dropped both, so the context lacked two provisions the member named."""
+    index, chunks = loaded_corpus
+    context = _retrieve(index, chunks)(
+        "Does Article 12 or Article 13 apply when my position is relocated, and what does MOU 43 say?"
+    )
+    for heading in ("ARTICLE 13 ", "MEMORANDUM OF UNDERSTANDING 43"):
+        assert any(_main_agreement_provision(c, heading) for c in context), f"{heading.strip()} missing"

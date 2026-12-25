@@ -48,6 +48,16 @@ def _search(monkeypatch, chunks: list[dict], query: str, k: int, defining: set[i
     return indexing.search_index_batch(_index(monkeypatch, chunks, defining), chunks, [query], [k])[0]
 
 
+def _context(monkeypatch, chunks: list[dict], query: str, k: int, defining: set[int]) -> list[dict]:
+    """The assembled context for one query, as the model receives it."""
+    index = _index(monkeypatch, chunks, defining)
+    return llm_service.assemble_rag_snippets([query], index, chunks, indexing.search_index_batch, top_k_count=k)
+
+
+def _texts(results: list[dict]) -> list[str]:
+    return [c["text"] for c in results]
+
+
 def _plain(results: list[dict]) -> list[dict]:
     return [{key: v for key, v in c.items() if key != KEY} for c in results]
 
@@ -86,10 +96,14 @@ def test_defining_chunk_already_ranked_is_not_duplicated(monkeypatch):
         _chunk("ARTICLE 29 - MINISTRY JOINT COMMITTEE > 29.1", "Article 29 route relocation", 0),
         *_distractors(10, start=1),
     ]
+    # Search names the ranked chunk; assembly keeps the one ranked copy.
     results = _search(monkeypatch, chunks, "Article 29 route", 5, set())
-    assert len(results) == 5
-    assert results[0] is chunks[0]
-    assert all(KEY not in c for c in results)
+    assert results[0][KEY] == "article:29" and results[0]["text"] == chunks[0]["text"]
+    assert results[1] is chunks[0]
+    context = _context(monkeypatch, chunks, "Article 29 route", 5, set())
+    assert len(context) == 5
+    assert _texts(context).count(chunks[0]["text"]) == 1
+    assert all(KEY not in c for c in context)
 
 
 def test_at_most_two_named_provisions_are_added(monkeypatch):
@@ -114,10 +128,13 @@ def test_named_provision_outside_the_pool_comes_from_the_main_agreement(monkeypa
         path="03_resources/Steward_Handbook.md",
     )
     agreement = _chunk("ARTICLE 29 - MINISTRY JOINT COMMITTEE > 29.1", "Consultative body.", 121)
-    chunks += [resource, agreement]
-    results = _search(monkeypatch, chunks, "What does Article 29 say?", 5, {120, 121})
+    later = _chunk("ARTICLE 29 - MINISTRY JOINT COMMITTEE > 29.6", "Later clause.", 122)
+    chunks += [resource, agreement, later]
+    results = _search(monkeypatch, chunks, "What does Article 29 say?", 5, {120, 121, 122})
+    # The earliest Main Agreement chunk, where the provision begins.
     assert _plain(results[:1]) == [agreement]
-    assert resource["text"] not in {c["text"] for c in results}
+    assert resource["text"] not in _texts(results)
+    assert later["text"] not in _texts(results)
 
 
 def test_assembly_makes_room_for_named_chunks_without_dropping_ranked_ones():
@@ -194,9 +211,11 @@ def test_a_provision_the_ranking_already_found_adds_nothing(monkeypatch):
     ranked_29 = _chunk("ARTICLE 29 - MINISTRY JOINT COMMITTEE > 29.4 Duties", "Article 29 route relocation duties", 1)
     chunks = [opening, ranked_29, *_distractors(120, start=2)]
     results = _search(monkeypatch, chunks, "What is the Article 29 route?", 5, {0})
-    assert len(results) == 5
-    assert ranked_29 in results
-    assert opening["text"] not in {c["text"] for c in results}
+    assert results[0][KEY] == "article:29" and results[0]["text"] == ranked_29["text"]
+    context = _context(monkeypatch, chunks, "What is the Article 29 route?", 5, {0})
+    assert len(context) == 5
+    assert ranked_29 in context
+    assert opening["text"] not in _texts(context)
 
 
 def test_one_chunk_matching_two_named_references_is_added_once(monkeypatch):
@@ -247,14 +266,14 @@ def test_mention_order_does_not_matter(monkeypatch):
     ranked_29 = _chunk("ARTICLE 29 - MINISTRY JOINT COMMITTEE > 29.4 Duties", "Article 29 route relocation duties", 1)
     chunks = [opening, ranked_29, *_distractors(120, start=2)]
     for query in ("What is the Article 29, clause 29.4 route?", "What is the clause 29.4 route of Article 29?"):
-        results = _search(monkeypatch, chunks, query, 5, {0})
-        assert len(results) == 5, query
-        assert opening["text"] not in {c["text"] for c in results}, query
+        context = _context(monkeypatch, chunks, query, 5, {0})
+        assert len(context) == 5, query
+        assert opening["text"] not in _texts(context), query
 
 
-def test_a_component_agreement_article_is_not_added_for_a_bare_article_number(monkeypatch):
-    # Component agreements reuse Article numbers for other subjects; outside the pool,
-    # only the Main Agreement supplies a named provision.
+def test_a_component_agreement_article_is_not_added_outside_the_pool(monkeypatch):
+    # Component agreements reuse Article numbers for other subjects; only the Main
+    # Agreement supplies a named provision.
     chunks = _distractors(120)
     component = _chunk(
         "ARTICLE 3 - HOURS OF WORK > 3.2 WORK SCHEDULES",
@@ -266,12 +285,45 @@ def test_a_component_agreement_article_is_not_added_for_a_bare_article_number(mo
     chunks.append(component)
     results = _search(monkeypatch, chunks, "What does Article 3 say about union security?", 5, {120})
     assert len(results) == 5
-    assert component["text"] not in {c["text"] for c in results}
+    assert component["text"] not in _texts(results)
 
 
-def test_the_fallback_document_is_in_the_corpus():
+def test_a_ranked_component_article_neither_takes_the_slot_nor_covers_the_main_one(monkeypatch):
+    # The component agreement's Article 9 (safety and health) ranks; the Main Agreement's
+    # Article 9 (arbitration) does not. The question means the Main Agreement's.
+    component = _chunk(
+        "ARTICLE 9 - SAFETY AND HEALTH > 9.4 HYGIENE FACILITIES",
+        "Article 9 rights route relocation",
+        0,
+        source="BCGEU 20th Social Information Health Component Agreement",
+        path="01_primary/BCGEU_20th_Social_Information_Health_Component_Agreement.md",
+    )
+    main9 = _chunk("ARTICLE 9 - ARBITRATION > 9.1 Notification", "Notice of arbitration.", 1)
+    chunks = [component, main9, *_distractors(120, start=2)]
+    results = _search(monkeypatch, chunks, "Under Article 9, what are my rights?", 5, {1})
+    assert results[0][KEY] == "article:9" and results[0]["text"] == main9["text"]
+    assert all(c.get(KEY) is None for c in results if c["text"] == component["text"])
+    context = _context(monkeypatch, chunks, "Under Article 9, what are my rights?", 5, {1})
+    assert _texts(context)[0] == main9["text"]
+    assert len(context) == 6
+
+
+def test_a_provision_only_component_agreements_have_adds_nothing(monkeypatch):
+    component = _chunk(
+        "ARTICLE 41 - COMPONENT ONLY > 41.1",
+        "Component text.",
+        120,
+        source="BCGEU 20th Social Information Health Component Agreement",
+        path="01_primary/BCGEU_20th_Social_Information_Health_Component_Agreement.md",
+    )
+    chunks = [*_distractors(120), component]
+    results = _search(monkeypatch, chunks, "What does Article 41 say?", 5, set())
+    assert all(KEY not in c for c in results)
+
+
+def test_the_named_provision_document_is_in_the_corpus():
     data = Path(indexing.__file__).resolve().parent / "data"
-    assert list(data.rglob(f"{indexing._NAMED_FALLBACK_PATH_STEM}.md"))
+    assert list(data.rglob(f"{indexing._NAMED_PROVISION_PATH_STEM}.md"))
 
 
 def test_a_bare_number_before_a_keyword_reference_keeps_its_slot(monkeypatch):
@@ -323,7 +375,28 @@ def test_the_best_scoring_chunk_in_the_pool_wins_over_an_earlier_one(monkeypatch
     chunks[10] = low
     chunks[40] = high
     results = _search(monkeypatch, chunks, "What is the Article 29 route?", 5, set())
-    texts = [c["text"] for c in results]
-    assert high["text"] in texts
-    assert low["text"] not in texts
-    assert len(results) == 5
+    assert results[0][KEY] == "article:29" and results[0]["text"] == high["text"]
+    context = _context(monkeypatch, chunks, "What is the Article 29 route?", 5, set())
+    assert high["text"] in _texts(context)
+    assert low["text"] not in _texts(context)
+    assert len(context) == 5
+
+
+def test_a_named_chunk_the_compound_cut_drops_is_still_added():
+    # Article 13 ranks fifth in one sub-query, but the round-robin over three sub-queries
+    # stops at seven excerpts before reaching it. The member named it, so it is added.
+    subs = [[{"text": f"{tag}{i}"} for i in range(5)] for tag in "abc"]
+    art13 = {"text": "13.1 text"}
+    subs[0][4] = art13
+    named = {**art13, KEY: "article:13"}
+
+    def plain(index, chunks, queries, top_ks):
+        return subs
+
+    def with_named(index, chunks, queries, top_ks):
+        return [[named, *subs[0]], subs[1], subs[2]]
+
+    base = llm_service.assemble_rag_snippets(["q1", "q2", "q3"], None, [], plain, top_k_count=5)
+    assert art13["text"] not in _texts(base)
+    out = llm_service.assemble_rag_snippets(["q1", "q2", "q3"], None, [], with_named, top_k_count=5)
+    assert _texts(out) == [art13["text"], *_texts(base)]

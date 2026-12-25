@@ -168,17 +168,18 @@ def _explicit_header_refs(query: str) -> list[tuple[str, re.Pattern[str], bool]]
 
 
 # A question that names a provision outright must get that provision's defining chunk,
-# even when neither dense nor BM25 ranking puts it in the fused pool (#986). Search adds
+# even when neither dense nor BM25 ranking puts it in the fused pool (#986). Search puts
 # it ahead of the ranked top-k, as a copy whose NAMED_PROVISION_KEY holds the provision
-# key, so snippet assembly can add it without displacing a ranked chunk. At most this many
-# named provisions per (sub-)query get a chunk, one each, so a question listing many
-# clauses cannot flood the context.
+# key, even when it also ranks: snippet assembly adds it only if the assembled context
+# lacks it, so it never displaces a ranked chunk. At most this many named provisions per
+# (sub-)query get a chunk, one each, so a question listing many clauses cannot flood the
+# context.
 _MAX_NAMED_PROVISION_SLOTS = 2
 NAMED_PROVISION_KEY = "named_provision"
-# When the ranking found no chunk of a named provision, only the Main Agreement supplies
-# one: component agreements reuse its Article numbers for other subjects (their Article 3
-# is hours of work), so a bare "Article 3" must not pull theirs in.
-_NAMED_FALLBACK_PATH_STEM = "BCGEU_20th_Main_Agreement"
+# Only the Main Agreement supplies a named provision: component agreements reuse its
+# Article numbers for other subjects (their Article 9 is safety and health, the Main
+# Agreement's is arbitration), so "Article 9" must mean the Main Agreement's.
+_NAMED_PROVISION_PATH_STEM = "BCGEU_20th_Main_Agreement"
 
 
 def _named_provision_slots(
@@ -189,12 +190,12 @@ def _named_provision_slots(
 ) -> list[tuple[int, str]]:
     """(chunk index, provision key) for the provisions the query names by keyword.
 
-    For each keyword reference, in order of mention and up to ``limit``, take the chunks
-    whose heading breadcrumb defines it. Prefer the best-scoring one in the fused pool, so
-    a provision the ranking already found keeps that chunk; otherwise the Main Agreement's
-    earliest one, which is where the provision begins. A provision absent from the corpus
-    yields nothing. A reference whose pick an earlier one already took (clause 29.4, then
-    Article 29) is covered and yields nothing, whatever the order of mention.
+    For each keyword reference, in order of mention and up to ``limit``, take the Main
+    Agreement chunks whose heading breadcrumb defines it. Prefer the best-scoring one in
+    the fused pool, so a provision the ranking found keeps that chunk; otherwise the
+    earliest one, which is where the provision begins. A provision absent from the Main
+    Agreement yields nothing. A reference whose pick an earlier one already took (clause
+    29.4, then Article 29) yields nothing, whatever the order of mention.
     """
     reserved: list[tuple[int, str]] = []
     for ref_key, pattern, keyword in refs:
@@ -205,13 +206,15 @@ def _named_provision_slots(
         in_pool: tuple[float, int] | None = None
         fallback: int | None = None
         for idx, chunk in enumerate(chunks):
+            if _NAMED_PROVISION_PATH_STEM.lower() not in (chunk.get("path") or "").lower():
+                continue
             if not _header_matches_ref_patterns(chunk.get("header") or "", [pattern]):
                 continue
             if idx in scores:
                 key = (-scores[idx], idx)
                 if in_pool is None or key < in_pool:
                     in_pool = key
-            elif fallback is None and _NAMED_FALLBACK_PATH_STEM.lower() in (chunk.get("path") or "").lower():
+            elif fallback is None:
                 fallback = idx
         pick = in_pool[1] if in_pool is not None else fallback
         if pick is not None and pick not in {idx for idx, _ in reserved}:
@@ -947,16 +950,16 @@ def search_index_batch(index: "faiss.IndexFlatIP", chunks: list[dict], queries: 
         candidates.sort(key=lambda item: (-item[1], item[2]))
         
         # A named provision's defining chunk joins the ranked top-k (#986) rather than
-        # taking one of its slots, so the passage that answers the question stays.
+        # taking one of its slots, so the passage that answers the question stays. It is
+        # emitted even when it also ranks: compound assembly may still cut that ranked copy.
         ranked = candidates[:k]
-        in_ranked = {idx for _, _, idx in ranked}
         named = _named_provision_slots(
             chunks,
             header_refs,
             {idx: score for _, score, idx in candidates},
             _MAX_NAMED_PROVISION_SLOTS,
         )
-        top_k_chunks = [{**chunks[idx], NAMED_PROVISION_KEY: key} for idx, key in named if idx not in in_ranked]
+        top_k_chunks = [{**chunks[idx], NAMED_PROVISION_KEY: key} for idx, key in named]
         top_k_chunks += [item[0] for item in ranked]
         results.append(top_k_chunks)
         
