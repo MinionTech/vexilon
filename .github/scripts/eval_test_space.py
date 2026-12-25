@@ -320,19 +320,18 @@ _TOPIC_ACTOR_VERB_RE = re.compile(
     re.IGNORECASE,
 )
 _TAIL_CLAIM_VERB_RE = re.compile(
-    r"\b(?:provides?|grants?|gives?|gets?|pays|paid(?!\s+(?:leave|vacation|time|holidays?|sick|personal|days?|hours?)\b)|"
-    r"receives?|earns?|entitles?|entitled|eligible|guarantees?|awards?|offers?|covers?|allows?|owes?|owed|reimburses?)\b",
+    r"\b(?:provides?|grants?|gives?|gets?|pays|paid(?!\s+(?:[a-z-]+\s+){0,2}(?:leave|vacation|time|holidays?|sick|personal|days?|hours?)\b)|"
+    r"receives?|earns?|entitles?|entitled|eligible|guarantees?|awards?|offers?|covers?|allows?|owes?|owed|reimburses?|"
+    r"includes?|contains?|requires?|specifies?|defines?|establishes?|outlines?|sets?\s+out|authorizes?)\b",
     re.IGNORECASE,
 )
 
 
 def _has_trailing_claim(continuation: str) -> bool:
-    """True when a ', and ...' continuation after an indirect question carries a claim without a clean denial."""
+    """True when a ', and ...' continuation after an indirect question carries a claim or amount."""
     if not re.match(r"^\s*,\s*and\b", continuation, re.IGNORECASE) or ARTICLE_REF_RE.search(continuation):
         return False
     has_amount = bool(NON_ORDINAL_DIGIT_RE.search(continuation) or SPELLED_AMOUNT_RE.search(continuation))
-    if ARTICLE_LABEL_DENIAL_RE.search(continuation) and not has_amount:
-        return False
     return bool(
         has_amount
         or _TOPIC_CLAIM_TERM_RE.search(continuation)
