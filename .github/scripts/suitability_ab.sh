@@ -177,12 +177,18 @@ wait_serving() {
     # Live arms use /api/health, which needs HF_TOKEN set and the Hugging Face router up. It
     # does not prove the token is valid: the error-rate gate catches a bad token.
     [ "$MODE" = live ] && path="/api/health"
-    until curl -fsS "http://127.0.0.1:$port$path" > /dev/null 2>&1; do
+    local left
+    while true; do
+        left=$((deadline - SECONDS))
+        [ "$left" -gt 0 ] || die "arm $name did not answer $path within 600s"
+        # Bound each request too: an arm that accepts the connection but never answers
+        # would otherwise hold curl past the deadline.
+        [ "$left" -gt 10 ] && left=10
+        curl -fsS --max-time "$left" "http://127.0.0.1:$port$path" > /dev/null 2>&1 && break
         if [ "$(docker inspect -f '{{.State.Running}}' "ab-$name" 2>/dev/null)" != true ]; then
             docker logs "ab-$name" 2>&1 | tail -n 50 >&2 || true
             die "arm $name exited before serving"
         fi
-        [ "$SECONDS" -lt "$deadline" ] || die "arm $name did not answer $path within 600s"
         sleep 5
     done
     echo "arm $name answers $path on port $port"

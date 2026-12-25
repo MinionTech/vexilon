@@ -591,6 +591,8 @@ def test_start_rehearse_passes_no_token_and_waits_on_version(tmp_path):
     assert len(runs) == 2 and all("HF_TOKEN" not in run for run in runs)
     assert all("AGNAV_HF_PROVIDER=deepinfra" in run for run in runs)
     assert all("/api/version" in c for c in _calls(env, "curl"))
+    # Each readiness request is bounded, so a hung arm cannot outlast the 600 s deadline.
+    assert all(" --max-time 10 " in c for c in _calls(env, "curl"))
 
 
 def test_start_live_without_token_fails(tmp_path):
