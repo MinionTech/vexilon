@@ -88,17 +88,21 @@ _BM25_K1 = 1.5
 _BM25_B = 0.75
 
 
-def positive_int_env(name: str, default: int) -> int:
-    """Read a positive integer setting, failing loudly on a malformed or non-positive value."""
+def positive_int_env(name: str, default: int, maximum: int) -> int:
+    """Read an integer setting in 1..maximum, failing loudly on anything else.
+
+    The upper bound catches typos and values that would break later arithmetic
+    (a huge RRF k overflows the float division at fusion time).
+    """
     raw = os.getenv(name)
     if raw is None or raw.strip() == "":
         return default
     try:
         value = int(raw)
     except ValueError:
-        raise ValueError(f"{name} must be a positive integer, got {raw!r}") from None
-    if value < 1:
-        raise ValueError(f"{name} must be a positive integer, got {value}")
+        raise ValueError(f"{name} must be an integer from 1 to {maximum}, got {raw!r}") from None
+    if not 1 <= value <= maximum:
+        raise ValueError(f"{name} must be an integer from 1 to {maximum}, got {value}")
     return value
 
 
@@ -106,7 +110,7 @@ def positive_int_env(name: str, default: int) -> int:
 # only breaks close ties (ranks 1-2) instead of letting distant Tier 1 chunks
 # override a rank-1 statutory/benefits chunk. AGNAV_RRF_K overrides it so a
 # single image can be A/B tested (#992).
-_RRF_K = positive_int_env("AGNAV_RRF_K", 3)
+_RRF_K = positive_int_env("AGNAV_RRF_K", 3, maximum=1000)
 # Boost chunks whose defining section breadcrumb segment starts with an explicit
 # Article/clause/MOU named in the query so passing body-text or mid-title mentions
 # (e.g. "APPENDIX 7 ... pursuant to Clause 3.17") do not outrank the defining section.

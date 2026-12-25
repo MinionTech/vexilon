@@ -2960,10 +2960,10 @@ def _format_context_part(chunk: dict) -> str:
     return f"<<< SOURCE: {source} >>>\n{chunk['text']}"
 
 
-# Excerpts per sub-query sent to the answer model. AGNAV_TOP_K overrides it so a
-# single image can be A/B tested (#991).
-PROD_TOP_K = positive_int_env("AGNAV_TOP_K", 5)
-DEV_TOP_K = 3
+# Excerpts per sub-query sent to the answer model. AGNAV_TOP_K overrides both the
+# deployed and the local-dev value, so a single image can be A/B tested (#991).
+PROD_TOP_K = positive_int_env("AGNAV_TOP_K", 5, maximum=50)
+DEV_TOP_K = positive_int_env("AGNAV_TOP_K", 3, maximum=50)
 
 
 def assemble_rag_snippets(
