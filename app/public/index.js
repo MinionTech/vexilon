@@ -692,10 +692,25 @@
     // Random, client-generated UUID persisted in localStorage. Not derived
     // from IP/device/any real identifying data — see PRIVACY.md. Used only
     // to distinguish discrete sessions for rate-limiting and log correlation.
+    // crypto.randomUUID() exists only in secure contexts (HTTPS or localhost). Over plain
+    // HTTP on any other host it is undefined, and the TypeError stopped this script before
+    // the verification-done listener below was registered. getRandomValues works everywhere.
+    // The server accepts only v4 UUIDs (_parse_client_uuid), so set the version and variant bits.
+    function randomUuidV4() {
+        if (typeof crypto.randomUUID === "function") {
+            return crypto.randomUUID();
+        }
+        const b = crypto.getRandomValues(new Uint8Array(16));
+        b[6] = (b[6] & 0x0f) | 0x40;
+        b[8] = (b[8] & 0x3f) | 0x80;
+        const h = Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+        return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+    }
+
     function getOrCreateClientId() {
         let id = localStorage.getItem("vexilon_client_id");
         if (!id) {
-            id = crypto.randomUUID();
+            id = randomUuidV4();
             localStorage.setItem("vexilon_client_id", id);
         }
         return id;
