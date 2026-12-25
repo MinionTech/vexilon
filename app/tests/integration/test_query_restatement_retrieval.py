@@ -1,4 +1,7 @@
-"""Integration regression: restated queries surface provisions natural wording missed (#972).
+"""Integration regression: restated queries only add to the retrieved context (#972).
+
+Since heading-aligned chunks (#1010), no recorded case has a provision that the natural
+wording misses and a restatement finds; #1014 tracks recording one.
 
 The restatements below are the production model's recorded replies (google/gemma-4-31B-it
 via the HF router, temperature 0) to the restatement prompt in services.llm. Recording
@@ -46,8 +49,8 @@ CASES = [
         id="s52-v2-stuck-at-hire-location",
     ),
     # s04-v1 (clause 10.8, "right to have steward present") was a case here until
-    # heading-aligned chunks (#1010): 10.8 now shares a chunk led by 10.6 Employee
-    # Appraisal Forms, and the recorded restatements no longer reach it (#1011).
+    # heading-aligned chunks (#1010): its natural wording now reaches 10.8 unrestated, so
+    # the case no longer shows restatement recovering it. s04 v2 and v3 still miss (#1011).
 ]
 
 

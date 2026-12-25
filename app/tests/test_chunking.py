@@ -341,3 +341,62 @@ def test_a_short_text_paragraph_keeps_its_own_chunk(monkeypatch):
     text = "x1 x2\n\ny1 y2 y3 y4 y5"
     bodies = [c["text"].split("] ", 1)[1] for c in indexing.chunk_text(text, _md_tokens(text), "Doc")]
     assert bodies == ["x1 x2", "y1 y2 y3 y4 y5"]
+
+
+def test_a_bare_parent_heading_opens_a_child_that_fits_only_alone(monkeypatch):
+    # The child fits its budget, but not together with its bare parent heading: the heading
+    # opens the child's windows instead of trailing the previous chunk or standing alone.
+    monkeypatch.setattr(indexing, "CHUNK_SIZE", 5)
+    monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 1)
+    headers = ["A > 1"] * 3 + ["A > 2"] + ["A > 2 > (a)"] * 5
+    bare_2 = lambda s, e: (s, e) == (3, 4)  # noqa: E731
+    assert indexing._chunk_ranges(_tokens(headers), heading_only=bare_2) == [(0, 3, 0), (3, 8, 4), (7, 9, 4)]
+    headers = ["A > 1"] * 5 + ["A > 2"] + ["A > 2 > (a)"] * 5
+    bare_2 = lambda s, e: (s, e) == (5, 6)  # noqa: E731
+    assert indexing._chunk_ranges(_tokens(headers), heading_only=bare_2) == [(0, 5, 0), (5, 10, 6), (9, 11, 6)]
+
+
+def test_only_parents_directly_before_a_section_are_carried(monkeypatch):
+    # "# A" (bare), then 0's text, then a long 1: 0 is not 1's parent, so nothing is carried
+    # into 1's window, not even A past it.
+    monkeypatch.setattr(indexing, "CHUNK_SIZE", 4)
+    monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 2)
+    headers = ["A"] + ["A > 0"] + ["A > 1"] * 6
+    bare_a = lambda s, e: (s, e) == (0, 1)  # noqa: E731
+    assert indexing._chunk_ranges(_tokens(headers), heading_only=bare_a) == [(0, 2, 0), (2, 6, 2), (4, 8, 2)]
+
+
+def test_a_prefix_leaving_exactly_the_overlap_fails_loudly(monkeypatch):
+    # "[Doc - A] " is 3 words; 2 special tokens + 3 + CHUNK_OVERLAP (5) = 10 leaves a window
+    # step of zero, so it must raise. One more token of room is enough.
+    monkeypatch.setattr(indexing, "CHUNK_SIZE", 50)
+    monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 5)
+    text = "# A\nbody text"
+    monkeypatch.setenv("AGNAV_MAX_EMBED_TOKENS", "10")
+    with pytest.raises(ValueError, match="CHUNK_OVERLAP"):
+        indexing.chunk_text(text, _md_tokens(text), "Doc", tokenizer=_WordTokenizer())
+    monkeypatch.setenv("AGNAV_MAX_EMBED_TOKENS", "11")
+    assert indexing.chunk_text(text, _md_tokens(text), "Doc", tokenizer=_WordTokenizer())
+
+
+def test_paragraphs_pack_up_to_exactly_the_budget(monkeypatch):
+    monkeypatch.setattr(indexing, "CHUNK_SIZE", 6)
+    monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 1)
+    assert _pairs(_tokens(["A > 1"] * 10), paragraph_starts={3, 6}) == [(0, 6), (6, 10)]
+
+
+def test_a_chunk_takes_the_page_of_its_first_token(monkeypatch):
+    # A later window starts on page 2 while its label (the section start) is on page 1.
+    monkeypatch.setattr(indexing, "CHUNK_SIZE", 4)
+    monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 1)
+    token_data = [(i * 2, i * 2 + 1, 1 if i < 3 else 2, "A > 1") for i in range(7)]
+    chunks = indexing.chunk_text("x " * 7, token_data, "Doc")
+    assert [c["page"] for c in chunks] == [1, 2]
+
+
+def test_a_top_level_heading_containing_a_greater_than_sign(monkeypatch):
+    # Breadcrumbs join with " > ", so "X>1" and "X>2" are different top-level headings.
+    monkeypatch.setattr(indexing, "CHUNK_SIZE", 10)
+    monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 1)
+    headers = ["X>1 > a"] * 2 + ["X>2 > a"] * 2
+    assert _pairs(_tokens(headers)) == [(0, 2), (2, 4)]

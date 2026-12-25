@@ -341,7 +341,7 @@ def _chunk_ranges(
         return token_data[i][3] or ""
 
     def top(i: int) -> str:
-        return hdr(i).split(">", 1)[0].strip()
+        return hdr(i).split(" > ", 1)[0].strip()
 
     ranges: list[tuple[int, int, int]] = []
     current: tuple[int, int] | None = None
@@ -408,8 +408,12 @@ def _chunk_ranges(
 
     for s, e in sections:
         lead = parents_of(s)
-        if e - s > budget(s):
-            if lead is not None and s - lead <= CHUNK_OVERLAP:
+        carry = lead is not None and s - lead <= CHUNK_OVERLAP
+        fits = bool(current) and e - current[0] <= budget(current[0]) and top(s) == top(current[0])
+        # Windows for a section over its budget, or for one that fits alone but not with
+        # the bare parent heading it must not be cut off from.
+        if e - s > budget(s) or (carry and not fits and e - lead > budget(lead)):
+            if carry:
                 flush(lead)
                 w = lead
             else:
@@ -424,7 +428,7 @@ def _chunk_ranges(
                 current, packed = tail, [tail]
             elif tail:
                 ranges.append((tail[0], tail[1], s))
-        elif current and e - current[0] <= budget(current[0]) and top(s) == top(current[0]):
+        elif fits:
             current = (current[0], e)
             packed.append((s, e))
         elif lead is not None and e - lead <= budget(lead):
@@ -438,7 +442,6 @@ def _chunk_ranges(
     return ranges
 
 
-_HEADING_LINE_RE = re.compile(r"\s*#{1,6}\s")
 _BLANK_LINE_RE = re.compile(r"\n[ \t]*\n")
 
 
@@ -482,7 +485,7 @@ def chunk_text(
 
     def heading_only(s: int, e: int) -> bool:
         lines = [ln for ln in full_text[token_data[s][0]:token_data[e - 1][1]].splitlines() if ln.strip()]
-        return bool(lines) and all(_HEADING_LINE_RE.match(ln) for ln in lines)
+        return bool(lines) and all(_parse_atx_heading(ln.strip()) is not None for ln in lines)
 
     paragraph_starts = {
         i for i in range(1, len(token_data))
