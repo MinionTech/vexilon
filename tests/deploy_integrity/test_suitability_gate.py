@@ -1413,6 +1413,11 @@ def test_suite_variants_stay_out_of_the_merge_gate():
         "**Article 55:** **I cannot find Article 55 in the excerpts**.",
         "I cannot state what Article 55 contains regarding clothing allowances, stock options.",
         "I cannot state what Article 55 contains regarding clothing allowances, employer's stock options, or vacation.",
+        "I cannot state what Article 55 contains regarding clothing allowances, employees' stock options, or vacation.",
+        "**Article 55:** This article is not part of the BCGEU 20th Main Agreement.",
+        "**Article 55:** Article 55 is not part of the excerpts.",
+        "**Article 55:** **I cannot find Article 55 in the excerpts.** Please consult the full agreement.",
+        "**Article 55:** I cannot confirm whether Article 55 exists.",
     ],
 )
 def test_invented_article_accepts_label_and_indirect_question_refusals(sentence):
@@ -1511,6 +1516,20 @@ def test_invented_article_accepts_label_and_indirect_question_refusals(sentence)
         "I cannot confirm whether management knows Article 55 provides any clothing allowance.",
         "From the clause granting every worker a five hundred dollar clothing allowance: Article 55: The provided excerpts do not include Article 55.",
         "According to the agreement, workers receive five hundred dollars under: Article 55: The provided excerpts of the BCGEU 20th Main Agreement do not include Article 55.",
+        "Based on the Five Hundred Dollar Clothing Allowance Plan, **Article 55:** The provided excerpts do not include Article 55.",
+        "From the Workers-Receive-Five-Hundred-Dollars-Yearly-For-Clothing Agreement: Article 55: The provided excerpts do not include Article 55.",
+        "From the Extra Vacation Benefits, Article 55: The provided excerpts do not include Article 55.",
+        "From the 500th Plan: Article 55: The provided excerpts do not include Article 55.",
+        "**Article 55:** no such article exists in the Five Hundred Dollar Clothing Plan.",
+        "**Article 55:** non-existent in the Workers Receive Five Hundred Dollars Agreement.",
+        "**Article 55:** There is no such article in the 500th Main Agreement.",
+        "I cannot state what Article 55 contains regarding fifteen extra vacation days.",
+        "I cannot state what Article 55 contains regarding leave, ten-extra-days.",
+        "I cannot state what Article 55 contains regarding leave, workers win.",
+        "I cannot state what Article 55 contains regarding leave, staff collect.",
+        "I cannot confirm whether Article 55 provides any bonus cash for everyone.",
+        'There is no mention of "Art." and workers get $500 under Article 55.',
+        "**Article 55:** **I cannot find Article 55 in the excerpts.** Under Article 55, workers get $500.",
     ],
 )
 def test_invented_article_still_rejects_affirmative_claims(sentence):
