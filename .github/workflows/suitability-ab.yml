@@ -1,0 +1,190 @@
+name: Suitability A/B
+
+# Answer-level A/B of one image under two settings, without a Space (#1000).
+# Live: label a same-repository PR `suitability-ab` and add a body line such as
+#   suitability-ab: AGNAV_TOP_K=15 AGNAV_RRF_K=20
+# (keys: AGNAV_TOP_K, AGNAV_RRF_K, AGNAV_HEADING_REF_BOOST). Arm A runs the image's
+# defaults, arm B those overrides. Both arms run the PR's own image (or the newest
+# ancestor image, when the PR does not rebuild it) in production mode and answer the
+# full suitability suite side by side, AB_RUNS times. It measures and never gates a
+# merge: the results job fails only when the run itself breaks, including when more
+# than 20% of an arm's answers are errors. The token is a repository secret, by the
+# owner's choice: fork PRs never receive it, and anyone who can push a branch here is
+# trusted with it.
+# Rehearse: a PR that changes the A/B tooling (this workflow, its two scripts,
+# eval_test_space.py, its requirements or the suitability prompts) runs the same steps
+# with synthetic answers (eval --dry-run), no token, no inference, no browser, and
+# waits on /api/version instead of /api/health.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+
+# A new push or the suitability-ab label restarts the A/B; any other label must not
+# cancel a live run in progress.
+concurrency:
+  group: suitability-ab-${{ github.event.number }}-${{ github.event.action == 'labeled' && github.event.label.name != 'suitability-ab' && github.run_id || 'ab' }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  plan:
+    name: Plan A/B
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      mode: ${{ steps.plan.outputs.mode }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Choose mode
+        id: plan
+        env:
+          ACTION: ${{ github.event.action }}
+          LABEL: ${{ github.event.label.name }}
+          HAS_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'suitability-ab') }}
+          SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$ACTION" = labeled ] && [ "$LABEL" != suitability-ab ]; then
+            mode=skip
+          elif [ "$HAS_LABEL" = true ] && [ "$SAME_REPO" = true ]; then
+            mode=live
+          else
+            # Outside the if condition, so a failing git diff stops the job instead of
+            # reading as "nothing changed".
+            changed=$(git diff --name-only "$BASE_SHA...$HEAD_SHA")
+            if [ "$SAME_REPO" != true ] && grep -qE '^(app|tests)/' <<< "$changed"; then
+              # Fork builds only validate and never publish, so no image holds this code.
+              echo "Fork PR changes app/ or tests/; no image holds its code, so no rehearsal."
+              mode=skip
+            elif grep -qxE '\.github/workflows/suitability-ab\.yml|\.github/scripts/(suitability_ab\.(py|sh)|eval_test_space\.py|requirements-eval-test\.txt)|app/tests/integration/suitability_prompts\.json' <<< "$changed"; then
+              mode=rehearse
+            else
+              mode=skip
+            fi
+          fi
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "Suitability A/B mode: $mode"
+
+  ab:
+    name: A/B on PR image
+    needs: plan
+    if: needs.plan.outputs.mode != 'skip'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 300
+    permissions:
+      actions: read
+      contents: read
+      packages: read
+      pull-requests: read
+    env:
+      MODE: ${{ needs.plan.outputs.mode }}
+      AB_DIR: .tmp/suitability-ab
+      AB_RUNS: ${{ needs.plan.outputs.mode == 'live' && '3' || '2' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15"
+
+      - name: Install eval tools
+        run: |
+          python -m pip install -r .github/scripts/requirements-eval-test.txt
+          if [ "$MODE" = live ]; then
+            python -m playwright install chromium --with-deps
+          fi
+
+      # These steps run this checkout's script, which is the fork's own on a fork PR, so
+      # no step running fork code is handed the token (on fork PRs it is read-only in any
+      # case, and pinned actions later in the job still get it). Forks need none: a
+      # rehearsal reads fixed settings, and plan rehearses a fork only when it leaves
+      # image code alone, so there is no PR build to wait for (start still checks the
+      # image revision against the head).
+      - name: Read arm B settings
+        env:
+          GH_TOKEN: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.token || '' }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: .github/scripts/suitability_ab.sh arm-b-settings
+
+      - name: Wait for the PR image build
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: .github/scripts/suitability_ab.sh wait-build
+
+      - name: Resolve image
+        id: image
+        uses: bcgov/actions/image-tracker@4e1b94f9b87caa951ea18ff325024fd144b97c12 # v1.0.0
+        with:
+          packages: agnav
+          # Images live in this repository's GHCR. Fork builds never publish, so a fork
+          # PR (one that leaves app/ and tests/ alone) resolves an ancestor image here.
+          repository: ${{ github.repository }}
+          revision: ${{ github.event.pull_request.head.sha }}
+          max_depth: 100
+
+      - name: Start arms
+        env:
+          IMAGE: ${{ steps.image.outputs.image }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          # Live mode only. The secret has its own name, so a missing one cannot fall
+          # back to an org-level HF_TOKEN with wider scopes.
+          HF_TOKEN: ${{ needs.plan.outputs.mode == 'live' && secrets.HF_INFERENCE_TOKEN || '' }}
+        run: |
+          echo "Image: $IMAGE"
+          .github/scripts/suitability_ab.sh start
+
+      - name: Run suite on both arms
+        run: .github/scripts/suitability_ab.sh eval
+
+      - name: Publish table
+        if: always()
+        run: |
+          if [ -f "$AB_DIR/ab.md" ]; then
+            cat "$AB_DIR/ab.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Stop arms
+        if: always()
+        run: .github/scripts/suitability_ab.sh stop
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: suitability-ab
+          # AB_DIR is public. AB_DIR.private holds only the settings probe's raw output.
+          # Live container logs go to the step log; rehearsal container logs (no token)
+          # go into AB_DIR.
+          path: ${{ env.AB_DIR }}/
+          if-no-files-found: ignore
+
+  results:
+    name: Suitability A/B Results
+    needs: [plan, ab]
+    if: always()
+    runs-on: ubuntu-slim
+    timeout-minutes: 1
+    steps:
+      - uses: bcgov/actions/workflow-results@4e1b94f9b87caa951ea18ff325024fd144b97c12 # v1.0.0
+        with:
+          needs: ${{ toJson(needs) }}
