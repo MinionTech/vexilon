@@ -293,9 +293,10 @@ def _focus_ranks(index, chunks, prompts) -> list[dict[str, Any]]:
     Uses the prompt's full oracle list, not the subset each variant is scored on,
     so a provision's rank shows even for phrasings that don't require it.
 
-    A top-40 search fuses a larger candidate pool (top_k * 3) than the live top-k
-    search (at least 50), so its first PROD_TOP_K entries can differ from what PROD
-    returns. in_prod_top_k records membership in the live-depth search itself.
+    The top-40 rank is a single-query search over a larger candidate pool than the
+    live one, so it is a diagnostic, not a PROD verdict. in_prod_context records
+    whether each oracle is in the excerpts the live path assembles at PROD_TOP_K
+    (sub-query split and merge included), the same path recall@k scores.
     """
     focus = next((p for p in prompts if p["id"] == _FOCUS_PROMPT), None)
     all_oracles = (focus or {}).get("retrieval_oracles") or []
@@ -307,7 +308,7 @@ def _focus_ranks(index, chunks, prompts) -> list[dict[str, Any]]:
         if case["prompt_id"] != _FOCUS_PROMPT:
             continue
         ranked = indexing.search_index(index, chunks, case["query"], top_k=40)
-        prod = indexing.search_index(index, chunks, case["query"], top_k=llm.PROD_TOP_K)
+        prod = _retrieve_fn(index, chunks, llm.PROD_TOP_K)(case["query"])
         ranks, outranked_by, in_prod = {}, {}, {}
         for oracle in all_oracles:
             pos = next((i + 1 for i, c in enumerate(ranked) if oracle_matches_chunk(c, oracle)), None)
@@ -319,7 +320,7 @@ def _focus_ranks(index, chunks, prompts) -> list[dict[str, Any]]:
             {
                 "variant": case["variant"],
                 "ranks": ranks,
-                "in_prod_top_k": in_prod,
+                "in_prod_context": in_prod,
                 # Chunks ranked above each oracle (first 10; all of the top 10 if it is absent).
                 "outranked_by": outranked_by,
             }
