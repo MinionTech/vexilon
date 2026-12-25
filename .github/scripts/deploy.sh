@@ -72,7 +72,8 @@ if [[ "$IMAGE_REF" == *"@"* ]] || [[ "$IMAGE_REF" == *"ghcr.io"* ]]; then
 else
     [[ "$IMAGE_REF" == sha256:* ]] && separator='@' || separator=':'
     _REPO_REF="${GITHUB_REPOSITORY:-miniontech/vexilon}"
-    FULL_IMAGE_REF="ghcr.io/${_REPO_REF,,}/agnav${separator}${IMAGE_REF}"
+    _REPO_REF_LC=$(printf '%s' "$_REPO_REF" | tr '[:upper:]' '[:lower:]')
+    FULL_IMAGE_REF="ghcr.io/${_REPO_REF_LC}/agnav${separator}${IMAGE_REF}"
 fi
 
 if [ "$DRY_RUN" == "true" ]; then
