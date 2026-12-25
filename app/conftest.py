@@ -39,13 +39,17 @@ def mock_embedding_model(request, monkeypatch):
             self.offset_mapping = offset_mapping
 
     # Mock tokenizer behavior for chunk_text
-    def mock_tokenize(text, **kwargs):
-        # Return something that looks like encoding.input_ids and encoding.offset_mapping
-        tokens = [1] * (len(text) // 4 + 1) # dummy tokens
-        offsets = [(i*4, min((i+1)*4, len(text))) for i in range(len(tokens))]
-        return MockEncoding(tokens, offsets)
-        
-    mock_model.tokenizer = mock_tokenize
+    class MockTokenizer:
+        def __call__(self, text, **kwargs):
+            # Return something that looks like encoding.input_ids and encoding.offset_mapping
+            tokens = [1] * (len(text) // 4 + 1) # dummy tokens
+            offsets = [(i*4, min((i+1)*4, len(text))) for i in range(len(tokens))]
+            return MockEncoding(tokens, offsets)
+
+        def num_special_tokens_to_add(self, pair=False):
+            return 2  # [CLS] and [SEP], as the real BERT tokenizer adds
+
+    mock_model.tokenizer = MockTokenizer()
     mock_model.encode = MagicMock(return_value=[[0.1]*384])
     
     # We only patch if the test isn't an integration test that specifically wants the real deal

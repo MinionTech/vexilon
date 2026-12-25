@@ -1,5 +1,6 @@
 import os
 import re
+import bisect
 import json
 import math
 import time
@@ -8,6 +9,7 @@ import fitz
 import logging
 from pathlib import Path
 from functools import lru_cache
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 logger = logging.getLogger(__name__)
@@ -290,19 +292,44 @@ def _chunk_text_prefix(source_name: str, header: str, path: str) -> str:
     return cite
 
 
-def _chunk_ranges(token_data: list[tuple[int, int, int | None, str]]) -> list[tuple[int, int]]:
-    """[start, end) token ranges for the chunks: each starts at a heading (#1010).
+def _chunk_ranges(
+    token_data: list[tuple[int, int, int | None, str]],
+    budget: Callable[[int], int] | None = None,
+    heading_only: Callable[[int, int], bool] | None = None,
+    paragraph_starts: set[int] | None = None,
+) -> list[tuple[int, int, int]]:
+    """(start, end, label) token ranges for the chunks: each starts at a heading (#1010).
 
     A section is a run of tokens under one heading breadcrumb. A chunk starts where a
-    section starts and takes whole following sections while it stays within CHUNK_SIZE
-    tokens and under the same top-level heading, so a provision's heading line opens the
-    chunk its breadcrumb names, and a short Article never hides inside the previous
-    Article's chunk. A section longer than CHUNK_SIZE is split into overlapping windows,
-    CHUNK_SIZE - CHUNK_OVERLAP apart, as the whole text used to be; a pending chunk of at
-    most CHUNK_OVERLAP tokens under the same top-level heading (a bare Article heading)
-    opens its first window instead of standing alone.
+    section starts and takes whole following sections while it stays within its budget
+    and under the same top-level heading, so a provision's heading line opens the chunk
+    its breadcrumb names, and a short Article never hides inside the previous Article's
+    chunk. A section longer than its budget is packed the same way one level down: whole
+    paragraphs, so a sub-clause such as 12.1(e) is not cut at an arbitrary token. Only a
+    paragraph longer than the budget is split into windows that overlap by CHUNK_OVERLAP
+    tokens. (Main's sliding window also emitted a last window lying wholly inside the one
+    before it; that redundant window is gone.)
+
+    Parent headings stay with their children: when the chunk so far ends in heading-only
+    sections that are ancestors of the next section ("# ARTICLE 12", then 12.1), and the
+    next section does not fit, they open the next chunk instead of trailing this one or
+    standing alone. A long section's first window takes them if they are at most
+    CHUNK_OVERLAP tokens, and is then labelled with the long section's breadcrumb, which
+    names them too.
+
+    label is the token whose breadcrumb (and budget) the chunk takes. budget(i) is the
+    most body tokens a chunk labelled at token i may hold (default CHUNK_SIZE);
+    heading_only(s, e) says whether tokens s..e are only heading lines (default: never);
+    paragraph_starts holds the tokens that open a paragraph (default: none, so a long
+    section is one paragraph).
     """
-    step = max(1, CHUNK_SIZE - CHUNK_OVERLAP)
+    paragraphs = sorted(paragraph_starts or ())
+    if budget is None:
+        def budget(_i: int) -> int:
+            return CHUNK_SIZE
+    if heading_only is None:
+        def heading_only(_s: int, _e: int) -> bool:
+            return False
     sections: list[tuple[int, int]] = []
     start = 0
     for i in range(1, len(token_data) + 1):
@@ -310,35 +337,109 @@ def _chunk_ranges(token_data: list[tuple[int, int, int | None, str]]) -> list[tu
             sections.append((start, i))
             start = i
 
-    def top(i: int) -> str:
-        return (token_data[i][3] or "").split(">", 1)[0].strip()
+    def hdr(i: int) -> str:
+        return token_data[i][3] or ""
 
-    ranges: list[tuple[int, int]] = []
+    def top(i: int) -> str:
+        return hdr(i).split(">", 1)[0].strip()
+
+    ranges: list[tuple[int, int, int]] = []
     current: tuple[int, int] | None = None
-    for s, e in sections:
-        if e - s > CHUNK_SIZE:
-            w = s
-            if current and s - current[0] <= CHUNK_OVERLAP and top(s) == top(current[0]):
-                # A bare heading (# ARTICLE 12, then a long 12.1) joins the first window
-                # rather than becoming a chunk that holds only the heading.
-                w = current[0]
-            elif current:
-                ranges.append(current)
-            current = None
+    packed: list[tuple[int, int]] = []  # the sections in current
+
+    def parents_of(s: int) -> int | None:
+        """Start of the heading-only ancestors of section s that end current, if any."""
+        lead = None
+        for a, b in reversed(packed):
+            if not (hdr(a) and hdr(s).startswith(hdr(a) + " > ") and heading_only(a, b)):
+                break
+            lead = a
+        return lead
+
+    def flush(upto: int | None = None) -> None:
+        if current is not None:
+            end = current[1] if upto is None else upto
+            if end > current[0]:
+                ranges.append((current[0], end, current[0]))
+
+    def split_long(w: int, e: int, label: int) -> tuple[int, int] | None:
+        """Whole paragraphs of tokens w..e, packed within label's budget.
+
+        Returns the last group unemitted, so a short section after it can still pack in.
+        """
+        size = budget(label)
+        lo, hi = bisect.bisect_right(paragraphs, w), bisect.bisect_left(paragraphs, e)
+        bounds = [w, *paragraphs[lo:hi], e]
+        group: tuple[int, int] | None = None
+        for a, b in zip(bounds, bounds[1:]):
+            if group and b - group[0] <= size:
+                group = (group[0], b)
+                continue
+            # A short group opens the next paragraph's windows rather than standing alone:
+            # before a paragraph over the budget (a heading line above a long table), or,
+            # if it holds only heading lines, before any paragraph it cannot pack with.
+            carry = (
+                group is not None
+                and a - group[0] <= CHUNK_OVERLAP
+                and (b - a > size or heading_only(group[0], a))
+            )
+            if b - a <= size and not carry:
+                if group:
+                    ranges.append((group[0], group[1], label))
+                group = (a, b)
+                continue
+            x = a
+            if carry:
+                x = group[0]
+            elif group:
+                ranges.append((group[0], group[1], label))
+            group = None
             while True:
-                ranges.append((w, min(w + CHUNK_SIZE, e)))
-                if w + CHUNK_SIZE >= e:
+                ranges.append((x, min(x + size, b), label))
+                if x + size >= b:
                     break
-                w += step
-        elif current and e - current[0] <= CHUNK_SIZE and top(s) == top(current[0]):
+                nxt = x + max(1, size - CHUNK_OVERLAP)
+                # Start at a word: a window opening on a word's later subword
+                # ("##cedures") re-tokenizes into more tokens than its budget allows.
+                while nxt > x + 1 and token_data[nxt][0] == token_data[nxt - 1][1]:
+                    nxt -= 1
+                x = nxt
+        return group
+
+    for s, e in sections:
+        lead = parents_of(s)
+        if e - s > budget(s):
+            if lead is not None and s - lead <= CHUNK_OVERLAP:
+                flush(lead)
+                w = lead
+            else:
+                flush()
+                w = s
+            tail = split_long(w, e, s)
+            current, packed = None, []
+            if tail and tail[1] - tail[0] <= CHUNK_OVERLAP:
+                # A fragment (29.4's last paragraph) stays open for the next section to pack
+                # into rather than standing alone; it starts inside s, so it keeps s's
+                # breadcrumb. A substantial tail (12.1(e)-(i)) is a chunk of its own.
+                current, packed = tail, [tail]
+            elif tail:
+                ranges.append((tail[0], tail[1], s))
+        elif current and e - current[0] <= budget(current[0]) and top(s) == top(current[0]):
             current = (current[0], e)
+            packed.append((s, e))
+        elif lead is not None and e - lead <= budget(lead):
+            flush(lead)
+            current = (lead, e)
+            packed = [p for p in packed if p[0] >= lead] + [(s, e)]
         else:
-            if current:
-                ranges.append(current)
-            current = (s, e)
-    if current:
-        ranges.append(current)
+            flush()
+            current, packed = (s, e), [(s, e)]
+    flush()
     return ranges
+
+
+_HEADING_LINE_RE = re.compile(r"\s*#{1,6}\s")
+_BLANK_LINE_RE = re.compile(r"\n[ \t]*\n")
 
 
 def chunk_text(
@@ -346,12 +447,51 @@ def chunk_text(
     token_data: list[tuple[int, int, int | None, str]],
     source_name: str,
     path: str = "",
+    tokenizer: Any = None,
 ) -> list[dict]:
+    """Chunks of full_text, each prefixed with its citation.
+
+    With the embedding tokenizer (the loaders pass it), a chunk's body is capped so that
+    its citation prefix, body and special tokens fit the encoder's token limit: the
+    encoder truncates past it, and a truncated tail reaches no vector (#1012 review).
+    Without it (unit tests on synthetic tokens), the body budget is CHUNK_SIZE.
+    """
     chunks = []
     if not token_data:
         return chunks
-    for idx, (start, end) in enumerate(_chunk_ranges(token_data)):
-        char_start, _, page_num, header = token_data[start]
+
+    budget = None
+    if tokenizer is not None:
+        room = _effective_max_embed_tokens() - tokenizer.num_special_tokens_to_add(pair=False)
+        budgets: dict[str, int] = {}
+
+        def budget(i: int) -> int:
+            header = token_data[i][3]
+            if header not in budgets:
+                prefix = _chunk_text_prefix(source_name, header, path)
+                used = len(tokenizer(prefix, add_special_tokens=False)["input_ids"])
+                b = min(CHUNK_SIZE, room - used)
+                if b <= CHUNK_OVERLAP:
+                    raise ValueError(
+                        f"Citation prefix {prefix!r} leaves {b} body tokens, no more than "
+                        f"CHUNK_OVERLAP ({CHUNK_OVERLAP}); raise AGNAV_MAX_EMBED_TOKENS or "
+                        "shorten the heading."
+                    )
+                budgets[header] = b
+            return budgets[header]
+
+    def heading_only(s: int, e: int) -> bool:
+        lines = [ln for ln in full_text[token_data[s][0]:token_data[e - 1][1]].splitlines() if ln.strip()]
+        return bool(lines) and all(_HEADING_LINE_RE.match(ln) for ln in lines)
+
+    paragraph_starts = {
+        i for i in range(1, len(token_data))
+        if _BLANK_LINE_RE.search(full_text, token_data[i - 1][1], token_data[i][0])
+    }
+    ranges = _chunk_ranges(token_data, budget, heading_only, paragraph_starts)
+    for idx, (start, end, label) in enumerate(ranges):
+        char_start, _, page_num, _ = token_data[start]
+        header = token_data[label][3]
         _, char_end, _, _ = token_data[end - 1]
         line_prefix = _chunk_text_prefix(source_name, header, path)
         chunk_text_str = line_prefix + full_text[char_start:char_end]
@@ -556,7 +696,7 @@ def load_md_chunks(md_path: Path) -> list[dict]:
         rel_path = str(md_path.relative_to(DATA_DIR))
     except ValueError:
         rel_path = md_path.name
-    return chunk_text(filtered_content, token_metadata, source_name, path=rel_path)
+    return chunk_text(filtered_content, token_metadata, source_name, path=rel_path, tokenizer=tokenizer)
 
 def load_pdf_chunks(pdf_path: Path, strict: bool = False) -> list[dict]:
     source_name = _get_source_name(pdf_path.stem)
@@ -601,7 +741,7 @@ def load_pdf_chunks(pdf_path: Path, strict: bool = False) -> list[dict]:
             rel_path = str(pdf_path.relative_to(DATA_DIR))
         except ValueError:
             rel_path = pdf_path.name
-        return chunk_text(full_text, token_metadata, source_name, path=rel_path)
+        return chunk_text(full_text, token_metadata, source_name, path=rel_path, tokenizer=tokenizer)
     except Exception as e:
         if strict:
             raise FileIntegrityError(f"Critical error parsing {pdf_path}: {e}")

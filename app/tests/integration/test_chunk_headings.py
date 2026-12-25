@@ -7,6 +7,13 @@ import indexing
 MAIN = "BCGEU_20th_Main_Agreement.md"
 
 
+def _body(c):
+    """The chunk's text without its citation prefix."""
+    prefix = indexing._chunk_text_prefix(c["source"], c.get("header") or "", c.get("path") or "")
+    assert c["text"].startswith(prefix), c["text"][:120]
+    return c["text"][len(prefix):]
+
+
 def _main_chunks(chunks):
     return [c for c in chunks if (c.get("path") or "").replace("\\", "/").endswith(MAIN)]
 
@@ -24,10 +31,10 @@ def test_every_main_agreement_article_heads_a_chunk(loaded_corpus):
 def test_article_29_opens_its_own_chunk(loaded_corpus):
     """#986: Article 29's heading line sat at the end of a chunk headed 27.27."""
     _, chunks = loaded_corpus
-    matches = [c for c in _main_chunks(chunks) if re.search(r"^#\s*ARTICLE\s+29\b", c["text"].split("] ", 2)[-1], re.M)]
+    matches = [c for c in _main_chunks(chunks) if re.search(r"^#\s*ARTICLE\s+29\b", _body(c), re.M)]
     assert matches, "no chunk holds Article 29's heading line"
     for c in matches:
-        body = c["text"].split("] ", 2)[-1]
+        body = _body(c)
         assert c["header"].upper().startswith("ARTICLE 29"), c["header"]
         assert body.lstrip().upper().startswith("# ARTICLE 29"), body[:80]
 
@@ -46,7 +53,7 @@ def test_no_heading_is_cut_off_from_its_text(loaded_corpus):
         return (c.get("header") or "").split(">", 1)[0].strip()
 
     def heading_only(c):
-        body = c["text"].split("] ", 2)[-1].strip()
+        body = _body(c).strip()
         return bool(body) and all(re.match(r"#{1,6}\s", ln) for ln in body.splitlines() if ln.strip())
 
     cut_off = [
@@ -55,3 +62,57 @@ def test_no_heading_is_cut_off_from_its_text(loaded_corpus):
         if c.get("path") == nxt.get("path") and heading_only(c) and top(c) == top(nxt)
     ]
     assert not cut_off, cut_off
+
+
+def test_every_chunk_fits_the_encoder(loaded_corpus):
+    """#1012 review: the encoder truncates at its token limit, so a chunk whose prefix,
+    body and special tokens run past it loses its tail from the dense vector."""
+    _, chunks = loaded_corpus
+    tokenizer = indexing.get_embed_model().tokenizer
+    limit = indexing._effective_max_embed_tokens()
+    over = [
+        (c.get("source"), c.get("header"), n)
+        for c in chunks
+        if (n := len(tokenizer(c["text"], truncation=False)["input_ids"])) > limit
+    ]
+    assert not over, over[:10]
+
+
+def test_chunks_carry_the_breadcrumb_of_the_heading_they_hold(loaded_corpus):
+    """#1012 review: a Markdown chunk that opens with a heading line names that heading in
+    its breadcrumb, and one that opens mid-text continues the previous chunk's
+    breadcrumb. Otherwise a provision's opening text is cited (and boosted) under a
+    neighbour's heading, as 31.5(a)-(e) were under 31.4."""
+    _, chunks = loaded_corpus
+    bad = []
+    prev = None
+    for c in chunks:
+        if not (c.get("path") or "").endswith(".md"):
+            prev = c
+            continue
+        body = _body(c).lstrip()
+        first = body.splitlines()[0].strip() if body else ""
+        parsed = indexing._parse_atx_heading(first)
+        header = c.get("header") or ""
+        if parsed and parsed[1]:
+            if parsed[1] not in [seg.strip() for seg in header.split(" > ")]:
+                bad.append(("heading", c.get("source"), header, first[:60]))
+        elif not (prev and prev.get("path") == c.get("path") and prev.get("header") == header):
+            bad.append(("mid-text", c.get("source"), header, first[:60]))
+        prev = c
+    assert not bad, bad[:20]
+
+
+def test_no_chunk_ends_with_its_successors_parent_heading(loaded_corpus):
+    """#1012 review: a heading-only parent packed at the end of a chunk, cut off from the
+    child that opens the next one."""
+    _, chunks = loaded_corpus
+    bad = []
+    for c, nxt in zip(chunks, chunks[1:]):
+        if c.get("path") != nxt.get("path"):
+            continue
+        lines = [ln.strip() for ln in _body(c).splitlines() if ln.strip()]
+        parsed = indexing._parse_atx_heading(lines[-1]) if lines else None
+        if parsed and parsed[1] and f"{parsed[1]} > " in (nxt.get("header") or "") + " > ":
+            bad.append((c.get("source"), c.get("header"), lines[-1][:60], nxt.get("header")))
+    assert not bad, bad[:20]

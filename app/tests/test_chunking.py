@@ -93,6 +93,11 @@ def test_large_chunk_size_produces_single_chunk(monkeypatch):
     assert len(chunks) == 1
 
 
+def _pairs(*args, **kwargs):
+    """_chunk_ranges without the label."""
+    return [(s, e) for s, e, _ in indexing._chunk_ranges(*args, **kwargs)]
+
+
 def _tokens(headers):
     """One token per entry, with the given breadcrumb header, at fake offsets."""
     return [(i * 2, i * 2 + 1, 1, h) for i, h in enumerate(headers)]
@@ -102,21 +107,21 @@ def test_chunks_start_at_headings_and_pack_whole_sections(monkeypatch):
     monkeypatch.setattr(indexing, "CHUNK_SIZE", 5)
     monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 1)
     headers = ["A > 1.1"] * 2 + ["A > 1.2"] * 2 + ["A > 1.3"] * 3
-    assert indexing._chunk_ranges(_tokens(headers)) == [(0, 4), (4, 7)]
+    assert _pairs(_tokens(headers)) == [(0, 4), (4, 7)]
 
 
 def test_a_new_top_level_heading_starts_a_chunk(monkeypatch):
     monkeypatch.setattr(indexing, "CHUNK_SIZE", 10)
     monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 1)
     headers = ["ARTICLE 2 > 2.11"] * 2 + ["ARTICLE 3"] * 2 + ["ARTICLE 3 > 3.1"] * 2
-    assert indexing._chunk_ranges(_tokens(headers)) == [(0, 2), (2, 6)]
+    assert _pairs(_tokens(headers)) == [(0, 2), (2, 6)]
 
 
 def test_a_long_section_is_split_with_overlap(monkeypatch):
     monkeypatch.setattr(indexing, "CHUNK_SIZE", 4)
     monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 1)
     headers = ["A > 1.1"] * 2 + ["A > 1.2"] * 9 + ["A > 1.3"] * 2
-    assert indexing._chunk_ranges(_tokens(headers)) == [(0, 2), (2, 6), (5, 9), (8, 11), (11, 13)]
+    assert _pairs(_tokens(headers)) == [(0, 2), (2, 6), (5, 9), (8, 11), (11, 13)]
 
 
 def test_a_bare_heading_opens_the_next_long_section(monkeypatch):
@@ -124,23 +129,74 @@ def test_a_bare_heading_opens_the_next_long_section(monkeypatch):
     monkeypatch.setattr(indexing, "CHUNK_SIZE", 4)
     monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 1)
     headers = ["ARTICLE 12"] + ["ARTICLE 12 > 12.1"] * 6
-    assert indexing._chunk_ranges(_tokens(headers)) == [(0, 4), (3, 7)]
+    always = lambda _s, _e: True  # noqa: E731
+    assert _pairs(_tokens(headers), heading_only=always) == [(0, 4), (3, 7)]
+    # The first window is labelled with 12.1's breadcrumb, which names Article 12 too, so
+    # "Clause 12.1" boosts the chunk holding 12.1's heading line.
+    assert [lab for _, _, lab in indexing._chunk_ranges(_tokens(headers), heading_only=always)] == [1, 1]
+    # A parent heading longer than CHUNK_OVERLAP keeps its own chunk.
+    headers = ["ARTICLE 12"] * 3 + ["ARTICLE 12 > 12.1"] * 6
+    assert _pairs(_tokens(headers), heading_only=always) == [(0, 3), (3, 7), (6, 9)]
     # Under another top-level heading it still starts its own chunk.
-    headers = ["ARTICLE 11 > 11.9"] + ["ARTICLE 12 > 12.1"] * 6
-    assert indexing._chunk_ranges(_tokens(headers)) == [(0, 1), (1, 5), (4, 7)]
+    headers = ["ARTICLE 11"] + ["ARTICLE 12 > 12.1"] * 6
+    assert _pairs(_tokens(headers), heading_only=always) == [(0, 1), (1, 5), (4, 7)]
+
+
+def test_a_short_provision_with_text_keeps_its_own_chunk(monkeypatch):
+    # A 12.7 with body text before a long 12.8: 12.8's heading line must open its own
+    # chunk, not sit inside one headed 12.7 (#1012 review).
+    monkeypatch.setattr(indexing, "CHUNK_SIZE", 4)
+    monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 1)
+    headers = ["ARTICLE 12 > 12.7"] + ["ARTICLE 12 > 12.8"] * 6
+    never = lambda _s, _e: False  # noqa: E731
+    assert _pairs(_tokens(headers), heading_only=never) == [(0, 1), (1, 5), (4, 7)]
+    assert _pairs(_tokens(headers)) == [(0, 1), (1, 5), (4, 7)]
+    # A heading-only sibling is not 12.8's parent either.
+    always = lambda _s, _e: True  # noqa: E731
+    assert _pairs(_tokens(headers), heading_only=always) == [(0, 1), (1, 5), (4, 7)]
+
+
+def test_a_parent_heading_does_not_trail_a_packed_chunk(monkeypatch):
+    # "## 2" (heading only) packs after 1's text, but its child "(a)" does not fit: the
+    # heading opens the next chunk with its child instead of trailing 1's chunk.
+    monkeypatch.setattr(indexing, "CHUNK_SIZE", 5)
+    monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 1)
+    headers = ["A > 1"] * 3 + ["A > 2"] + ["A > 2 > (a)"] * 3
+    bare_2 = lambda s, e: (s, e) == (3, 4)  # noqa: E731
+    assert indexing._chunk_ranges(_tokens(headers), heading_only=bare_2) == [(0, 3, 0), (3, 7, 3)]
+    # If 2 has text of its own it stays where it packed.
+    assert indexing._chunk_ranges(_tokens(headers)) == [(0, 4, 0), (4, 7, 4)]
+
+
+def test_a_section_one_token_over_is_split(monkeypatch):
+    monkeypatch.setattr(indexing, "CHUNK_SIZE", 4)
+    monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 1)
+    assert _pairs(_tokens(["A > 1"] * 5)) == [(0, 4), (3, 5)]
+    assert _pairs(_tokens(["A > 1"] * 4)) == [(0, 4)]
+
+
+def test_packing_and_windows_follow_the_budget(monkeypatch):
+    monkeypatch.setattr(indexing, "CHUNK_SIZE", 100)
+    monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 1)
+    three = lambda _i: 3  # noqa: E731
+    headers = ["A > 1.1"] * 2 + ["A > 1.2"] * 1 + ["A > 1.3"] * 2
+    assert _pairs(_tokens(headers), budget=three) == [(0, 3), (3, 5)]
+    headers = ["A > 1.1"] * 7
+    assert _pairs(_tokens(headers), budget=three) == [(0, 3), (2, 5), (4, 7)]
 
 
 def test_sections_pack_up_to_exactly_chunk_size(monkeypatch):
     monkeypatch.setattr(indexing, "CHUNK_SIZE", 5)
     monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 1)
     headers = ["A > 1.1"] * 2 + ["A > 1.2"] * 3 + ["A > 1.3"] * 1
-    assert indexing._chunk_ranges(_tokens(headers)) == [(0, 5), (5, 6)]
+    assert _pairs(_tokens(headers)) == [(0, 5), (5, 6)]
 
 
 def test_one_header_throughout_keeps_the_sliding_window(monkeypatch):
+    # Main's loop also emitted (9, 10), a last window wholly inside (6, 10); it is gone.
     monkeypatch.setattr(indexing, "CHUNK_SIZE", 4)
     monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 1)
-    assert indexing._chunk_ranges(_tokens([""] * 10)) == [(0, 4), (3, 7), (6, 10)]
+    assert _pairs(_tokens([""] * 10)) == [(0, 4), (3, 7), (6, 10)]
 
 
 def test_chunk_header_is_the_heading_it_starts_at(monkeypatch):
@@ -152,3 +208,136 @@ def test_chunk_header_is_the_heading_it_starts_at(monkeypatch):
     chunks = indexing.chunk_text(text, token_data, "Doc")
     # 27.26 and 27.27 pack into one chunk, which takes its first section's header and page.
     assert [(c["header"], c["page"]) for c in chunks] == [("ARTICLE 27 > 27.26", 1), ("ARTICLE 29 > 29.1", 3)]
+
+
+class _WordTokenizer:
+    """One token per whitespace-separated word; two special tokens, like BERT's."""
+
+    def num_special_tokens_to_add(self, pair=False):
+        return 2
+
+    def __call__(self, text, **_kwargs):
+        return {"input_ids": list(range(len(text.split())))}
+
+
+def _md_tokens(text):
+    """One token per word of a Markdown text, with its heading breadcrumb ("A > B")."""
+    import re
+
+    out, stack, header = [], [], ""
+    for m in re.finditer(r"[^\n]+", text):
+        line = m.group(0)
+        h = re.match(r"(#+)\s+(.*)", line)
+        if h:
+            stack = stack[: len(h.group(1)) - 1] + [h.group(2)]
+            header = " > ".join(stack)
+        for w in re.finditer(r"\S+", line):
+            out.append((m.start() + w.start(), m.start() + w.end(), 1, header))
+    return out
+
+
+def test_chunk_bodies_leave_room_for_prefix_and_special_tokens(monkeypatch):
+    # The encoder truncates past its limit, so prefix + body + special tokens must fit.
+    monkeypatch.setattr(indexing, "CHUNK_SIZE", 50)
+    monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 2)
+    monkeypatch.setenv("AGNAV_MAX_EMBED_TOKENS", "12")
+    tok = _WordTokenizer()
+    text = "# H\n" + "w " * 40
+    chunks = indexing.chunk_text(text, _md_tokens(text), "Doc", tokenizer=tok)
+    assert len(chunks) > 1
+    for c in chunks:
+        assert len(c["text"].split()) + 2 <= 12, c["text"]
+    # Windows still overlap: every body token reaches some chunk.
+    assert chunks[-1]["text"].rstrip().endswith("w")
+
+
+def test_a_prefix_that_leaves_no_room_fails_loudly(monkeypatch):
+    monkeypatch.setattr(indexing, "CHUNK_SIZE", 50)
+    monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 5)
+    monkeypatch.setenv("AGNAV_MAX_EMBED_TOKENS", "8")
+    text = "# A very long heading indeed\nbody text"
+    with pytest.raises(ValueError, match="CHUNK_OVERLAP"):
+        indexing.chunk_text(text, _md_tokens(text), "Doc", tokenizer=_WordTokenizer())
+
+
+def test_chunk_text_absorbs_only_a_bare_heading(monkeypatch):
+    monkeypatch.setattr(indexing, "CHUNK_SIZE", 8)
+    monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 5)
+    bare = "# ARTICLE 12\n## 12.1\n" + "a " * 8
+    chunks = indexing.chunk_text(bare, _md_tokens(bare), "Doc")
+    assert chunks[0]["text"].split("] ", 1)[1].startswith("# ARTICLE 12\n## 12.1")
+    assert chunks[0]["header"] == "ARTICLE 12 > 12.1"
+    with_text = "# ARTICLE 12\ntext\n## 12.1\n" + "a " * 8
+    chunks = indexing.chunk_text(with_text, _md_tokens(with_text), "Doc")
+    assert chunks[0]["header"] == "ARTICLE 12"
+    assert chunks[1]["text"].split("] ", 1)[1].startswith("## 12.1")
+
+
+def test_a_window_starts_at_a_word(monkeypatch):
+    # Tokens 0-2 and 3-5 are words of three touching subwords. A window that opened on
+    # token 4 ("##cedures") would re-tokenize into more tokens than it was budgeted.
+    monkeypatch.setattr(indexing, "CHUNK_SIZE", 4)
+    monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 0)
+    spans = [(0, 2), (2, 4), (4, 6), (7, 9), (9, 11), (11, 13), (14, 16)]
+    token_data = [(a, b, 1, "A > 1") for a, b in spans]
+    assert _pairs(token_data) == [(0, 4), (3, 7)]
+
+
+def test_a_long_section_packs_whole_paragraphs(monkeypatch):
+    # 12.1's (a)-(i) are paragraphs: a long section splits between them, not mid-clause.
+    monkeypatch.setattr(indexing, "CHUNK_SIZE", 6)
+    monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 1)
+    headers = ["A > 1"] * 10
+    assert _pairs(_tokens(headers), paragraph_starts={3, 5, 8}) == [(0, 5), (5, 10)]
+    # A paragraph over the budget still gets overlapping windows.
+    assert _pairs(_tokens(headers), paragraph_starts={2}) == [(0, 2), (2, 8), (7, 10)]
+    # A group of at most CHUNK_OVERLAP tokens before it (a heading line) opens its first window.
+    monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 2)
+    assert _pairs(_tokens(headers), paragraph_starts={2}) == [(0, 6), (4, 10)]
+
+
+def test_chunk_text_splits_a_long_section_between_paragraphs(monkeypatch):
+    monkeypatch.setattr(indexing, "CHUNK_SIZE", 8)
+    monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 2)
+    text = "# A\n\n(a) one two three\n\n(b) four five six\n\n(c) seven eight"
+    bodies = [c["text"].split("] ", 1)[1] for c in indexing.chunk_text(text, _md_tokens(text), "Doc")]
+    assert bodies == ["# A\n\n(a) one two three", "(b) four five six\n\n(c) seven eight"]
+
+
+def test_a_long_sections_short_tail_packs_with_the_next_section(monkeypatch):
+    # 29.4 ends in a short paragraph: it packs with 29.5 rather than standing alone.
+    monkeypatch.setattr(indexing, "CHUNK_SIZE", 6)
+    monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 2)
+    headers = ["A > 1"] * 8 + ["A > 2"] * 3
+    assert _pairs(_tokens(headers), paragraph_starts={6}) == [(0, 6), (6, 11)]
+    # A tail longer than CHUNK_OVERLAP is a chunk of its own.
+    assert _pairs(_tokens(headers), paragraph_starts={5}) == [(0, 5), (5, 8), (8, 11)]
+
+
+def test_a_heading_paragraph_opens_the_next_paragraphs_window(monkeypatch):
+    # Inside a long section, "# A" and a paragraph that fits alone but not with it: the
+    # heading opens that paragraph's first window instead of becoming a chunk of its own.
+    monkeypatch.setattr(indexing, "CHUNK_SIZE", 6)
+    monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 2)
+    text = "# A\n\nx1 x2 x3 x4 x5\n\ny1 y2"
+    bodies = [c["text"].split("] ", 1)[1] for c in indexing.chunk_text(text, _md_tokens(text), "Doc")]
+    assert bodies == ["# A\n\nx1 x2 x3 x4", "x3 x4 x5", "y1 y2"]
+
+
+def test_a_wrapped_line_does_not_end_a_paragraph(monkeypatch):
+    # Only a blank line ends a paragraph: 12.1(a) wraps over several lines.
+    monkeypatch.setattr(indexing, "CHUNK_SIZE", 6)
+    monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 1)
+    text = "x1 x2 x3\n\ny1 y2\ny3 y4 y5"
+    bodies = [c["text"].split("] ", 1)[1] for c in indexing.chunk_text(text, _md_tokens(text), "Doc")]
+    assert bodies == ["x1 x2 x3", "y1 y2\ny3 y4 y5"]
+
+
+def test_a_short_text_paragraph_keeps_its_own_chunk(monkeypatch):
+    # Only heading lines open the next paragraph's windows; a short text paragraph that
+    # cannot pack with the next one is a chunk of its own, as 12.1(d) would be.
+    monkeypatch.setattr(indexing, "CHUNK_SIZE", 6)
+    monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 3)
+    text = "x1 x2\n\ny1 y2 y3 y4 y5"
+    bodies = [c["text"].split("] ", 1)[1] for c in indexing.chunk_text(text, _md_tokens(text), "Doc")]
+    assert bodies == ["x1 x2", "y1 y2 y3 y4 y5"]
