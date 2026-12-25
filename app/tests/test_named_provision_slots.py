@@ -641,3 +641,29 @@ def test_a_heading_line_wins_over_an_earlier_breadcrumb_only_chunk(monkeypatch):
     chunks = [*_distractors(119), stray, opening]
     results = _search(monkeypatch, chunks, "What does Article 29 say?", 5, {119, 120})
     assert results[0][KEY] == "article:29" and results[0]["text"] == opening["text"]
+
+
+def test_a_clause_in_a_question_naming_another_document_is_weak():
+    for q in (
+        "Under Appendix 4 clause 1.4, when do I need a doctor's certificate?",
+        "What does clause 1.4 of the short-term illness plan say?",
+        "What does clause 2.2 of the LTD plan say?",
+        "What does clause 28.3 of MOU 43 say?",
+        "Under clause 3.1 of the Public Service Act, what applies?",
+    ):
+        refs = indexing._explicit_header_refs(q)
+        assert not [k for k, _, s in refs if s and "." in k], (q, refs)
+    refs = indexing._explicit_header_refs("What does MOU 43 say, and Article 13?")
+    assert [(k, s) for k, _, s in refs] == [("mou:43", True), ("article:13", True)]
+    for q in ("What does clause 12.1 say about postings?", "Does clause 1.3 cover a conflict with regulations or policy?"):
+        refs = indexing._explicit_header_refs(q)
+        assert all(s for _, _, s in refs), (q, refs)
+
+
+def test_a_wrapped_body_line_is_not_an_mou_heading():
+    wrapped = {"path": MAIN_PATH, "header": "MEMORANDUM OF UNDERSTANDING 3", "text": "x\n\n## Memorandum of Understanding 6 and Privatization initiatives\n"}
+    assert not indexing.chunk_defines_provision(wrapped, "mou:6")
+    real = {"path": MAIN_PATH, "header": "MEMORANDUM OF UNDERSTANDING 5", "text": "x\n\n## MEMORANDUM OF UNDERSTANDING 6\n\nRe: y"}
+    assert indexing.chunk_defines_provision(real, "mou:6")
+    titled = {"path": MAIN_PATH, "header": "MEMORANDUM OF UNDERSTANDING 5", "text": "x\n\n## MOU 6 - Privatization\n"}
+    assert indexing.chunk_defines_provision(titled, "mou:6")

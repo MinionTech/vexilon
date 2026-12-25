@@ -254,3 +254,33 @@ def test_a_component_clause_without_its_own_chunk_heading_is_still_the_component
     ):
         context = _retrieve(index, chunks)(question)
         assert not _named(context), question
+
+
+def test_a_wrapped_body_line_does_not_name_mou_6(loaded_corpus):
+    """#986 review: MOU 4's text wraps into "## Memorandum of Understanding 6 and
+    Privatization ...", which put MOU 4's chunk first as MOU 6."""
+    index, chunks = loaded_corpus
+    for question in (
+        "Does Article 36 apply to privatization and what does MOU 6 say?",
+        "What does MOU 6 say, and what does Article 29 say?",
+    ):
+        for k in (llm.PROD_TOP_K, 3):
+            results = indexing.search_index_batch(index, chunks, [question], [k])[0]
+            for c in _named(results):
+                if c[indexing.NAMED_PROVISION_KEY] == "mou:6":
+                    assert re.search(r"^#{1,6}\s*MEMORANDUM OF UNDERSTANDING 6\s*$", c["text"], re.M | re.I) or any(
+                        part.strip().upper() == "MEMORANDUM OF UNDERSTANDING 6" for part in c["header"].split(">")
+                    ), (question, c["header"])
+
+
+def test_a_plan_clause_names_no_agreement_clause(loaded_corpus):
+    """#986 review: Appendix 4's plans reuse clause numbers; naming the plan must not put
+    Article 1's or Article 2's clause first."""
+    index, chunks = loaded_corpus
+    for question in (
+        "Under Appendix 4 clause 1.4, when do I need a doctor's certificate?",
+        "What does clause 1.4 of the short-term illness plan say?",
+        "What does clause 1.1 of the STIIP plan say about eligibility?",
+        "What does clause 2.2 of the long-term disability plan say about the benefit amount?",
+    ):
+        assert not _named(_retrieve(index, chunks)(question)), question

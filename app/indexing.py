@@ -130,16 +130,29 @@ def _extract_explicit_header_ref_patterns(query: str) -> list[re.Pattern[str]]:
     return [pattern for _, pattern, _ in _explicit_header_refs(query)]
 
 
+_OTHER_DOCUMENT_RE = re.compile(
+    # Agreement clauses are titled with words such as "regulations" and "policy", so only
+    # plans, appendices, MOUs and capitalised statute names ("Public Service Act") count.
+    r"(?i:\b(?:appendix|appendices|plans?|STIIP|LTD|MOUs?|memorand(?:um|a))\b)"
+    r"|\b[A-Z][a-z]+\s+(?:Act|Code|Regulations?)\b"
+)
+
+
 def _explicit_header_refs(query: str) -> list[tuple[str, re.Pattern[str], bool]]:
     """(provision key, heading pattern, named with a keyword) for each reference.
 
     A bare number such as "1.5" is also a reference, but a weak one: it is as likely a
     rate or an amount as a clause. "Section" is weak too: statutes and policies number
     their sections, while the agreements say Article and clause. So only Article, Clause
-    and MOU references are strong enough to add a chunk (#986).
+    and MOU references are strong enough to add a chunk (#986). A clause (X.Y) is weak
+    when the question also names a plan, appendix, MOU or statute, which reuse clause
+    numbers.
     """
     refs: list[tuple[str, re.Pattern[str], bool]] = []
     seen: set[str] = set()
+    # "clause 1.4 of the short-term illness plan": plans, appendices, MOUs and statutes
+    # reuse clause numbers, so a clause in a question that names one is weak (#986).
+    other_document = _OTHER_DOCUMENT_RE.search(query or "") is not None
     for match in _EXPLICIT_HEADER_REF_RE.finditer(query or ""):
         art_kw, art_num, sec_kw, sec_num, mou_kw, mou_num, bare_num = match.groups()
         if art_kw and art_num:
@@ -159,6 +172,8 @@ def _explicit_header_refs(query: str) -> list[tuple[str, re.Pattern[str], bool]]
         else:
             pattern = _provision_pattern(key)
         strong = not bare_num and not (sec_kw or "").lower().startswith("sec")
+        if strong and "." in key and other_document:
+            strong = False
         if key not in seen:
             seen.add(key)
             refs.append((key, pattern, strong))
@@ -206,7 +221,10 @@ def _text_heading_at(text: str, header: str, key: str) -> int:
     """
     kind, num = key.split(":", 1)
     if kind == "mou":
-        pat = rf"^#{{1,6}}\s*(?:mou|memorandum\s+of\s+understanding)\s+{re.escape(num)}(?![\d%]|\.\d)"
+        # The heading line holds the number and at most a title after a dash or colon:
+        # a wrapped body line ("## Memorandum of Understanding 6 and Privatization ...",
+        # MOU 4's text) is not MOU 6's heading.
+        pat = rf"^#{{1,6}}\s*(?:mou|memorandum\s+of\s+understanding)\s+{re.escape(num)}[ \t]*(?:[-–—:].*)?$"
     elif "." in num:
         pat = rf"^#{{1,6}}\s*(?:clause\s+)?{re.escape(num)}(?![\d%]|\.\d)"
     elif kind == "article":
