@@ -1184,7 +1184,11 @@ def test_reserved_arm_names_are_refused(tmp_path, capsys, name):
         ('{"results": [{"passed": true}]}', "lacks prompt_id or passed"),
         ('{"results": [["prompt_id", "passed"]]}', "lacks prompt_id or passed"),
         ('{"results": [{"prompt_id": "p1", "passed": false, "failures": "transport_error: x"}]}', "failures is not a list"),
+        ('{"results": [{"prompt_id": "p1", "passed": false, "failures": ""}]}', "failures is not a list"),
+        ('{"results": [{"prompt_id": "p1", "passed": false, "failures": {}}]}', "failures is not a list"),
         ('{"results": [{"prompt_id": "p1", "passed": true}], "class_summary": [1]}', "class_summary is not"),
+        ('{"results": [{"prompt_id": "p1", "passed": true}], "class_summary": []}', "class_summary is not"),
+        ('{"results": [{"prompt_id": "p1", "passed": true}], "class_summary": 0}', "class_summary is not"),
         ('{"results": [{"prompt_id": "p1", "passed": true}], "class_summary": {"positive": [1]}}', "class_summary is not"),
         ('{"results": [{"prompt_id": "p1", "passed": true}], "class_summary": {"positive": {"passed": "x"}}}', "class_summary is not"),
         ('{"results": [{"prompt_id": "p1", "passed": true}], "class_summary": {"positive": {"total": true}}}', "class_summary is not"),
@@ -1286,3 +1290,12 @@ def test_stop_removes_both_arms(tmp_path):
     res = _ab(repo, env, "stop", MODE="rehearse")
     assert res.returncode == 0, res.stderr
     assert {"docker rm -f ab-a", "docker rm -f ab-b"} <= set(_calls(env, "docker rm"))
+
+
+def test_reports_may_omit_or_null_failures_and_class_summary(tmp_path):
+    for i, extra in enumerate(({}, {"class_summary": None}, {"class_summary": {}})):
+        a1 = tmp_path / f"a{i}.json"
+        a1.write_text(json.dumps({"mode": "live", "results": [{"prompt_id": "p1", "passed": True, "failures": None}], **extra}))
+        b1 = _report(tmp_path, f"b{i}", {"p1": True})
+        code, _, _ = _run(tmp_path, [f"a={a1}", f"b={b1}"])
+        assert code == 0, extra

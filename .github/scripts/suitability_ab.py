@@ -103,9 +103,12 @@ def load_report(path: Path) -> dict[str, Any]:
     for i, res in enumerate(report["results"]):
         if not isinstance(res, dict) or "prompt_id" not in res or "passed" not in res:
             raise InputError(f"report {path}: result {i} lacks prompt_id or passed")
-        if not isinstance(res.get("failures") or [], list):
+        # Missing or null means none; anything else must be a list, even when falsy.
+        if res.get("failures") is not None and not isinstance(res["failures"], list):
             raise InputError(f"report {path}: result {i} failures is not a list")
-    classes = report.get("class_summary") or {}
+    classes = report.get("class_summary")
+    if classes is None:
+        classes = {}
     if not isinstance(classes, dict) or not all(
         isinstance(c, dict)
         and all(isinstance(n, int) and not isinstance(n, bool) for n in (c.get("passed", 0), c.get("total", 0)))
