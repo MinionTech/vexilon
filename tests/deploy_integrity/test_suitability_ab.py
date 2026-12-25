@@ -163,6 +163,9 @@ def test_error_prefixes_match_what_eval_test_space_emits():
     assert empty.failures and all(f.startswith(ab.ERROR_PREFIXES) for f in empty.failures), empty.failures
     assert 'f"transport_error: ' in inspect.getsource(gate)
     assert ab.is_error({"failures": empty.failures})
+    assert ab.is_error({"failures": banner.failures})
+    assert ab.is_error({"failures": ["transport_error: Timeout 120000ms exceeded"]})
+    assert not ab.is_error({"failures": ["missing_factual_anchor: x"]})
 
 
 def test_error_rate_exactly_at_default_threshold_passes(tmp_path):
@@ -184,6 +187,38 @@ def test_error_rate_exactly_at_default_threshold_passes(tmp_path):
     results += [{"prompt_id": f"p{i}", "passed": True, "failures": []} for i in range(2, 5)]
     (tmp_path / "a.json").write_text(json.dumps({"mode": "live", "results": results}), encoding="utf-8")
     assert ab.main(argv) == 3
+
+
+def test_error_gate_checks_arm_b_and_sums_errors_over_runs(tmp_path, capsys):
+    clean = {"p1": True, "p2": True, "p3": True}
+    a1 = _report(tmp_path, "a1", clean)
+    a2 = _report(tmp_path, "a2", clean)
+    # Arm b breaks in run 1 only: 2 errors of 6 answers over two runs is 33%.
+    b1 = _report(tmp_path, "b1", {"p1": False, "p2": False, "p3": True}, errors=("p1", "p2"))
+    b2 = _report(tmp_path, "b2", clean)
+    code, _, summary = _run(tmp_path, [f"a={a1}", f"a={a2}", f"b={b1}", f"b={b2}"])
+    assert summary["arms"]["a"]["errors"] == 0
+    assert summary["arms"]["b"]["errors"] == 2
+    assert code == 3
+    assert "arm b: 33%" in capsys.readouterr().err
+
+
+def test_mixed_live_and_dry_run_reports_are_not_called_a_measurement(tmp_path):
+    a1 = _report(tmp_path, "a1", {"p1": True}, mode="live")
+    b1 = _report(tmp_path, "b1", {"p1": True}, mode="dry-run")
+    code, md, summary = _run(tmp_path, [f"a={a1}", f"b={b1}"])
+    assert code == 0
+    assert summary["modes"] == ["dry-run", "live"]
+    assert "rehearsal (dry-run, no inference: not a measurement)" in md
+
+
+def test_a_prompt_missing_from_one_arm_is_listed_as_a_difference(tmp_path):
+    a1 = _report(tmp_path, "a1", {"p1": True, "p2": False})
+    b1 = _report(tmp_path, "b1", {"p1": True})
+    code, md, summary = _run(tmp_path, [f"a={a1}", f"b={b1}"])
+    assert code == 0
+    assert [d["prompt_id"] for d in summary["differences"]] == ["p2"]
+    assert summary["differences"][0]["b"] == {"passed": 0, "total": 0}
 
 
 def test_error_rate_at_threshold_passes(tmp_path):
@@ -557,9 +592,11 @@ def test_start_fails_when_arm_b_did_not_resolve_its_settings(tmp_path):
     assert "arm B asked for AGNAV_TOP_K=15 but the app resolved 5" in res.stderr
 
 
-def test_start_fails_when_image_code_differs_from_the_head(tmp_path):
+@pytest.mark.parametrize("changed", ["app/changed.py", "tests/changed.py"])
+def test_start_fails_when_image_code_differs_from_the_head(tmp_path, changed):
     repo, env = _workspace(tmp_path)
-    (repo / "app" / "changed.py").write_text("x = 1\n", encoding="utf-8")
+    (repo / changed).parent.mkdir(parents=True, exist_ok=True)
+    (repo / changed).write_text("x = 1\n", encoding="utf-8")
     _git(repo, "add", "-A")
     _git(repo, "commit", "-qm", "app change")
     res = _ab(repo, env, "arm-b-settings", "start", MODE="rehearse", HEAD_SHA=_git(repo, "rev-parse", "HEAD"))
@@ -640,7 +677,9 @@ def test_workflow_scopes_the_token_and_always_publishes_and_stops():
     assert "secrets." not in json.dumps(job.get("env", {}))
     holders = [s.get("name") for s in job["steps"] if "secrets." in json.dumps(s)]
     assert holders == ["Start arms"]
-    assert job["steps"][[s.get("name") for s in job["steps"]].index("Start arms")]["env"]["HF_TOKEN"] == "${{ secrets.HF_TOKEN }}"
+    # Only live runs map the secret; a rehearsal must not pick up a repo- or org-level one.
+    start = job["steps"][[s.get("name") for s in job["steps"]].index("Start arms")]
+    assert start["env"]["HF_TOKEN"] == "${{ needs.plan.outputs.mode == 'live' && secrets.HF_TOKEN || '' }}"
     assert job["env"]["AB_RUNS"] == "${{ needs.plan.outputs.mode == 'live' && '3' || '2' }}"
     for name in ("Publish table", "Stop arms", "Upload reports"):
         step = next(s for s in job["steps"] if s.get("name") == name)

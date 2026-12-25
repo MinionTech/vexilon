@@ -127,7 +127,8 @@ jobs:
         env:
           IMAGE: ${{ steps.image.outputs.image }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          # Live mode only: elsewhere a repo- or org-level HF_TOKEN would resolve here.
+          HF_TOKEN: ${{ needs.plan.outputs.mode == 'live' && secrets.HF_TOKEN || '' }}
         run: |
           echo "Image: $IMAGE"
           .github/scripts/suitability_ab.sh start
