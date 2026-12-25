@@ -8,7 +8,7 @@ For each candidate it reports:
   - paraphrase provision recall (#973 oracles) at PROD_TOP_K and wider k
   - golden-question top-5 / top-10 hit rate (#801)
   - the same paraphrase recall with BM25 disabled (dense only), to isolate the embedder
-  - corpus embed time and mean query latency on CPU
+  - corpus embed time and per-text query embedding time on CPU
   - the rank of each s52 oracle for every s52 phrasing, plus what outranks it (up to 10 chunks)
 
 Chunks come from the image's precomputed index, which was cut with the current
@@ -114,8 +114,8 @@ def _corpus_vectors(name: str, model, spec: dict[str, Any], texts: list[str]) ->
             vecs = np.load(cached)
             if vecs.shape[0] == len(texts):
                 print(f"[bakeoff]   {name}: corpus vectors from cache {cached.name}", flush=True)
-                return vecs.copy(), None
-        except (OSError, ValueError) as exc:
+                return vecs, None
+        except (OSError, ValueError, EOFError) as exc:  # EOFError: zero-byte file
             print(f"[bakeoff]   {name}: unreadable cache {cached.name} ({exc}); recomputing", flush=True)
     vecs, embed_s = _embed_corpus(name, model, spec, texts)
     if cached:
@@ -170,7 +170,7 @@ def run_ablation(name: str, spec: dict[str, Any], chunks, prompts, golden, rows:
         if missing:
             for t, v in zip(missing, _encode(model, missing, spec.get("query_prompt"))):
                 query_cache[t] = v
-        return np.stack([query_cache[t] for t in batch]).copy()
+        return np.stack([query_cache[t] for t in batch])
 
     indexing.embed_texts = query_encoder
     try:
@@ -259,8 +259,11 @@ def _focus_ranks(index, chunks, prompts) -> list[dict[str, Any]]:
     Uses the prompt's full oracle list, not the subset each variant is scored on,
     so a provision's rank shows even for phrasings that don't require it.
     """
-    focus = next((p for p in prompts if p["id"] == _FOCUS_PROMPT), {})
-    all_oracles = focus.get("retrieval_oracles") or []
+    focus = next((p for p in prompts if p["id"] == _FOCUS_PROMPT), None)
+    all_oracles = (focus or {}).get("retrieval_oracles") or []
+    if not all_oracles:
+        # The s52 ranks are the main evidence this harness exists for: fail, don't go quiet.
+        raise RuntimeError(f"focus prompt {_FOCUS_PROMPT!r} is missing or has no retrieval_oracles")
     rows = []
     for case in expand_retrieval_cases(prompts):
         if case["prompt_id"] != _FOCUS_PROMPT:
@@ -323,7 +326,7 @@ def _score_candidate(name, spec, model, vecs, chunks, prompts, golden, load_s, e
                 query_cache[t] = v
             query_time["seconds"] += time.perf_counter() - t0
             query_time["texts"] += len(missing)
-        return np.stack([query_cache[t] for t in texts]).copy()
+        return np.stack([query_cache[t] for t in texts])
 
     original_embed = indexing.embed_texts
     original_bm25 = indexing._get_bm25_index
