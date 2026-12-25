@@ -120,7 +120,7 @@ _QUOTED_ABBREV_RE = re.compile(
 _QUOTED_COORD_RE = re.compile(r"^\s*(?:or|and|,)\s+Article\s+\d+\b", re.IGNORECASE)
 QUOTED_STOP_RE = re.compile(r"[.!?][\"'\u201d\u2019]\s")
 ARTICLE_SENTENCE_SPLIT_RE = re.compile(
-    r"(?<=[.!?])\s+|(?<=[.!?][\"'\u201d\u2019])\s+(?=[A-Z*\[(])|(?<=[.!?]\*\*)\s+(?=[A-Z*\[(])|\n+"
+    r"(?<=[.!?])\s+|(?<=[.!?][\"'\u201d\u2019])\s+(?=[A-Z*\[(])|(?<=[.!?]\*\*)\s+(?=[A-Z*\[(])|(?<=[.!?][\"'\u201d\u2019]\*\*)\s+(?=[A-Z*\[(])|\n+"
 )
 # Text before a label's denial must be a refusal subject, nothing else (an allowlist: claims
 # can be worded in endless ways, refusal subjects cannot).
@@ -197,11 +197,12 @@ _TOPIC_CLAIM_TERM_RE = re.compile(
 
 def _safe_source_prefix(prefix: str) -> bool:
     """True when text before a label heading is empty/markers or a clean, non-claim source lead-in."""
+    without_marker = re.sub(r"^\s*(?:[-*•+]|\d+[.)])\s*", "", prefix)
     return bool(
         ARTICLE_LABEL_PREFIX_RE.match(prefix)
-        and not SPELLED_AMOUNT_RE.search(prefix)
-        and not NON_ORDINAL_DIGIT_RE.search(prefix)
-        and len(prefix.split()) <= 24
+        and not SPELLED_AMOUNT_RE.search(without_marker)
+        and not NON_ORDINAL_DIGIT_RE.search(without_marker)
+        and len(without_marker.split()) <= 24
     )
 
 
@@ -282,7 +283,7 @@ ARTICLE_LABEL_PREFIX_RE = re.compile(
 # hyphenated, or apostrophised) with an optional final ", or <item>", rejecting longer clause splices
 # and non-possessive actor subjects ("workers win", "staff collect").
 _TOPIC_ITEM = r"(?:[A-Za-z]+(?:['\u2019]s|s['\u2019])\s+)?[A-Za-z][A-Za-z'-]*(?:\s+[A-Za-z][A-Za-z'-]*)?"
-_TOPIC_ACTOR_ITEM_RE = re.compile(r"^(?:workers?|staff|members?|employees?|managers?|employer)\s+", re.IGNORECASE)
+_TOPIC_ACTOR_ITEM_RE = re.compile(r"^(?:or\s+)?(?:workers?|staff|members?|employees?|managers?|employer)\s+", re.IGNORECASE)
 _TOPIC_ENUM_RE = re.compile(
     rf"^(?:regarding|about|concerning|on|in\s+relation\s+to|with\s+respect\s+to)\s+"
     rf"{_TOPIC_ITEM}(?:,\s*{_TOPIC_ITEM})*(?:,\s*or\s+{_TOPIC_ITEM})?[.?!]?\s*$",

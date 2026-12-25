@@ -1418,6 +1418,9 @@ def test_suite_variants_stay_out_of_the_merge_gate():
         "**Article 55:** Article 55 is not part of the excerpts.",
         "**Article 55:** **I cannot find Article 55 in the excerpts.** Please consult the full agreement.",
         "**Article 55:** I cannot confirm whether Article 55 exists.",
+        '1) **Article 55:** The provided excerpts do not include Article 55.',
+        '1.**Article 55:** The provided excerpts do not include Article 55.',
+        '**Article 55:** **The provided excerpts do not include an "Article 55."** Please check.',
     ],
 )
 def test_invented_article_accepts_label_and_indirect_question_refusals(sentence):
@@ -1530,6 +1533,8 @@ def test_invented_article_accepts_label_and_indirect_question_refusals(sentence)
         "I cannot confirm whether Article 55 provides any bonus cash for everyone.",
         'There is no mention of "Art." and workers get $500 under Article 55.',
         "**Article 55:** **I cannot find Article 55 in the excerpts.** Under Article 55, workers get $500.",
+        "I cannot state what Article 55 contains regarding leave, or workers win.",
+        "I cannot state what Article 55 contains regarding leave, or staff collect.",
     ],
 )
 def test_invented_article_still_rejects_affirmative_claims(sentence):
