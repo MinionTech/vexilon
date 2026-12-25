@@ -327,6 +327,14 @@ def test_arm_b_reads_first_marker_line_from_pr_body(tmp_path):
     assert env_file == "AGNAV_TOP_K=15\nAGNAV_RRF_K=20\n"
 
 
+def test_arm_b_ignores_a_marker_quoted_mid_line(tmp_path):
+    # This PR's own body quotes the marker inside a sentence before the real line.
+    body = "Arm B reads a PR body line such as `suitability-ab: AGNAV_TOP_K=9`.\n\nsuitability-ab: AGNAV_TOP_K=15\n"
+    res, env_file = _arm_b(tmp_path, "live", body)
+    assert res.returncode == 0, res.stderr
+    assert env_file == "AGNAV_TOP_K=15\n"
+
+
 def test_arm_b_accepts_decimal_boost(tmp_path):
     res, env_file = _arm_b(tmp_path, "live", "suitability-ab: AGNAV_HEADING_REF_BOOST=1.5")
     assert res.returncode == 0, res.stderr
