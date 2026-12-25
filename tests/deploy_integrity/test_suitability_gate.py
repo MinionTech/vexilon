@@ -1347,3 +1347,24 @@ def test_suite_variants_stay_out_of_the_merge_gate():
     variants = [p for p in expanded if p.get("variant_of")]
     assert len(variants) >= 15
     assert sum(1 for p in variants if p["variant_of"] == "s52_relocation_remote_location_article_29") >= 5
+
+
+def test_merge_workflow_test_only_dispatch_skips_prod():
+    """promote_prod=false must stop at TEST; pushes to main must always promote (#990)."""
+    merge_yml = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "merge.yml").read_text())
+    triggers = merge_yml.get("on", merge_yml.get(True))  # YAML 1.1 reads a bare `on` key as True
+    assert triggers["push"]["branches"] == ["main"]
+
+    promote = triggers["workflow_dispatch"]["inputs"]["promote_prod"]
+    assert promote["type"] == "boolean"
+    assert promote["default"] is True
+
+    jobs = merge_yml["jobs"]
+    # The exact condition has no status function, so the implicit success() still
+    # makes a failed or skipped eval-test block PROD.
+    assert jobs["deploy-prod"]["if"] == "${{ github.event_name == 'push' || inputs.promote_prod }}"
+
+    # smoke-prod must inherit the skip from deploy-prod: no condition of its own.
+    smoke = jobs["smoke-prod"]
+    assert smoke["needs"] == ["deploy-prod"]
+    assert "if" not in smoke
