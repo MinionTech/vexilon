@@ -9,6 +9,10 @@ on:
       image_tag:
         description: 'Image tag to deploy, e.g. sha-abc123def...'
         required: false
+      promote_prod:
+        description: 'Promote to PROD after the TEST suitability gate passes. Untick to deploy and evaluate on TEST only.'
+        type: boolean
+        default: true
 
 # Serialize the entire TEST deploy -> suitability gate -> PROD promotion pipeline
 # so no concurrent merge overwrites TEST while eval-test is grading it.
@@ -160,6 +164,9 @@ jobs:
   deploy-prod:
     name: Deploy to HF PROD
     needs: [deploy-test, eval-test]
+    # Pushes to main always promote. A dispatch with promote_prod unticked stops at TEST;
+    # smoke-prod needs this job, so it skips too.
+    if: ${{ github.event_name == 'push' || inputs.promote_prod }}
     runs-on: ubuntu-26.04
     environment: prod
     concurrency:
