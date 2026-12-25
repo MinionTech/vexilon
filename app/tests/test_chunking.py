@@ -488,3 +488,41 @@ def test_bare_parents_that_fill_the_childs_budget_keep_their_own_label(monkeypat
     chunks = indexing.chunk_text(text, _md_tokens(text), "Doc", tokenizer=_WordTokenizer())
     assert chunks[0]["header"] == "T2", [(c["header"], c["text"]) for c in chunks]
     assert chunks[0]["text"].endswith("# T2\n\n## T3"), chunks[0]["text"]
+
+
+def test_carried_parents_stay_packed_for_the_next_child(monkeypatch):
+    # "## 2" and "### (a)" are bare, then a long "(a) > i": both parents open i's windows.
+    # Forgetting the carried parents would leave "## 2" alone as a chunk of its own.
+    monkeypatch.setattr(indexing, "CHUNK_SIZE", 5)
+    monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 1)
+    headers = ["A > 1"] * 4 + ["A > 2"] + ["A > 2 > (a)"] + ["A > 2 > (a) > i"] * 6
+    bare = lambda s, e: (s, e) in ((4, 5), (5, 6))  # noqa: E731
+    assert indexing._chunk_ranges(_tokens(headers), heading_only=bare) == [(0, 4, 0), (4, 9, 6), (8, 12, 6)]
+
+
+def test_a_bare_parent_and_child_of_exactly_the_budget_pack_under_the_parent(monkeypatch):
+    monkeypatch.setattr(indexing, "CHUNK_SIZE", 5)
+    monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 1)
+    headers = ["A > 1"] * 3 + ["A > 2"] + ["A > 2 > (a)"] * 4
+    bare_2 = lambda s, e: (s, e) == (3, 4)  # noqa: E731
+    assert indexing._chunk_ranges(_tokens(headers), heading_only=bare_2) == [(0, 3, 0), (3, 8, 3)]
+
+
+def test_chunk_size_caps_the_budget_below_the_encoder_room(monkeypatch):
+    # The encoder has room for far more, but CHUNK_SIZE (an env setting) still bounds each body.
+    monkeypatch.setattr(indexing, "CHUNK_SIZE", 4)
+    monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 1)
+    monkeypatch.setenv("AGNAV_MAX_EMBED_TOKENS", "60")
+    text = "# A\n" + " ".join(f"w{i}" for i in range(13))
+    chunks = indexing.chunk_text(text, _md_tokens(text), "Doc", tokenizer=_WordTokenizer())
+    bodies = [c["text"].split("] ", 1)[1].split() for c in chunks]
+    assert len(chunks) > 1 and all(len(b) <= 4 for b in bodies), bodies
+
+
+def test_one_word_longer_than_the_step_still_advances_one_token_per_window(monkeypatch):
+    # Snapping back to a word start cannot go behind the previous window's start plus one,
+    # so a single word of many subwords (no corpus has one) still makes progress.
+    monkeypatch.setattr(indexing, "CHUNK_SIZE", 4)
+    monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 1)
+    subwords = [(i, i + 1, 1, "A > 1") for i in range(6)]  # each touches the previous
+    assert _pairs(subwords) == [(0, 4), (1, 5), (2, 6)]

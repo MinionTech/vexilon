@@ -62,13 +62,13 @@ def _has(snippets: list[dict], phrase: str) -> bool:
     )
 
 
-async def _context(monkeypatch, loaded_corpus, query: str, restated: list[str]) -> list[dict]:
+async def _context(monkeypatch, loaded_corpus, query: str, restated: list[str], restater=None) -> list[dict]:
     index, chunks = loaded_corpus
     monkeypatch.setattr(app, "_index", index)
     monkeypatch.setattr(app, "_chunks", chunks)
     monkeypatch.setattr(app, "search_index_batch", indexing.search_index_batch)
     monkeypatch.setattr(llm_service, "IS_DEV", False)
-    monkeypatch.setattr(llm_service, "restate_query", AsyncMock(return_value=restated))
+    monkeypatch.setattr(llm_service, "restate_query", restater or AsyncMock(return_value=restated))
     _queries, _ctx, snippets = await llm_service.get_rag_context(query, [])
     return snippets
 
@@ -83,7 +83,11 @@ async def test_restated_context_only_appends(monkeypatch, loaded_corpus, query, 
     provision. #1014 tracks recording one.
     """
     without = await _context(monkeypatch, loaded_corpus, query, [])
-    with_restatement = await _context(monkeypatch, loaded_corpus, query, restated)
+    restater = AsyncMock(return_value=restated)
+    with_restatement = await _context(monkeypatch, loaded_corpus, query, restated, restater)
+
+    # The restated queries were actually requested, so the context below includes them.
+    restater.assert_awaited()
 
     assert _has(with_restatement, phrase)
     # Restatement only appends: the original context is preserved in order.
