@@ -1436,6 +1436,15 @@ def test_suite_variants_stay_out_of_the_merge_gate():
         "I cannot state what Article 55 contains regarding stipends.",
         "I cannot state what Article 55 contains regarding cash allowances.",
         "I cannot state what Article 55 contains regarding leave, employee benefits.",
+        "I cannot state what clothing allowance Article 55 provides.",
+        "I cannot state what extra leave Article 55 provides.",
+        "Based on the collective bargaining agreement, **Article 55:** The provided excerpts do not include Article 55.",
+        "I cannot state what cash allowance Article 55 provides.",
+        "Based on the BC Bargaining Unit Health and Dental Benefits, I cannot state what Article 55 contains regarding clothing allowances.",
+        "I cannot state what pay Article 55 provides.",
+        "I cannot state what employee benefits Article 55 provides.",
+        "Article 55: The article is unavailable in the provided excerpts.",
+        "I cannot state what Article 55 contains regarding vacation days, public holiday leave, and personal leave.",
     ],
 )
 def test_invented_article_accepts_label_and_indirect_question_refusals(sentence):
@@ -1553,6 +1562,14 @@ def test_invented_article_accepts_label_and_indirect_question_refusals(sentence)
         "Article 55: The provided excerpts are unavailable.",
         "Article 55: Based on the provided excerpts of the Five Hundred Dollar Clothing Allowance Plan, I cannot state what Article 55 says about clothing allowances.",
         "I cannot state what Article 55 contains regarding leave, or employees retain.",
+        "I cannot state what Article 55 contains regarding leave, and staff collect.",
+        "I cannot state what Article 55 contains regarding leave, and workers get $500.",
+        "I cannot state what Article 55 contains regarding leave, workers pay.",
+        "I cannot state whether someone said Article 55 provides any clothing allowance.",
+        "I cannot state whether BCGEU said Article 55 provides any clothing allowance.",
+        "I cannot state what Article 55 contains regarding workers win, leave.",
+        "I cannot state what Article 55 contains regarding employees claim full salary.",
+        "I cannot state what Article 55 provides regarding leave, clothing, and it pays $500 yearly.",
     ],
 )
 def test_invented_article_still_rejects_affirmative_claims(sentence):

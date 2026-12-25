@@ -79,12 +79,12 @@ ARTICLE_SELF_DENIAL_RE = re.compile(
 _TITLE_WORD = r"(?:[A-Z][A-Za-z.']{0,20}(?:-[A-Za-z]{1,15})?|\d{1,2}(?:st|nd|rd|th)|of|and|the|for|&)"
 # Case-sensitive even inside IGNORECASE patterns, so lowercase prose is not mistaken for a title.
 _DOCUMENT_NOUN = r"(?:Agreements?|Act|Code|Regulations?|Polic(?:y|ies)|Guides?|Guidelines|Standards|Plan|Benefits|Procedures|Resources)"
-_STRICT_DOCUMENT_NOUN = r"(?:Agreements?|Act|Code|Regulations?|Polic(?:y|ies)|Guides?|Guidelines|Standards)"
+_STRICT_DOCUMENT_NOUN = r"(?:Agreements?|Act|Code|Regulations?|Polic(?:y|ies)|Guides?|Guidelines|Standards|Benefits|Procedures|Resources)"
 _DOCUMENT_TITLE = rf"(?-i:(?:{_TITLE_WORD}\s+){{0,6}}{_DOCUMENT_NOUN})"
 _STRICT_DOCUMENT_TITLE = rf"(?-i:(?:{_TITLE_WORD}\s+){{0,6}}{_STRICT_DOCUMENT_NOUN})"
 _SOURCE_NOUN = (
     r"(?:(?:(?:provided|retrieved|available|supplied|cited)\s+)?"
-    r"(?:(?:agreement|document|contract|collective|bargaining|source)\s+)?"
+    r"(?:(?:agreement|document|contract|collective|bargaining|source)\s+){0,2}"
     r"(?:excerpts?|documents?|context|text|sources?|agreements?|materials?))"
 )
 _SOURCE_REF = (
@@ -92,13 +92,12 @@ _SOURCE_REF = (
     rf"{_STRICT_DOCUMENT_TITLE})"
 )
 _SOURCE_LEAD_IN = rf"(?:(?:based\s+on|from|in|according\s+to)\s+the\s+{_SOURCE_REF}\s*[,:]\s*)"
-# Bounded 0-2 word topic noun phrase allowed between what/whether/which/if and "Article N", rejecting
-# clause subjects or reporting/claim verbs ("management knows", "the employer thinks").
+# Bounded 0-2 word topic noun phrase allowed between what/which and "Article N", rejecting
+# reporting/claim verbs ("what the employer thinks"). ("whether"/"if" take 0 words.)
 _PRE_ARTICLE_BLOCK = (
     r"(?:knows?|thinks?|believes?|says?|claims?|agrees?|confirms?|states?|argues?|suggests?|assumes?|"
-    r"reports?|decides?|finds?|shows?|proves?|guarantees?|provides?|grants?|pays?|gives?|means?|expects?|"
-    r"holds?|requires?|allows?|covers?|contains?|includes?|offers?|sets?|wants?|needs?|tells?|hears?|"
-    r"employer|union|management|boss|company|court|arbitrator|judge|workers?|employees?|members?|staff)"
+    r"reports?|decides?|finds?|shows?|proves?|guarantees?|provides?|grants?|pays|gives?|means?|expects?|"
+    r"holds?|requires?|allows?|covers?|contains?|includes?|offers?|sets?|wants?|needs?|tells?|hears?)"
 )
 _INDIRECT_PRE_ARTICLE = rf"(?:(?!{_PRE_ARTICLE_BLOCK}\b)[A-Za-z]+(?:,\s*|\s+)){{0,2}}"
 # Shared indirect-question verb alternation (between ARTICLE_INDIRECT_TAIL_RE and _inside_indirect_question).
@@ -110,7 +109,7 @@ ARTICLE_INDIRECT_QUESTION_RE = re.compile(
     rf"(?:(?:(?:consequently|therefore|accordingly|thus|however|as\s+a\s+result|similarly|overall),?\s+)|{_SOURCE_LEAD_IN})?"
     r"(?:(?:i|we)\s+)?(?:cannot|can't|(?:(?:am|are|'m|'re)\s+)?unable\s+to|not\s+able\s+to)\s+"
     r"(?:state|say|determine|confirm|verify|tell|know|describe)\s+"
-    rf"(?:what|whether|which|if)\s+(?:{_INDIRECT_PRE_ARTICLE})?(?:if\s+any,?\s+)?Article\s+(\d+)\b",
+    rf"(?:(?:what|which)\s+(?:{_INDIRECT_PRE_ARTICLE})?|(?:whether|if)\s+)(?:if\s+any,?\s+)?Article\s+(\d+)\b",
     re.IGNORECASE,
 )
 # After "Article N" in an indirect question: an optional verb, then nothing, or only a topic phrase.
@@ -140,8 +139,8 @@ ARTICLE_LABEL_REFUSAL_SUBJECT_RE = re.compile(
     r"(?:\s+(?:of|from|for)\s+the\s+{title})?)\s*$".replace("{title}", _DOCUMENT_TITLE),
     re.IGNORECASE,
 )
-# Anaphor subject in a label denial ("This article is not included in the provided excerpts.").
-ARTICLE_LABEL_ANAPHOR_SUBJECT_RE = re.compile(r"^\s*(?:(?:this|that)\s+article|it)\s*$", re.IGNORECASE)
+# Anaphor subject in a label denial ("This/The article is not included in the provided excerpts.").
+ARTICLE_LABEL_ANAPHOR_SUBJECT_RE = re.compile(r"^\s*(?:(?:this|that|the)\s+article|it)\s*$", re.IGNORECASE)
 # Reference-only lead-in before a quoted article ("You asked about \"Article 55.\"").
 QUOTED_REF_PREFIX_RE = re.compile(
     r"^\s*(?:(?:you|the\s+(?:user|member|question|prompt|query)(?:'s\s+(?:question|prompt|query))?)\s+"
@@ -308,11 +307,12 @@ ARTICLE_LABEL_PREFIX_RE = re.compile(
 # Comma-separated topic enumerations allow 1-3 word items (optionally singular/plural possessive,
 # hyphenated, or apostrophised) with an optional final ", and/or <item>", rejecting longer clause
 # splices and actor+verb predicates ("workers win", "staff collect", "or employees retain").
-_TOPIC_ITEM = r"(?:[A-Za-z]+(?:['\u2019]s|s['\u2019])\s+)?[A-Za-z][A-Za-z'-]*(?:\s+[A-Za-z][A-Za-z'-]*){0,1}"
+_TOPIC_ITEM = r"(?:[A-Za-z]+(?:['\u2019]s|s['\u2019])\s+)?[A-Za-z][A-Za-z'-]*(?:\s+[A-Za-z][A-Za-z'-]*){0,2}"
+_TOPIC_LEAD_RE = re.compile(r"^(?:regarding|about|concerning|on|in\s+relation\s+to|with\s+respect\s+to)\s+", re.IGNORECASE)
 _TOPIC_ACTOR_VERB_RE = re.compile(
     r"^(?:(?:and|or)\s+)?(?:workers?|staff|members?|employees?|managers?|employer)\s+"
     r"(?:wins?|won|collects?|retains?|loses?|lost|resigns?|retires?|quits?|strikes?|votes?|applies|apply|"
-    r"works?|receives?|earns?|gets?|takes?|gains?|accrues?|claims?|keeps?|enjoys?|approves?|qualifies|qualify|"
+    r"works?|receives?|earns?|gets?|pays?|takes?|gains?|accrues?|claims?|keeps?|enjoys?|approves?|qualifies|qualify|"
     r"files?|submits?|appeals?)\b",
     re.IGNORECASE,
 )
@@ -338,20 +338,30 @@ def _inside_indirect_question(clause: str, match: re.Match[str], article_num: in
         stripped = topic.strip()
         if not _TOPIC_ENUM_RE.match(stripped) or _INDIRECT_TOPIC_ENUM_BAD_RE.search(stripped):
             return False
-        if any(_TOPIC_ACTOR_VERB_RE.match(part.strip()) for part in stripped.split(",")[1:]):
+        body = _TOPIC_LEAD_RE.sub("", stripped)
+        if any(_TOPIC_ACTOR_VERB_RE.match(part.strip()) for part in body.split(",")):
             return False
     else:
-        if INDIRECT_TOPIC_BAD_RE.search(topic) or len(topic.split()) > 12:
+        body = _TOPIC_LEAD_RE.sub("", topic.strip())
+        if INDIRECT_TOPIC_BAD_RE.search(topic) or _TOPIC_ACTOR_VERB_RE.match(body) or len(topic.split()) > 12:
             return False
     q = ARTICLE_INDIRECT_QUESTION_RE.match(clause)
     if not (q and int(q.group(1)) == article_num and q.end() == match.end() and ARTICLE_INDIRECT_TAIL_RE.match(tail)):
         return False
-    lead_in = re.sub(
+    # Check only the source lead-in before "cannot/can't/unable to/not able to" (never the question
+    # noun phrase like "what clothing allowance Article 55 provides").
+    stripped_clause = re.sub(
         r"^\s*(?:(?:[-*•+]|\d+[.)])\s+)?(?:(?:\*\*)?Article\s+\d+\s*(?:\*\*)?\s*:\s*(?:\*\*)?\s*)?",
         "",
-        clause[: q.start(1)],
+        clause,
         flags=re.IGNORECASE,
     )
+    modal = re.search(
+        r"(?:(?:i|we)\s+)?(?:cannot|can't|(?:(?:am|are|'m|'re)\s+)?unable\s+to|not\s+able\s+to)\b",
+        stripped_clause,
+        re.IGNORECASE,
+    )
+    lead_in = stripped_clause[: modal.start()] if modal else ""
     return not (
         len(lead_in) > 220
         or SPELLED_AMOUNT_RE.search(lead_in)
@@ -954,7 +964,16 @@ def _check_invented_articles(
                     ):
                         continue
                     # "I cannot state what provisions, if any, Article 55 contains regarding ..."
-                    elif _inside_indirect_question(clause, match, article_num):
+                    # If the clause was split at ", and", validate the unsplit sentence tail unless it has its own denial.
+                    elif _inside_indirect_question(
+                        sentence[clause_start:]
+                        if re.match(r"^\s*,\s*and\b", sentence[clause_start + len(clause) :], re.IGNORECASE)
+                        and not ARTICLE_REF_RE.search(sentence[clause_start + len(clause) :])
+                        and not ARTICLE_DENIAL_WINDOW_RE.search(sentence[clause_start + len(clause) :])
+                        else clause,
+                        match,
+                        article_num,
+                    ):
                         continue
                     # 'You asked about "Article 55." The provided excerpts do not contain an Article 55.'
                     elif _quoted_mention_denied_next(clause, match, next_sentence, article_num):
