@@ -157,6 +157,47 @@ def _extract_explicit_header_ref_patterns(query: str) -> list[re.Pattern[str]]:
     return patterns
 
 
+# A question that names a provision outright must get that provision's defining chunk,
+# even when neither dense nor BM25 ranking puts it in the fused pool (#986). Search adds
+# it ahead of the ranked top-k, marked with NAMED_PROVISION_KEY, so snippet assembly can
+# make room for it. At most this many named provisions per (sub-)query get a chunk, one
+# each, so a question listing many clauses cannot flood the context.
+_MAX_NAMED_PROVISION_SLOTS = 2
+NAMED_PROVISION_KEY = "named_provision"
+
+
+def _named_provision_slots(
+    chunks: list[dict],
+    patterns: list[re.Pattern[str]],
+    scores: dict[int, float],
+    limit: int,
+) -> list[int]:
+    """Defining chunk indices for the provisions the query names, in order of mention.
+
+    For each named provision (up to ``limit``), take the chunks whose heading breadcrumb
+    defines it. Prefer the best-scoring one already in the fused pool; otherwise the
+    highest-tier, earliest one, which is where the provision begins. A provision absent
+    from the corpus yields nothing.
+    """
+    reserved: list[int] = []
+    for pattern in patterns:
+        if len(reserved) >= limit:
+            break
+        best: tuple[float, float, int] | None = None
+        for idx, chunk in enumerate(chunks):
+            if idx in reserved:
+                continue
+            if not _header_matches_ref_patterns(chunk.get("header") or "", [pattern]):
+                continue
+            tier = get_document_tier_weight(chunk.get("source", ""), chunk.get("path", ""))
+            key = (-scores.get(idx, 0.0), -tier, idx)
+            if best is None or key < best:
+                best = key
+        if best is not None:
+            reserved.append(best[2])
+    return reserved
+
+
 def _header_matches_ref_patterns(header_text: str, patterns: list[re.Pattern[str]]) -> bool:
     """Return True when any breadcrumb segment begins with one of the ref patterns."""
     if not header_text or not patterns:
@@ -881,8 +922,18 @@ def search_index_batch(index: "faiss.IndexFlatIP", chunks: list[dict], queries: 
         # Sort candidates by weighted score in descending order (tie-break by chunk index)
         candidates.sort(key=lambda item: (-item[1], item[2]))
         
-        # Extract the top-k chunks
-        top_k_chunks = [item[0] for item in candidates[:k]]
+        # A named provision's defining chunk joins the ranked top-k (#986) rather than
+        # taking one of its slots, so the passage that answers the question stays.
+        ranked = candidates[:k]
+        in_ranked = {idx for _, _, idx in ranked}
+        named = _named_provision_slots(
+            chunks,
+            header_ref_patterns,
+            {idx: score for _, score, idx in candidates},
+            _MAX_NAMED_PROVISION_SLOTS,
+        )
+        top_k_chunks = [{**chunks[idx], NAMED_PROVISION_KEY: True} for idx in named if idx not in in_ranked]
+        top_k_chunks += [item[0] for item in ranked]
         results.append(top_k_chunks)
         
     return results

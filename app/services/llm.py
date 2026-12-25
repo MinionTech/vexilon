@@ -54,6 +54,8 @@ from indexing import (
     positive_int_env,
     search_index_batch,
     _fetch_pdf_cache_if_missing,
+    _MAX_NAMED_PROVISION_SLOTS,
+    NAMED_PROVISION_KEY,
 )
 
 from services.structured_response import (
@@ -2986,11 +2988,22 @@ def assemble_rag_snippets(
         else top_k_count + min(len(queries) - 1, _MAX_EXTRA_COMPOUND_SNIPPETS)
     )
     all_res = search_fn(index, chunks, queries, [top_k_count] * len(queries))
+    # A named provision's defining chunk is added to the context, not swapped for a
+    # ranked one (#986): it goes first, then the round-robin below fills the usual
+    # number of ranked slots exactly as it would without it. The cap keeps a list of
+    # clause numbers from flooding the context.
     seen: set[str] = set()
+    named: list[dict] = []
+    for res_list in all_res:
+        for c in res_list:
+            if c.get(NAMED_PROVISION_KEY) and c["text"] not in seen and len(named) < _MAX_NAMED_PROVISION_SLOTS:
+                seen.add(c["text"])
+                named.append(c)
+    ranked_lists = [[c for c in res_list if not c.get(NAMED_PROVISION_KEY)] for res_list in all_res]
     unique_snippets: list[dict] = []
-    max_len = max((len(res_list) for res_list in all_res), default=0)
+    max_len = max((len(res_list) for res_list in ranked_lists), default=0)
     for rank in range(max_len):
-        for res_list in all_res:
+        for res_list in ranked_lists:
             if rank >= len(res_list):
                 continue
             c = res_list[rank]
@@ -2999,8 +3012,8 @@ def assemble_rag_snippets(
             seen.add(c["text"])
             unique_snippets.append(c)
             if len(unique_snippets) >= max_snippets:
-                return unique_snippets
-    return unique_snippets
+                return named + unique_snippets
+    return named + unique_snippets
 
 
 def format_rag_context(snippets: list[dict]) -> str:
