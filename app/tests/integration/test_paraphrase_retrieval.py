@@ -132,3 +132,37 @@ def test_compound_question_keeps_every_named_provision(loaded_corpus):
     )
     for heading in ("ARTICLE 13 ", "MEMORANDUM OF UNDERSTANDING 43"):
         assert any(_main_agreement_provision(c, heading) for c in context), f"{heading.strip()} missing"
+
+
+def test_a_provision_already_in_the_context_gets_no_second_named_chunk(loaded_corpus):
+    """#986 review: Article 12 was already in the context through 12.7, and a second
+    sub-query still added 12.1 as the named Article 12."""
+    index, chunks = loaded_corpus
+    context = _retrieve(index, chunks)("What does Article 12 say about relocation and what does Article 29 say?")
+    for named in (c for c in context if c.get(indexing.NAMED_PROVISION_KEY)):
+        number = named[indexing.NAMED_PROVISION_KEY].split(":", 1)[1]
+        others = [c for c in context if c is not named and _main_agreement_provision(c, f"ARTICLE {number} ")]
+        assert not others, f"Article {number} named although already in context"
+
+
+def test_a_question_naming_the_component_agreement_gets_no_main_agreement_article(loaded_corpus):
+    """#986 review: the Main Agreement's Article 9 (arbitration) led the context of a
+    question about the component agreement's Article 9 (safety and health)."""
+    index, chunks = loaded_corpus
+    context = _retrieve(index, chunks)(
+        "Under Article 9 of the component agreement, what safety and health rights do I have?"
+    )
+    assert not any(c.get(indexing.NAMED_PROVISION_KEY) for c in context)
+
+
+def test_a_named_clause_comes_from_its_own_article(loaded_corpus):
+    """#986 review: "clause 1.4" added DEFINITIONS > 1.4 PERMANENT CAMP, a reused number;
+    no chunk is headed Article 1, clause 1.4, so nothing may be named."""
+    index, chunks = loaded_corpus
+    context = _retrieve(index, chunks)("What does clause 1.4 say about the conflict with regulations?")
+    named = [c for c in context if c.get(indexing.NAMED_PROVISION_KEY)]
+    assert all(c["header"].upper().startswith("ARTICLE 1 ") for c in named), [c["header"] for c in named]
+    # A clause that exists under its own Article is still picked by search.
+    results = indexing.search_index_batch(index, chunks, ["What does clause 12.1 say?"], [llm.PROD_TOP_K])[0]
+    assert results[0].get(indexing.NAMED_PROVISION_KEY) == "section:12.1"
+    assert results[0]["header"].upper().startswith("ARTICLE 12 ")

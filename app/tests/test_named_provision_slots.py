@@ -323,7 +323,7 @@ def test_a_provision_only_component_agreements_have_adds_nothing(monkeypatch):
 
 def test_the_named_provision_document_is_in_the_corpus():
     data = Path(indexing.__file__).resolve().parent / "data"
-    assert list(data.rglob(f"{indexing._NAMED_PROVISION_PATH_STEM}.md"))
+    assert list(data.rglob(indexing._NAMED_PROVISION_FILE))
 
 
 def test_a_bare_number_before_a_keyword_reference_keeps_its_slot(monkeypatch):
@@ -400,3 +400,69 @@ def test_a_named_chunk_the_compound_cut_drops_is_still_added():
     assert art13["text"] not in _texts(base)
     out = llm_service.assemble_rag_snippets(["q1", "q2", "q3"], None, [], with_named, top_k_count=5)
     assert _texts(out) == [art13["text"], *_texts(base)]
+
+
+def test_a_provision_already_in_the_context_gets_no_second_chunk_across_sub_queries():
+    # Sub-query 1 names 12.7, which the round-robin already placed; sub-query 2 names a
+    # different chunk of Article 12. The provision is covered, so neither is added.
+    sub1 = [{"text": "12.7 text"}, *[{"text": f"a{i}"} for i in range(4)]]
+    sub2 = [{"text": f"b{i}"} for i in range(5)]
+
+    def search_fn(index, chunks, queries, top_ks):
+        return [[{"text": "12.7 text", KEY: "article:12"}, *sub1], [{"text": "12.1 text", KEY: "article:12"}, *sub2]]
+
+    out = llm_service.assemble_rag_snippets(["q1", "q2"], None, [], search_fn, top_k_count=5)
+    assert "12.1 text" not in _texts(out)
+    assert len(out) == 6
+
+
+def test_a_question_naming_a_component_agreement_gets_no_named_provision():
+    ranked = [{"text": f"r{i}"} for i in range(5)]
+
+    def search_fn(index, chunks, queries, top_ks):
+        return [[{"text": "main 9.1", KEY: "article:9"}, *ranked]]
+
+    out = llm_service.assemble_rag_snippets(
+        ["Under Article 9 of the component agreement, what are my rights?"], None, [], search_fn, top_k_count=5
+    )
+    assert _texts(out) == _texts(ranked)
+
+
+def test_a_dotted_clause_prefers_its_own_article(monkeypatch):
+    # The Main Agreement reuses clause 1.4 under DEFINITIONS; "clause 1.4" means Article 1's,
+    # even when the DEFINITIONS chunk ranks and Article 1's sits outside the pool.
+    definitions = _chunk("DEFINITIONS > 1.4 PERMANENT CAMP", "Clause 1.4 conflict with regulations route", 0)
+    article1 = _chunk("ARTICLE 1 - PREAMBLE > 1.4 Conflict with Regulations", "Regulations yield.", 1)
+    chunks = [definitions, article1, *_distractors(120, start=2)]
+    results = _search(monkeypatch, chunks, "What does clause 1.4 say about the conflict with regulations?", 5, {1})
+    assert results[0][KEY] == "section:1.4" and results[0]["text"] == article1["text"]
+
+
+def test_a_clause_found_only_outside_its_article_adds_nothing(monkeypatch):
+    # DEFINITIONS > 1.4 PERMANENT CAMP is a reused number, not Article 1's clause 1.4. (The
+    # chunker's merged Articles, #1010, lose their clauses this way too.)
+    reused = _chunk("DEFINITIONS > 1.4 PERMANENT CAMP", "Permanent camp.", 120)
+    chunks = [*_distractors(120), reused]
+    results = _search(monkeypatch, chunks, "What does clause 1.4 say?", 5, {120})
+    assert all(KEY not in c for c in results)
+
+
+def test_the_wage_scales_file_is_not_the_main_agreement(monkeypatch):
+    scales = _chunk(
+        "ARTICLE 29 - SCALES",
+        "Scales.",
+        120,
+        source="BCGEU 20th Main Agreement Wage Scales",
+        path="01_primary/BCGEU_20th_Main_Agreement_Wage_Scales.md",
+    )
+    chunks = [*_distractors(120), scales]
+    results = _search(monkeypatch, chunks, "What does Article 29 say?", 5, {120})
+    assert all(KEY not in c for c in results)
+
+
+def test_a_bare_number_matching_a_real_clause_adds_nothing(monkeypatch):
+    # "12.1" could be a clause, a rate or an amount; only a keyword names a provision.
+    postings = _chunk("ARTICLE 12 - SERVICE, SENIORITY AND POSTINGS > 12.1 Postings", "Postings.", 120)
+    chunks = [*_distractors(120), postings]
+    results = _search(monkeypatch, chunks, "Is the remote allowance 12.1 dollars a day?", 5, {120})
+    assert all(KEY not in c for c in results)

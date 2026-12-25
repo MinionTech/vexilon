@@ -56,6 +56,7 @@ from indexing import (
     _fetch_pdf_cache_if_missing,
     _MAX_NAMED_PROVISION_SLOTS,
     NAMED_PROVISION_KEY,
+    NAMED_PROVISION_SKIP_RE,
 )
 
 from services.structured_response import (
@@ -3014,14 +3015,21 @@ def assemble_rag_snippets(
                 break
     # A named provision's defining chunk is then added, first, when the assembled context
     # lacks it (#986), so a provision a sub-query ranked but the cut above dropped still
-    # gets in. Sub-queries may pick different chunks of one provision; it still gets one
-    # slot. The cap keeps a list of clause numbers from flooding the context.
+    # gets in. Sub-queries may pick different chunks of one provision; it still gets at
+    # most one slot, and none once any of its picks is already in the context. The cap
+    # keeps a list of clause numbers from flooding the context. A question naming a
+    # component agreement means that agreement's Article, never the Main Agreement's.
+    if any(NAMED_PROVISION_SKIP_RE.search(q) for q in queries):
+        return unique_snippets
     provisions: set[str] = set()
     named: list[dict] = []
     for res_list in all_res:
         for c in res_list:
             provision = c.get(NAMED_PROVISION_KEY)
-            if not provision or provision in provisions or c["text"] in seen:
+            if not provision or provision in provisions:
+                continue
+            if c["text"] in seen:
+                provisions.add(provision)
                 continue
             if len(named) >= _MAX_NAMED_PROVISION_SLOTS:
                 break

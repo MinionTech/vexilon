@@ -178,8 +178,11 @@ _MAX_NAMED_PROVISION_SLOTS = 2
 NAMED_PROVISION_KEY = "named_provision"
 # Only the Main Agreement supplies a named provision: component agreements reuse its
 # Article numbers for other subjects (their Article 9 is safety and health, the Main
-# Agreement's is arbitration), so "Article 9" must mean the Main Agreement's.
-_NAMED_PROVISION_PATH_STEM = "BCGEU_20th_Main_Agreement"
+# Agreement's is arbitration), so "Article 9" must mean the Main Agreement's. A question
+# that names a component agreement gets no named provision at all.
+_NAMED_PROVISION_FILE = "BCGEU_20th_Main_Agreement.md"
+NAMED_PROVISION_SKIP_RE = re.compile(r"\bcomponent\b", re.IGNORECASE)
+_DOTTED_CLAUSE_KEY_RE = re.compile(r"^section:(\d+)\.")
 
 
 def _named_provision_slots(
@@ -191,11 +194,13 @@ def _named_provision_slots(
     """(chunk index, provision key) for the provisions the query names by keyword.
 
     For each keyword reference, in order of mention and up to ``limit``, take the Main
-    Agreement chunks whose heading breadcrumb defines it. Prefer the best-scoring one in
-    the fused pool, so a provision the ranking found keeps that chunk; otherwise the
-    earliest one, which is where the provision begins. A provision absent from the Main
-    Agreement yields nothing. A reference whose pick an earlier one already took (clause
-    29.4, then Article 29) yields nothing, whatever the order of mention.
+    Agreement chunks whose heading breadcrumb defines it. A clause X.Y counts only under
+    Article X: the file reuses some clause numbers under its definitions and appendices
+    (DEFINITIONS > 1.4 PERMANENT CAMP), and a wrong provision is worse than none. Prefer
+    the best-scoring one in the fused pool, so a provision the ranking found keeps that
+    chunk; otherwise the earliest one, which is where the provision begins. A provision absent from the Main Agreement yields nothing. A
+    reference whose pick an earlier one already took (clause 29.4, then Article 29) yields
+    nothing, whatever the order of mention.
     """
     reserved: list[tuple[int, str]] = []
     for ref_key, pattern, keyword in refs:
@@ -203,20 +208,22 @@ def _named_provision_slots(
             continue
         if len(reserved) >= limit:
             break
-        in_pool: tuple[float, int] | None = None
-        fallback: int | None = None
+        dotted = _DOTTED_CLAUSE_KEY_RE.match(ref_key)
+        own_article = re.compile(rf"^article\s+{dotted.group(1)}\b", re.IGNORECASE) if dotted else None
+        best: tuple[int, float, int] | None = None
         for idx, chunk in enumerate(chunks):
-            if _NAMED_PROVISION_PATH_STEM.lower() not in (chunk.get("path") or "").lower():
+            path = (chunk.get("path") or "").replace("\\", "/")
+            if path.rsplit("/", 1)[-1].lower() != _NAMED_PROVISION_FILE.lower():
                 continue
-            if not _header_matches_ref_patterns(chunk.get("header") or "", [pattern]):
+            header = chunk.get("header") or ""
+            if not _header_matches_ref_patterns(header, [pattern]):
                 continue
-            if idx in scores:
-                key = (-scores[idx], idx)
-                if in_pool is None or key < in_pool:
-                    in_pool = key
-            elif fallback is None:
-                fallback = idx
-        pick = in_pool[1] if in_pool is not None else fallback
+            if own_article is not None and not own_article.match(header.split(">", 1)[0].strip()):
+                continue
+            key = (0, -scores[idx], idx) if idx in scores else (1, 0.0, idx)
+            if best is None or key < best:
+                best = key
+        pick = best[2] if best is not None else None
         if pick is not None and pick not in {idx for idx, _ in reserved}:
             reserved.append((pick, ref_key))
     return reserved
