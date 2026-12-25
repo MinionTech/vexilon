@@ -10,7 +10,7 @@ on:
         description: 'Image tag to deploy, e.g. sha-abc123def...'
         required: false
       promote_prod:
-        description: 'Promote to PROD after the TEST suitability gate passes. Untick to deploy and evaluate on TEST only.'
+        description: 'Promote to PROD after the TEST suitability gate passes. Untick to deploy and evaluate on TEST only. Do not untick while a merge run is waiting: GitHub cancels a pending run in this concurrency group, so that merge would never reach PROD.'
         type: boolean
         default: true
 
