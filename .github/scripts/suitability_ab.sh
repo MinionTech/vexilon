@@ -173,14 +173,15 @@ start_arm() {
 }
 
 wait_serving() {
-    local name="$1" port="$2" path="/api/version" deadline=$((SECONDS + 600))
+    local name="$1" port="$2" path="/api/version" wait="${AB_READY_SECONDS:-600}"
+    local deadline=$((SECONDS + wait))
     # Live arms use /api/health, which needs HF_TOKEN set and the Hugging Face router up. It
     # does not prove the token is valid: the error-rate gate catches a bad token.
     [ "$MODE" = live ] && path="/api/health"
     local left
     while true; do
         left=$((deadline - SECONDS))
-        [ "$left" -gt 0 ] || die "arm $name did not answer $path within 600s"
+        [ "$left" -gt 0 ] || die "arm $name did not answer $path within ${wait}s"
         # Bound each request too: an arm that accepts the connection but never answers
         # would otherwise hold curl past the deadline.
         [ "$left" -gt 10 ] && left=10

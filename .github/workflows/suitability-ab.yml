@@ -31,7 +31,7 @@ jobs:
   plan:
     name: Plan A/B
     runs-on: ubuntu-slim
-    timeout-minutes: 2
+    timeout-minutes: 5
     permissions:
       contents: read
     outputs:
@@ -61,12 +61,11 @@ jobs:
             # Outside the if condition, so a failing git diff stops the job instead of
             # reading as "nothing changed".
             changed=$(git diff --name-only "$BASE_SHA...$HEAD_SHA")
-            if [ "$SAME_REPO" != true ] && printf '%s\n' "$changed" | grep -qE '^(app|tests)/'; then
+            if [ "$SAME_REPO" != true ] && grep -qE '^(app|tests)/' <<< "$changed"; then
               # Fork builds only validate and never publish, so no image holds this code.
               echo "Fork PR changes app/ or tests/; no image holds its code, so no rehearsal."
               mode=skip
-            elif printf '%s\n' "$changed" \
-                | grep -qxE '\.github/workflows/suitability-ab\.yml|\.github/scripts/(suitability_ab\.(py|sh)|eval_test_space\.py|requirements-eval-test\.txt)|app/tests/integration/suitability_prompts\.json'; then
+            elif grep -qxE '\.github/workflows/suitability-ab\.yml|\.github/scripts/(suitability_ab\.(py|sh)|eval_test_space\.py|requirements-eval-test\.txt)|app/tests/integration/suitability_prompts\.json' <<< "$changed"; then
               mode=rehearse
             else
               mode=skip

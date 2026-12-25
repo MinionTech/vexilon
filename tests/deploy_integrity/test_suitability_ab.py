@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -593,6 +594,14 @@ def test_start_rehearse_passes_no_token_and_waits_on_version(tmp_path):
     assert all("/api/version" in c for c in _calls(env, "curl"))
     # Each readiness request is bounded, so a hung arm cannot outlast the 600 s deadline.
     assert all(" --max-time 10 " in c for c in _calls(env, "curl"))
+
+
+def test_start_caps_each_readiness_request_at_the_time_left(tmp_path):
+    repo, env = _workspace(tmp_path)
+    res = _ab(repo, env, "arm-b-settings", "start", MODE="rehearse", AB_READY_SECONDS="3")
+    assert res.returncode == 0, res.stderr
+    curls = _calls(env, "curl")
+    assert curls and all(re.search(r" --max-time [1-3] ", c) for c in curls), curls
 
 
 def test_start_live_without_token_fails(tmp_path):
