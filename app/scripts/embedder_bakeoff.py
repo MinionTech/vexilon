@@ -446,6 +446,9 @@ def main() -> int:
     global _CACHE_DIR
     _CACHE_DIR = Path(args.cache_dir) if args.cache_dir else None
     out = Path(args.out)
+    if out.is_dir():
+        print(f"--out {out} is a directory, not a file", file=sys.stderr)
+        return 2
     # Find an unusable output or cache directory now, not after the first corpus embed.
     for flag, directory in (("--out", out.parent), ("--cache-dir", _CACHE_DIR)):
         if directory is not None and not _writable_dir(directory):
@@ -453,7 +456,7 @@ def main() -> int:
             return 2
     try:
         if out.exists():
-            with out.open("a", encoding="utf-8"):  # an existing file must be writable; a directory raises
+            with out.open("a", encoding="utf-8"):  # an existing file must be writable
                 pass
     except OSError as exc:
         print(f"--out {out} is not a writable file: {exc}", file=sys.stderr)
