@@ -162,6 +162,9 @@ def _explicit_header_refs(query: str) -> list[tuple[str, re.Pattern[str], bool]]
         if key not in seen:
             seen.add(key)
             refs.append((key, pattern, strong))
+        elif strong:
+            # "Does 12.8 apply? What does clause 12.8 say?": the keyword makes it strong.
+            refs = [(k, p, s or k == key) for k, p, s in refs]
     return refs
 
 
@@ -179,23 +182,74 @@ def _provision_pattern(key: str) -> re.Pattern[str]:
     return re.compile(pat, re.IGNORECASE)
 
 
-def chunk_defines_provision(chunk: dict, key: str, document: str = "") -> bool:
-    """Whether a chunk of ``document`` (by default the Main Agreement) defines the provision.
-
-    A clause X.Y counts only under Article X: the file reuses some clause numbers under
-    its definitions and appendices (DEFINITIONS > 1.4 PERMANENT CAMP), and a wrong
-    provision is worse than none.
-    """
-    path = (chunk.get("path") or "").replace("\\", "/")
-    if path.rsplit("/", 1)[-1].lower() != (document or _NAMED_PROVISION_FILE).lower():
-        return False
-    header = chunk.get("header") or ""
+def _header_defines(header: str, key: str) -> bool:
+    """Whether the chunk's heading breadcrumb names the provision."""
     if not _header_matches_ref_patterns(header, [_provision_pattern(key)]):
         return False
     dotted = _DOTTED_CLAUSE_KEY_RE.match(key)
     if dotted is None:
         return True
     return re.match(rf"article\s+{dotted.group(1)}\b", header.split(">", 1)[0].strip(), re.IGNORECASE) is not None
+
+
+_ARTICLE_HEADING_LINE_RE = re.compile(r"^#\s*ARTICLE\s+(\d+)\b", re.IGNORECASE | re.MULTILINE)
+
+
+def _text_heading_at(text: str, header: str, key: str) -> int:
+    """Offset of the provision's own heading line in a chunk's text, or -1.
+
+    Chunks overlap and take the heading in force where they start, so a provision's
+    heading line and opening words usually sit at the end of the chunk before the one its
+    heading names (``# ARTICLE 29`` and ``## 29.1`` sit in a chunk headed 27.27). A clause
+    X.Y counts only when the last ``# ARTICLE`` line before it, or failing one the chunk's
+    own heading, is Article X.
+    """
+    kind, num = key.split(":", 1)
+    if kind == "mou":
+        pat = rf"^#{{1,6}}\s*(?:mou|memorandum\s+of\s+understanding)\s+{re.escape(num)}(?![\d%]|\.\d)"
+    elif "." in num:
+        pat = rf"^#{{1,6}}\s*(?:clause\s+)?{re.escape(num)}(?![\d%]|\.\d)"
+    elif kind == "article":
+        pat = rf"^#{{1,6}}\s*article\s+{re.escape(num)}(?![\d%]|\.\d)"
+    else:
+        return -1
+    for match in re.finditer(pat, text, re.IGNORECASE | re.MULTILINE):
+        if "." not in num or kind == "mou":
+            return match.start()
+        articles = list(_ARTICLE_HEADING_LINE_RE.finditer(text, 0, match.start()))
+        if articles:
+            in_article = articles[-1].group(1)
+        else:
+            first = re.match(r"article\s+(\d+)\b", header.split(">", 1)[0].strip(), re.IGNORECASE)
+            in_article = first.group(1) if first else ""
+        if in_article == num.split(".", 1)[0]:
+            return match.start()
+    return -1
+
+
+def chunk_defines_provision(chunk: dict, key: str, document: str = "") -> bool:
+    """Whether a chunk of ``document`` (by default the Main Agreement) defines the provision:
+    its heading breadcrumb names it, or its text holds the provision's own heading line.
+
+    A clause X.Y counts only under Article X: the file reuses some clause numbers under
+    its definitions and appendices (DEFINITIONS > 1.4 PERMANENT CAMP), and a wrong
+    provision is worse than none.
+    """
+    return _provision_match(chunk, key, document) is not None
+
+
+def _provision_match(chunk: dict, key: str, document: str = "") -> str | None:
+    """"text" when the chunk holds the provision's heading line, "header" when only its
+    breadcrumb names it, None when it does not define it."""
+    path = (chunk.get("path") or "").replace("\\", "/")
+    if path.rsplit("/", 1)[-1].lower() != (document or _NAMED_PROVISION_FILE).lower():
+        return None
+    header = chunk.get("header") or ""
+    if _text_heading_at(chunk.get("text") or "", header, key) >= 0:
+        return "text"
+    if _header_defines(header, key):
+        return "header"
+    return None
 
 
 # A question that names a provision outright must get that provision's defining chunk,
@@ -209,8 +263,7 @@ _MAX_NAMED_PROVISION_SLOTS = 2
 NAMED_PROVISION_KEY = "named_provision"
 # Only the Main Agreement supplies a named provision: component agreements reuse its
 # Article numbers for other subjects (their Article 9 is safety and health, the Main
-# Agreement's is arbitration), so "Article 9" must mean the Main Agreement's. A question
-# that names a component agreement gets no named provision at all.
+# Agreement's is arbitration), so "Article 9" must mean the Main Agreement's.
 _NAMED_PROVISION_FILE = "BCGEU_20th_Main_Agreement.md"
 # A question about the component agreement gets no named provision for a number that
 # agreement also defines: there "Article 9" means its own. Provisions only the Main
@@ -234,8 +287,9 @@ def _named_provision_slots(
 
     For each strong reference, in order of mention and up to ``limit``, take the chunks
     that define it (``chunk_defines_provision``). Prefer the best-scoring one in the fused
-    pool, so a provision the ranking found keeps that chunk; otherwise the earliest one,
-    which is where the provision begins. A provision absent from the Main Agreement yields nothing. A
+    pool, so a provision the ranking found keeps that chunk; otherwise the earliest chunk
+    holding its heading line, where the provision begins, and failing that the earliest
+    one its breadcrumb names. A provision absent from the Main Agreement yields nothing. A
     reference whose pick an earlier one already took (clause 29.4, then Article 29) yields
     nothing, whatever the order of mention.
     """
@@ -247,9 +301,13 @@ def _named_provision_slots(
             break
         best: tuple[int, float, int] | None = None
         for idx, chunk in enumerate(chunks):
-            if not chunk_defines_provision(chunk, ref_key):
+            how = _provision_match(chunk, ref_key)
+            if how is None:
                 continue
-            key = (0, -scores[idx], idx) if idx in scores else (1, 0.0, idx)
+            if idx in scores:
+                key = (0, -scores[idx], idx)
+            else:
+                key = (1 if how == "text" else 2, 0.0, idx)
             if best is None or key < best:
                 best = key
         pick = best[2] if best is not None else None

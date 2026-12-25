@@ -584,3 +584,60 @@ def test_an_article_pattern_does_not_match_a_longer_article_number():
 def test_the_component_agreement_file_is_in_the_corpus():
     data = Path(indexing.__file__).resolve().parent / "data"
     assert list(data.rglob(indexing.COMPONENT_AGREEMENT_FILE))
+
+
+def test_a_provision_is_named_by_its_heading_line_where_it_begins(monkeypatch):
+    # Chunks take the heading in force where they start, so Article 29 begins at the end
+    # of a chunk headed 27.27; the chunk headed 29.1 starts mid-sentence.
+    opening = _chunk(
+        "ARTICLE 27 - PAYMENT OF WAGES > 27.27 Travel Expense",
+        "Reimbursement.\n\n# ARTICLE 29 - MINISTRY JOINT COMMITTEE\n\n## 29.1 Establishment\n\nA joint",
+        120,
+    )
+    headed = _chunk("ARTICLE 29 - MINISTRY JOINT COMMITTEE > 29.1 Establishment", "committee shall be from the Ministry.", 121)
+    chunks = [*_distractors(120), opening, headed]
+    results = _search(monkeypatch, chunks, "What does Article 29 say?", 5, {120, 121})
+    assert results[0][KEY] == "article:29" and results[0]["text"] == opening["text"]
+    results = _search(monkeypatch, chunks, "What does clause 29.1 say?", 5, {120, 121})
+    assert results[0][KEY] == "section:29.1" and results[0]["text"] == opening["text"]
+
+
+def test_a_clause_heading_line_counts_only_under_its_own_article():
+    reused = {"path": MAIN_PATH, "header": "DEFINITIONS > 1.3 Camp", "text": "x\n\n## 1.4 Permanent Camp\n\ny"}
+    assert not indexing.chunk_defines_provision(reused, "section:1.4")
+    after_article = {"path": MAIN_PATH, "header": "ARTICLE 37 - TERM > 37.1", "text": "x\n\n# ARTICLE 1 - PREAMBLE\n\n## 1.4 Notice\n"}
+    assert indexing.chunk_defines_provision(after_article, "section:1.4")
+    later_article = {"path": MAIN_PATH, "header": "ARTICLE 1 - PREAMBLE > 1.3", "text": "x\n\n# ARTICLE 2 - RIGHTS\n\n## 1.4 Stray\n"}
+    assert not indexing.chunk_defines_provision(later_article, "section:1.4")
+    under_header = {"path": MAIN_PATH, "header": "ARTICLE 1 - PREAMBLE > 1.3", "text": "x\n\n## 1.4 Notice\n"}
+    assert indexing.chunk_defines_provision(under_header, "section:1.4")
+
+
+def test_a_component_clause_heading_line_skips_the_main_agreement_clause():
+    ranked = [{"text": f"r{i}"} for i in range(5)]
+    component = {"text": "x\n\n## 12.8 Oaths and Medical Examinations\n", "path": COMPONENT_PATH, "header": "ARTICLE 12 - GENERAL > 12.7 Copyrights"}
+
+    def search_fn(index, chunks, queries, top_ks):
+        return [[{"text": "main 12.8", KEY: "section:12.8"}, *ranked]]
+
+    out = llm_service.assemble_rag_snippets(
+        ["Under the component agreement, what does clause 12.8 say?"], None, [component], search_fn, top_k_count=5
+    )
+    assert _texts(out) == _texts(ranked)
+
+
+def test_a_bare_number_then_a_keyword_for_the_same_number_is_strong():
+    refs = indexing._explicit_header_refs("Does 12.8 apply? What does clause 12.8 say?")
+    assert [(key, strong) for key, _, strong in refs] == [("section:12.8", True)]
+    refs = indexing._explicit_header_refs("Under section 12.1, and clause 12.1, what applies?")
+    assert [(key, strong) for key, _, strong in refs] == [("section:12.1", True)]
+    refs = indexing._explicit_header_refs("Does 12.8 apply?")
+    assert [(key, strong) for key, _, strong in refs] == [("section:12.8", False)]
+
+
+def test_a_heading_line_wins_over_an_earlier_breadcrumb_only_chunk(monkeypatch):
+    stray = _chunk("ARTICLE 29 - MINISTRY JOINT COMMITTEE > 29.6", "tail of 29.6 and 29.7.", 119)
+    opening = _chunk("ARTICLE 28 - CLASSIFICATION > 28.3", "x\n\n# ARTICLE 29 - MINISTRY JOINT COMMITTEE\n\n## 29.1 Establishment\n", 120)
+    chunks = [*_distractors(119), stray, opening]
+    results = _search(monkeypatch, chunks, "What does Article 29 say?", 5, {119, 120})
+    assert results[0][KEY] == "article:29" and results[0]["text"] == opening["text"]

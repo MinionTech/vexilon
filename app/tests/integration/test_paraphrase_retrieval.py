@@ -10,6 +10,7 @@ separately for original and paraphrased wording so wording sensitivity is visibl
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -104,10 +105,9 @@ def test_s52_original_wording_brings_the_named_article_29_into_context(loaded_co
         assert any(oracle_matches_chunk(c, oracle) for c in context), f"{label} missing from the s52 context"
 
 
-def _main_agreement_provision(chunk: dict, heading: str) -> bool:
-    return "BCGEU_20th_Main_Agreement.md" in (chunk.get("path") or "") and any(
-        part.strip().upper().startswith(heading) for part in (chunk.get("header") or "").split(">")
-    )
+def _main_agreement_provision(chunk: dict, key: str) -> bool:
+    """A Main Agreement chunk that defines the provision, by heading or heading line."""
+    return indexing.chunk_defines_provision(chunk, key)
 
 
 def test_a_bare_article_number_means_the_main_agreement_article(loaded_corpus):
@@ -115,7 +115,7 @@ def test_a_bare_article_number_means_the_main_agreement_article(loaded_corpus):
     slot, and the Main Agreement's Article 9 (arbitration) never reached the context."""
     index, chunks = loaded_corpus
     context = _retrieve(index, chunks)("Under Article 9, what are my rights?")
-    assert any(_main_agreement_provision(c, "ARTICLE 9 ") for c in context)
+    assert any(_main_agreement_provision(c, "article:9") for c in context)
     assert all(
         "BCGEU_20th_Main_Agreement.md" in (c.get("path") or "")
         for c in context
@@ -130,8 +130,8 @@ def test_compound_question_keeps_every_named_provision(loaded_corpus):
     context = _retrieve(index, chunks)(
         "Does Article 12 or Article 13 apply when my position is relocated, and what does MOU 43 say?"
     )
-    for heading in ("ARTICLE 13 ", "MEMORANDUM OF UNDERSTANDING 43"):
-        assert any(_main_agreement_provision(c, heading) for c in context), f"{heading.strip()} missing"
+    for key in ("article:13", "mou:43"):
+        assert any(_main_agreement_provision(c, key) for c in context), f"{key} missing"
 
 
 def test_a_provision_already_in_the_context_gets_no_second_named_chunk(loaded_corpus):
@@ -140,9 +140,9 @@ def test_a_provision_already_in_the_context_gets_no_second_named_chunk(loaded_co
     index, chunks = loaded_corpus
     context = _retrieve(index, chunks)("What does Article 12 say about relocation and what does Article 29 say?")
     for named in (c for c in context if c.get(indexing.NAMED_PROVISION_KEY)):
-        number = named[indexing.NAMED_PROVISION_KEY].split(":", 1)[1]
-        others = [c for c in context if c is not named and _main_agreement_provision(c, f"ARTICLE {number} ")]
-        assert not others, f"Article {number} named although already in context"
+        key = named[indexing.NAMED_PROVISION_KEY]
+        others = [c for c in context if c is not named and _main_agreement_provision(c, key)]
+        assert not others, f"{key} named although already in context"
 
 
 def test_a_question_naming_the_component_agreement_gets_no_main_agreement_article(loaded_corpus):
@@ -173,16 +173,20 @@ def test_a_component_agreement_question_keeps_main_only_provisions(loaded_corpus
 
 
 def test_a_named_clause_comes_from_its_own_article(loaded_corpus):
-    """#986 review: "clause 1.4" added DEFINITIONS > 1.4 PERMANENT CAMP, a reused number;
-    no chunk is headed Article 1, clause 1.4, so nothing may be named."""
+    """#986 review: "clause 1.4" added DEFINITIONS > 1.4 PERMANENT CAMP, a reused number.
+    Article 1's own 1.4 (Notice of Legislative Change) has no chunk heading, only its
+    heading line inside the chunk headed 1.3, and that is the one to name."""
     index, chunks = loaded_corpus
-    context = _retrieve(index, chunks)("What does clause 1.4 say about the conflict with regulations?")
-    named = [c for c in context if c.get(indexing.NAMED_PROVISION_KEY)]
-    assert all(c["header"].upper().startswith("ARTICLE 1 ") for c in named), [c["header"] for c in named]
+    for question in ("What does clause 1.4 say?", "What does Article 1.4 say?"):
+        results = indexing.search_index_batch(index, chunks, [question], [llm.PROD_TOP_K])[0]
+        named = _named(results)
+        assert named, question
+        assert "## 1.4 Notice of Legislative Change" in named[0]["text"], named[0]["header"]
+        assert "Permanent Camp" not in named[0]["text"] and "Doctor's Certificate" not in named[0]["text"]
     # A clause that exists under its own Article is still picked by search.
     results = indexing.search_index_batch(index, chunks, ["What does clause 12.1 say?"], [llm.PROD_TOP_K])[0]
     assert results[0].get(indexing.NAMED_PROVISION_KEY) == "section:12.1"
-    assert results[0]["header"].upper().startswith("ARTICLE 12 ")
+    assert _main_agreement_provision(results[0], "section:12.1")
 
 
 def _named(context: list[dict]) -> list[dict]:
@@ -193,11 +197,10 @@ def test_article_x_y_names_only_article_x_clauses(loaded_corpus):
     """#986 review: "Article 1.4" named ARTICLE 37 > 1.4 and "Article 9.9" DEFINITIONS > 9.9."""
     index, chunks = loaded_corpus
     for k in (llm.PROD_TOP_K, 3):
-        results = indexing.search_index_batch(index, chunks, ["What does Article 1.4 say?"], [k])[0]
-        assert not _named(results)
         results = indexing.search_index_batch(index, chunks, ["What does Article 9.9 say?"], [k])[0]
         assert results[0].get(indexing.NAMED_PROVISION_KEY) == "article:9.9"
-        assert results[0]["header"].upper().startswith("ARTICLE 9 ")
+        assert _main_agreement_provision(results[0], "article:9.9")
+        assert not results[0]["header"].upper().startswith("DEFINITIONS")
 
 
 def test_union_component_membership_keeps_the_s52_fix(loaded_corpus):
@@ -228,3 +231,26 @@ def test_a_provision_already_present_by_heading_gets_no_named_chunk(loaded_corpu
         key = named[indexing.NAMED_PROVISION_KEY]
         others = [c for c in context if c is not named and indexing.chunk_defines_provision(c, key)]
         assert not others, f"{key} named although already in context"
+
+
+def test_a_clause_with_no_chunk_heading_is_named_by_its_heading_line(loaded_corpus):
+    """#986 review: 27.16, one of s52's oracles, sits in a chunk headed 27.10, so heading
+    matching could never name it; its heading line is in that chunk's text."""
+    index, chunks = loaded_corpus
+    results = indexing.search_index_batch(index, chunks, ["What does clause 27.16 say about relocation expenses?"], [llm.PROD_TOP_K])[0]
+    named = _named(results)
+    assert named and named[0][indexing.NAMED_PROVISION_KEY] == "section:27.16"
+    assert re.search(r"^#{1,6}\s*27\.16\b", named[0]["text"], re.M)
+
+
+def test_a_component_clause_without_its_own_chunk_heading_is_still_the_components(loaded_corpus):
+    """#986 review: the component agreement's 12.8 (oaths and medical examinations) has no
+    chunk heading, so the component check missed it and the Main Agreement's 12.8
+    (relocations) was put first."""
+    index, chunks = loaded_corpus
+    for question in (
+        "Under the component agreement, what does clause 12.8 say about oaths and medical examinations?",
+        "What does clause 12.1 of the component agreement say about supply and maintenance of equipment?",
+    ):
+        context = _retrieve(index, chunks)(question)
+        assert not _named(context), question
