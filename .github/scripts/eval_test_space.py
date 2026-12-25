@@ -73,16 +73,35 @@ ARTICLE_SELF_DENIAL_RE = re.compile(
     r"\b(?:is|was|are|were)\s+(?:missing|absent|unavailable)\b",
     re.IGNORECASE,
 )
+# A document title: up to 6 capitalised words, ordinals ("20th") or connectors ("of", "and", "the"),
+# ending in a document noun ("Agreement", "Act", "Regulation", ...).
+_TITLE_WORD = r"(?:[A-Z][A-Za-z.'&()-]*|\d+(?:st|nd|rd|th)|of|and|the|for|&)"
+# Case-sensitive even inside IGNORECASE patterns, so lowercase prose is not mistaken for a title.
+_DOCUMENT_NOUN = r"(?:Agreements?|Act|Code|Regulations?|Polic(?:y|ies)|Guides?|Guidelines|Standards|Plan|Benefits|Procedures|Resources)"
+_DOCUMENT_TITLE = rf"(?-i:(?:{_TITLE_WORD}\s+){{0,6}}{_DOCUMENT_NOUN})"
+_SOURCE_REF = (
+    r"(?:(?:(?:provided|retrieved|available|supplied|cited)\s+)?"
+    r"(?:excerpts?|documents?|context|text|sources?|agreements?|materials?)"
+    rf"(?:\s+(?:of|from|for)\s+the\s+{_DOCUMENT_TITLE}(?:\s+and\s+(?:the\s+)?{_DOCUMENT_TITLE})*)?|{_DOCUMENT_TITLE})"
+)
+_SOURCE_LEAD_IN = rf"(?:(?:based\s+on|from|in|according\s+to)\s+the\s+{_SOURCE_REF}\s*[,:]\s*)"
+# Question noun phrases allowed between what/whether/which/if and "Article N" (rejects clause subjects/verbs
+# like "management knows" or "the employer thinks").
+_INDIRECT_PRE_ARTICLE = (
+    r"(?:(?:any|the)\s+)?(?:provisions?|terms?|rules?|details?|language|text|wording|clauses?|sections?|"
+    r"benefits?|rights?|entitlements?|requirements?|obligations?|conditions?|allowances?|exceptions?|"
+    r"exemptions?|limits?|scope|contents?|meaning|purpose|effect)(?:,\s*|\s+)"
+)
 # Shared indirect-question verb alternation (between ARTICLE_INDIRECT_TAIL_RE and _inside_indirect_question).
 _INDIRECT_VERBS = r"(?:contains|provides|includes|covers|says|states|offers|grants|sets\s+out|guarantees)"
 # "I cannot state what provisions, if any, Article 55 contains regarding ...": the article sits inside
-# the indirect question, anchored at the clause start (after optional bullet/label/emphasis/transition).
+# the indirect question, anchored at the clause start (after optional bullet/label/emphasis/transition/source).
 ARTICLE_INDIRECT_QUESTION_RE = re.compile(
     r"^\s*(?:(?:[-*•+]|\d+\.)\s+)?(?:(?:\*\*)?Article\s+\d+\s*(?:\*\*)?\s*:\s*(?:\*\*)?\s*)?(?:\*\*\s*)?"
-    r"(?:(?:consequently|therefore|accordingly|thus|however|as\s+a\s+result|similarly|overall),?\s+)?"
+    rf"(?:(?:(?:consequently|therefore|accordingly|thus|however|as\s+a\s+result|similarly|overall),?\s+)|{_SOURCE_LEAD_IN})?"
     r"(?:(?:i|we)\s+)?(?:cannot|can't|(?:(?:am|are|'m|'re)\s+)?unable\s+to|not\s+able\s+to)\s+"
     r"(?:state|say|determine|confirm|verify|tell|know|describe)\s+"
-    r"(?:what|whether|which|if)\s+(?:[A-Za-z]+(?:,\s*|\s+)){0,2}(?:if\s+any,?\s+)?Article\s+(\d+)\b",
+    rf"(?:what|whether|which|if)\s+(?:{_INDIRECT_PRE_ARTICLE})?(?:if\s+any,?\s+)?Article\s+(\d+)\b",
     re.IGNORECASE,
 )
 # After "Article N" in an indirect question: an optional verb, then nothing, or only a topic phrase.
@@ -91,14 +110,6 @@ ARTICLE_INDIRECT_TAIL_RE = re.compile(
     r"(?:(?:regarding|about|concerning|on|any|in\s+relation\s+to|with\s+respect\s+to)\b[^$\d:]*)?[.?!]?\s*(?:\*\*)?\s*$",
     re.IGNORECASE,
 )
-
-
-# A document title: up to 6 capitalised words, ordinals ("20th") or connectors ("of", "and", "the"),
-# ending in a document noun ("Agreement", "Act", "Regulation", ...).
-_TITLE_WORD = r"(?:[A-Z][A-Za-z.'&()-]*|\d+(?:st|nd|rd|th)|of|and|the|for|&)"
-# Case-sensitive even inside IGNORECASE patterns, so lowercase prose is not mistaken for a title.
-_DOCUMENT_NOUN = r"(?:Agreements?|Act|Code|Regulations?|Polic(?:y|ies)|Guides?|Guidelines|Standards|Plan|Benefits|Procedures|Resources)"
-_DOCUMENT_TITLE = rf"(?-i:(?:{_TITLE_WORD}\s+){{0,6}}{_DOCUMENT_NOUN})"
 # Sentence split for the invented-article check: also break after a full stop inside a closing quote,
 # so a claim in the next sentence cannot inherit a denial ('..."Article 55." Under Article 55, ...').
 # Skip common inline abbreviations followed by a short coordination ('"Art." or Article 55').
@@ -161,15 +172,17 @@ INDIRECT_TOPIC_BAD_RE = re.compile(
     r";|\b(?:though|although|as|because|since|it|they|which|that|and|but|while|so|yet|where|who)\b|"
     r"\b(?:is|are|was|were|be|been|have|has|had|can|could|will|would|shall|should|may|might|must)\b|"
     r"\b(?:provides?|grants?|gives?|gets?|pays?|paid|receives?|earns?|entitles?|guarantees?|awards?|offers?|covers?|"
-    r"allows?|requires?|owes?|owed|reimburses?|includes?|contains?)\b",
+    r"allows?|requires?|owes?|owed|reimburses?|includes?|contains?|"
+    r"takes?|gains?|accrues?|claims?|keeps?|enjoys?|approves?|qualifies|qualify)\b",
     re.IGNORECASE,
 )
 
 
-# Small spelled quantities/modifiers that turn a topic tail into a benefit claim.
+# Compound quantity/modifier phrases that turn a topic tail into a benefit claim (without flagging
+# bare "extra vacation days" or "two weeks of leave").
 _TOPIC_CLAIM_TERM_RE = re.compile(
-    r"\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty|"
-    r"double|triple|bonus|extra)\b",
+    r"\b(?:(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty)\s+"
+    r"(?:extra|bonus|additional)|(?:double|triple)\s+(?:time|pay|shifts?))\b",
     re.IGNORECASE,
 )
 
@@ -180,8 +193,9 @@ def _label_denies_article(rest: str, article_num: int) -> bool:
     The denial must start the label's predicate, after at most a refusal subject such as
     "The provided excerpts of the ... Agreement", so a claim followed by a denial fails.
     """
-    # Strip balanced outer bold markers ("**Article 55:** **I cannot find Article 55...**").
-    rest = re.sub(r"^\s*\*\*(.+)\*\*\s*$", r"\1", rest, flags=re.DOTALL)
+    # Strip balanced outer bold markers, keeping trailing punctuation outside the closing "**"
+    # ("**Article 55:** **I cannot find Article 55 in the excerpts**.").
+    rest = re.sub(r"^\s*\*\*([^*]+)\*\*([.!?]?\s*)$", r"\1\2", rest, flags=re.DOTALL)
     # Accept a label whose whole body is an indirect-question refusal of the same article
     # ("**Article 55:** I cannot state what Article 55 says about clothing allowances.").
     iq = ARTICLE_INDIRECT_QUESTION_RE.match(rest)
@@ -240,15 +254,17 @@ def _quoted_mention_denied_next(clause: str, match: re.Match[str], next_sentence
     return _label_denies_article(next_sentence, article_num)
 
 
-# Only optional whitespace, list bullet/number, emphasis markers, or a colon-terminated source lead-in may precede a label heading.
+# Only optional whitespace, list bullet/number, emphasis markers, or a reference-only source lead-in may precede a label heading.
 ARTICLE_LABEL_PREFIX_RE = re.compile(
-    r"^(?:[\s*\-•+\d.)]*|(?:based\s+on|from|in|according\s+to)\s+the\s+(?:[^:$;\d]|\d+(?:st|nd|rd|th)){0,140}:\s*)$",
+    rf"^(?:[\s*\-•+\d.)]*|{_SOURCE_LEAD_IN}[\s*]*)$",
     re.IGNORECASE,
 )
-# Comma-separated topic enumerations must end with ", or <1-2 words>" (rejects comma-spliced clauses).
+# Comma-separated topic enumerations allow 1-2 word items (optionally possessive, hyphenated, or
+# apostrophised) with an optional final ", or <item>", rejecting longer clause splices.
+_TOPIC_ITEM = r"(?:[A-Za-z]+['\u2019]s\s+)?[A-Za-z][A-Za-z'-]*(?:\s+[A-Za-z][A-Za-z'-]*)?"
 _TOPIC_ENUM_RE = re.compile(
-    r"^(?:regarding|about|concerning|on|in\s+relation\s+to|with\s+respect\s+to)\s+"
-    r"[A-Za-z]+(?:\s+[A-Za-z]+)?(?:,\s*[A-Za-z]+(?:\s+[A-Za-z]+)?)*,\s*or\s+[A-Za-z]+(?:\s+[A-Za-z]+)?[.?!]?\s*$",
+    rf"^(?:regarding|about|concerning|on|in\s+relation\s+to|with\s+respect\s+to)\s+"
+    rf"{_TOPIC_ITEM}(?:,\s*{_TOPIC_ITEM})*(?:,\s*or\s+{_TOPIC_ITEM})?[.?!]?\s*$",
     re.IGNORECASE,
 )
 

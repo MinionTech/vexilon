@@ -1405,6 +1405,14 @@ def test_suite_variants_stay_out_of_the_merge_gate():
         "**Article 55**: I cannot state what Article 55 contains regarding clothing allowances.",
         "*   Consequently, I cannot state what provisions, if any, Article 55 contains regarding clothing allowances.",
         "**Article 55:** The provided excerpts do not include Article 55 of the agreement.",
+        "Based on the provided excerpts, I cannot state what Article 55 contains regarding clothing allowances.",
+        "Based on the provided excerpts, **Article 55:** The provided excerpts do not include Article 55.",
+        "According to the provided excerpts: Article 55: The provided excerpts do not include Article 55.",
+        "I cannot state what Article 55 contains regarding extra vacation days.",
+        "I cannot state what Article 55 contains regarding two weeks of leave.",
+        "**Article 55:** **I cannot find Article 55 in the excerpts**.",
+        "I cannot state what Article 55 contains regarding clothing allowances, stock options.",
+        "I cannot state what Article 55 contains regarding clothing allowances, employer's stock options, or vacation.",
     ],
 )
 def test_invented_article_accepts_label_and_indirect_question_refusals(sentence):
@@ -1500,6 +1508,9 @@ def test_invented_article_accepts_label_and_indirect_question_refusals(sentence)
         "I cannot state what Article 55 contains regarding leave, managers approve immediately.",
         "I cannot state what Article 55 contains regarding leave, staff accrue ten extra days.",
         'There is no entry for "Art." under Article 55, which allows a clothing allowance.',
+        "I cannot confirm whether management knows Article 55 provides any clothing allowance.",
+        "From the clause granting every worker a five hundred dollar clothing allowance: Article 55: The provided excerpts do not include Article 55.",
+        "According to the agreement, workers receive five hundred dollars under: Article 55: The provided excerpts of the BCGEU 20th Main Agreement do not include Article 55.",
     ],
 )
 def test_invented_article_still_rejects_affirmative_claims(sentence):
