@@ -475,6 +475,11 @@ case "$1" in
 esac
 """
 
+FAKE_GH_PR_BODY = """#!/bin/bash
+printf '%s\\n' "gh $*" >> "$FAKE_LOG"
+printf '%s\\n' "$FAKE_PR_BODY"
+"""
+
 FAKE_CURL = """#!/bin/bash
 printf '%s\\n' "curl $*" >> "$FAKE_LOG"
 [ -z "$FAKE_CURL_FAIL" ]
@@ -525,7 +530,7 @@ def _workspace(tmp_path: Path) -> tuple[Path, dict[str, str]]:
     _git(repo, "commit", "-qm", "docs only")
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
-    for name, body in (("docker", FAKE_DOCKER), ("curl", FAKE_CURL)):
+    for name, body in (("docker", FAKE_DOCKER), ("curl", FAKE_CURL), ("gh", FAKE_GH_PR_BODY)):
         (bin_dir / name).write_text(body, encoding="utf-8")
         (bin_dir / name).chmod(0o755)
     python = bin_dir / "python"
@@ -699,7 +704,7 @@ def test_workflow_scopes_the_token_and_always_publishes_and_stops():
     assert holders == ["Start arms"]
     # Only live runs map the secret; a rehearsal must not pick up a repo- or org-level one.
     start = job["steps"][[s.get("name") for s in job["steps"]].index("Start arms")]
-    assert start["env"]["HF_TOKEN"] == "${{ needs.plan.outputs.mode == 'live' && secrets.HF_TOKEN || '' }}"
+    assert start["env"]["HF_TOKEN"] == "${{ needs.plan.outputs.mode == 'live' && secrets.HF_INFERENCE_TOKEN || '' }}"
     assert job["env"]["AB_RUNS"] == "${{ needs.plan.outputs.mode == 'live' && '3' || '2' }}"
     for name in ("Publish table", "Stop arms", "Upload reports"):
         step = next(s for s in job["steps"] if s.get("name") == name)
@@ -858,8 +863,15 @@ def test_live_container_logs_stay_out_of_the_artifact(tmp_path, mode):
         assert {"container-a.log", "container-b.log"} <= uploaded
 
 
-@pytest.mark.parametrize("path, mode", [("app/tests/integration/suitability_prompts.json", "skip"), (".github/scripts/eval_test_space.py", "rehearse")])
-def test_plan_skips_fork_prs_that_change_image_code(tmp_path, path, mode):
+@pytest.mark.parametrize(
+    "path, mode, same_repo_mode",
+    [
+        ("app/tests/integration/suitability_prompts.json", "skip", "rehearse"),
+        ("tests/deploy_integrity/test_x.py", "skip", "skip"),
+        (".github/scripts/eval_test_space.py", "rehearse", "rehearse"),
+    ],
+)
+def test_plan_skips_fork_prs_that_change_image_code(tmp_path, path, mode, same_repo_mode):
     # Fork builds never publish, so a fork PR changing app/ or tests/ has no image to test.
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -876,7 +888,7 @@ def test_plan_skips_fork_prs_that_change_image_code(tmp_path, path, mode):
     assert res.returncode == 0, res.stderr
     assert out == f"mode={mode}\n"
     res, out = _plan(tmp_path, repo, SAME_REPO="true", BASE_SHA=base, HEAD_SHA=_git(repo, "rev-parse", "HEAD"))
-    assert out == "mode=rehearse\n"
+    assert out == f"mode={same_repo_mode}\n"
 
 
 def test_ab_checkout_is_the_pr_head_without_credentials():
@@ -905,3 +917,62 @@ def test_knob_probe_maps_each_setting_to_its_own_value(tmp_path):
     (tmp_path / "services" / "llm.py").write_text("PROD_TOP_K = 11\n", encoding="utf-8")
     res = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, cwd=tmp_path, check=True)
     assert json.loads(res.stdout) == {"AGNAV_TOP_K": 11, "AGNAV_RRF_K": 22, "AGNAV_HEADING_REF_BOOST": 3.3}
+
+
+def test_live_arm_b_settings_are_read_from_the_pr_body(tmp_path):
+    repo, env = _workspace(tmp_path)
+    env.pop("PR_BODY", None)
+    body = "Some text\r\nsuitability-ab: AGNAV_TOP_K=15 AGNAV_RRF_K=20\r\nmore"
+    res = _ab(repo, env, "arm-b-settings", MODE="live", PR_NUMBER="1008", GH_REPO="o/r", FAKE_PR_BODY=body)
+    assert res.returncode == 0, res.stderr
+    assert _calls(env, "gh") == ["gh pr view 1008 --repo o/r --json body --jq .body"]
+    assert (repo / ".tmp" / "ab" / "arm-b.env").read_text().split() == ["AGNAV_TOP_K=15", "AGNAV_RRF_K=20"]
+
+
+def test_only_ab_dir_is_uploaded_and_private_output_sits_beside_it():
+    upload = next(s for s in _workflow()["jobs"]["ab"]["steps"] if s.get("name") == "Upload reports")
+    assert upload["with"]["path"] == "${{ env.AB_DIR }}/"
+    assert _workflow()["jobs"]["ab"]["env"]["AB_DIR"] == ".tmp/suitability-ab"
+    assert 'PRIVATE_DIR="$AB_DIR.private"' in SCRIPT.read_text()
+
+
+@pytest.mark.parametrize(
+    "line, ok",
+    [
+        ('{"AGNAV_TOP_K": 5, "AGNAV_RRF_K": 3, "AGNAV_HEADING_REF_BOOST": 2.0}', True),
+        ('{"AGNAV_TOP_K": 5, "AGNAV_RRF_K": 3}', False),
+        ('{"AGNAV_TOP_K": 5, "AGNAV_RRF_K": 3, "AGNAV_HEADING_REF_BOOST": 2.0, "HF_TOKEN": 1}', False),
+        ('{"AGNAV_TOP_K": "hf_secret", "AGNAV_RRF_K": 3, "AGNAV_HEADING_REF_BOOST": 2.0}', False),
+        ('{"AGNAV_TOP_K": true, "AGNAV_RRF_K": 3, "AGNAV_HEADING_REF_BOOST": 2.0}', False),
+        ("hf_secret printed at exit", False),
+        ("[5, 3, 2.0]", False),
+    ],
+)
+def test_settings_json_passes_only_the_allowlisted_numbers(line, ok):
+    assert (ab.settings_json(line) is not None) is ok
+
+
+def test_settings_keys_match_the_shell_allowlist():
+    import re
+
+    allowed = re.search(r'^ALLOWED_KEYS="([^"]*)"', SCRIPT.read_text(), re.M).group(1).split()
+    assert set(allowed) == ab.SETTINGS_KEYS
+
+
+def test_a_probe_that_prints_something_else_never_reaches_the_artifact(tmp_path):
+    repo, env = _workspace(tmp_path)
+    extra = {"MODE": "live", "HF_TOKEN": "t0k", "PR_BODY": "suitability-ab: AGNAV_TOP_K=15", "FAKE_SETTINGS_A": "hf_leaked_at_exit"}
+    res = _ab(repo, env, "arm-b-settings", "start", **extra)
+    assert res.returncode != 0
+    assert "did not print the expected JSON" in res.stderr
+    uploaded = repo / ".tmp" / "ab"
+    assert not (uploaded / "settings-a.json").exists()
+    assert "hf_leaked_at_exit" not in "".join(p.read_text() for p in uploaded.iterdir() if p.is_file())
+
+
+def test_arms_bind_to_localhost_only(tmp_path):
+    repo, env = _workspace(tmp_path)
+    res = _ab(repo, env, "arm-b-settings", "start", MODE="live", HF_TOKEN="t0k", PR_BODY="suitability-ab: AGNAV_TOP_K=15")
+    assert res.returncode == 0, res.stderr
+    runs = _calls(env, "docker run")
+    assert len(runs) == 2 and all(" -p 127.0.0.1:" in run for run in runs)

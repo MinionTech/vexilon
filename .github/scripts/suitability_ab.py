@@ -13,11 +13,13 @@ Usage:
       --markdown .tmp/ab.md --json .tmp/ab.json
 
   suitability_ab.py check-settings settings-a.json settings-b.json arm-b.env
+  suitability_ab.py settings-json probe-last-line.txt settings.json
 
 Exit codes: 0 on success; 2 on bad input (missing, unreadable or mismatched reports);
 3 when an arm's answers are mostly errors (bad token, provider outage), so a broken run
 cannot pass as a measurement. check-settings exits 1 when arm B did not resolve the
-overrides asked of it, or both arms resolved the same settings.
+overrides asked of it, or both arms resolved the same settings. settings-json exits 1
+unless the probe's line is a JSON object of exactly the allowlisted numeric settings.
 """
 
 from __future__ import annotations
@@ -228,6 +230,26 @@ def _number(raw: Any) -> float:
     return float(raw)
 
 
+SETTINGS_KEYS = frozenset({"AGNAV_TOP_K", "AGNAV_RRF_K", "AGNAV_HEADING_REF_BOOST"})
+
+
+def settings_json(line: str) -> dict[str, float] | None:
+    """The probe's settings, or None unless it is exactly the allowlisted numbers.
+
+    The probe runs the PR's own code with the token, and its result is uploaded publicly,
+    so nothing but these numbers may pass.
+    """
+    try:
+        data = json.loads(line)
+    except ValueError:
+        return None
+    if not isinstance(data, dict) or set(data) != SETTINGS_KEYS:
+        return None
+    if not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in data.values()):
+        return None
+    return data
+
+
 def check_settings(settings_a: Path, settings_b: Path, arm_b_env: Path) -> list[str]:
     """Problems with the arms' resolved settings; empty when arm B got what it asked for."""
     try:
@@ -250,6 +272,16 @@ def check_settings(settings_a: Path, settings_b: Path, arm_b_env: Path) -> list[
 
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ["settings-json"]:
+        if len(argv) != 3:
+            print("[suitability-ab] usage: settings-json probe-last-line.txt settings.json", file=sys.stderr)
+            return 2
+        data = settings_json(Path(argv[1]).read_text(encoding="utf-8"))
+        if data is None:
+            print("::error::the settings probe did not print a JSON object of the allowlisted settings", file=sys.stderr)
+            return 1
+        Path(argv[2]).write_text(json.dumps(data, sort_keys=True) + "\n", encoding="utf-8")
+        return 0
     if argv[:1] == ["check-settings"]:
         if len(argv) != 4:
             print("[suitability-ab] usage: check-settings settings-a.json settings-b.json arm-b.env", file=sys.stderr)

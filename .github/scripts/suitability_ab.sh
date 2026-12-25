@@ -162,7 +162,7 @@ start_arm() {
     local args=(run -d --name "ab-$name" -p "127.0.0.1:$port:7860"
         -e SPACE_ID=suitability-ab -e "AGNAV_HF_PROVIDER=$AB_HF_PROVIDER")
     if [ "$MODE" = live ]; then
-        [ -n "${HF_TOKEN:-}" ] || die "HF_TOKEN is empty: the suitability-ab environment secret is missing"
+        [ -n "${HF_TOKEN:-}" ] || die "HF_TOKEN is empty: the suitability-ab environment secret HF_INFERENCE_TOKEN is missing"
         args+=(-e HF_TOKEN)
     fi
     [ -n "$settings_file" ] && args+=(--env-file "$settings_file")
@@ -202,8 +202,11 @@ record_settings() {
         tail -n 20 "$PRIVATE_DIR/settings-$name.err" >&2
         die "could not read arm $name's settings from the app"
     fi
-    # The app may log while importing; the probe's JSON is its last line.
-    tail -n 1 "$PRIVATE_DIR/settings-$name.raw" > "$AB_DIR/settings-$name.json"
+    # The app may log while importing; the probe's JSON is its last line. Only a JSON
+    # object of the allowlisted numbers reaches AB_DIR, which is uploaded publicly.
+    tail -n 1 "$PRIVATE_DIR/settings-$name.raw" > "$PRIVATE_DIR/settings-$name.last"
+    python "$AGGREGATE" settings-json "$PRIVATE_DIR/settings-$name.last" "$AB_DIR/settings-$name.json" \
+        || die "arm $name's settings probe did not print the expected JSON"
     echo "arm $name resolved: $(cat "$AB_DIR/settings-$name.json")"
 }
 

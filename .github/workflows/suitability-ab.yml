@@ -139,8 +139,9 @@ jobs:
         env:
           IMAGE: ${{ steps.image.outputs.image }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          # Live mode only: elsewhere a repo- or org-level HF_TOKEN would resolve here.
-          HF_TOKEN: ${{ needs.plan.outputs.mode == 'live' && secrets.HF_TOKEN || '' }}
+          # Live mode only. The environment secret has its own name, so a missing one
+          # cannot fall back to a repo- or org-level HF_TOKEN with wider scopes.
+          HF_TOKEN: ${{ needs.plan.outputs.mode == 'live' && secrets.HF_INFERENCE_TOKEN || '' }}
         run: |
           echo "Image: $IMAGE"
           .github/scripts/suitability_ab.sh start
@@ -164,7 +165,8 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: suitability-ab
-          path: .tmp/suitability-ab/
+          # Only AB_DIR is public; the arms' own output sits beside it in AB_DIR.private.
+          path: ${{ env.AB_DIR }}/
           if-no-files-found: ignore
 
   results:
