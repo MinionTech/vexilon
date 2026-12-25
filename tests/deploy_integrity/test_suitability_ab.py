@@ -463,7 +463,7 @@ case "$1" in
   pull|run|rm) ;;
   logs) echo "container log for $2" ;;
   image) printf '%s\\n' "$FAKE_REVISION" ;;
-  inspect) echo true ;;
+  inspect) echo "${FAKE_RUNNING:-true}" ;;
   exec)
     echo "INFO loading the embedding model"
     case "$2" in
@@ -477,6 +477,7 @@ esac
 
 FAKE_CURL = """#!/bin/bash
 printf '%s\\n' "curl $*" >> "$FAKE_LOG"
+[ -z "$FAKE_CURL_FAIL" ]
 """
 
 FAKE_EVAL = """import json, os, sys, time
@@ -768,7 +769,7 @@ def test_knob_probe_reads_names_the_app_defines():
         assert re.search(rf"^{name}\s*=", sources[module], re.M), f"{module}.{name} is not defined"
 
 
-def test_image_is_resolved_from_this_repository_for_fork_prs():
+def test_image_is_resolved_from_this_repository():
     step = next(s for s in _workflow()["jobs"]["ab"]["steps"] if s.get("name") == "Resolve image")
     assert step["with"]["repository"] == "${{ github.repository }}"
 
@@ -855,3 +856,52 @@ def test_live_container_logs_stay_out_of_the_artifact(tmp_path, mode):
         assert "container log for ab-a" in res.stdout and "container log for ab-b" in res.stdout
     else:
         assert {"container-a.log", "container-b.log"} <= uploaded
+
+
+@pytest.mark.parametrize("path, mode", [("app/tests/integration/suitability_prompts.json", "skip"), (".github/scripts/eval_test_space.py", "rehearse")])
+def test_plan_skips_fork_prs_that_change_image_code(tmp_path, path, mode):
+    # Fork builds never publish, so a fork PR changing app/ or tests/ has no image to test.
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q")
+    (repo / "README.md").write_text("x\n", encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "base")
+    base = _git(repo, "rev-parse", "HEAD")
+    (repo / path).parent.mkdir(parents=True, exist_ok=True)
+    (repo / path).write_text("x\n", encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "change")
+    res, out = _plan(tmp_path, repo, SAME_REPO="false", BASE_SHA=base, HEAD_SHA=_git(repo, "rev-parse", "HEAD"))
+    assert res.returncode == 0, res.stderr
+    assert out == f"mode={mode}\n"
+    res, out = _plan(tmp_path, repo, SAME_REPO="true", BASE_SHA=base, HEAD_SHA=_git(repo, "rev-parse", "HEAD"))
+    assert out == "mode=rehearse\n"
+
+
+def test_ab_checkout_is_the_pr_head_without_credentials():
+    checkout = next(s for s in _workflow()["jobs"]["ab"]["steps"] if s.get("name") == "Checkout")
+    assert checkout["with"]["ref"] == "${{ github.event.pull_request.head.sha }}"
+    assert checkout["with"]["persist-credentials"] is False
+    plan_checkout = next(s for s in _workflow()["jobs"]["plan"]["steps"] if "actions/checkout" in s.get("uses", ""))
+    assert plan_checkout["with"]["persist-credentials"] is False
+
+
+def test_start_fails_fast_when_an_arm_exits_before_serving(tmp_path):
+    repo, env = _workspace(tmp_path)
+    extra = {"MODE": "live", "HF_TOKEN": "t0k", "PR_BODY": "suitability-ab: AGNAV_TOP_K=15", "FAKE_CURL_FAIL": "1", "FAKE_RUNNING": "false"}
+    res = _ab(repo, env, "arm-b-settings", "start", **extra)
+    assert res.returncode != 0
+    assert "arm a exited before serving" in res.stderr
+
+
+def test_knob_probe_maps_each_setting_to_its_own_value(tmp_path):
+    import re
+
+    probe = re.search(r"KNOB_PROBE='(.*?)'", SCRIPT.read_text(), re.S).group(1)
+    (tmp_path / "services").mkdir()
+    (tmp_path / "indexing.py").write_text("_RRF_K = 22\n_HEADING_REF_BOOST = 3.3\n", encoding="utf-8")
+    (tmp_path / "services" / "__init__.py").write_text("", encoding="utf-8")
+    (tmp_path / "services" / "llm.py").write_text("PROD_TOP_K = 11\n", encoding="utf-8")
+    res = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, cwd=tmp_path, check=True)
+    assert json.loads(res.stdout) == {"AGNAV_TOP_K": 11, "AGNAV_RRF_K": 22, "AGNAV_HEADING_REF_BOOST": 3.3}

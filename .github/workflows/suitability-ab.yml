@@ -59,7 +59,11 @@ jobs:
             # Outside the if condition, so a failing git diff stops the job instead of
             # reading as "nothing changed".
             changed=$(git diff --name-only "$BASE_SHA...$HEAD_SHA")
-            if printf '%s\n' "$changed" \
+            if [ "$SAME_REPO" != true ] && printf '%s\n' "$changed" | grep -qE '^(app|tests)/'; then
+              # Fork builds only validate and never publish, so no image holds this code.
+              echo "Fork PR changes app/ or tests/; no image holds its code, so no rehearsal."
+              mode=skip
+            elif printf '%s\n' "$changed" \
                 | grep -qxE '\.github/workflows/suitability-ab\.yml|\.github/scripts/(suitability_ab\.(py|sh)|eval_test_space\.py|requirements-eval-test\.txt)|app/tests/integration/suitability_prompts\.json'; then
               mode=rehearse
             else
@@ -125,7 +129,8 @@ jobs:
         uses: bcgov/actions/image-tracker@4e1b94f9b87caa951ea18ff325024fd144b97c12 # v1.0.0
         with:
           packages: agnav
-          # pr.yml publishes to this repository's GHCR, also for fork PRs.
+          # Images live in this repository's GHCR. Fork builds never publish, so a fork
+          # PR (one that leaves app/ and tests/ alone) resolves an ancestor image here.
           repository: ${{ github.repository }}
           revision: ${{ github.event.pull_request.head.sha }}
           max_depth: 100
