@@ -320,7 +320,8 @@ _TOPIC_ACTOR_VERB_RE = re.compile(
     re.IGNORECASE,
 )
 _TAIL_CLAIM_VERB_RE = re.compile(
-    r"\b(?:provides?|grants?|gives?|gets?|pays|paid|receives?|earns?|entitles?|guarantees?|awards?|offers?|covers?|allows?|owes?|owed|reimburses?)\b",
+    r"\b(?:provides?|grants?|gives?|gets?|pays|paid(?!\s+(?:leave|vacation|time|holidays?|sick|personal|days?|hours?)\b)|"
+    r"receives?|earns?|entitles?|entitled|eligible|guarantees?|awards?|offers?|covers?|allows?|owes?|owed|reimburses?)\b",
     re.IGNORECASE,
 )
 

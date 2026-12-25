@@ -1449,6 +1449,7 @@ def test_suite_variants_stay_out_of_the_merge_gate():
         "I cannot state whether an Article 55 provides any clothing allowance.",
         "I cannot state what Article 55 contains regarding leave, and what notice is required.",
         "I cannot state what Article 55 contains regarding sick leave, and time off in lieu.",
+        "I cannot state what Article 55 contains regarding sick leave, and paid leave.",
     ],
 )
 def test_invented_article_accepts_label_and_indirect_question_refusals(sentence):
@@ -1582,6 +1583,8 @@ def test_invented_article_accepts_label_and_indirect_question_refusals(sentence)
         "I cannot state what workers receive Article 55 provides.",
         "I cannot state what Article 55 contains regarding the workers win ten days.",
         "I cannot state what Article 55 contains regarding leave, the workers win.",
+        "I cannot state what Article 55 contains regarding leave, and staff are entitled to free clothing.",
+        "I cannot state what Article 55 contains regarding leave, and staff are eligible for extra vacation days.",
     ],
 )
 def test_invented_article_still_rejects_affirmative_claims(sentence):
