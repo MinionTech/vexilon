@@ -405,6 +405,17 @@ def _score_candidate(name, spec, model, vecs, chunks, prompts, golden, load_s, e
     }
 
 
+def _writable_dir(directory: Path) -> bool:
+    try:
+        directory.mkdir(parents=True, exist_ok=True)
+        probe = directory / f".write-probe-{os.getpid()}"
+        probe.write_bytes(b"")
+        probe.unlink()
+    except OSError:
+        return False
+    return True
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--only", nargs="*", help="candidate names to run (default: all)")
@@ -422,15 +433,11 @@ def main() -> int:
     args = parser.parse_args()
     global _CACHE_DIR
     _CACHE_DIR = Path(args.cache_dir) if args.cache_dir else None
-    if _CACHE_DIR is not None:
-        # Find an unusable cache dir now, not after the first corpus embed.
-        try:
-            _CACHE_DIR.mkdir(parents=True, exist_ok=True)
-            probe = _CACHE_DIR / f".write-probe-{os.getpid()}"
-            probe.write_bytes(b"")
-            probe.unlink()
-        except OSError as exc:
-            print(f"--cache-dir {_CACHE_DIR} is not writable: {exc}", file=sys.stderr)
+    out = Path(args.out)
+    # Find an unusable output or cache directory now, not after the first corpus embed.
+    for flag, directory in (("--out", out.parent), ("--cache-dir", _CACHE_DIR)):
+        if directory is not None and not _writable_dir(directory):
+            print(f"{flag} directory {directory} is not writable", file=sys.stderr)
             return 2
 
     _, chunks = indexing.load_precomputed_index()
@@ -457,8 +464,6 @@ def main() -> int:
         return 2
 
     results, failures = [], {}
-    out = Path(args.out)
-    out.parent.mkdir(parents=True, exist_ok=True)
     if args.ablate:
         rows = []
         for name in names:
@@ -493,7 +498,6 @@ def main() -> int:
         # Written after failures too, so a later crash still leaves them on disk.
         out.write_text(json.dumps({"results": results, "failures": failures}, indent=2), encoding="utf-8")
 
-    out.write_text(json.dumps({"results": results, "failures": failures}, indent=2), encoding="utf-8")
     print(f"[bakeoff] wrote {out}", flush=True)
     return 1 if failures or not results else 0
 
