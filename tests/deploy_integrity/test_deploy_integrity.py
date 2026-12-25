@@ -358,7 +358,11 @@ _BASH4_CASE_EXPANSION = re.compile(
 
 
 def _logical_lines(text):
-    """Yield (first line number, line) with backslash-newline joined, as bash reads it."""
+    """Yield (first line number, line) with every backslash-newline joined.
+
+    Bash does not join inside comments or single quotes, or after an escaped `\\\\`;
+    joining there too errs strict.
+    """
     start, parts = None, []
     for lineno, line in enumerate(text.splitlines(), 1):
         if start is None:
