@@ -564,6 +564,8 @@ def test_start_live_pins_provider_passes_token_and_waits_on_health(tmp_path):
     assert "--env-file" not in runs[0] and "--env-file" in runs[1]
     curls = _calls(env, "curl")
     assert curls and all("/api/health" in c for c in curls)
+    # Both arms are waited for, not just the first.
+    assert any("127.0.0.1:7861/" in c for c in curls) and any("127.0.0.1:7862/" in c for c in curls)
     assert "arm B resolved every override" in res.stdout
 
 
@@ -624,7 +626,18 @@ def test_eval_runs_both_arms_each_run_in_the_right_mode(tmp_path, mode, flag, ab
     assert all(flag in e and absent not in e for e in evals)
     if mode == "live":
         assert sum("127.0.0.1:7861" in e for e in evals) == 2 and sum("127.0.0.1:7862" in e for e in evals) == 2
-    assert (repo / ".tmp" / "ab" / "ab.md").exists()
+    # Every run is aggregated, not just the last.
+    summary = json.loads((repo / ".tmp" / "ab" / "ab.json").read_text())
+    assert summary["runs"] == 2
+    assert summary["arms"]["a"]["overall"]["total"] == 2 and summary["arms"]["b"]["overall"]["total"] == 2
+    # The table names what was tested and each arm's own resolved settings.
+    md = (repo / ".tmp" / "ab" / "ab.md").read_text()
+    assert f"- Image revision: {env['FAKE_REVISION']}" in md
+    assert "- Provider: deepinfra on both arms" in md
+    row_a = next(line for line in md.splitlines() if line.startswith("| a |"))
+    row_b = next(line for line in md.splitlines() if line.startswith("| b |"))
+    assert "-> AGNAV_HEADING_REF_BOOST=2.0, AGNAV_RRF_K=3, AGNAV_TOP_K=5`" in row_a
+    assert "-> AGNAV_HEADING_REF_BOOST=2.0, AGNAV_RRF_K=20, AGNAV_TOP_K=15`" in row_b
 
 
 def test_eval_fails_when_an_arm_writes_no_report(tmp_path):
@@ -684,6 +697,74 @@ def test_workflow_scopes_the_token_and_always_publishes_and_stops():
     for name in ("Publish table", "Stop arms", "Upload reports"):
         step = next(s for s in job["steps"] if s.get("name") == name)
         assert step["if"] == "always()", name
+
+
+def _plan(tmp_path: Path, repo: Path | None = None, **env_extra: str):
+    """Run the Choose mode step's script as GitHub runs it (bash -e)."""
+    script = _workflow()["jobs"]["plan"]["steps"][1]["run"]
+    out = tmp_path / "plan-output"
+    out.write_text("", encoding="utf-8")
+    env = {**os.environ, "GITHUB_OUTPUT": str(out), "ACTION": "synchronize", "LABEL": "", "HAS_LABEL": "false",
+           "SAME_REPO": "true", "BASE_SHA": "x", "HEAD_SHA": "y", **env_extra}
+    res = subprocess.run(["bash", "-e", "-c", script], capture_output=True, text=True, env=env, cwd=repo or tmp_path)
+    return res, out.read_text()
+
+
+def test_plan_skips_other_labels_on_a_labelled_pr(tmp_path):
+    # Another label on a PR that already has suitability-ab must not start a second live run.
+    res, out = _plan(tmp_path, ACTION="labeled", LABEL="documentation", HAS_LABEL="true")
+    assert res.returncode == 0, res.stderr
+    assert out == "mode=skip\n"
+    res, out = _plan(tmp_path, ACTION="labeled", LABEL="suitability-ab", HAS_LABEL="true")
+    assert out == "mode=live\n"
+    res, out = _plan(tmp_path, ACTION="synchronize", HAS_LABEL="true", SAME_REPO="false", BASE_SHA="HEAD", HEAD_SHA="HEAD")
+    assert res.returncode != 0  # a fork with the label is never live; here git has no repo
+
+
+@pytest.mark.parametrize("path, mode", [(".github/scripts/eval_test_space.py", "rehearse"), ("app/indexing.py", "skip")])
+def test_plan_rehearses_only_tooling_changes(tmp_path, path, mode):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q")
+    (repo / "README.md").write_text("x\n", encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "base")
+    base = _git(repo, "rev-parse", "HEAD")
+    (repo / path).parent.mkdir(parents=True, exist_ok=True)
+    (repo / path).write_text("x\n", encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "change")
+    res, out = _plan(tmp_path, repo, BASE_SHA=base, HEAD_SHA=_git(repo, "rev-parse", "HEAD"))
+    assert res.returncode == 0, res.stderr
+    assert out == f"mode={mode}\n"
+
+
+def test_plan_fails_when_git_diff_fails(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q")
+    res, out = _plan(tmp_path, repo, BASE_SHA="0" * 40, HEAD_SHA="1" * 40)
+    assert res.returncode != 0
+    assert out == ""
+
+
+def test_knob_probe_reads_names_the_app_defines():
+    import re
+
+    probe = re.search(r"KNOB_PROBE='(.*?)'", SCRIPT.read_text(), re.S).group(1)
+    sources = {
+        "indexing": (REPO_ROOT / "app" / "indexing.py").read_text(),
+        "llm": (REPO_ROOT / "app" / "services" / "llm.py").read_text(),
+    }
+    refs = re.findall(r"\b(indexing|llm)\.([A-Za-z_][A-Za-z0-9_]*)", probe)
+    assert {name for _, name in refs} == {"PROD_TOP_K", "_RRF_K", "_HEADING_REF_BOOST"}
+    for module, name in refs:
+        assert re.search(rf"^{name}\s*=", sources[module], re.M), f"{module}.{name} is not defined"
+
+
+def test_image_is_resolved_from_this_repository_for_fork_prs():
+    step = next(s for s in _workflow()["jobs"]["ab"]["steps"] if s.get("name") == "Resolve image")
+    assert step["with"]["repository"] == "${{ github.repository }}"
 
 
 def test_rehearsal_runs_when_the_eval_or_its_prompts_change():
