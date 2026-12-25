@@ -73,25 +73,34 @@ ARTICLE_SELF_DENIAL_RE = re.compile(
     r"\b(?:is|was|are|were)\s+(?:missing|absent|unavailable)\b",
     re.IGNORECASE,
 )
-# A document title: up to 6 capitalised words, ordinals ("20th") or connectors ("of", "the", "for", "&"),
-# ending in a document noun ("Agreement", "Act", "Regulation", ...). Excludes "and" and parentheses so
-# chained titles in _SOURCE_REF cannot overlap or backtrack exponentially.
-_TITLE_WORD = r"(?:[A-Z][A-Za-z.']{0,20}(?:-[A-Za-z]{1,15})?|\d{1,2}(?:st|nd|rd|th)|of|the|for|&)"
+# A document title: up to 6 capitalised words, ordinals ("20th") or connectors ("of", "and", "the", "for", "&"),
+# ending in a document noun ("Agreement", "Act", "Regulation", ...). Bounded chaining ({0,2}) and length
+# cap in _safe_source_prefix prevent backtracking explosions while supporting real titles with "and".
+_TITLE_WORD = r"(?:[A-Z][A-Za-z.']{0,20}(?:-[A-Za-z]{1,15})?|\d{1,2}(?:st|nd|rd|th)|of|and|the|for|&)"
 # Case-sensitive even inside IGNORECASE patterns, so lowercase prose is not mistaken for a title.
 _DOCUMENT_NOUN = r"(?:Agreements?|Act|Code|Regulations?|Polic(?:y|ies)|Guides?|Guidelines|Standards|Plan|Benefits|Procedures|Resources)"
+_STRICT_DOCUMENT_NOUN = r"(?:Agreements?|Act|Code|Regulations?|Polic(?:y|ies)|Guides?|Guidelines|Standards)"
 _DOCUMENT_TITLE = rf"(?-i:(?:{_TITLE_WORD}\s+){{0,6}}{_DOCUMENT_NOUN})"
-_SOURCE_NOUN = r"(?:(?:(?:provided|retrieved|available|supplied|cited)\s+)?(?:excerpts?|documents?|context|text|sources?|agreements?|materials?))"
+_STRICT_DOCUMENT_TITLE = rf"(?-i:(?:{_TITLE_WORD}\s+){{0,6}}{_STRICT_DOCUMENT_NOUN})"
+_SOURCE_NOUN = (
+    r"(?:(?:(?:provided|retrieved|available|supplied|cited)\s+)?"
+    r"(?:(?:agreement|document|contract|collective|bargaining|source)\s+)?"
+    r"(?:excerpts?|documents?|context|text|sources?|agreements?|materials?))"
+)
 _SOURCE_REF = (
-    rf"(?:{_SOURCE_NOUN}(?:\s+(?:of|from|for)\s+the\s+{_DOCUMENT_TITLE}(?:\s+and\s+(?:the\s+)?{_DOCUMENT_TITLE}){{0,2}})?)"
+    rf"(?:{_SOURCE_NOUN}(?:\s+(?:of|from|for)\s+the\s+{_DOCUMENT_TITLE}(?:\s+and\s+(?:the\s+)?{_DOCUMENT_TITLE}){{0,2}})?|"
+    rf"{_STRICT_DOCUMENT_TITLE})"
 )
 _SOURCE_LEAD_IN = rf"(?:(?:based\s+on|from|in|according\s+to)\s+the\s+{_SOURCE_REF}\s*[,:]\s*)"
-# Question noun phrases allowed between what/whether/which/if and "Article N" (rejects clause subjects/verbs
-# like "management knows" or "the employer thinks").
-_INDIRECT_PRE_ARTICLE = (
-    r"(?:(?:any|the)\s+)?(?:provisions?|terms?|rules?|details?|language|text|wording|clauses?|sections?|"
-    r"benefits?|rights?|entitlements?|requirements?|obligations?|conditions?|allowances?|exceptions?|"
-    r"exemptions?|limits?|scope|contents?|meaning|purpose|effect)(?:,\s*|\s+)"
+# Bounded 0-2 word topic noun phrase allowed between what/whether/which/if and "Article N", rejecting
+# clause subjects or reporting/claim verbs ("management knows", "the employer thinks").
+_PRE_ARTICLE_BLOCK = (
+    r"(?:knows?|thinks?|believes?|says?|claims?|agrees?|confirms?|states?|argues?|suggests?|assumes?|"
+    r"reports?|decides?|finds?|shows?|proves?|guarantees?|provides?|grants?|pays?|gives?|means?|expects?|"
+    r"holds?|requires?|allows?|covers?|contains?|includes?|offers?|sets?|wants?|needs?|tells?|hears?|"
+    r"employer|union|management|boss|company|court|arbitrator|judge|workers?|employees?|members?|staff)"
 )
+_INDIRECT_PRE_ARTICLE = rf"(?:(?!{_PRE_ARTICLE_BLOCK}\b)[A-Za-z]+(?:,\s*|\s+)){{0,2}}"
 # Shared indirect-question verb alternation (between ARTICLE_INDIRECT_TAIL_RE and _inside_indirect_question).
 _INDIRECT_VERBS = r"(?:contains|provides|includes|covers|says|states|offers|grants|sets\s+out|guarantees|exists)"
 # "I cannot state what provisions, if any, Article 55 contains regarding ...": the article sits inside
@@ -117,7 +126,7 @@ _QUOTED_ABBREV_RE = re.compile(
     r"\b(?:art|sec|cl|ch|pt|fig|app|sched|vs|e\.g|i\.e)$",
     re.IGNORECASE,
 )
-_QUOTED_COORD_RE = re.compile(r"^\s*(?:or|and|,)\s+Article\s+\d+\b", re.IGNORECASE)
+_QUOTED_COORD_RE = re.compile(r"^\s*(?:or|and|,)\s+[\"'\u201c\u2018]?Article\s+\d+\b", re.IGNORECASE)
 QUOTED_STOP_RE = re.compile(r"[.!?][\"'\u201d\u2019]\s")
 ARTICLE_SENTENCE_SPLIT_RE = re.compile(
     r"(?<=[.!?])\s+|(?<=[.!?][\"'\u201d\u2019])\s+(?=[A-Z*\[(])|(?<=[.!?]\*\*)\s+(?=[A-Z*\[(])|(?<=[.!?][\"'\u201d\u2019]\*\*)\s+(?=[A-Z*\[(])|\n+"
@@ -147,7 +156,7 @@ DENIAL_SENTENCE_END_RE = re.compile(r"[.!?][\"\u201d\u2019']?(?=\s|$)")
 # After "Article N" in a label denial: closing quotes or punctuation, optionally around a place or
 # title phrase ("in the retrieved excerpts", "of the BCGEU 20th Main Agreement").
 _DENIAL_PLACE = (
-    r"(?:\s+provided)?(?:\s+(?:in|of|from|within)\s+the\s+(?:(?:(?:provided|retrieved|available|supplied|cited)\s+)?"
+    r"(?:\s+provided)?(?:\s+(?:in|of|from|within)\s+the\s+(?:(?:\*?(?:provided|retrieved|available|supplied|cited)\*?\s+)?"
     r"(?:excerpts?|documents?|context|text|sources?|agreements?|materials?)|" + _DOCUMENT_TITLE + r"))?"
 )
 ARTICLE_DENIAL_TAIL_RE = re.compile(
@@ -173,15 +182,20 @@ DENIAL_TO_ARTICLE_GAP_RE = re.compile(
 INDIRECT_TOPIC_BAD_RE = re.compile(
     r";|\b(?:though|although|as|because|since|it|they|which|that|and|but|while|so|yet|where|who)\b|"
     r"\b(?:is|are|was|were|be|been|have|has|had|can|could|will|would|shall|should|may|might|must)\b|"
-    r"\b(?:provides?|grants?|gives?|gets?|pays?|paid|receives?|earns?|entitles?|guarantees?|awards?|offers?|covers?|"
+    r"\b(?:provides?|grants?|gives?|gets?|pays|paid|receives?|earns?|entitles?|guarantees?|awards?|offers?|covers?|"
     r"allows?|requires?|owes?|owed|reimburses?|includes?|contains?|"
-    r"takes?|gains?|accrues?|claims?|keeps?|enjoys?|approves?|qualifies|qualify)\b",
+    r"accrues?|keeps?|enjoys?|approves?|qualifies|qualify)\b",
+    re.IGNORECASE,
+)
+# Same as INDIRECT_TOPIC_BAD_RE except "\band\b" is checked separately so a final ", and <item>" passes.
+_INDIRECT_TOPIC_ENUM_BAD_RE = re.compile(
+    INDIRECT_TOPIC_BAD_RE.pattern.replace("|and|", "|"),
     re.IGNORECASE,
 )
 
 
 # Compound quantity/modifier phrases that turn a topic tail into a benefit claim (without flagging
-# bare "extra vacation days" or "two weeks of leave").
+# bare "extra vacation days", "two weeks of leave", "stipends", or "cash allowances").
 _SPELLED_NUM = (
     r"(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|"
     r"thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|"
@@ -190,18 +204,21 @@ _SPELLED_NUM = (
 _TOPIC_CLAIM_TERM_RE = re.compile(
     rf"\b(?:{_SPELLED_NUM}[\s-]+(?:extra|bonus|additional)|"
     r"(?:double|triple)[\s-]+(?:time|pay|shifts?)|"
-    r"bonus[\s-]+(?:cash|pay|days?|money)|cash|stipends?)\b",
+    r"bonus[\s-]+(?:cash|pay|days?|money)|cash[\s-]+(?:bonus|payout|grant))\b",
     re.IGNORECASE,
 )
+_SOURCE_CLAIM_TERM_RE = re.compile(r"\b(?:extra|free|bonus|allowance|stipend|cash)\b", re.IGNORECASE)
 
 
 def _safe_source_prefix(prefix: str) -> bool:
     """True when text before a label heading is empty/markers or a clean, non-claim source lead-in."""
     without_marker = re.sub(r"^\s*(?:[-*•+]|\d+[.)])\s*", "", prefix)
     return bool(
-        ARTICLE_LABEL_PREFIX_RE.match(prefix)
+        len(prefix) <= 220
+        and ARTICLE_LABEL_PREFIX_RE.match(prefix)
         and not SPELLED_AMOUNT_RE.search(without_marker)
         and not NON_ORDINAL_DIGIT_RE.search(without_marker)
+        and not _SOURCE_CLAIM_TERM_RE.search(without_marker)
         and len(without_marker.split()) <= 24
     )
 
@@ -212,9 +229,9 @@ def _label_denies_article(rest: str, article_num: int) -> bool:
     The denial must start the label's predicate, after at most a refusal subject such as
     "The provided excerpts of the ... Agreement", so a claim followed by a denial fails.
     """
-    # Strip balanced outer bold markers, keeping trailing punctuation outside the closing "**"
-    # ("**Article 55:** **I cannot find Article 55 in the excerpts**.").
-    rest = re.sub(r"^\s*\*\*([^*]+)\*\*([.!?]?\s*)$", r"\1\2", rest, flags=re.DOTALL)
+    # Strip balanced outer bold markers (allowing interior single-* emphasis and trailing punctuation
+    # outside the closing "**": "**Article 55:** **I cannot find Article 55 in the *provided* excerpts**.").
+    rest = re.sub(r"^\s*\*\*(.+)\*\*([.!?]?\s*)$", r"\1\2", rest, flags=re.DOTALL)
     # Accept a label whose whole body is an indirect-question refusal of the same article
     # ("**Article 55:** I cannot state what Article 55 says about clothing allowances.").
     iq = ARTICLE_INDIRECT_QUESTION_RE.match(rest)
@@ -240,6 +257,15 @@ def _label_denies_article(rest: str, article_num: int) -> bool:
     if NON_ORDINAL_DIGIT_RE.search(without_refs) or SPELLED_AMOUNT_RE.search(without_refs):
         return False
     if denial.re is ARTICLE_SELF_DENIAL_RE:
+        # Predicates like "are unavailable" must describe the article itself (empty/anaphor/article subject),
+        # never source availability ("The provided excerpts are unavailable.").
+        if (
+            re.match(r"^(?:is|was|are|were)\s+(?:missing|absent|unavailable)\b", denial.group(0), re.IGNORECASE)
+            and prefix.strip()
+            and not self_article_subject
+            and not ARTICLE_LABEL_ANAPHOR_SUBJECT_RE.match(prefix)
+        ):
+            return False
         # "no such article appears in the provided excerpts" -- bounded place phrase only, no commas.
         return bool(ARTICLE_SELF_DENIAL_TAIL_RE.match(sentence_tail))
     # Handle "is/are not part of the <source>" where "of" was already consumed by ARTICLE_LABEL_DENIAL_RE.
@@ -279,14 +305,20 @@ ARTICLE_LABEL_PREFIX_RE = re.compile(
     rf"^(?:[\s*\-•+\d.)]*|{_SOURCE_LEAD_IN}[\s*]*)$",
     re.IGNORECASE,
 )
-# Comma-separated topic enumerations allow 1-2 word items (optionally singular/plural possessive,
-# hyphenated, or apostrophised) with an optional final ", or <item>", rejecting longer clause splices
-# and non-possessive actor subjects ("workers win", "staff collect").
-_TOPIC_ITEM = r"(?:[A-Za-z]+(?:['\u2019]s|s['\u2019])\s+)?[A-Za-z][A-Za-z'-]*(?:\s+[A-Za-z][A-Za-z'-]*)?"
-_TOPIC_ACTOR_ITEM_RE = re.compile(r"^(?:or\s+)?(?:workers?|staff|members?|employees?|managers?|employer)\s+", re.IGNORECASE)
+# Comma-separated topic enumerations allow 1-3 word items (optionally singular/plural possessive,
+# hyphenated, or apostrophised) with an optional final ", and/or <item>", rejecting longer clause
+# splices and actor+verb predicates ("workers win", "staff collect", "or employees retain").
+_TOPIC_ITEM = r"(?:[A-Za-z]+(?:['\u2019]s|s['\u2019])\s+)?[A-Za-z][A-Za-z'-]*(?:\s+[A-Za-z][A-Za-z'-]*){0,1}"
+_TOPIC_ACTOR_VERB_RE = re.compile(
+    r"^(?:(?:and|or)\s+)?(?:workers?|staff|members?|employees?|managers?|employer)\s+"
+    r"(?:wins?|won|collects?|retains?|loses?|lost|resigns?|retires?|quits?|strikes?|votes?|applies|apply|"
+    r"works?|receives?|earns?|gets?|takes?|gains?|accrues?|claims?|keeps?|enjoys?|approves?|qualifies|qualify|"
+    r"files?|submits?|appeals?)\b",
+    re.IGNORECASE,
+)
 _TOPIC_ENUM_RE = re.compile(
     rf"^(?:regarding|about|concerning|on|in\s+relation\s+to|with\s+respect\s+to)\s+"
-    rf"{_TOPIC_ITEM}(?:,\s*{_TOPIC_ITEM})*(?:,\s*or\s+{_TOPIC_ITEM})?[.?!]?\s*$",
+    rf"{_TOPIC_ITEM}(?:,\s*{_TOPIC_ITEM})*(?:,\s*(?:and|or)\s+{_TOPIC_ITEM})?[.?!]?\s*$",
     re.IGNORECASE,
 )
 
@@ -298,28 +330,34 @@ def _inside_indirect_question(clause: str, match: re.Match[str], article_num: in
         return False
     verb = re.match(rf"^\s*{_INDIRECT_VERBS}?", tail, re.IGNORECASE)
     topic = re.sub(r"\*\*\s*$", "", tail[verb.end():] if verb else tail)
-    if _TOPIC_CLAIM_TERM_RE.search(topic) or INDIRECT_TOPIC_BAD_RE.search(topic):
+    if _TOPIC_CLAIM_TERM_RE.search(topic):
         return False
     if re.search(r"\bfor[.?!]?\s*$", topic, re.IGNORECASE):
         return False
     if "," in topic:
         stripped = topic.strip()
-        if not _TOPIC_ENUM_RE.match(stripped):
+        if not _TOPIC_ENUM_RE.match(stripped) or _INDIRECT_TOPIC_ENUM_BAD_RE.search(stripped):
             return False
-        if any(_TOPIC_ACTOR_ITEM_RE.match(part.strip()) for part in stripped.split(",")[1:]):
+        if any(_TOPIC_ACTOR_VERB_RE.match(part.strip()) for part in stripped.split(",")[1:]):
             return False
-    elif len(topic.split()) > 12:
-        return False
+    else:
+        if INDIRECT_TOPIC_BAD_RE.search(topic) or len(topic.split()) > 12:
+            return False
     q = ARTICLE_INDIRECT_QUESTION_RE.match(clause)
     if not (q and int(q.group(1)) == article_num and q.end() == match.end() and ARTICLE_INDIRECT_TAIL_RE.match(tail)):
         return False
     lead_in = re.sub(
-        r"^\s*(?:(?:[-*•+]|\d+\.)\s+)?(?:(?:\*\*)?Article\s+\d+\s*(?:\*\*)?\s*:\s*(?:\*\*)?\s*)?",
+        r"^\s*(?:(?:[-*•+]|\d+[.)])\s+)?(?:(?:\*\*)?Article\s+\d+\s*(?:\*\*)?\s*:\s*(?:\*\*)?\s*)?",
         "",
-        clause[: match.start()],
+        clause[: q.start(1)],
         flags=re.IGNORECASE,
     )
-    return not (SPELLED_AMOUNT_RE.search(lead_in) or NON_ORDINAL_DIGIT_RE.search(lead_in))
+    return not (
+        len(lead_in) > 220
+        or SPELLED_AMOUNT_RE.search(lead_in)
+        or NON_ORDINAL_DIGIT_RE.search(lead_in)
+        or _SOURCE_CLAIM_TERM_RE.search(lead_in)
+    )
 
 
 ARTICLE_CLAUSE_SPLIT_RE = re.compile(

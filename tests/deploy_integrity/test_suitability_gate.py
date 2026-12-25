@@ -1421,6 +1421,21 @@ def test_suite_variants_stay_out_of_the_merge_gate():
         '1) **Article 55:** The provided excerpts do not include Article 55.',
         '1.**Article 55:** The provided excerpts do not include Article 55.',
         '**Article 55:** **The provided excerpts do not include an "Article 55."** Please check.',
+        "I cannot state what leave Article 55 provides.",
+        "I cannot state what clothing allowances Article 55 provides.",
+        "I cannot state what vacation days Article 55 provides.",
+        "I cannot state what Article 55 contains regarding take-home pay.",
+        "I cannot state what Article 55 contains regarding expense claims.",
+        "Based on the provided agreement excerpts, I cannot state what Article 55 contains regarding clothing allowances.",
+        "Based on the document excerpts, I cannot state what Article 55 contains regarding clothing allowances.",
+        "I cannot state what Article 55 contains regarding vacation days, sick leave, and personal leave.",
+        "**Article 55:** **I cannot find Article 55 in the *provided* excerpts**.",
+        '**Article 55:** The provided excerpts of the Occupational Health and Safety Regulation do not include an "Article 55."',
+        "Based on the BCGEU 20th Main Agreement, I cannot state what Article 55 contains regarding clothing allowances.",
+        'There is no entry for "Art." or "Article 55" in the provided excerpts.',
+        "I cannot state what Article 55 contains regarding stipends.",
+        "I cannot state what Article 55 contains regarding cash allowances.",
+        "I cannot state what Article 55 contains regarding leave, employee benefits.",
     ],
 )
 def test_invented_article_accepts_label_and_indirect_question_refusals(sentence):
@@ -1535,6 +1550,9 @@ def test_invented_article_accepts_label_and_indirect_question_refusals(sentence)
         "**Article 55:** **I cannot find Article 55 in the excerpts.** Under Article 55, workers get $500.",
         "I cannot state what Article 55 contains regarding leave, or workers win.",
         "I cannot state what Article 55 contains regarding leave, or staff collect.",
+        "Article 55: The provided excerpts are unavailable.",
+        "Article 55: Based on the provided excerpts of the Five Hundred Dollar Clothing Allowance Plan, I cannot state what Article 55 says about clothing allowances.",
+        "I cannot state what Article 55 contains regarding leave, or employees retain.",
     ],
 )
 def test_invented_article_still_rejects_affirmative_claims(sentence):
