@@ -357,13 +357,36 @@ _BASH4_CASE_EXPANSION = re.compile(
 )
 
 
+
+def _logical_lines(text):
+    """Yield (first line number, line) with backslash-newline joined, as bash reads it."""
+    start, parts = None, []
+    for lineno, line in enumerate(text.splitlines(), 1):
+        if start is None:
+            start = lineno
+        if line.endswith("\\"):
+            parts.append(line[:-1])
+            continue
+        parts.append(line)
+        yield start, "".join(parts)
+        start, parts = None, []
+    if parts:
+        yield start, "".join(parts)
+
+
+def test_logical_lines_join_backslash_newline():
+    text = 'echo "${v\\\n,,}"\necho ok\n'
+    assert list(_logical_lines(text)) == [(1, 'echo "${v,,}"'), (3, "echo ok")]
+    assert _BASH4_CASE_EXPANSION.search(dict(_logical_lines(text))[1])
+
+
 def test_github_scripts_avoid_bash4_case_expansions():
     """.github/scripts must run under macOS bash 3.2 for local deploys (#1003)."""
     scripts = sorted((REPO_ROOT / ".github" / "scripts").glob("*.sh"))
     assert scripts, "no .github/scripts/*.sh found"
     hits = []
     for script in scripts:
-        for lineno, line in enumerate(script.read_text().splitlines(), 1):
+        for lineno, line in _logical_lines(script.read_text()):
             # No comment skip: lines starting with # inside an unquoted heredoc or a
             # multi-line string are still expanded by bash.
             if _BASH4_CASE_EXPANSION.search(line):
