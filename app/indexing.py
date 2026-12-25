@@ -134,8 +134,9 @@ def _explicit_header_refs(query: str) -> list[tuple[str, re.Pattern[str], bool]]
     """(provision key, heading pattern, named with a keyword) for each reference.
 
     A bare number such as "1.5" is also a reference, but a weak one: it is as likely a
-    rate or an amount as a clause, so only keyword references (Article, Clause, Section,
-    MOU) are strong enough to add a chunk (#986).
+    rate or an amount as a clause. "Section" is weak too: statutes and policies number
+    their sections, while the agreements say Article and clause. So only Article, Clause
+    and MOU references are strong enough to add a chunk (#986).
     """
     refs: list[tuple[str, re.Pattern[str], bool]] = []
     seen: set[str] = set()
@@ -143,28 +144,58 @@ def _explicit_header_refs(query: str) -> list[tuple[str, re.Pattern[str], bool]]
         art_kw, art_num, sec_kw, sec_num, mou_kw, mou_num, bare_num = match.groups()
         if art_kw and art_num:
             key = f"article:{art_num}"
-            if "." in art_num:
-                pat = rf"^(?:article|art\.?|clause|section|sec\.?)?\s*{re.escape(art_num)}(?![\d%]|\.\d)"
-            else:
-                pat = rf"^(?:article|art\.?)\s+{re.escape(art_num)}(?![\d%]|\.\d)"
         elif sec_kw and sec_num:
             key = f"section:{sec_num}"
-            if "." in sec_num:
-                pat = rf"^(?:clause|section|sec\.?|article|art\.?)?\s*{re.escape(sec_num)}(?![\d%]|\.\d)"
-            else:
-                pat = rf"^(?:clause|section|sec\.?)\s+{re.escape(sec_num)}(?![\d%]|\.\d)"
         elif mou_kw and mou_num:
             key = f"mou:{mou_num}"
-            pat = rf"^(?:mou|memorandum\s+of\s+understanding)\s+{re.escape(mou_num)}(?![\d%]|\.\d)"
         elif bare_num:
             key = f"section:{bare_num}"
-            pat = rf"^(?:clause|section|sec\.?|article|art\.?)?\s*{re.escape(bare_num)}(?![\d%]|\.\d)"
         else:
             continue
+        if bare_num:
+            pattern = re.compile(
+                rf"^(?:clause|section|sec\.?|article|art\.?)?\s*{re.escape(bare_num)}(?![\d%]|\.\d)", re.IGNORECASE
+            )
+        else:
+            pattern = _provision_pattern(key)
+        strong = not bare_num and not (sec_kw or "").lower().startswith("sec")
         if key not in seen:
             seen.add(key)
-            refs.append((key, re.compile(pat, re.IGNORECASE), not bare_num))
+            refs.append((key, pattern, strong))
     return refs
+
+
+def _provision_pattern(key: str) -> re.Pattern[str]:
+    """The heading pattern for a keyword reference's provision key, as built above."""
+    kind, num = key.split(":", 1)
+    if kind == "mou":
+        pat = rf"^(?:mou|memorandum\s+of\s+understanding)\s+{re.escape(num)}(?![\d%]|\.\d)"
+    elif "." in num:
+        pat = rf"^(?:article|art\.?|clause|section|sec\.?)?\s*{re.escape(num)}(?![\d%]|\.\d)"
+    elif kind == "article":
+        pat = rf"^(?:article|art\.?)\s+{re.escape(num)}(?![\d%]|\.\d)"
+    else:
+        pat = rf"^(?:clause|section|sec\.?)\s+{re.escape(num)}(?![\d%]|\.\d)"
+    return re.compile(pat, re.IGNORECASE)
+
+
+def chunk_defines_provision(chunk: dict, key: str) -> bool:
+    """Whether a chunk is a Main Agreement chunk whose heading defines the provision.
+
+    A clause X.Y counts only under Article X: the file reuses some clause numbers under
+    its definitions and appendices (DEFINITIONS > 1.4 PERMANENT CAMP), and a wrong
+    provision is worse than none.
+    """
+    path = (chunk.get("path") or "").replace("\\", "/")
+    if path.rsplit("/", 1)[-1].lower() != _NAMED_PROVISION_FILE.lower():
+        return False
+    header = chunk.get("header") or ""
+    if not _header_matches_ref_patterns(header, [_provision_pattern(key)]):
+        return False
+    dotted = _DOTTED_CLAUSE_KEY_RE.match(key)
+    if dotted is None:
+        return True
+    return re.match(rf"article\s+{dotted.group(1)}\b", header.split(">", 1)[0].strip(), re.IGNORECASE) is not None
 
 
 # A question that names a provision outright must get that provision's defining chunk,
@@ -181,8 +212,8 @@ NAMED_PROVISION_KEY = "named_provision"
 # Agreement's is arbitration), so "Article 9" must mean the Main Agreement's. A question
 # that names a component agreement gets no named provision at all.
 _NAMED_PROVISION_FILE = "BCGEU_20th_Main_Agreement.md"
-NAMED_PROVISION_SKIP_RE = re.compile(r"\bcomponent\b", re.IGNORECASE)
-_DOTTED_CLAUSE_KEY_RE = re.compile(r"^section:(\d+)\.")
+NAMED_PROVISION_SKIP_RE = re.compile(r"\bcomponent\s+agreements?\b", re.IGNORECASE)
+_DOTTED_CLAUSE_KEY_RE = re.compile(r"^(?:section|article):(\d+)\.")
 
 
 def _named_provision_slots(
@@ -193,32 +224,22 @@ def _named_provision_slots(
 ) -> list[tuple[int, str]]:
     """(chunk index, provision key) for the provisions the query names by keyword.
 
-    For each keyword reference, in order of mention and up to ``limit``, take the Main
-    Agreement chunks whose heading breadcrumb defines it. A clause X.Y counts only under
-    Article X: the file reuses some clause numbers under its definitions and appendices
-    (DEFINITIONS > 1.4 PERMANENT CAMP), and a wrong provision is worse than none. Prefer
-    the best-scoring one in the fused pool, so a provision the ranking found keeps that
-    chunk; otherwise the earliest one, which is where the provision begins. A provision absent from the Main Agreement yields nothing. A
+    For each strong reference, in order of mention and up to ``limit``, take the chunks
+    that define it (``chunk_defines_provision``). Prefer the best-scoring one in the fused
+    pool, so a provision the ranking found keeps that chunk; otherwise the earliest one,
+    which is where the provision begins. A provision absent from the Main Agreement yields nothing. A
     reference whose pick an earlier one already took (clause 29.4, then Article 29) yields
     nothing, whatever the order of mention.
     """
     reserved: list[tuple[int, str]] = []
-    for ref_key, pattern, keyword in refs:
+    for ref_key, _pattern, keyword in refs:
         if not keyword:
             continue
         if len(reserved) >= limit:
             break
-        dotted = _DOTTED_CLAUSE_KEY_RE.match(ref_key)
-        own_article = re.compile(rf"^article\s+{dotted.group(1)}\b", re.IGNORECASE) if dotted else None
         best: tuple[int, float, int] | None = None
         for idx, chunk in enumerate(chunks):
-            path = (chunk.get("path") or "").replace("\\", "/")
-            if path.rsplit("/", 1)[-1].lower() != _NAMED_PROVISION_FILE.lower():
-                continue
-            header = chunk.get("header") or ""
-            if not _header_matches_ref_patterns(header, [pattern]):
-                continue
-            if own_article is not None and not own_article.match(header.split(">", 1)[0].strip()):
+            if not chunk_defines_provision(chunk, ref_key):
                 continue
             key = (0, -scores[idx], idx) if idx in scores else (1, 0.0, idx)
             if best is None or key < best:

@@ -166,3 +166,48 @@ def test_a_named_clause_comes_from_its_own_article(loaded_corpus):
     results = indexing.search_index_batch(index, chunks, ["What does clause 12.1 say?"], [llm.PROD_TOP_K])[0]
     assert results[0].get(indexing.NAMED_PROVISION_KEY) == "section:12.1"
     assert results[0]["header"].upper().startswith("ARTICLE 12 ")
+
+
+def _named(context: list[dict]) -> list[dict]:
+    return [c for c in context if c.get(indexing.NAMED_PROVISION_KEY)]
+
+
+def test_article_x_y_names_only_article_x_clauses(loaded_corpus):
+    """#986 review: "Article 1.4" named ARTICLE 37 > 1.4 and "Article 9.9" DEFINITIONS > 9.9."""
+    index, chunks = loaded_corpus
+    for k in (llm.PROD_TOP_K, 3):
+        results = indexing.search_index_batch(index, chunks, ["What does Article 1.4 say?"], [k])[0]
+        assert not _named(results)
+        results = indexing.search_index_batch(index, chunks, ["What does Article 9.9 say?"], [k])[0]
+        assert results[0].get(indexing.NAMED_PROVISION_KEY) == "article:9.9"
+        assert results[0]["header"].upper().startswith("ARTICLE 9 ")
+
+
+def test_union_component_membership_keeps_the_s52_fix(loaded_corpus):
+    """#986 review: "I am in Component 12." dropped Article 29 from the s52 context."""
+    index, chunks = loaded_corpus
+    case = next(
+        c
+        for c in expand_retrieval_cases(_prompts())
+        if c["prompt_id"] == "s52_relocation_remote_location_article_29" and c["variant"] == 0
+    )
+    context = _retrieve(index, chunks)("I am in Component 12. " + case["query"])
+    oracle = next(o for o in case["oracles"] if o["label"] == "Article 29")
+    assert any(oracle_matches_chunk(c, oracle) for c in context)
+
+
+def test_a_policy_section_does_not_name_an_agreement_clause(loaded_corpus):
+    """#986 review: "section 2.3 of the Standards of Conduct" put the Main Agreement's 2.3 first."""
+    index, chunks = loaded_corpus
+    context = _retrieve(index, chunks)("Under section 2.3 of the Standards of Conduct, can I post on social media?")
+    assert not _named(context)
+
+
+def test_a_provision_already_present_by_heading_gets_no_named_chunk(loaded_corpus):
+    """#986 review: a ranked DEFINITIONS > MOU 43 chunk sat beside a named MOU 43 chunk."""
+    index, chunks = loaded_corpus
+    context = _retrieve(index, chunks)("What are the money and dates for the retention allowance in MOU 43 and Article 27?")
+    for named in _named(context):
+        key = named[indexing.NAMED_PROVISION_KEY]
+        others = [c for c in context if c is not named and indexing.chunk_defines_provision(c, key)]
+        assert not others, f"{key} named although already in context"

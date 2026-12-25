@@ -266,6 +266,9 @@ def test_mention_order_does_not_matter(monkeypatch):
     ranked_29 = _chunk("ARTICLE 29 - MINISTRY JOINT COMMITTEE > 29.4 Duties", "Article 29 route relocation duties", 1)
     chunks = [opening, ranked_29, *_distractors(120, start=2)]
     for query in ("What is the Article 29, clause 29.4 route?", "What is the clause 29.4 route of Article 29?"):
+        # Search names 29.4 once, for whichever reference comes first.
+        named = [c for c in _search(monkeypatch, chunks, query, 5, {0}) if KEY in c]
+        assert _texts(named) == [ranked_29["text"]], query
         context = _context(monkeypatch, chunks, query, 5, {0})
         assert len(context) == 5, query
         assert opening["text"] not in _texts(context), query
@@ -466,3 +469,66 @@ def test_a_bare_number_matching_a_real_clause_adds_nothing(monkeypatch):
     chunks = [*_distractors(120), postings]
     results = _search(monkeypatch, chunks, "Is the remote allowance 12.1 dollars a day?", 5, {120})
     assert all(KEY not in c for c in results)
+
+
+def test_a_clause_written_as_article_x_y_also_counts_only_under_article_x(monkeypatch):
+    reused = _chunk("DEFINITIONS > 9.9 EXPEDITED ARBITRATION", "Article 9.9 expedited route", 0)
+    own = _chunk("ARTICLE 9 - ARBITRATION > 9.9 Costs", "Costs.", 1)
+    chunks = [reused, own, *_distractors(120, start=2)]
+    results = _search(monkeypatch, chunks, "What does Article 9.9 say?", 5, {1})
+    assert results[0][KEY] == "article:9.9" and results[0]["text"] == own["text"]
+    only_reused = [reused, *_distractors(120, start=1)]
+    results = _search(monkeypatch, only_reused, "What does Article 9.9 say?", 5, set())
+    assert all(KEY not in c for c in results)
+
+
+def test_section_is_a_weak_reference(monkeypatch):
+    # Statutes and policies number sections; the agreements say Article and clause.
+    clause = _chunk("ARTICLE 2 - UNION RECOGNITION AND RIGHTS > 2.3 Correspondence", "Correspondence.", 120)
+    chunks = [*_distractors(120), clause]
+    results = _search(monkeypatch, chunks, "Under section 2.3 of the Standards of Conduct, can I post?", 5, {120})
+    assert all(KEY not in c for c in results)
+    results = _search(monkeypatch, chunks, "What does clause 2.3 say?", 5, {120})
+    assert results[0][KEY] == "section:2.3"
+
+
+def test_union_component_membership_does_not_skip_named_provisions():
+    ranked = [{"text": f"r{i}"} for i in range(5)]
+    named = {"text": "29.1 text", KEY: "article:29"}
+
+    def search_fn(index, chunks, queries, top_ks):
+        return [[named, *ranked]]
+
+    out = llm_service.assemble_rag_snippets(
+        ["I am in Component 12. Does Article 29 apply?"], None, [], search_fn, top_k_count=5
+    )
+    assert _texts(out)[0] == "29.1 text"
+
+
+def test_a_component_agreement_in_any_sub_query_skips_named_provisions():
+    subs = [[{"text": f"{tag}{i}"} for i in range(5)] for tag in "ab"]
+    named = {"text": "9.1 text", KEY: "article:9"}
+
+    def search_fn(index, chunks, queries, top_ks):
+        return [[named, *subs[0]], subs[1]]
+
+    out = llm_service.assemble_rag_snippets(
+        ["Under the component agreement, what is Article 9?", "Article 9"], None, [], search_fn, top_k_count=5
+    )
+    assert "9.1 text" not in _texts(out)
+
+
+def test_a_provision_another_chunk_of_which_is_in_the_context_is_covered():
+    # A ranked Main Agreement chunk headed MOU 43 covers MOU 43; a different named chunk of
+    # it is not added.
+    ranked = [
+        {"text": "mou43 ranked", "path": MAIN_PATH, "header": "DEFINITIONS > MEMORANDUM OF UNDERSTANDING 43 > Part 2"},
+        *[{"text": f"r{i}", "path": MAIN_PATH, "header": "ARTICLE 40 - MISC > 40.1"} for i in range(4)],
+    ]
+    named = {"text": "mou43 named", "path": MAIN_PATH, "header": "MEMORANDUM OF UNDERSTANDING 43 > Part 1", KEY: "mou:43"}
+
+    def search_fn(index, chunks, queries, top_ks):
+        return [[named, *ranked]]
+
+    out = llm_service.assemble_rag_snippets(["What does MOU 43 say?"], None, [], search_fn, top_k_count=5)
+    assert _texts(out) == _texts(ranked)
