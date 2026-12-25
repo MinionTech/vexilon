@@ -134,9 +134,12 @@ def test_a_bare_heading_opens_the_next_long_section(monkeypatch):
     # The first window is labelled with 12.1's breadcrumb, which names Article 12 too, so
     # "Clause 12.1" boosts the chunk holding 12.1's heading line.
     assert [lab for _, _, lab in indexing._chunk_ranges(_tokens(headers), heading_only=always)] == [1, 1]
-    # A parent heading longer than CHUNK_OVERLAP keeps its own chunk.
+    # A parent heading longer than CHUNK_OVERLAP still opens 12.1, while it leaves room.
     headers = ["ARTICLE 12"] * 3 + ["ARTICLE 12 > 12.1"] * 6
-    assert _pairs(_tokens(headers), heading_only=always) == [(0, 3), (3, 7), (6, 9)]
+    assert _pairs(_tokens(headers), heading_only=always) == [(0, 4), (3, 7), (6, 9)]
+    # One that fills a whole window has no room for text, so it stands alone.
+    headers = ["ARTICLE 12"] * 4 + ["ARTICLE 12 > 12.1"] * 6
+    assert _pairs(_tokens(headers), heading_only=always) == [(0, 4), (4, 8), (7, 10)]
     # Under another top-level heading it still starts its own chunk.
     headers = ["ARTICLE 11"] + ["ARTICLE 12 > 12.1"] * 6
     assert _pairs(_tokens(headers), heading_only=always) == [(0, 1), (1, 5), (4, 7)]
@@ -450,3 +453,25 @@ def test_a_top_level_heading_containing_a_greater_than_sign(monkeypatch):
     monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 1)
     headers = ["X>1 > a"] * 2 + ["X>2 > a"] * 2
     assert _pairs(_tokens(headers)) == [(0, 2), (2, 4)]
+
+
+def test_bare_parents_over_the_overlap_open_a_long_child(monkeypatch):
+    # #1012 review: "# A", "## B" (bare, together over the overlap), then a long "### C".
+    # The three heading lines are 6 words, so an 8-word window has room for text.
+    monkeypatch.setattr(indexing, "CHUNK_SIZE", 8)
+    monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 3)
+    text = "# A\n\n## B\n\n### C\n\n" + " ".join(f"w{i}" for i in range(10))
+    chunks = indexing.chunk_text(text, _md_tokens(text), "Doc")
+    first = chunks[0]["text"]
+    assert "# A" in first and "## B" in first and "### C" in first and "w0" in first, first
+    for overlap in (0, 1):
+        monkeypatch.setattr(indexing, "CHUNK_OVERLAP", overlap)
+        chunks = indexing.chunk_text(text, _md_tokens(text), "Doc")
+        assert "w0" in chunks[0]["text"], (overlap, chunks[0]["text"])
+
+
+def test_a_short_text_group_before_a_paragraph_of_exactly_the_budget_stands_alone(monkeypatch):
+    # The paragraph fits one window, so the short text before it is not carried into windows.
+    monkeypatch.setattr(indexing, "CHUNK_SIZE", 4)
+    monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 2)
+    assert _pairs(_tokens(["A > 1"] * 6), paragraph_starts={2}) == [(0, 2), (2, 6)]

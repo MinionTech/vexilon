@@ -313,10 +313,11 @@ def _chunk_ranges(
     Parent headings stay with their children: when the chunk so far ends in heading-only
     sections that are ancestors of the next section ("# ARTICLE 12", then 12.1), and the
     next section does not fit, they open the next chunk instead of trailing this one or
-    standing alone. A long section's first window takes them if they are at most
-    CHUNK_OVERLAP tokens, and is then labelled with the long section's breadcrumb, which
-    names them too. Inside a long section, a run of heading lines opens the windows of
-    the paragraph after it whenever that leaves room for text, so it never stands alone.
+    standing alone. A long section's first window takes them whenever they leave room for
+    its text, and is then labelled with the long section's breadcrumb, which names them
+    too. Inside a long section, a run of heading lines likewise opens the windows of the
+    paragraph after it whenever that leaves room for text. Only a run that fills a whole
+    window stands alone.
 
     label is the token whose breadcrumb (and budget) the chunk takes. budget(i) is the
     most body tokens a chunk labelled at token i may hold (default CHUNK_SIZE);
@@ -409,7 +410,8 @@ def _chunk_ranges(
 
     for s, e in sections:
         lead = parents_of(s)
-        carry = lead is not None and s - lead <= CHUNK_OVERLAP
+        # Bare parents open the child's windows whenever they leave room for its text.
+        carry = lead is not None and s - lead < budget(s)
         fits = bool(current) and e - current[0] <= budget(current[0]) and top(s) == top(current[0])
         # Windows for a section over its budget, or for one that fits alone but not with
         # the bare parent heading it must not be cut off from.
