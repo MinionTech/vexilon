@@ -298,7 +298,9 @@ def _chunk_ranges(token_data: list[tuple[int, int, int | None, str]]) -> list[tu
     tokens and under the same top-level heading, so a provision's heading line opens the
     chunk its breadcrumb names, and a short Article never hides inside the previous
     Article's chunk. A section longer than CHUNK_SIZE is split into overlapping windows,
-    CHUNK_SIZE - CHUNK_OVERLAP apart, as the whole text used to be.
+    CHUNK_SIZE - CHUNK_OVERLAP apart, as the whole text used to be; a pending chunk of at
+    most CHUNK_OVERLAP tokens under the same top-level heading (a bare Article heading)
+    opens its first window instead of standing alone.
     """
     step = max(1, CHUNK_SIZE - CHUNK_OVERLAP)
     sections: list[tuple[int, int]] = []
@@ -315,10 +317,14 @@ def _chunk_ranges(token_data: list[tuple[int, int, int | None, str]]) -> list[tu
     current: tuple[int, int] | None = None
     for s, e in sections:
         if e - s > CHUNK_SIZE:
-            if current:
-                ranges.append(current)
-                current = None
             w = s
+            if current and s - current[0] <= CHUNK_OVERLAP and top(s) == top(current[0]):
+                # A bare heading (# ARTICLE 12, then a long 12.1) joins the first window
+                # rather than becoming a chunk that holds only the heading.
+                w = current[0]
+            elif current:
+                ranges.append(current)
+            current = None
             while True:
                 ranges.append((w, min(w + CHUNK_SIZE, e)))
                 if w + CHUNK_SIZE >= e:

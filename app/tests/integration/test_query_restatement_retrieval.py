@@ -72,11 +72,12 @@ async def _context(monkeypatch, loaded_corpus, query: str, restated: list[str]) 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(("query", "restated", "phrase"), CASES)
-async def test_restatement_surfaces_provision(monkeypatch, loaded_corpus, query, restated, phrase):
-    """The restated context holds the provision and only appends to the original context.
+async def test_restated_context_only_appends(monkeypatch, loaded_corpus, query, restated, phrase):
+    """Restatement keeps the original context first, in order, and adds at most its cap.
 
     These s52 wordings missed Clause 12.1(e) until heading-aligned chunks (#1010); the
-    natural wording now finds it too, which test_natural_wording_finds_clause_12_1_e pins.
+    natural wording now finds it, so no case here shows restatement recovering a
+    provision. #1014 tracks recording one.
     """
     without = await _context(monkeypatch, loaded_corpus, query, [])
     with_restatement = await _context(monkeypatch, loaded_corpus, query, restated)

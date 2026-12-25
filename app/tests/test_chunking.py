@@ -115,8 +115,26 @@ def test_a_new_top_level_heading_starts_a_chunk(monkeypatch):
 def test_a_long_section_is_split_with_overlap(monkeypatch):
     monkeypatch.setattr(indexing, "CHUNK_SIZE", 4)
     monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 1)
-    headers = ["A > 1.1"] * 1 + ["A > 1.2"] * 9 + ["A > 1.3"] * 2
-    assert indexing._chunk_ranges(_tokens(headers)) == [(0, 1), (1, 5), (4, 8), (7, 10), (10, 12)]
+    headers = ["A > 1.1"] * 2 + ["A > 1.2"] * 9 + ["A > 1.3"] * 2
+    assert indexing._chunk_ranges(_tokens(headers)) == [(0, 2), (2, 6), (5, 9), (8, 11), (11, 13)]
+
+
+def test_a_bare_heading_opens_the_next_long_section(monkeypatch):
+    # "# ARTICLE 12" then a 12.1 longer than CHUNK_SIZE: no chunk holds only the heading.
+    monkeypatch.setattr(indexing, "CHUNK_SIZE", 4)
+    monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 1)
+    headers = ["ARTICLE 12"] + ["ARTICLE 12 > 12.1"] * 6
+    assert indexing._chunk_ranges(_tokens(headers)) == [(0, 4), (3, 7)]
+    # Under another top-level heading it still starts its own chunk.
+    headers = ["ARTICLE 11 > 11.9"] + ["ARTICLE 12 > 12.1"] * 6
+    assert indexing._chunk_ranges(_tokens(headers)) == [(0, 1), (1, 5), (4, 7)]
+
+
+def test_sections_pack_up_to_exactly_chunk_size(monkeypatch):
+    monkeypatch.setattr(indexing, "CHUNK_SIZE", 5)
+    monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 1)
+    headers = ["A > 1.1"] * 2 + ["A > 1.2"] * 3 + ["A > 1.3"] * 1
+    assert indexing._chunk_ranges(_tokens(headers)) == [(0, 5), (5, 6)]
 
 
 def test_one_header_throughout_keeps_the_sliding_window(monkeypatch):
@@ -128,6 +146,9 @@ def test_one_header_throughout_keeps_the_sliding_window(monkeypatch):
 def test_chunk_header_is_the_heading_it_starts_at(monkeypatch):
     monkeypatch.setattr(indexing, "CHUNK_SIZE", 50)
     text = "x " * 6
-    token_data = [(i * 2, i * 2 + 1, None, h) for i, h in enumerate(["ARTICLE 27 > 27.27"] * 3 + ["ARTICLE 29 > 29.1"] * 3)]
+    token_data = [(i * 2, i * 2 + 1, p, h) for i, (p, h) in enumerate(
+        [(1, "ARTICLE 27 > 27.26")] * 2 + [(2, "ARTICLE 27 > 27.27")] * 1 + [(3, "ARTICLE 29 > 29.1")] * 3
+    )]
     chunks = indexing.chunk_text(text, token_data, "Doc")
-    assert [c["header"] for c in chunks] == ["ARTICLE 27 > 27.27", "ARTICLE 29 > 29.1"]
+    # 27.26 and 27.27 pack into one chunk, which takes its first section's header and page.
+    assert [(c["header"], c["page"]) for c in chunks] == [("ARTICLE 27 > 27.26", 1), ("ARTICLE 29 > 29.1", 3)]
