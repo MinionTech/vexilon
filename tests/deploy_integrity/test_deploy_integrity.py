@@ -346,19 +346,16 @@ def test_deploy_sh_lowercases_mixed_case_repository():
     assert "FROM ghcr.io/miniontech/vexilon/agnav:998" in res.stdout
 
 
-# Bash 4+ only syntax that #1003 named, plus its close relatives. macOS ships bash 3.2
-# and CI runs bash 5, so CI cannot catch these by running the scripts; a local deploy
-# fails instead (#1003). A pattern list, not a parser: case-modifying expansions
-# (${v,,} ${v^^} ${1,,} ${@^^}, with or without a pattern), declare/local/typeset with
-# -A -l -u -n or -g in any option group, and mapfile/readarray/coproc.
-_BASH4_ONLY = re.compile(
-    r"\$\{!?(?:[A-Za-z_][A-Za-z0-9_]*|[0-9]+|[@*])(?:\[[^]]*\])?(?:,,?|\^\^?)[^}]*\}"
-    r"|(?<![-\w.])(?:declare|local|typeset)(?:\s+[-+][a-zA-Z]+)*\s+[-+][a-zA-Z]*[Alung]"
-    r"|(?<![-\w.])(?:mapfile|readarray|coproc)\b"
+# Case-modifying expansions (${v,,} ${v^^} ${v,} ${v^}, on names, positional and special
+# parameters, array elements, with or without a pattern) are bash 4+ only: macOS bash
+# 3.2 fails with "bad substitution" (#1003). CI runs bash 5, so it cannot catch them by
+# running the scripts. Other bash 4 syntax is left to a real bash 3.2 check (#1007).
+_BASH4_CASE_EXPANSION = re.compile(
+    r"\$\{!?(?:[A-Za-z_][A-Za-z0-9_]*|[0-9]+|[@*$!])(?:\[[^]]*\])?(?:,|\^)"
 )
 
 
-def test_github_scripts_avoid_bash4_only_syntax():
+def test_github_scripts_avoid_bash4_case_expansions():
     """.github/scripts must run under macOS bash 3.2 for local deploys (#1003)."""
     scripts = sorted((REPO_ROOT / ".github" / "scripts").glob("*.sh"))
     assert scripts, "no .github/scripts/*.sh found"
@@ -367,9 +364,9 @@ def test_github_scripts_avoid_bash4_only_syntax():
         for lineno, line in enumerate(script.read_text().splitlines(), 1):
             if line.lstrip().startswith("#"):
                 continue
-            if _BASH4_ONLY.search(line):
+            if _BASH4_CASE_EXPANSION.search(line):
                 hits.append(f"{script.name}:{lineno}: {line.strip()}")
-    assert not hits, "bash 4+ only syntax breaks macOS bash 3.2:\n" + "\n".join(hits)
+    assert not hits, "bash 4+ case-modifying expansion breaks macOS bash 3.2:\n" + "\n".join(hits)
 
 
 def test_verify_deployment_sh_requires_space_id():
