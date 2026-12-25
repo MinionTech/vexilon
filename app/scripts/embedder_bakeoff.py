@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import os
 import json
 import sys
 import time
@@ -76,7 +77,8 @@ CANDIDATES: dict[str, dict[str, Any]] = {
 }
 
 _MAX_SEQ = 1024  # chunks are <=512 bge tokens; leave room for other tokenizers
-_WIDE_KS = (5, 10, 20)
+# Always includes PROD_TOP_K, so the summary row exists whatever AGNAV_TOP_K is set to.
+_WIDE_KS = tuple(sorted({llm.PROD_TOP_K, 10, 20}))
 _FOCUS_PROMPT = "s52_relocation_remote_location_article_29"
 
 
@@ -84,16 +86,52 @@ _CACHE_DIR: Path | None = None
 
 
 def _cache_path(spec: dict[str, Any], texts: list[str]) -> Path | None:
-    """Vectors depend on the model, its document prompt and the exact chunk texts."""
+    """Vectors depend on the model, its document prompt, the truncation limit and the exact chunk texts."""
     if _CACHE_DIR is None:
         return None
     h = hashlib.sha256()
     h.update(spec["id"].encode())
+    h.update(f"max_seq={_MAX_SEQ}".encode())
     h.update((spec.get("doc_prompt") or "").encode())
     for t in texts:
         h.update(t.encode())
         h.update(b"\0")
     return _CACHE_DIR / f"{h.hexdigest()[:24]}.npy"
+
+
+def _corpus_vectors(name: str, model, spec: dict[str, Any], texts: list[str]) -> tuple[np.ndarray, float | None]:
+    """Corpus vectors from cache, or embedded now. Embed time is None when served from cache.
+
+    Writes go to a temporary file and are renamed into place, so an interrupted run
+    never leaves a truncated cache behind; an unreadable cache is recomputed.
+    """
+    cached = _cache_path(spec, texts)
+    if cached and cached.exists():
+        try:
+            vecs = np.load(cached)
+            if vecs.shape[0] == len(texts):
+                print(f"[bakeoff]   {name}: corpus vectors from cache {cached.name}", flush=True)
+                return vecs.copy(), None
+        except (OSError, ValueError) as exc:
+            print(f"[bakeoff]   {name}: unreadable cache {cached.name} ({exc}); recomputing", flush=True)
+    vecs, embed_s = _embed_corpus(name, model, spec, texts)
+    if cached:
+        cached.parent.mkdir(parents=True, exist_ok=True)
+        tmp = cached.with_suffix(".tmp.npy")
+        np.save(tmp, vecs)
+        os.replace(tmp, cached)
+    return vecs, embed_s
+
+
+def _recording_retrieve(retrieve, sizes: list[int]):
+    """Wrap retrieve() to record each context's word count while it is evaluated."""
+
+    def wrapped(query: str) -> list[dict]:
+        context = retrieve(query)
+        sizes.append(sum(len(c.get("text", "").split()) for c in context))
+        return context
+
+    return wrapped
 
 
 # Ablation grid (#985 follow-up): the fusion and boost knobs the live search uses.
@@ -105,27 +143,11 @@ _ABLATE_TIERS = (True, False)
 _ABLATE_HEADING = (True, False)
 
 
-def _context_words(prompts, retrieve) -> float:
-    sizes = [
-        sum(len(c.get("text", "").split()) for c in retrieve(case["query"]))
-        for case in expand_retrieval_cases(prompts)
-    ]
-    return float(np.mean(sizes)) if sizes else 0.0
-
-
 def run_ablation(name: str, spec: dict[str, Any], chunks, prompts, golden) -> list[dict[str, Any]]:
     import faiss
 
     model = _load_encoder(spec)
-    texts = [c["text"] for c in chunks]
-    cached = _cache_path(spec, texts)
-    if cached and cached.exists():
-        vecs = np.load(cached).copy()
-    else:
-        vecs, _ = _embed_corpus(name, model, spec, texts)
-        if cached:
-            cached.parent.mkdir(parents=True, exist_ok=True)
-            np.save(cached, vecs)
+    vecs, _ = _corpus_vectors(name, model, spec, [c["text"] for c in chunks])
     faiss.normalize_L2(vecs)
     index = faiss.IndexFlatIP(vecs.shape[1])
     index.add(vecs)
@@ -162,8 +184,10 @@ def run_ablation(name: str, spec: dict[str, Any], chunks, prompts, golden) -> li
                         golden["questions"], lambda q, k: indexing.search_index(index, chunks, q, top_k=k)
                     )
                     for top_k in _ABLATE_TOP_K:
-                        retrieve = _retrieve_fn(index, chunks, top_k)
-                        rep = evaluate_variant_retrieval(prompts, retrieve)
+                        sizes: list[int] = []
+                        rep = evaluate_variant_retrieval(
+                            prompts, _recording_retrieve(_retrieve_fn(index, chunks, top_k), sizes)
+                        )
                         row = {
                             "model": name,
                             "rrf_k": rrf_k,
@@ -174,7 +198,7 @@ def run_ablation(name: str, spec: dict[str, Any], chunks, prompts, golden) -> li
                             "original_recall": round(rep["original_recall"], 4),
                             "variant_recall": round(rep["variant_recall"], 4),
                             "golden_top5": round(golden_report["top5_hit_rate"], 4),
-                            "context_words": round(_context_words(prompts, retrieve)),
+                            "context_words": round(float(np.mean(sizes))) if sizes else 0,
                             "misses": [f"{m['prompt_id']} v{m['variant']} {m['missing']}" for m in rep["misses"]],
                         }
                         rows.append(row)
@@ -224,14 +248,20 @@ def _retrieve_fn(index, chunks, top_k: int):
 
 
 def _focus_ranks(index, chunks, prompts) -> list[dict[str, Any]]:
-    """Rank of each s52 oracle in the fused list (top 40) for every s52 phrasing."""
+    """Rank of every s52 oracle in the fused list (top 40) for every s52 phrasing.
+
+    Uses the prompt's full oracle list, not the subset each variant is scored on,
+    so a provision's rank shows even for phrasings that don't require it.
+    """
+    focus = next(p for p in prompts if p["id"] == _FOCUS_PROMPT)
+    all_oracles = focus.get("retrieval_oracles") or []
     rows = []
     for case in expand_retrieval_cases(prompts):
         if case["prompt_id"] != _FOCUS_PROMPT:
             continue
         ranked = indexing.search_index(index, chunks, case["query"], top_k=40)
         ranks = {}
-        for oracle in case["oracles"]:
+        for oracle in all_oracles:
             pos = next((i + 1 for i, c in enumerate(ranked) if oracle_matches_chunk(c, oracle)), None)
             ranks[oracle["label"]] = pos
         rows.append(
@@ -251,18 +281,7 @@ def run_candidate(name: str, spec: dict[str, Any], chunks: list[dict], prompts, 
     model = _load_encoder(spec)
     load_s = time.perf_counter() - t0
 
-    texts = [c["text"] for c in chunks]
-    cached = _cache_path(spec, texts)
-    if cached and cached.exists():
-        vecs = np.load(cached)
-        embed_s = 0.0
-        print(f"[bakeoff]   {name}: corpus vectors from cache {cached.name}", flush=True)
-    else:
-        vecs, embed_s = _embed_corpus(name, model, spec, texts)
-        if cached:
-            cached.parent.mkdir(parents=True, exist_ok=True)
-            np.save(cached, vecs)
-    vecs = vecs.copy()
+    vecs, embed_s = _corpus_vectors(name, model, spec, [c["text"] for c in chunks])
     return _score_candidate(name, spec, model, vecs, chunks, prompts, golden, load_s, embed_s)
 
 
@@ -284,13 +303,19 @@ def _score_candidate(name, spec, model, vecs, chunks, prompts, golden, load_s, e
     index = faiss.IndexFlatIP(vecs.shape[1])
     index.add(vecs)
 
+    # Per-text query *embedding* time, measured on cache misses only. It excludes
+    # FAISS/BM25 search and snippet assembly, which are the same for every model.
     query_times: list[float] = []
+    query_cache: dict[str, np.ndarray] = {}
 
     def query_encoder(texts: list[str]) -> np.ndarray:
-        t = time.perf_counter()
-        out = _encode(model, texts, spec.get("query_prompt"))
-        query_times.append((time.perf_counter() - t) / max(1, len(texts)))
-        return out
+        missing = [t for t in texts if t not in query_cache]
+        if missing:
+            t0 = time.perf_counter()
+            for t, v in zip(missing, _encode(model, missing, spec.get("query_prompt"))):
+                query_cache[t] = v
+            query_times.append((time.perf_counter() - t0) / len(missing))
+        return np.stack([query_cache[t] for t in texts]).copy()
 
     original_embed = indexing.embed_texts
     original_bm25 = indexing._get_bm25_index
@@ -316,8 +341,9 @@ def _score_candidate(name, spec, model, vecs, chunks, prompts, golden, load_s, e
         "model": spec["id"],
         "dim": int(vecs.shape[1]),
         "load_s": round(load_s, 1),
-        "corpus_embed_s": round(embed_s, 1),
-        "query_ms": round(1000 * float(np.mean(query_times)), 1) if query_times else None,
+        # None means the vectors came from cache, so this run did not measure it.
+        "corpus_embed_s": round(embed_s, 1) if embed_s is not None else None,
+        "query_embed_ms_per_text": round(1000 * float(np.mean(query_times)), 1) if query_times else None,
         "checks": prod["checks"],
         "recall": {str(k): round(r["recall"], 4) for k, r in recall.items()},
         "original_recall": round(prod["original_recall"], 4),
@@ -354,7 +380,9 @@ def main() -> int:
     golden = json.loads((INTEGRATION / "golden_questions.json").read_text(encoding="utf-8"))
     print(f"[bakeoff] chunks={len(chunks)} golden={len(golden['questions'])} PROD_TOP_K={llm.PROD_TOP_K}", flush=True)
 
-    names = args.only or list(CANDIDATES)
+    if args.only is not None and not args.only:
+        parser.error("--only needs at least one candidate name")
+    names = args.only if args.only is not None else list(CANDIDATES)
     unknown = [n for n in names if n not in CANDIDATES]
     if unknown:
         print(f"Unknown candidates: {unknown}", file=sys.stderr)
@@ -367,10 +395,14 @@ def main() -> int:
         rows = []
         for name in names:
             print(f"[ablate] {name} ...", flush=True)
-            rows.extend(run_ablation(name, CANDIDATES[name], chunks, prompts, golden))
-            out.write_text(json.dumps({"ablation": rows}, indent=2), encoding="utf-8")
+            try:
+                rows.extend(run_ablation(name, CANDIDATES[name], chunks, prompts, golden))
+            except Exception as exc:  # record and continue, as the comparison loop does
+                failures[name] = f"{type(exc).__name__}: {exc}"[:300]
+                print(f"[ablate] {name} FAILED: {failures[name]}", flush=True)
+            out.write_text(json.dumps({"ablation": rows, "failures": failures}, indent=2), encoding="utf-8")
         print(f"[ablate] wrote {out}", flush=True)
-        return 0
+        return 0 if rows else 1
 
     for name in names:
         print(f"[bakeoff] {name} ...", flush=True)
@@ -385,7 +417,9 @@ def main() -> int:
             f"[bakeoff] {name}: recall@{llm.PROD_TOP_K}={r['recall'][str(llm.PROD_TOP_K)]:.1%} "
             f"(orig {r['original_recall']:.1%}, para {r['variant_recall']:.1%}) "
             f"@10={r['recall']['10']:.1%} @20={r['recall']['20']:.1%} dense-only={r['dense_only_recall']:.1%} "
-            f"golden@5={r['golden_top5']:.1%} embed={r['corpus_embed_s']}s query={r['query_ms']}ms",
+            f"golden@5={r['golden_top5']:.1%} "
+            f"embed={'cached' if r['corpus_embed_s'] is None else str(r['corpus_embed_s']) + 's'} "
+            f"query-embed={r['query_embed_ms_per_text']}ms/text",
             flush=True,
         )
         out.write_text(json.dumps({"results": results, "failures": failures}, indent=2), encoding="utf-8")
