@@ -315,7 +315,8 @@ def _chunk_ranges(
     next section does not fit, they open the next chunk instead of trailing this one or
     standing alone. A long section's first window takes them if they are at most
     CHUNK_OVERLAP tokens, and is then labelled with the long section's breadcrumb, which
-    names them too.
+    names them too. Inside a long section, a run of heading lines opens the windows of
+    the paragraph after it whenever that leaves room for text, so it never stands alone.
 
     label is the token whose breadcrumb (and budget) the chunk takes. budget(i) is the
     most body tokens a chunk labelled at token i may hold (default CHUNK_SIZE);
@@ -375,13 +376,13 @@ def _chunk_ranges(
             if group and b - group[0] <= size:
                 group = (group[0], b)
                 continue
-            # A short group opens the next paragraph's windows rather than standing alone:
-            # before a paragraph over the budget (a heading line above a long table), or,
-            # if it holds only heading lines, before any paragraph it cannot pack with.
-            carry = (
-                group is not None
-                and a - group[0] <= CHUNK_OVERLAP
-                and (b - a > size or heading_only(group[0], a))
+            # A group opens the next paragraph's windows rather than standing alone: a short
+            # one (a heading line above a long table) before a paragraph over the budget,
+            # and one of only heading lines before any paragraph it cannot pack with, as
+            # long as the first window still has room for text.
+            carry = group is not None and (
+                (a - group[0] <= CHUNK_OVERLAP and b - a > size)
+                or (heading_only(group[0], a) and a - group[0] < size)
             )
             if b - a <= size and not carry:
                 if group:

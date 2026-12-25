@@ -24,7 +24,7 @@ def test_every_main_agreement_article_heads_a_chunk(loaded_corpus):
     articles = sorted({int(n) for n in re.findall(r"^#\s*ARTICLE\s+(\d+)\b", text, re.M)})
     assert len(articles) >= 37
     headers = [c.get("header") or "" for c in _main_chunks(chunks)]
-    lost = [a for a in articles if not any(re.match(rf"\s*ARTICLE\s+{a}\b", h.split(">", 1)[0], re.I) for h in headers)]
+    lost = [a for a in articles if not any(re.match(rf"\s*ARTICLE\s+{a}\b", h.split(" > ", 1)[0], re.I) for h in headers)]
     assert not lost, f"Articles with no chunk headed by them: {lost}"
 
 
@@ -50,11 +50,11 @@ def test_no_heading_is_cut_off_from_its_text(loaded_corpus):
     _, chunks = loaded_corpus
 
     def top(c):
-        return (c.get("header") or "").split(">", 1)[0].strip()
+        return (c.get("header") or "").split(" > ", 1)[0].strip()
 
     def heading_only(c):
         body = _body(c).strip()
-        return bool(body) and all(re.match(r"#{1,6}\s", ln) for ln in body.splitlines() if ln.strip())
+        return bool(body) and all(indexing._parse_atx_heading(ln.strip()) is not None for ln in body.splitlines() if ln.strip())
 
     cut_off = [
         (c.get("source"), c.get("header"))

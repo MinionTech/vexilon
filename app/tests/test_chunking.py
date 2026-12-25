@@ -356,6 +356,56 @@ def test_a_bare_parent_heading_opens_a_child_that_fits_only_alone(monkeypatch):
     assert indexing._chunk_ranges(_tokens(headers), heading_only=bare_2) == [(0, 5, 0), (5, 10, 6), (9, 11, 6)]
 
 
+def _budget_by_header(headers, budgets):
+    """budget(i) from token i's breadcrumb, as a longer prefix shrinks it in production."""
+    return lambda i: budgets[headers[i]]
+
+
+def test_a_bare_parent_packs_by_its_own_budget_not_its_childs(monkeypatch):
+    # The deeper child has the smaller budget. Parent plus child fit the parent's budget,
+    # so they pack under the parent's breadcrumb, even though they exceed the child's.
+    monkeypatch.setattr(indexing, "CHUNK_SIZE", 50)
+    monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 1)
+    headers = ["A > 1"] * 3 + ["A > 2"] + ["A > 2 > (a)"] * 4
+    budget = _budget_by_header(headers, {"A > 1": 6, "A > 2": 6, "A > 2 > (a)": 4})
+    bare_2 = lambda s, e: (s, e) == (3, 4)  # noqa: E731
+    assert indexing._chunk_ranges(_tokens(headers), budget=budget, heading_only=bare_2) == [(0, 3, 0), (3, 8, 3)]
+
+
+def test_a_section_that_fits_the_chunk_so_far_is_packed_not_windowed(monkeypatch):
+    # The chunk so far opens under a heading with a larger budget than the bare parent's.
+    # The child fits there, so it packs, even though parent plus child exceed the parent's
+    # own budget.
+    monkeypatch.setattr(indexing, "CHUNK_SIZE", 50)
+    monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 1)
+    headers = ["A > 1"] * 2 + ["A > 2"] + ["A > 2 > (a)"] * 4
+    budget = _budget_by_header(headers, {"A > 1": 8, "A > 2": 4, "A > 2 > (a)": 4})
+    bare_2 = lambda s, e: (s, e) == (2, 3)  # noqa: E731
+    assert indexing._chunk_ranges(_tokens(headers), budget=budget, heading_only=bare_2) == [(0, 7, 0)]
+
+
+def test_a_heading_run_over_the_overlap_still_opens_the_text_after_it(monkeypatch):
+    # #1012 review: "# A" (2 tokens) fits the overlap, but with "## 1" it does not; the run
+    # of both must still open 1's text rather than stand alone as a chunk of headings.
+    monkeypatch.setattr(indexing, "CHUNK_SIZE", 6)
+    monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 3)
+    headers = ["A"] * 2 + ["A > 1"] * 12
+    headings = lambda s, e: e <= 4  # noqa: E731
+    ranges = indexing._chunk_ranges(_tokens(headers), heading_only=headings, paragraph_starts={2, 4})
+    assert ranges[0][:2] == (0, 6), ranges
+    assert all(not headings(s, e) for s, e, _ in ranges), ranges
+    assert ranges[-1][1] == len(headers)
+
+
+def test_a_heading_run_with_no_room_for_text_stands_alone(monkeypatch):
+    # A run of heading lines that fills a whole window cannot carry any text with it.
+    monkeypatch.setattr(indexing, "CHUNK_SIZE", 4)
+    monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 1)
+    headers = ["A > 1"] * 10
+    headings = lambda s, e: e <= 4  # noqa: E731
+    assert _pairs(_tokens(headers), heading_only=headings, paragraph_starts={4}) == [(0, 4), (4, 8), (7, 10)]
+
+
 def test_only_parents_directly_before_a_section_are_carried(monkeypatch):
     # "# A" (bare), then 0's text, then a long 1: 0 is not 1's parent, so nothing is carried
     # into 1's window, not even A past it.
