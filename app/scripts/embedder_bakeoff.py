@@ -1,0 +1,396 @@
+"""Retrieval-only embedding model bake-off (#985).
+
+Scores candidate embedders on the same frozen chunk set, through the app's own
+hybrid search (FAISS + BM25 + RRF + tier boosts), with no answer model involved,
+so results are deterministic and comparable run to run.
+
+For each candidate it reports:
+  - paraphrase provision recall (#973 oracles) at PROD_TOP_K and wider k
+  - golden-question top-5 / top-10 hit rate (#801)
+  - the same paraphrase recall with BM25 disabled (dense only), to isolate the embedder
+  - corpus embed time and mean query latency on CPU
+  - the rank of each s52 oracle for every s52 phrasing, plus what outranks it
+
+Chunks come from the image's precomputed index, which was cut with the current
+embedder's tokenizer. Holding them fixed means only the vectors change.
+
+Usage (inside the builder image, network on so candidates can download):
+    python scripts/embedder_bakeoff.py [--only NAME ...] [--out reports/bakeoff.json]
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+_APP = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(_APP))
+sys.path.insert(0, str(_APP / "tests"))
+
+import numpy as np  # noqa: E402
+
+import indexing  # noqa: E402
+from retrieval_eval import (  # noqa: E402
+    evaluate_retrieval,
+    evaluate_variant_retrieval,
+    expand_retrieval_cases,
+    oracle_matches_chunk,
+)
+from services import llm  # noqa: E402
+
+INTEGRATION = _APP / "tests" / "integration"
+_BGE_QUERY = "Represent this sentence for searching relevant passages: "
+_QWEN_TASK = (
+    "Given a question about a collective agreement or employment law, "
+    "retrieve the provision that governs it"
+)
+
+# Every candidate is open-weight, loads without trust_remote_code, and gets the
+# query/document prompts its model card specifies. An unprompted modern model
+# loses to bge-small on a technicality, which would make the comparison useless.
+CANDIDATES: dict[str, dict[str, Any]] = {
+    "bge-small (current)": {"id": "BAAI/bge-small-en-v1.5"},
+    "bge-small +query-instr": {"id": "BAAI/bge-small-en-v1.5", "query_prompt": _BGE_QUERY},
+    "bge-base": {"id": "BAAI/bge-base-en-v1.5"},
+    "bge-base +query-instr": {"id": "BAAI/bge-base-en-v1.5", "query_prompt": _BGE_QUERY},
+    "bge-large": {"id": "BAAI/bge-large-en-v1.5"},
+    "bge-large +query-instr": {"id": "BAAI/bge-large-en-v1.5", "query_prompt": _BGE_QUERY},
+    "mxbai-embed-large-v1": {"id": "mixedbread-ai/mxbai-embed-large-v1", "query_prompt": _BGE_QUERY},
+    "Qwen3-Embedding-0.6B (no instr)": {"id": "Qwen/Qwen3-Embedding-0.6B"},
+    "arctic-embed-l-v2.0": {"id": "Snowflake/snowflake-arctic-embed-l-v2.0", "query_prompt": "query: "},
+    "embeddinggemma-300m": {
+        "id": "google/embeddinggemma-300m",
+        "query_prompt": "task: search result | query: ",
+        "doc_prompt": "title: none | text: ",
+    },
+    "bge-m3 (dense)": {"id": "BAAI/bge-m3"},
+    "Qwen3-Embedding-0.6B": {
+        "id": "Qwen/Qwen3-Embedding-0.6B",
+        "query_prompt": f"Instruct: {_QWEN_TASK}\nQuery:",
+    },
+}
+
+_MAX_SEQ = 1024  # chunks are <=512 bge tokens; leave room for other tokenizers
+_WIDE_KS = (5, 10, 20)
+_FOCUS_PROMPT = "s52_relocation_remote_location_article_29"
+
+
+_CACHE_DIR: Path | None = None
+
+
+def _cache_path(spec: dict[str, Any], texts: list[str]) -> Path | None:
+    """Vectors depend on the model, its document prompt and the exact chunk texts."""
+    if _CACHE_DIR is None:
+        return None
+    h = hashlib.sha256()
+    h.update(spec["id"].encode())
+    h.update((spec.get("doc_prompt") or "").encode())
+    for t in texts:
+        h.update(t.encode())
+        h.update(b"\0")
+    return _CACHE_DIR / f"{h.hexdigest()[:24]}.npy"
+
+
+# Ablation grid (#985 follow-up): the fusion and boost knobs the live search uses.
+# Each is a module global read at call time, so patching it here changes nothing
+# outside this process.
+_ABLATE_RRF_K = (3, 20, 60)
+_ABLATE_TOP_K = (5, 10, 15)
+_ABLATE_TIERS = (True, False)
+_ABLATE_HEADING = (True, False)
+
+
+def _context_words(prompts, retrieve) -> float:
+    sizes = [
+        sum(len(c.get("text", "").split()) for c in retrieve(case["query"]))
+        for case in expand_retrieval_cases(prompts)
+    ]
+    return float(np.mean(sizes)) if sizes else 0.0
+
+
+def run_ablation(name: str, spec: dict[str, Any], chunks, prompts, golden) -> list[dict[str, Any]]:
+    import faiss
+
+    model = _load_encoder(spec)
+    texts = [c["text"] for c in chunks]
+    cached = _cache_path(spec, texts)
+    if cached and cached.exists():
+        vecs = np.load(cached).copy()
+    else:
+        vecs, _ = _embed_corpus(name, model, spec, texts)
+        if cached:
+            cached.parent.mkdir(parents=True, exist_ok=True)
+            np.save(cached, vecs)
+    faiss.normalize_L2(vecs)
+    index = faiss.IndexFlatIP(vecs.shape[1])
+    index.add(vecs)
+
+    saved = {
+        "embed_texts": indexing.embed_texts,
+        "_RRF_K": indexing._RRF_K,
+        "TIER1_BOOST": indexing.TIER1_BOOST,
+        "TIER3_BOOST": indexing.TIER3_BOOST,
+        "_HEADING_REF_BOOST": indexing._HEADING_REF_BOOST,
+    }
+    query_cache: dict[str, np.ndarray] = {}
+
+    def query_encoder(batch: list[str]) -> np.ndarray:
+        missing = [t for t in batch if t not in query_cache]
+        if missing:
+            for t, v in zip(missing, _encode(model, missing, spec.get("query_prompt"))):
+                query_cache[t] = v
+        return np.stack([query_cache[t] for t in batch]).copy()
+
+    rows = []
+    indexing.embed_texts = query_encoder
+    try:
+        for rrf_k in _ABLATE_RRF_K:
+            for tiers in _ABLATE_TIERS:
+                for heading in _ABLATE_HEADING:
+                    indexing._RRF_K = rrf_k
+                    indexing.TIER1_BOOST = saved["TIER1_BOOST"] if tiers else 1.0
+                    indexing.TIER3_BOOST = saved["TIER3_BOOST"] if tiers else 1.0
+                    indexing._HEADING_REF_BOOST = saved["_HEADING_REF_BOOST"] if heading else 1.0
+                    golden_report = evaluate_retrieval(
+                        golden["questions"], lambda q, k: indexing.search_index(index, chunks, q, top_k=k)
+                    )
+                    for top_k in _ABLATE_TOP_K:
+                        retrieve = _retrieve_fn(index, chunks, top_k)
+                        rep = evaluate_variant_retrieval(prompts, retrieve)
+                        row = {
+                            "model": name,
+                            "rrf_k": rrf_k,
+                            "tiers": tiers,
+                            "heading_boost": heading,
+                            "top_k": top_k,
+                            "recall": round(rep["recall"], 4),
+                            "original_recall": round(rep["original_recall"], 4),
+                            "variant_recall": round(rep["variant_recall"], 4),
+                            "golden_top5": round(golden_report["top5_hit_rate"], 4),
+                            "context_words": round(_context_words(prompts, retrieve)),
+                            "misses": [f"{m['prompt_id']} v{m['variant']} {m['missing']}" for m in rep["misses"]],
+                        }
+                        rows.append(row)
+                        print(
+                            f"[ablate] {name} rrf_k={rrf_k} tiers={'on' if tiers else 'off'} "
+                            f"heading={'on' if heading else 'off'} top_k={top_k}: recall={row['recall']:.1%} "
+                            f"(orig {row['original_recall']:.1%}, para {row['variant_recall']:.1%}) "
+                            f"golden@5={row['golden_top5']:.1%} ctx={row['context_words']}w",
+                            flush=True,
+                        )
+    finally:
+        for attr, value in saved.items():
+            setattr(indexing, attr, value)
+    return rows
+
+
+class _NoBM25:
+    def search(self, query: str, top_k: int) -> list[int]:
+        return []
+
+
+def _load_encoder(spec: dict[str, Any]):
+    from sentence_transformers import SentenceTransformer
+
+    model = SentenceTransformer(spec["id"], device="cpu")
+    # Qwen3 and EmbeddingGemma ship bf16 weights; bf16 matmuls on CPUs without
+    # native bf16 support run many times slower than fp32. The Space is CPU-only.
+    model = model.float()
+    model.max_seq_length = min(_MAX_SEQ, model.max_seq_length or _MAX_SEQ)
+    return model
+
+
+def _encode(model, texts: list[str], prompt: str | None) -> np.ndarray:
+    kwargs: dict[str, Any] = {"show_progress_bar": False, "convert_to_numpy": True, "batch_size": 16}
+    if prompt:
+        kwargs["prompt"] = prompt
+    return model.encode(texts, **kwargs).astype(np.float32)
+
+
+def _retrieve_fn(index, chunks, top_k: int):
+    def retrieve(query: str) -> list[dict]:
+        queries = llm.split_retrieval_queries(query) or [query]
+        return llm.assemble_rag_snippets(queries, index, chunks, indexing.search_index_batch, top_k)
+
+    return retrieve
+
+
+def _focus_ranks(index, chunks, prompts) -> list[dict[str, Any]]:
+    """Rank of each s52 oracle in the fused list (top 40) for every s52 phrasing."""
+    rows = []
+    for case in expand_retrieval_cases(prompts):
+        if case["prompt_id"] != _FOCUS_PROMPT:
+            continue
+        ranked = indexing.search_index(index, chunks, case["query"], top_k=40)
+        ranks = {}
+        for oracle in case["oracles"]:
+            pos = next((i + 1 for i, c in enumerate(ranked) if oracle_matches_chunk(c, oracle)), None)
+            ranks[oracle["label"]] = pos
+        rows.append(
+            {
+                "variant": case["variant"],
+                "ranks": ranks,
+                "top3": [f"{c.get('source', '')} | {c.get('header') or ''}"[:110] for c in ranked[:3]],
+            }
+        )
+    return rows
+
+
+def run_candidate(name: str, spec: dict[str, Any], chunks: list[dict], prompts, golden) -> dict[str, Any]:
+    import faiss
+
+    t0 = time.perf_counter()
+    model = _load_encoder(spec)
+    load_s = time.perf_counter() - t0
+
+    texts = [c["text"] for c in chunks]
+    cached = _cache_path(spec, texts)
+    if cached and cached.exists():
+        vecs = np.load(cached)
+        embed_s = 0.0
+        print(f"[bakeoff]   {name}: corpus vectors from cache {cached.name}", flush=True)
+    else:
+        vecs, embed_s = _embed_corpus(name, model, spec, texts)
+        if cached:
+            cached.parent.mkdir(parents=True, exist_ok=True)
+            np.save(cached, vecs)
+    vecs = vecs.copy()
+    return _score_candidate(name, spec, model, vecs, chunks, prompts, golden, load_s, embed_s)
+
+
+def _embed_corpus(name: str, model, spec: dict[str, Any], texts: list[str]) -> tuple[np.ndarray, float]:
+    parts, step = [], 128
+    t0 = time.perf_counter()
+    for start in range(0, len(texts), step):
+        parts.append(_encode(model, texts[start:start + step], spec.get("doc_prompt")))
+        done = min(start + step, len(texts))
+        elapsed = time.perf_counter() - t0
+        print(f"[bakeoff]   {name}: {done}/{len(texts)} chunks, eta {elapsed / done * (len(texts) - done) / 60:.1f} min", flush=True)
+    return np.vstack(parts), time.perf_counter() - t0
+
+
+def _score_candidate(name, spec, model, vecs, chunks, prompts, golden, load_s, embed_s) -> dict[str, Any]:
+    import faiss
+
+    faiss.normalize_L2(vecs)
+    index = faiss.IndexFlatIP(vecs.shape[1])
+    index.add(vecs)
+
+    query_times: list[float] = []
+
+    def query_encoder(texts: list[str]) -> np.ndarray:
+        t = time.perf_counter()
+        out = _encode(model, texts, spec.get("query_prompt"))
+        query_times.append((time.perf_counter() - t) / max(1, len(texts)))
+        return out
+
+    original_embed = indexing.embed_texts
+    original_bm25 = indexing._get_bm25_index
+    indexing.embed_texts = query_encoder
+    try:
+        recall = {
+            k: evaluate_variant_retrieval(prompts, _retrieve_fn(index, chunks, k)) for k in _WIDE_KS
+        }
+        golden_report = evaluate_retrieval(
+            golden["questions"],
+            lambda q, k: indexing.search_index(index, chunks, q, top_k=k),
+        )
+        focus = _focus_ranks(index, chunks, prompts)
+        indexing._get_bm25_index = lambda _chunks: _NoBM25()
+        dense = evaluate_variant_retrieval(prompts, _retrieve_fn(index, chunks, llm.PROD_TOP_K))
+    finally:
+        indexing.embed_texts = original_embed
+        indexing._get_bm25_index = original_bm25
+
+    prod = recall[llm.PROD_TOP_K]
+    return {
+        "name": name,
+        "model": spec["id"],
+        "dim": int(vecs.shape[1]),
+        "load_s": round(load_s, 1),
+        "corpus_embed_s": round(embed_s, 1),
+        "query_ms": round(1000 * float(np.mean(query_times)), 1) if query_times else None,
+        "checks": prod["checks"],
+        "recall": {str(k): round(r["recall"], 4) for k, r in recall.items()},
+        "original_recall": round(prod["original_recall"], 4),
+        "variant_recall": round(prod["variant_recall"], 4),
+        "dense_only_recall": round(dense["recall"], 4),
+        "dense_only_variant_recall": round(dense["variant_recall"], 4),
+        "golden_top5": round(golden_report["top5_hit_rate"], 4),
+        "golden_top10": round(golden_report["top10_hit_rate"], 4),
+        "by_provision": prod["by_provision"],
+        "misses": [{k: m[k] for k in ("prompt_id", "variant", "missing")} for m in prod["misses"]],
+        "s52_ranks": focus,
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--only", nargs="*", help="candidate names to run (default: all)")
+    parser.add_argument("--out", default="reports/embedder_bakeoff.json")
+    parser.add_argument("--cache-dir", help="directory for corpus vectors, reused across runs")
+    parser.add_argument(
+        "--ablate",
+        action="store_true",
+        help="score RRF k, top_k, tier and heading boost combinations instead of the model comparison",
+    )
+    args = parser.parse_args()
+    global _CACHE_DIR
+    _CACHE_DIR = Path(args.cache_dir) if args.cache_dir else None
+
+    _, chunks = indexing.load_precomputed_index()
+    if not chunks:
+        print("No precomputed chunks: build the image so the FAISS cache exists", file=sys.stderr)
+        return 2
+    prompts = json.loads((INTEGRATION / "suitability_prompts.json").read_text(encoding="utf-8"))["prompts"]
+    golden = json.loads((INTEGRATION / "golden_questions.json").read_text(encoding="utf-8"))
+    print(f"[bakeoff] chunks={len(chunks)} golden={len(golden['questions'])} PROD_TOP_K={llm.PROD_TOP_K}", flush=True)
+
+    names = args.only or list(CANDIDATES)
+    unknown = [n for n in names if n not in CANDIDATES]
+    if unknown:
+        print(f"Unknown candidates: {unknown}", file=sys.stderr)
+        return 2
+
+    results, failures = [], {}
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    if args.ablate:
+        rows = []
+        for name in names:
+            print(f"[ablate] {name} ...", flush=True)
+            rows.extend(run_ablation(name, CANDIDATES[name], chunks, prompts, golden))
+            out.write_text(json.dumps({"ablation": rows}, indent=2), encoding="utf-8")
+        print(f"[ablate] wrote {out}", flush=True)
+        return 0
+
+    for name in names:
+        print(f"[bakeoff] {name} ...", flush=True)
+        try:
+            r = run_candidate(name, CANDIDATES[name], chunks, prompts, golden)
+        except Exception as exc:  # report and continue: one gated or broken model must not hide the rest
+            failures[name] = f"{type(exc).__name__}: {exc}"[:300]
+            print(f"[bakeoff] {name} FAILED: {failures[name]}", flush=True)
+            continue
+        results.append(r)
+        print(
+            f"[bakeoff] {name}: recall@{llm.PROD_TOP_K}={r['recall'][str(llm.PROD_TOP_K)]:.1%} "
+            f"(orig {r['original_recall']:.1%}, para {r['variant_recall']:.1%}) "
+            f"@10={r['recall']['10']:.1%} @20={r['recall']['20']:.1%} dense-only={r['dense_only_recall']:.1%} "
+            f"golden@5={r['golden_top5']:.1%} embed={r['corpus_embed_s']}s query={r['query_ms']}ms",
+            flush=True,
+        )
+        out.write_text(json.dumps({"results": results, "failures": failures}, indent=2), encoding="utf-8")
+
+    out.write_text(json.dumps({"results": results, "failures": failures}, indent=2), encoding="utf-8")
+    print(f"[bakeoff] wrote {out}", flush=True)
+    return 0 if results else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
