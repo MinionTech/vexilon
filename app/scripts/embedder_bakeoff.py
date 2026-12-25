@@ -51,11 +51,13 @@ _QWEN_TASK = (
     "retrieve the provision that governs it"
 )
 
-# Every candidate is open-weight, loads without trust_remote_code, and gets the
-# query/document prompts its model card specifies. An unprompted modern model
-# loses to bge-small on a technicality, which would make the comparison useless.
-# The one exception is the "(no-instr control)" row: the same Qwen3 model without
-# its prompt, kept only to measure what the prompt is worth. Never rank it.
+# Every candidate is open-weight and loads without trust_remote_code. Modern models
+# get the query/document prompts their model cards specify: an unprompted one loses
+# to bge-small on a technicality, which would make the comparison useless.
+# Prompt-effect controls (compare each only with its prompted twin, never rank them):
+#   - the plain bge rows. "bge-small (current)" is also the production setup; the
+#     bge card makes the query instruction optional, and each has a "+query-instr" twin.
+#   - "Qwen3-Embedding-0.6B (no-instr control)", the same Qwen3 model without its prompt.
 CANDIDATES: dict[str, dict[str, Any]] = {
     "bge-small (current)": {"id": "BAAI/bge-small-en-v1.5"},
     "bge-small +query-instr": {"id": "BAAI/bge-small-en-v1.5", "query_prompt": _BGE_QUERY},
@@ -115,6 +117,10 @@ def _corpus_vectors(name: str, model, spec: dict[str, Any], texts: list[str]) ->
             if vecs.shape[0] == len(texts):
                 print(f"[bakeoff]   {name}: corpus vectors from cache {cached.name}", flush=True)
                 return vecs, None
+            print(
+                f"[bakeoff]   {name}: cache {cached.name} has {vecs.shape[0]} rows, expected {len(texts)}; recomputing",
+                flush=True,
+            )
         except (OSError, ValueError, EOFError) as exc:  # EOFError: zero-byte file
             print(f"[bakeoff]   {name}: unreadable cache {cached.name} ({exc}); recomputing", flush=True)
     vecs, embed_s = _embed_corpus(name, model, spec, texts)
