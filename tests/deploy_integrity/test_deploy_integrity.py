@@ -332,7 +332,6 @@ def test_deploy_sh_dry_run_formatting():
     assert f"FROM ghcr.io/miniontech/vexilon/agnav@{digest}" in res.stdout
 
 
-
 def test_deploy_sh_lowercases_mixed_case_repository():
     """GHCR paths are lowercase, so a mixed-case GITHUB_REPOSITORY must be lowercased (#1003)."""
     deploy_script = REPO_ROOT / ".github" / "scripts" / "deploy.sh"
@@ -347,12 +346,13 @@ def test_deploy_sh_lowercases_mixed_case_repository():
     assert "FROM ghcr.io/miniontech/vexilon/agnav:998" in res.stdout
 
 
-# Bash 4+ only: case-modifying expansions (${v,,} ${v^^} ${v,} ${v^}), associative
-# arrays, mapfile/readarray. macOS ships bash 3.2 and CI runs bash 5, so CI cannot
+# Bash 4+ only: case-modifying expansions (${v,,} ${v^^} ${v,} ${v^}, also on $1, $@
+# and with a pattern), case and associative-array attributes (declare/local/typeset
+# -l -u -A), mapfile/readarray. macOS ships bash 3.2 and CI runs bash 5, so CI cannot
 # catch these by running the scripts; a local deploy fails with "bad substitution" (#1003).
 _BASH4_ONLY = re.compile(
-    r"\$\{[A-Za-z_][A-Za-z0-9_]*(?:\[[^]]*\])?(?:,,?|\^\^?)\}"
-    r"|\bdeclare\s+-[a-zA-Z]*A|\bmapfile\b|\breadarray\b"
+    r"\$\{!?(?:[A-Za-z_][A-Za-z0-9_]*|[0-9]+|[@*])(?:\[[^]]*\])?(?:,,?|\^\^?)[^}]*\}"
+    r"|\b(?:declare|local|typeset)\s+-[a-zA-Z]*[Alu]|\bmapfile\b|\breadarray\b"
 )
 
 
@@ -368,6 +368,7 @@ def test_github_scripts_avoid_bash4_only_syntax():
             if _BASH4_ONLY.search(line):
                 hits.append(f"{script.name}:{lineno}: {line.strip()}")
     assert not hits, "bash 4+ only syntax breaks macOS bash 3.2:\n" + "\n".join(hits)
+
 
 def test_verify_deployment_sh_requires_space_id():
     """Ensures verify_deployment.sh fails fast when SPACE_ID is missing."""
