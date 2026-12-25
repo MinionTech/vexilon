@@ -221,7 +221,7 @@ def test_a_prompt_missing_from_one_arm_is_listed_as_a_difference(tmp_path):
     assert summary["differences"][0]["b"] == {"passed": 0, "total": 0}
 
 
-def test_error_rate_at_threshold_passes(tmp_path):
+def test_error_rate_below_a_raised_threshold_passes(tmp_path):
     a1 = _report(tmp_path, "a1", {"p1": False, "p2": True, "p3": True}, errors=("p1",))
     b1 = _report(tmp_path, "b1", {"p1": True, "p2": True, "p3": True})
     code, _, _ = _run(tmp_path, [f"a={a1}", f"b={b1}"], extra=["--max-error-rate", "0.34"])

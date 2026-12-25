@@ -3,8 +3,9 @@
 
 Each arm is the same image run with different settings. eval_test_space.py writes
 one JSON report per run (--json-report); this script reads N reports per arm and
-prints pass rates per arm, per tier and per prompt class, plus the prompts whose
-pass counts differ between arms. It measures; it never decides a gate.
+prints pass rates and error answers per arm, per tier, per prompt class and per
+variant family, plus the prompts whose pass counts differ between arms. It never
+gates on pass rates; it exits 3 when the run broke (see Exit codes).
 
 Usage:
   suitability_ab.py --prompts app/tests/integration/suitability_prompts.json \
@@ -251,7 +252,7 @@ def settings_json(line: str) -> dict[str, float] | None:
 
 
 def check_settings(settings_a: Path, settings_b: Path, arm_b_env: Path) -> list[str]:
-    """Problems with the arms' resolved settings; empty when arm B got what it asked for."""
+    """Problems with the arms' resolved settings; empty when arm B got what it asked for and the arms differ."""
     try:
         a = json.loads(settings_a.read_text(encoding="utf-8"))
         b = json.loads(settings_b.read_text(encoding="utf-8"))

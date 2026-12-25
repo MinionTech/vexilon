@@ -9,16 +9,18 @@
 #   wait-build      Wait for the PR workflow's image build for HEAD_SHA to finish, and refuse
 #                   to go on when it failed or was cancelled, or was skipped while the trigger
 #                   check did not succeed or unit tests failed or were cancelled.
-#   start           Check IMAGE holds the head's code under IMAGE_PATHS, start arm A (defaults)
-#                   and arm B (overrides) from it, wait until they serve (live: /api/health,
-#                   which lists the provider's models with the token), record the image's
-#                   revision and check each arm resolved the settings asked of it.
+#   start           Record IMAGE's revision and check it holds the head's code under
+#                   IMAGE_PATHS, start arm A (defaults) and arm B (overrides) from it, wait
+#                   until they serve (live: /api/health, which proves only that HF_TOKEN is
+#                   set and the Hugging Face router answers; rehearse: /api/version), and
+#                   check each arm resolved the settings asked of it and the arms differ.
 #   eval            Run the suitability suite AB_RUNS times against both arms, side by side
 #                   in each run, and aggregate. MODE=rehearse scores synthetic answers.
-#   stop            Save container logs and remove the arms.
+#   stop            Print (live) or save (rehearse) the container logs, then remove the arms.
 #
-# Inputs (environment): MODE (live|rehearse), AB_DIR, IMAGE, PR_NUMBER, HEAD_SHA, GH_REPO,
-# GH_TOKEN, HF_TOKEN (live only), AB_RUNS, AB_HF_PROVIDER, AB_REHEARSE_SETTINGS.
+# Inputs (environment): MODE (live|rehearse), AB_DIR, IMAGE, PR_NUMBER, PR_BODY (tests),
+# HEAD_SHA, GH_REPO, GH_TOKEN, HF_TOKEN (live only), AB_RUNS, AB_HF_PROVIDER,
+# AB_REHEARSE_SETTINGS, AB_BUILD_WAIT_SECONDS, AB_POLL_SECONDS.
 set -euo pipefail
 
 AB_DIR="${AB_DIR:-.tmp/suitability-ab}"
@@ -172,7 +174,8 @@ start_arm() {
 
 wait_serving() {
     local name="$1" port="$2" path="/api/version" deadline=$((SECONDS + 600))
-    # Live arms must also reach the provider: /api/health lists its models with the token.
+    # Live arms use /api/health, which needs HF_TOKEN set and the Hugging Face router up. It
+    # does not prove the token is valid: the error-rate gate catches a bad token.
     [ "$MODE" = live ] && path="/api/health"
     until curl -fsS "http://127.0.0.1:$port$path" > /dev/null 2>&1; do
         if [ "$(docker inspect -f '{{.State.Running}}' "ab-$name" 2>/dev/null)" != true ]; then
