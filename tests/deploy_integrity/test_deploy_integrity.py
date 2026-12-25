@@ -346,12 +346,14 @@ def test_deploy_sh_lowercases_mixed_case_repository():
     assert "FROM ghcr.io/miniontech/vexilon/agnav:998" in res.stdout
 
 
-# Case-modifying expansions (${v,,} ${v^^} ${v,} ${v^}, on names, positional and special
-# parameters, array elements, with or without a pattern) are bash 4+ only: macOS bash
-# 3.2 fails with "bad substitution" (#1003). CI runs bash 5, so it cannot catch them by
-# running the scripts. Other bash 4 syntax is left to a real bash 3.2 check (#1007).
+# Case-modifying expansions are bash 4+ only (${v,,} ${v^^} ${v,} ${v^}, ${v~~} ${v~},
+# and bash 5.1's ${v@U} ${v@L} ${v@u}; on names, positional and special parameters and
+# array elements, with or without a pattern). macOS bash 3.2 fails with "bad
+# substitution" (#1003), or for array elements silently skips the case change. CI runs
+# bash 5, so it cannot catch them by running the scripts. Other bash 4 syntax is left
+# to a real bash 3.2 check (#1007).
 _BASH4_CASE_EXPANSION = re.compile(
-    r"\$\{!?(?:[A-Za-z_][A-Za-z0-9_]*|[0-9]+|[@*$!])(?:\[[^]]*\])?(?:,|\^)"
+    r"\$\{!?(?:[A-Za-z_][A-Za-z0-9_]*|[0-9]+|[@*$!])(?:\[[^]]*\]|(?<=[A-Za-z0-9_])[@*])?(?:,|\^|~|@[ULu])"
 )
 
 
