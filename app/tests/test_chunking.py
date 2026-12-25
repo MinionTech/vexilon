@@ -475,3 +475,16 @@ def test_a_short_text_group_before_a_paragraph_of_exactly_the_budget_stands_alon
     monkeypatch.setattr(indexing, "CHUNK_SIZE", 4)
     monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 2)
     assert _pairs(_tokens(["A > 1"] * 6), paragraph_starts={2}) == [(0, 2), (2, 6)]
+
+
+def test_bare_parents_that_fill_the_childs_budget_keep_their_own_label(monkeypatch):
+    # #1012 review: the deeper T4 has a longer citation prefix, so a smaller budget (4) than
+    # its parents'. "# T2 ## T3" (4 words) fills T4's budget, leaving no room for its text:
+    # it stands alone under its own breadcrumb, not T4's, which it does not contain.
+    monkeypatch.setattr(indexing, "CHUNK_SIZE", 6)
+    monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 3)
+    monkeypatch.setenv("AGNAV_MAX_EMBED_TOKENS", "13")
+    text = "# T2\n\n## T3\n\n### T4\n\n" + " ".join(f"w{i}" for i in range(8))
+    chunks = indexing.chunk_text(text, _md_tokens(text), "Doc", tokenizer=_WordTokenizer())
+    assert chunks[0]["header"] == "T2", [(c["header"], c["text"]) for c in chunks]
+    assert chunks[0]["text"].endswith("# T2\n\n## T3"), chunks[0]["text"]
