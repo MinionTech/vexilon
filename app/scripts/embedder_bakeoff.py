@@ -28,6 +28,7 @@ import os
 import json
 import sys
 import time
+import traceback
 from pathlib import Path
 from typing import Any
 
@@ -486,6 +487,7 @@ def main() -> int:
             try:
                 run_ablation(name, CANDIDATES[name], chunks, prompts, golden, rows)
             except Exception as exc:  # record and continue, as the comparison loop does
+                traceback.print_exc()  # a harness bug must not look like a download failure
                 failures[name] = f"{type(exc).__name__}: {exc}"[:300]
                 print(f"[ablate] {name} FAILED: {failures[name]}", flush=True)
             out.write_text(json.dumps({"ablation": rows, "failures": failures}, indent=2), encoding="utf-8")
@@ -497,6 +499,7 @@ def main() -> int:
         try:
             r = run_candidate(name, CANDIDATES[name], chunks, prompts, golden)
         except Exception as exc:  # report and continue: one gated or broken model must not hide the rest
+            traceback.print_exc()
             failures[name] = f"{type(exc).__name__}: {exc}"[:300]
             print(f"[bakeoff] {name} FAILED: {failures[name]}", flush=True)
         else:
