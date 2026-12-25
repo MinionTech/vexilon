@@ -364,8 +364,8 @@ def test_github_scripts_avoid_bash4_case_expansions():
     hits = []
     for script in scripts:
         for lineno, line in enumerate(script.read_text().splitlines(), 1):
-            if line.lstrip().startswith("#"):
-                continue
+            # No comment skip: lines starting with # inside an unquoted heredoc or a
+            # multi-line string are still expanded by bash.
             if _BASH4_CASE_EXPANSION.search(line):
                 hits.append(f"{script.name}:{lineno}: {line.strip()}")
     assert not hits, "bash 4+ case-modifying expansion breaks macOS bash 3.2:\n" + "\n".join(hits)

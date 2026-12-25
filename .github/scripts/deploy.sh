@@ -71,7 +71,7 @@ if [[ "$IMAGE_REF" == *"@"* ]] || [[ "$IMAGE_REF" == *"ghcr.io"* ]]; then
     FULL_IMAGE_REF="$IMAGE_REF"
 else
     [[ "$IMAGE_REF" == sha256:* ]] && separator='@' || separator=':'
-    # GHCR paths are lowercase. tr, not ${var,,}: macOS ships bash 3.2.
+    # GHCR paths are lowercase. Lowercase with tr: macOS ships bash 3.2 (#1003).
     _REPO_REF=$(printf '%s' "${GITHUB_REPOSITORY:-miniontech/vexilon}" | tr '[:upper:]' '[:lower:]')
     FULL_IMAGE_REF="ghcr.io/${_REPO_REF}/agnav${separator}${IMAGE_REF}"
 fi
