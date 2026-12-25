@@ -1,5 +1,7 @@
 """A named provision's defining chunk joins the results even when ranking misses it (#986)."""
 
+from pathlib import Path
+
 import numpy as np
 
 import indexing
@@ -102,7 +104,7 @@ def test_at_most_two_named_provisions_are_added(monkeypatch):
     assert art3["text"] not in {c["text"] for c in results}
 
 
-def test_named_provision_prefers_the_higher_tier_source(monkeypatch):
+def test_named_provision_outside_the_pool_comes_from_the_main_agreement(monkeypatch):
     chunks = _distractors(120)
     resource = _chunk(
         "ARTICLE 29 - STEWARD NOTES",
@@ -237,3 +239,91 @@ def test_restated_results_never_spend_slots_on_named_chunks():
     ]
     picked = llm_service.select_restated_snippets(restated, set())
     assert [c["text"] for c in picked] == ["a0", "b0", "c0"]
+
+
+def test_mention_order_does_not_matter(monkeypatch):
+    # 29.4 ranks and covers both "clause 29.4" and "Article 29", in either order.
+    opening = _chunk("ARTICLE 29 - MINISTRY JOINT COMMITTEE > 29.1 Establishment", "Consultative body.", 0)
+    ranked_29 = _chunk("ARTICLE 29 - MINISTRY JOINT COMMITTEE > 29.4 Duties", "Article 29 route relocation duties", 1)
+    chunks = [opening, ranked_29, *_distractors(120, start=2)]
+    for query in ("What is the Article 29, clause 29.4 route?", "What is the clause 29.4 route of Article 29?"):
+        results = _search(monkeypatch, chunks, query, 5, {0})
+        assert len(results) == 5, query
+        assert opening["text"] not in {c["text"] for c in results}, query
+
+
+def test_a_component_agreement_article_is_not_added_for_a_bare_article_number(monkeypatch):
+    # Component agreements reuse Article numbers for other subjects; outside the pool,
+    # only the Main Agreement supplies a named provision.
+    chunks = _distractors(120)
+    component = _chunk(
+        "ARTICLE 3 - HOURS OF WORK > 3.2 WORK SCHEDULES",
+        "Work schedules.",
+        120,
+        source="BCGEU 20th Social Information Health Component Agreement",
+        path="01_primary/BCGEU_20th_Social_Information_Health_Component_Agreement.md",
+    )
+    chunks.append(component)
+    results = _search(monkeypatch, chunks, "What does Article 3 say about union security?", 5, {120})
+    assert len(results) == 5
+    assert component["text"] not in {c["text"] for c in results}
+
+
+def test_the_fallback_document_is_in_the_corpus():
+    data = Path(indexing.__file__).resolve().parent / "data"
+    assert list(data.rglob(f"{indexing._NAMED_FALLBACK_PATH_STEM}.md"))
+
+
+def test_a_bare_number_before_a_keyword_reference_keeps_its_slot(monkeypatch):
+    chunks = _distractors(120)
+    art27 = _chunk("ARTICLE 27 - PAYMENT OF WAGES AND ALLOWANCES > 27.1 Paydays", "Paydays.", 120)
+    chunks.append(art27)
+    results = _search(monkeypatch, chunks, "Is overtime 1.5 times under Article 27?", 5, {120})
+    assert results[0][KEY] == "article:27"
+    assert len(results) == 6
+
+
+def test_one_chunk_named_under_two_keys_in_two_sub_queries_is_added_once():
+    ranked = [{"text": f"r{i}"} for i in range(6)]
+    as_article = {"text": "29.1 text", KEY: "article:29"}
+    as_clause = {"text": "29.1 text", KEY: "section:29.1"}
+
+    def search_fn(index, chunks, queries, top_ks):
+        return [[as_article, *ranked], [as_clause, *ranked]]
+
+    snippets = llm_service.assemble_rag_snippets(["q1", "q2"], None, [], search_fn, top_k_count=5)
+    texts = [c["text"] for c in snippets]
+    assert texts.count("29.1 text") == 1
+    assert texts[0] == "29.1 text"
+
+
+def test_a_named_chunk_ranked_by_another_sub_query_is_left_to_that_ranking():
+    sub1 = [{"text": f"a{i}"} for i in range(5)]
+    sub2 = [{"text": "b0"}, {"text": "12.8 text"}, *[{"text": f"b{i}"} for i in range(1, 4)]]
+    named = {"text": "12.8 text", KEY: "article:12"}
+
+    def plain(index, chunks, queries, top_ks):
+        return [sub1, sub2]
+
+    def with_named(index, chunks, queries, top_ks):
+        return [[named, *sub1], sub2]
+
+    base = llm_service.assemble_rag_snippets(["q1", "q2"], None, [], plain, top_k_count=5)
+    out = llm_service.assemble_rag_snippets(["q1", "q2"], None, [], with_named, top_k_count=5)
+    assert [c["text"] for c in out] == [c["text"] for c in base]
+
+
+def test_the_best_scoring_chunk_in_the_pool_wins_over_an_earlier_one(monkeypatch):
+    # Both chunks of Article 29 are in the fused pool. The earlier one (29.2) ranks low;
+    # the later one (29.4) ranks in the top-k, so the provision is covered and nothing is
+    # added. Picking the earliest pooled chunk instead would add 29.2.
+    chunks = _distractors(120)
+    low = _chunk("ARTICLE 29 - MINISTRY JOINT COMMITTEE > 29.2 Meetings", "Meetings are held quarterly.", 10)
+    high = _chunk("ARTICLE 29 - MINISTRY JOINT COMMITTEE > 29.4 Duties", "Article 29 route route route article 29 route", 40)
+    chunks[10] = low
+    chunks[40] = high
+    results = _search(monkeypatch, chunks, "What is the Article 29 route?", 5, set())
+    texts = [c["text"] for c in results]
+    assert high["text"] in texts
+    assert low["text"] not in texts
+    assert len(results) == 5

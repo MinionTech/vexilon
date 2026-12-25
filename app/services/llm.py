@@ -2997,21 +2997,24 @@ def assemble_rag_snippets(
     # ranked one (#986): it goes first, then the round-robin below fills the usual
     # number of ranked slots exactly as it would without it. The cap keeps a list of
     # clause numbers from flooding the context.
-    # Sub-queries may pick different chunks of one provision; it still gets one slot.
+    # Sub-queries may pick different chunks of one provision; it still gets one slot. A
+    # named chunk another sub-query ranks is left to that ranking, so the ranked excerpts
+    # stay exactly what they would be without named chunks.
+    ranked_lists = [[c for c in res_list if not c.get(NAMED_PROVISION_KEY)] for res_list in all_res]
+    ranked_texts = {c["text"] for res_list in ranked_lists for c in res_list}
     seen: set[str] = set()
     provisions: set[str] = set()
     named: list[dict] = []
     for res_list in all_res:
         for c in res_list:
             provision = c.get(NAMED_PROVISION_KEY)
-            if not provision or provision in provisions or c["text"] in seen:
+            if not provision or provision in provisions or c["text"] in seen or c["text"] in ranked_texts:
                 continue
             if len(named) >= _MAX_NAMED_PROVISION_SLOTS:
                 break
             provisions.add(provision)
             seen.add(c["text"])
             named.append(c)
-    ranked_lists = [[c for c in res_list if not c.get(NAMED_PROVISION_KEY)] for res_list in all_res]
     unique_snippets: list[dict] = []
     max_len = max((len(res_list) for res_list in ranked_lists), default=0)
     for rank in range(max_len):

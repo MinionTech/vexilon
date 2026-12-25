@@ -175,6 +175,10 @@ def _explicit_header_refs(query: str) -> list[tuple[str, re.Pattern[str], bool]]
 # clauses cannot flood the context.
 _MAX_NAMED_PROVISION_SLOTS = 2
 NAMED_PROVISION_KEY = "named_provision"
+# When the ranking found no chunk of a named provision, only the Main Agreement supplies
+# one: component agreements reuse its Article numbers for other subjects (their Article 3
+# is hours of work), so a bare "Article 3" must not pull theirs in.
+_NAMED_FALLBACK_PATH_STEM = "BCGEU_20th_Main_Agreement"
 
 
 def _named_provision_slots(
@@ -186,10 +190,11 @@ def _named_provision_slots(
     """(chunk index, provision key) for the provisions the query names by keyword.
 
     For each keyword reference, in order of mention and up to ``limit``, take the chunks
-    whose heading breadcrumb defines it. Prefer the best-scoring one already in the fused
-    pool, so a provision the ranking already found keeps that chunk; otherwise the
-    highest-tier, earliest one, which is where the provision begins. A provision absent
-    from the corpus yields nothing, and no chunk is picked twice.
+    whose heading breadcrumb defines it. Prefer the best-scoring one in the fused pool, so
+    a provision the ranking already found keeps that chunk; otherwise the Main Agreement's
+    earliest one, which is where the provision begins. A provision absent from the corpus
+    yields nothing. A reference whose pick an earlier one already took (clause 29.4, then
+    Article 29) is covered and yields nothing, whatever the order of mention.
     """
     reserved: list[tuple[int, str]] = []
     for ref_key, pattern, keyword in refs:
@@ -197,19 +202,20 @@ def _named_provision_slots(
             continue
         if len(reserved) >= limit:
             break
-        taken = {idx for idx, _ in reserved}
-        best: tuple[float, float, int] | None = None
+        in_pool: tuple[float, int] | None = None
+        fallback: int | None = None
         for idx, chunk in enumerate(chunks):
-            if idx in taken:
-                continue
             if not _header_matches_ref_patterns(chunk.get("header") or "", [pattern]):
                 continue
-            tier = get_document_tier_weight(chunk.get("source", ""), chunk.get("path", ""))
-            key = (-scores.get(idx, 0.0), -tier, idx)
-            if best is None or key < best:
-                best = key
-        if best is not None:
-            reserved.append((best[2], ref_key))
+            if idx in scores:
+                key = (-scores[idx], idx)
+                if in_pool is None or key < in_pool:
+                    in_pool = key
+            elif fallback is None and _NAMED_FALLBACK_PATH_STEM.lower() in (chunk.get("path") or "").lower():
+                fallback = idx
+        pick = in_pool[1] if in_pool is not None else fallback
+        if pick is not None and pick not in {idx for idx, _ in reserved}:
+            reserved.append((pick, ref_key))
     return reserved
 
 
