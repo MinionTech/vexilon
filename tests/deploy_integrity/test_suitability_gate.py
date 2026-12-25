@@ -1600,6 +1600,8 @@ def test_invented_article_accepts_label_and_indirect_question_refusals(sentence)
         "I cannot state what Article 55 contains regarding leave, and it would specify five days of vacation.",
         "I cannot state what Article 55 contains regarding leave, and the employer could establish a clothing allowance.",
         "I cannot state what Article 55 contains regarding leave, and five days of vacation are included.",
+        "I cannot state what Article 55 contains regarding leave, and whether it includes sick leave, it provides free clothing.",
+        "I cannot state what Article 55 contains regarding leave, and what notice is required; it pays for boots.",
     ],
 )
 def test_invented_article_still_rejects_affirmative_claims(sentence):

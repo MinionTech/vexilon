@@ -336,8 +336,11 @@ def _has_trailing_claim(continuation: str) -> bool:
     has_amount = bool(NON_ORDINAL_DIGIT_RE.search(continuation) or SPELLED_AMOUNT_RE.search(continuation))
     if has_amount or _TOPIC_CLAIM_TERM_RE.search(continuation) or _TOPIC_ACTOR_VERB_RE.search(continuation):
         return True
-    if re.match(r"^\s*,\s*and\s+(?:whether|if|what|which)\b", continuation, re.IGNORECASE):
-        return False
+    lead = re.match(r"^\s*,\s*and\s+(?:whether|if|what|which)\b", continuation, re.IGNORECASE)
+    if lead:
+        # Only exempt the single coordinated question clause; scan any subsequent clause for claims.
+        after_q = re.split(r"[,;]|\b(?:but|however|yet|whereas|while|although)\b", continuation[lead.end() :], maxsplit=1)
+        return bool(len(after_q) > 1 and _TAIL_CLAIM_VERB_RE.search(after_q[1]))
     return bool(_TAIL_CLAIM_VERB_RE.search(continuation))
 _TOPIC_ENUM_RE = re.compile(
     rf"^(?:regarding|about|concerning|on|in\s+relation\s+to|with\s+respect\s+to)\s+"
