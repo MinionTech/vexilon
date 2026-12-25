@@ -353,9 +353,8 @@ def test_deploy_sh_lowercases_mixed_case_repository():
 # bash 5, so it cannot catch them by running the scripts. Other bash 4 syntax is left
 # to a real bash 3.2 check (#1007).
 _BASH4_CASE_EXPANSION = re.compile(
-    r"\$\{!?(?:[A-Za-z_][A-Za-z0-9_]*|[0-9]+|[@*$!?#-])(?:\[[^]]*\]|(?<=[A-Za-z0-9_])[@*])?(?:,|\^|~|@[ULu])"
+    r"\$\{(?!!-)!?(?:[A-Za-z_][A-Za-z0-9_]*|[0-9]+|[@*$!?#-])(?:\[[^]]*\]|(?<=[A-Za-z0-9_])[@*])?(?:,|\^|~|@[ULu])"
 )
-
 
 
 def _logical_lines(text):
