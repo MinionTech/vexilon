@@ -20,7 +20,8 @@
 #
 # Inputs (environment): MODE (live|rehearse), AB_DIR, IMAGE, PR_NUMBER, PR_BODY (tests),
 # HEAD_SHA, GH_REPO, GH_TOKEN, HF_TOKEN (live only), AB_RUNS, AB_HF_PROVIDER,
-# AB_REHEARSE_SETTINGS, AB_BUILD_WAIT_SECONDS, AB_POLL_SECONDS.
+# AB_REHEARSE_SETTINGS, AB_BUILD_WAIT_SECONDS, AB_POLL_SECONDS, AB_READY_SECONDS (per-arm
+# startup deadline, default 600).
 set -euo pipefail
 
 AB_DIR="${AB_DIR:-.tmp/suitability-ab}"
@@ -165,7 +166,7 @@ start_arm() {
     local args=(run -d --name "ab-$name" -p "127.0.0.1:$port:7860"
         -e SPACE_ID=suitability-ab -e "AGNAV_HF_PROVIDER=$AB_HF_PROVIDER")
     if [ "$MODE" = live ]; then
-        [ -n "${HF_TOKEN:-}" ] || die "HF_TOKEN is empty: the repository secret HF_INFERENCE_TOKEN is missing"
+        [ -n "${HF_TOKEN:-}" ] || die "HF_TOKEN is empty: the repository secret HF_INFERENCE_TOKEN is missing or not passed to this PR (fork and Dependabot PRs do not get it)"
         args+=(-e HF_TOKEN)
     fi
     [ -n "$settings_file" ] && args+=(--env-file "$settings_file")

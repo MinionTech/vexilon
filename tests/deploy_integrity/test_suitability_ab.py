@@ -596,6 +596,14 @@ def test_start_rehearse_passes_no_token_and_waits_on_version(tmp_path):
     assert all(" --max-time 10 " in c for c in _calls(env, "curl"))
 
 
+def test_start_fails_when_a_running_arm_never_answers(tmp_path):
+    # The arm stays up but no readiness request succeeds: the deadline ends the wait.
+    repo, env = _workspace(tmp_path)
+    res = _ab(repo, env, "arm-b-settings", "start", MODE="rehearse", AB_READY_SECONDS="1", FAKE_CURL_FAIL="1")
+    assert res.returncode != 0
+    assert "did not answer /api/version within 1s" in res.stderr
+
+
 def test_start_caps_each_readiness_request_at_the_time_left(tmp_path):
     repo, env = _workspace(tmp_path)
     res = _ab(repo, env, "arm-b-settings", "start", MODE="rehearse", AB_READY_SECONDS="3")
