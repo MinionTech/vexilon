@@ -7,8 +7,8 @@ name: Suitability A/B
 # defaults, arm B those overrides. Both arms run the PR's own image (or the newest
 # ancestor image, when the PR does not rebuild it) in production mode and answer the
 # full suitability suite side by side, AB_RUNS times. It measures and never gates a
-# merge: the results job fails only when the run itself breaks, including when most
-# answers are errors. The token is a repository secret, by the owner's choice: fork PRs
+# merge: the results job fails only when the run itself breaks, including when more
+# than 20% of an arm's answers are errors. The token is a repository secret, by the owner's choice: fork PRs
 # never receive it, and anyone who can push a branch here is trusted with it.
 # Rehearse: a PR that changes the A/B tooling runs the same steps with synthetic
 # answers (eval --dry-run), no token and no inference.
@@ -163,7 +163,8 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: suitability-ab
-          # Only AB_DIR is public; the arms' own output sits beside it in AB_DIR.private.
+          # AB_DIR is public. AB_DIR.private holds only the settings probe's raw output.
+          # Live container logs go to the step log; rehearsal container logs (no token) go into AB_DIR.
           path: ${{ env.AB_DIR }}/
           if-no-files-found: ignore
 

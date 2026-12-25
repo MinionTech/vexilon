@@ -16,7 +16,7 @@ Usage:
   suitability_ab.py settings-json probe-last-line.txt settings.json
 
 Exit codes: 0 on success; 2 on bad input (missing, unreadable or mismatched reports);
-3 when an arm's answers are mostly errors (bad token, provider outage), so a broken run
+3 when more than 20% of an arm's answers are errors (bad token, provider outage), so a broken run
 cannot pass as a measurement. check-settings exits 1 when arm B did not resolve the
 overrides asked of it, or both arms resolved the same settings. settings-json exits 1
 unless the probe's line is a JSON object of exactly the allowlisted numeric settings.

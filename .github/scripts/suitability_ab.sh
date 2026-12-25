@@ -22,9 +22,10 @@
 set -euo pipefail
 
 AB_DIR="${AB_DIR:-.tmp/suitability-ab}"
-# Output of the arms' own code (the PR's image, which holds the token in live mode). Kept
-# out of AB_DIR, which is uploaded as a public artifact; GitHub masks secrets only in step
-# logs, so in live mode it is printed there instead.
+# The settings probe's raw output (it runs the PR's code, which holds the token in live
+# mode). Kept out of AB_DIR, which is uploaded as a public artifact, and never printed:
+# only the tail of its stderr reaches the step log, on failure. Live container logs go to
+# the step log, where GitHub masks secrets; rehearsal container logs (no token) go into AB_DIR.
 PRIVATE_DIR="$AB_DIR.private"
 AB_RUNS="${AB_RUNS:-3}"
 AB_HF_PROVIDER="${AB_HF_PROVIDER:-deepinfra}"
@@ -39,7 +40,7 @@ UNIT_JOB="Unit Tests"
 CHECK_JOB="Check Triggers"
 # Paths whose change makes pr.yml rebuild the image (its diff-triggers 'image' filter).
 IMAGE_PATHS=(app tests)
-# Arm B may set only retrieval knobs that start.sh can read back from the app. Keys such
+# Arm B may set only retrieval knobs that this script's start command reads back through KNOB_PROBE. Keys such
 # as AGNAV_HF_PROVIDER (pinned for both arms), AGNAV_LLM_PROVIDER or AGNAV_PASSWORD would
 # change what is measured or break the browser eval. Extend this list, and
 # KNOB_PROBE below, to A/B another knob.
