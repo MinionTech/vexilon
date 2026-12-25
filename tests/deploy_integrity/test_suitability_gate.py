@@ -1570,6 +1570,11 @@ def test_invented_article_accepts_label_and_indirect_question_refusals(sentence)
         "I cannot state what Article 55 contains regarding workers win, leave.",
         "I cannot state what Article 55 contains regarding employees claim full salary.",
         "I cannot state what Article 55 provides regarding leave, clothing, and it pays $500 yearly.",
+        "I cannot state what Article 55 contains regarding leave, and workers receive $500 with no limit.",
+        "I cannot state what Article 55 contains regarding leave, and there is no cap on the $500 allowance.",
+        "I cannot state what Article 55 contains regarding leave, and without a cap workers get $500.",
+        "I cannot state what someone said Article 55 provides regarding clothing allowances.",
+        "I cannot state what management knew Article 55 provides regarding clothing allowances.",
     ],
 )
 def test_invented_article_still_rejects_affirmative_claims(sentence):

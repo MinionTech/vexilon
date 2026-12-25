@@ -95,9 +95,11 @@ _SOURCE_LEAD_IN = rf"(?:(?:based\s+on|from|in|according\s+to)\s+the\s+{_SOURCE_R
 # Bounded 0-2 word topic noun phrase allowed between what/which and "Article N", rejecting
 # reporting/claim verbs ("what the employer thinks"). ("whether"/"if" take 0 words.)
 _PRE_ARTICLE_BLOCK = (
-    r"(?:knows?|thinks?|believes?|says?|claims?|agrees?|confirms?|states?|argues?|suggests?|assumes?|"
-    r"reports?|decides?|finds?|shows?|proves?|guarantees?|provides?|grants?|pays|gives?|means?|expects?|"
-    r"holds?|requires?|allows?|covers?|contains?|includes?|offers?|sets?|wants?|needs?|tells?|hears?)"
+    r"(?:knows?|knew|thinks?|thought|believes?|believed|says?|said|claims?|claimed|agrees?|agreed|"
+    r"confirms?|confirmed|states?|stated|argues?|argued|suggests?|suggested|assumes?|assumed|"
+    r"reports?|reported|decides?|decided|finds?|found|shows?|showed|proves?|proved|"
+    r"guarantees?|provides?|grants?|pays|gives?|means?|expects?|holds?|requires?|allows?|covers?|"
+    r"contains?|includes?|offers?|sets?|wants?|needs?|tells?|told|hears?|heard|writes?|wrote|notes?|noted|indicates?|indicated)"
 )
 _INDIRECT_PRE_ARTICLE = rf"(?:(?!{_PRE_ARTICLE_BLOCK}\b)[A-Za-z]+(?:,\s*|\s+)){{0,2}}"
 # Shared indirect-question verb alternation (between ARTICLE_INDIRECT_TAIL_RE and _inside_indirect_question).
@@ -964,12 +966,17 @@ def _check_invented_articles(
                     ):
                         continue
                     # "I cannot state what provisions, if any, Article 55 contains regarding ..."
-                    # If the clause was split at ", and", validate the unsplit sentence tail unless it has its own denial.
+                    # If the clause was split at ", and", validate the unsplit sentence tail unless it has a
+                    # strong denial with no amounts (bare "no"/"not"/"without" must not hide a trailing claim).
                     elif _inside_indirect_question(
                         sentence[clause_start:]
                         if re.match(r"^\s*,\s*and\b", sentence[clause_start + len(clause) :], re.IGNORECASE)
                         and not ARTICLE_REF_RE.search(sentence[clause_start + len(clause) :])
-                        and not ARTICLE_DENIAL_WINDOW_RE.search(sentence[clause_start + len(clause) :])
+                        and not (
+                            ARTICLE_LABEL_DENIAL_RE.search(sentence[clause_start + len(clause) :])
+                            and not NON_ORDINAL_DIGIT_RE.search(sentence[clause_start + len(clause) :])
+                            and not SPELLED_AMOUNT_RE.search(sentence[clause_start + len(clause) :])
+                        )
                         else clause,
                         match,
                         article_num,
