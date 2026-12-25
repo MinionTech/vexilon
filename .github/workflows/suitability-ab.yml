@@ -109,8 +109,9 @@ jobs:
             python -m playwright install chromium --with-deps
           fi
 
-      # The token-using steps run this checkout's script, which is the fork's own on a fork
-      # PR, so only same-repo PRs get the token. Forks need none: a rehearsal reads fixed
+      # These steps run this checkout's script, which is the fork's own on a fork PR, so
+      # no step running fork code is handed the token (on fork PRs it is read-only in any
+      # case, and pinned actions later in the job still get it). Forks need none: a rehearsal reads fixed
       # settings, and plan rehearses a fork only when it leaves image code alone, so there
       # is no PR build to wait for (start still checks the image revision against the head).
       - name: Read arm B settings

@@ -987,7 +987,7 @@ def test_ab_checkout_is_the_pr_head_without_credentials():
     assert plan_checkout["with"]["persist-credentials"] is False
 
 
-def test_fork_prs_never_get_the_github_token():
+def test_no_step_running_fork_code_gets_the_github_token():
     # A fork PR's checkout holds the fork's own script, so no step running it may hold a token.
     same_repo = "github.event.pull_request.head.repo.full_name == github.repository"
     steps = {s.get("name"): s for s in _workflow()["jobs"]["ab"]["steps"]}
@@ -1159,6 +1159,8 @@ def test_reserved_arm_names_are_refused(tmp_path, capsys, name):
         ("null", "has no results"),
         ('{"results": [{}]}', "lacks prompt_id or passed"),
         ('{"results": ["x"]}', "lacks prompt_id or passed"),
+        ('{"results": [{"prompt_id": "p1"}]}', "lacks prompt_id or passed"),
+        ('{"results": [{"passed": true}]}', "lacks prompt_id or passed"),
     ],
 )
 def test_malformed_reports_exit_2(tmp_path, capsys, content, message):
@@ -1170,7 +1172,7 @@ def test_malformed_reports_exit_2(tmp_path, capsys, content, message):
     assert message in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("content", ["[]", '{"prompts": null}', '{"prompts": ["x"]}', '{"prompts": [{"tier": 1}]}', "{}"])
+@pytest.mark.parametrize("content", ["[]", '{"prompts": []}', '{"prompts": null}', '{"prompts": ["x"]}', '{"prompts": [{"tier": 1}]}', "{}"])
 def test_malformed_prompts_exit_2(tmp_path, capsys, content):
     a1 = _report(tmp_path, "a1", {"p1": True})
     b1 = _report(tmp_path, "b1", {"p1": True})
@@ -1181,7 +1183,7 @@ def test_malformed_prompts_exit_2(tmp_path, capsys, content):
     assert "prompts" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("value", ["NaN", "Infinity", "-Infinity"])
+@pytest.mark.parametrize("value", ["NaN", "Infinity", "-Infinity", "1" + "0" * 400])
 def test_settings_json_refuses_non_finite_numbers(value):
     line = f'{{"AGNAV_TOP_K": {value}, "AGNAV_RRF_K": 3, "AGNAV_HEADING_REF_BOOST": 2.0}}'
     assert ab.settings_json(line) is None
@@ -1209,3 +1211,29 @@ def test_check_settings_reports_a_non_object_file(tmp_path, capsys):
     pe.write_text("AGNAV_TOP_K=15\n")
     assert ab.main(["check-settings", str(pa), str(pb), str(pe)]) == 1
     assert "must each hold a JSON object" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("rate", ["0", "1"])
+def test_max_error_rate_bounds_are_inclusive(tmp_path, rate):
+    a1 = _report(tmp_path, "a1", {"p1": True})
+    b1 = _report(tmp_path, "b1", {"p1": True})
+    code, _, _ = _run(tmp_path, [f"a={a1}", f"b={b1}"], extra=("--max-error-rate", rate))
+    assert code == 0
+
+
+@pytest.mark.parametrize("ab_dir", ["/", "//"])
+def test_ab_dir_of_root_is_refused(tmp_path, ab_dir):
+    res = _sh(tmp_path, "stop", MODE="rehearse", AB_DIR=ab_dir)
+    assert res.returncode != 0
+    assert "must not be / or empty" in res.stderr
+
+
+def test_huge_numbers_are_rejected_not_crashed_on(tmp_path, capsys):
+    assert ab._number(10**400) is None
+    b = {**DEFAULTS, "AGNAV_TOP_K": 10**400}
+    pa, pb, pe = tmp_path / "a.json", tmp_path / "b.json", tmp_path / "b.env"
+    pa.write_text(json.dumps(DEFAULTS))
+    pb.write_text(json.dumps(b))
+    pe.write_text("AGNAV_TOP_K=15\n")
+    assert ab.main(["check-settings", str(pa), str(pb), str(pe)]) == 1
+    assert "but the app resolved 1000" in capsys.readouterr().err

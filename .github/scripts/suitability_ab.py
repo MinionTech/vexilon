@@ -243,7 +243,7 @@ def _number(raw: Any) -> float | None:
     """raw as a finite number, or None."""
     try:
         value = float(raw)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     return value if math.isfinite(value) else None
 
@@ -263,7 +263,7 @@ def settings_json(line: str) -> dict[str, float] | None:
         return None
     if not isinstance(data, dict) or set(data) != SETTINGS_KEYS:
         return None
-    if not all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in data.values()):
+    if not all(isinstance(v, (int, float)) and not isinstance(v, bool) and _number(v) is not None for v in data.values()):
         return None
     return data
 
