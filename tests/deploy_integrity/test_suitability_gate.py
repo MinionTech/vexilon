@@ -1360,12 +1360,11 @@ def test_merge_workflow_test_only_dispatch_skips_prod():
     assert promote["default"] is True
 
     jobs = merge_yml["jobs"]
+    # The exact condition has no status function, so the implicit success() still
+    # makes a failed or skipped eval-test block PROD.
     assert jobs["deploy-prod"]["if"] == "${{ github.event_name == 'push' || inputs.promote_prod }}"
-    # No status function in the condition, so the implicit success() still makes
-    # a failed eval-test block PROD.
-    assert "always()" not in jobs["deploy-prod"]["if"]
-    assert "!failure()" not in jobs["deploy-prod"]["if"]
 
+    # smoke-prod must inherit the skip from deploy-prod: no condition of its own.
     smoke = jobs["smoke-prod"]
     assert smoke["needs"] == ["deploy-prod"]
-    assert "always()" not in str(smoke.get("if", ""))
+    assert "if" not in smoke
