@@ -86,10 +86,27 @@ TIER3_BOOST = float(os.getenv("AGNAV_TIER3_BOOST", "0.8"))
 _BM25_TOKEN_RE = re.compile(r"\d+(?:\.\d+)+|[a-z0-9]+")
 _BM25_K1 = 1.5
 _BM25_B = 0.75
+
+
+def positive_int_env(name: str, default: int) -> int:
+    """Read a positive integer setting, failing loudly on a malformed or non-positive value."""
+    raw = os.getenv(name)
+    if raw is None or raw.strip() == "":
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        raise ValueError(f"{name} must be a positive integer, got {raw!r}") from None
+    if value < 1:
+        raise ValueError(f"{name} must be a positive integer, got {value}")
+    return value
+
+
 # Small RRF k keeps 1/(k+r) steep enough that a 1.5x Tier 1/Tier 3 boost
 # only breaks close ties (ranks 1-2) instead of letting distant Tier 1 chunks
-# override a rank-1 statutory/benefits chunk.
-_RRF_K = 3
+# override a rank-1 statutory/benefits chunk. AGNAV_RRF_K overrides it so a
+# single image can be A/B tested (#992).
+_RRF_K = positive_int_env("AGNAV_RRF_K", 3)
 # Boost chunks whose defining section breadcrumb segment starts with an explicit
 # Article/clause/MOU named in the query so passing body-text or mid-title mentions
 # (e.g. "APPENDIX 7 ... pursuant to Clause 3.17") do not outrank the defining section.
