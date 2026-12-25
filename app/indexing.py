@@ -789,6 +789,48 @@ def search_index(index: "faiss.IndexFlatIP", chunks: list[dict], query: str, top
     results = search_index_batch(index, chunks, [query], [top_k])
     return results[0] if results else []
 
+# Cap direct lookup slots for explicitly named provisions so listing many
+# clauses cannot crowd out fused search results.
+_MAX_RESERVED_PROVISIONS = 2
+
+
+def _reserve_explicit_provision_indices(
+    chunks: list[dict],
+    patterns: list[re.Pattern[str]],
+    rrf_scores: dict[int, float],
+    max_provisions: int = _MAX_RESERVED_PROVISIONS,
+) -> list[int]:
+    """Pick up to one defining chunk per named provision (capped at ``max_provisions``).
+
+    Searches the full chunk list so a provision named outright reaches the result
+    even when neither dense nor BM25 ranked it in the top candidate pool. Prefers
+    higher document tier, then higher fused RRF score, then document order.
+    """
+    if not patterns or max_provisions <= 0:
+        return []
+    reserved: list[int] = []
+    reserved_set: set[int] = set()
+    for pat in patterns:
+        if len(reserved) >= max_provisions:
+            break
+        best_idx: int | None = None
+        best_key: tuple[float, float, int] | None = None
+        for idx, chunk in enumerate(chunks):
+            if idx in reserved_set:
+                continue
+            if not _header_matches_ref_patterns(chunk.get("header") or "", [pat]):
+                continue
+            weight = get_document_tier_weight(chunk.get("source", ""), chunk.get("path", ""))
+            key = (-weight, -rrf_scores.get(idx, 0.0), idx)
+            if best_key is None or key < best_key:
+                best_key = key
+                best_idx = idx
+        if best_idx is not None:
+            reserved.append(best_idx)
+            reserved_set.add(best_idx)
+    return reserved
+
+
 def search_index_batch(index: "faiss.IndexFlatIP", chunks: list[dict], queries: list[str], top_ks: list[int]) -> list[list[dict]]:
     """
     Search multiple queries in a single embedding pass to reduce CPU overhead.
@@ -859,8 +901,22 @@ def search_index_batch(index: "faiss.IndexFlatIP", chunks: list[dict], queries: 
         # Sort candidates by weighted score in descending order (tie-break by chunk index)
         candidates.sort(key=lambda item: (-item[1], item[2]))
         
-        # Extract the top-k chunks
-        top_k_chunks = [item[0] for item in candidates[:k]]
+        # Reserve slots for explicitly named provisions ahead of fused ranking,
+        # then fill the remaining slots up to k without duplicates.
+        reserved_indices = _reserve_explicit_provision_indices(chunks, header_ref_patterns, rrf_scores)
+        if reserved_indices:
+            limit = max(0, k)
+            selected_indices = reserved_indices[:limit]
+            selected_set = set(selected_indices)
+            for _chunk, _score, chunk_idx in candidates:
+                if len(selected_indices) >= limit:
+                    break
+                if chunk_idx not in selected_set:
+                    selected_indices.append(chunk_idx)
+                    selected_set.add(chunk_idx)
+            top_k_chunks = [chunks[idx] for idx in selected_indices]
+        else:
+            top_k_chunks = [item[0] for item in candidates[:k]]
         results.append(top_k_chunks)
         
     return results

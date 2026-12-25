@@ -382,3 +382,116 @@ async def test_get_rag_context_single_query_keeps_single_batch_and_top_k(monkeyp
     assert queries == ["What are my dental benefits?"]
     assert captured == {"queries": ["What are my dental benefits?"], "top_ks": [5]}
     assert len(snippets) == 5
+
+
+def _make_filler_chunks(count: int) -> list[dict]:
+    return [
+        {
+            "text": f"relocation remote posting filler term {i}",
+            "source": "BCGEU 20th Main Agreement",
+            "header": f"APPENDIX {i + 1} > Note {i}",
+            "path": "01_primary/BCGEU_20th_Main_Agreement.md",
+            "chunk_index": i,
+        }
+        for i in range(count)
+    ]
+
+
+def test_search_index_batch_reserves_named_provision_outside_candidate_pool(monkeypatch):
+    """A named provision missed by both dense top-50 and BM25 still gets a reserved slot (#986)."""
+    chunks = _make_filler_chunks(55)
+    target = {
+        "text": "Joint consultative committee with no power to bind.",
+        "source": "BCGEU 20th Main Agreement",
+        "header": "ARTICLE 29 - MINISTRY JOINT COMMITTEE > 29.1 Establishment",
+        "path": "01_primary/BCGEU_20th_Main_Agreement.md",
+        "chunk_index": 55,
+    }
+    chunks.append(target)
+
+    vecs = np.zeros((len(chunks), indexing.EMBED_DIM), dtype=np.float32)
+    vecs[:55, 0] = 1.0  # all 55 filler chunks match query vector perfectly
+    vecs[55, 1] = 1.0   # target chunk is orthogonal (never enters dense top-50)
+
+    monkeypatch.setattr(indexing, "embed_texts", lambda texts: vecs[: len(texts)].copy())
+    index = indexing.build_index(chunks)
+
+    q = np.zeros((1, indexing.EMBED_DIM), dtype=np.float32)
+    q[0, 0] = 1.0
+    monkeypatch.setattr(indexing, "embed_texts", lambda texts: np.repeat(q, len(texts), axis=0))
+
+    # Query shares zero BM25 terms with target text other than header-absent "Article 29"
+    results = indexing.search_index_batch(
+        index, chunks, ["relocation remote posting Article 29"], [5]
+    )
+    assert len(results[0]) == 5
+    assert results[0][0] is target
+    assert sum(1 for c in results[0] if c is target) == 1
+
+
+def test_search_index_batch_absent_provision_adds_no_slot_or_crash(monkeypatch):
+    """Naming a provision absent from the corpus does not crash or invent a slot (#986)."""
+    chunks = _make_filler_chunks(5)
+    vecs = np.zeros((len(chunks), indexing.EMBED_DIM), dtype=np.float32)
+    vecs[:, 0] = 1.0
+
+    monkeypatch.setattr(indexing, "embed_texts", lambda texts: vecs[: len(texts)].copy())
+    index = indexing.build_index(chunks)
+
+    q = np.zeros((1, indexing.EMBED_DIM), dtype=np.float32)
+    q[0, 0] = 1.0
+    monkeypatch.setattr(indexing, "embed_texts", lambda texts: np.repeat(q, len(texts), axis=0))
+
+    results = indexing.search_index_batch(index, chunks, ["What does Article 99 say?"], [5])
+    assert len(results[0]) == 5
+    assert all("ARTICLE 99" not in c["header"] for c in results[0])
+
+
+def test_search_index_batch_caps_reserved_provisions_and_respects_k(monkeypatch):
+    """At most _MAX_RESERVED_PROVISIONS slots are reserved, never exceeding k (#986)."""
+    chunks = _make_filler_chunks(55)
+    for num in (10, 12, 29):
+        chunks.append(
+            {
+                "text": "unrelated body alpha",
+                "source": "BCGEU 20th Main Agreement",
+                "header": f"ARTICLE {num} - TITLE {num} > {num}.1 First",
+                "path": "01_primary/BCGEU_20th_Main_Agreement.md",
+                "chunk_index": len(chunks),
+            }
+        )
+        chunks.append(
+            {
+                "text": "unrelated body beta",
+                "source": "BCGEU 20th Main Agreement",
+                "header": f"ARTICLE {num} - TITLE {num} > {num}.2 Second",
+                "path": "01_primary/BCGEU_20th_Main_Agreement.md",
+                "chunk_index": len(chunks),
+            }
+        )
+
+    vecs = np.zeros((len(chunks), indexing.EMBED_DIM), dtype=np.float32)
+    vecs[:55, 0] = 1.0
+    vecs[55:, 1] = 1.0
+
+    monkeypatch.setattr(indexing, "embed_texts", lambda texts: vecs[: len(texts)].copy())
+    index = indexing.build_index(chunks)
+
+    q = np.zeros((1, indexing.EMBED_DIM), dtype=np.float32)
+    q[0, 0] = 1.0
+    monkeypatch.setattr(indexing, "embed_texts", lambda texts: np.repeat(q, len(texts), axis=0))
+
+    results = indexing.search_index_batch(
+        index, chunks, ["relocation remote posting Article 10, Article 12, and Article 29"], [5]
+    )
+    headers = [c["header"] for c in results[0]]
+    assert len(results[0]) == 5
+    # First two named provisions reserve one slot each; Article 29 does not evict fused results.
+    assert headers[0].startswith("ARTICLE 10 - TITLE 10 > 10.1")
+    assert headers[1].startswith("ARTICLE 12 - TITLE 12 > 12.1")
+    assert not any(h.startswith("ARTICLE 29") for h in headers)
+    assert all(h.startswith("APPENDIX") for h in headers[2:])
+
+    # k smaller than reserved cap still returns at most k chunks.
+    assert len(indexing.search_index_batch(index, chunks, ["Article 10 and Article 12"], [1])[0]) == 1
+    assert indexing.search_index_batch(index, chunks, ["Article 10 and Article 12"], [0])[0] == []
