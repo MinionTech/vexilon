@@ -99,9 +99,10 @@ def _cache_path(spec: dict[str, Any], texts: list[str]) -> Path | None:
     if _CACHE_DIR is None:
         return None
     h = hashlib.sha256()
-    h.update(spec["id"].encode())
-    h.update(f"max_seq={_MAX_SEQ}".encode())
-    h.update((spec.get("doc_prompt") or "").encode())
+    # \0 separates every field, so no two specs can hash the same concatenation.
+    for field in (spec["id"], f"max_seq={_MAX_SEQ}", spec.get("doc_prompt") or ""):
+        h.update(field.encode())
+        h.update(b"\0")
     for t in texts:
         h.update(t.encode())
         h.update(b"\0")
@@ -173,7 +174,8 @@ def _recording_retrieve(retrieve, sizes: list[int]):
 
 # Ablation grid (#985 follow-up): the fusion and boost knobs the live search uses.
 # Each is a module global read at call time, so patching it here changes nothing
-# outside this process.
+# outside this process. The tier boosts are the exception: they are read inside the
+# lru_cached get_document_tier_weight, so every grid cell must clear that cache.
 _ABLATE_RRF_K = (3, 20, 60)
 _ABLATE_TOP_K = (5, 10, 15)
 _ABLATE_TIERS = (True, False)
