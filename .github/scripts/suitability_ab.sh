@@ -31,7 +31,8 @@ while [[ "$AB_DIR" == */ ]]; do AB_DIR="${AB_DIR%/}"; done
 # The settings probe's raw output (it runs the PR's code, which holds the token in live
 # mode). Kept out of AB_DIR, which is uploaded as a public artifact, and never printed:
 # only the tail of its stderr reaches the step log, on failure. Live container logs go to
-# the step log, where GitHub masks secrets; rehearsal container logs (no token) go into AB_DIR.
+# the step log, where GitHub masks secrets; rehearsal container logs (no token) go into
+# AB_DIR.
 PRIVATE_DIR="$AB_DIR.private"
 AB_RUNS="${AB_RUNS:-3}"
 AB_HF_PROVIDER="${AB_HF_PROVIDER:-deepinfra}"

@@ -358,6 +358,10 @@ def test_arm_b_rehearsal_uses_fixed_overrides(tmp_path):
         "suitability-ab: AGNAV_TOP_K=0",
         "suitability-ab: AGNAV_TOP_K=18446744073709551631",
         "suitability-ab: AGNAV_RRF_K=18446744073709551617",
+        "suitability-ab: AGNAV_HEADING_REF_BOOST=1.2.3",
+        "suitability-ab: AGNAV_HEADING_REF_BOOST=.",
+        "suitability-ab: AGNAV_HEADING_REF_BOOST=1234567",
+        "suitability-ab: AGNAV_HEADING_REF_BOOST=1.1234567",
         "suitability-ab: AGNAV_TOP_K=51",
         "suitability-ab: AGNAV_TOP_K=15.0",
         "suitability-ab: AGNAV_RRF_K=1001",
@@ -745,6 +749,8 @@ def test_workflow_gates_live_runs_on_label_and_same_repo():
     assert job["if"] == "needs.plan.outputs.mode != 'skip'"
     assert wf["permissions"] == {}
     assert job["permissions"] == {"actions": "read", "contents": "read", "packages": "read", "pull-requests": "read"}
+    assert wf["jobs"]["plan"]["permissions"] == {"contents": "read"}
+    assert "permissions" not in wf["jobs"]["results"]
 
 
 def test_other_labels_do_not_share_the_live_concurrency_group():
