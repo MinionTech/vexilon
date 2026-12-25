@@ -353,7 +353,7 @@ def test_deploy_sh_lowercases_mixed_case_repository():
 # bash 5, so it cannot catch them by running the scripts. Other bash 4 syntax is left
 # to a real bash 3.2 check (#1007).
 _BASH4_CASE_EXPANSION = re.compile(
-    r"\$\{(?!!-)!?(?:[A-Za-z_][A-Za-z0-9_]*|[0-9]+|[@*$!?#-])(?:\[[^]]*\]|(?<=[A-Za-z0-9_])[@*])?(?:,|\^|~|@[ULu])"
+    r"\$\{(?!!-)!?(?:[A-Za-z_][A-Za-z0-9_]*|[0-9]+|[@*$!?#-])(?:\[(?:[^][]|\[[^]]*\])*\]|(?<=[A-Za-z0-9_])[@*])?(?:,|\^|~|@[ULu])"
 )
 
 
@@ -371,6 +371,13 @@ def _logical_lines(text):
         start, parts = None, []
     if parts:
         yield start, "".join(parts)
+
+
+def test_case_expansion_check_covers_nested_array_index():
+    # bash 3.2 runs these with the case change skipped, so only this check sees them.
+    assert _BASH4_CASE_EXPANSION.search("${a[b[0]],,}")
+    assert _BASH4_CASE_EXPANSION.search("${names[${order[i]}]^^}")
+    assert not _BASH4_CASE_EXPANSION.search("${a[0]} [x],")
 
 
 def test_logical_lines_join_backslash_newline():
