@@ -320,9 +320,11 @@ _TOPIC_ACTOR_VERB_RE = re.compile(
     re.IGNORECASE,
 )
 _TAIL_CLAIM_VERB_RE = re.compile(
-    r"\b(?:provides?|grants?|granted|gives?|gets?|pays|paid(?!\s+(?:[a-z-]+\s+){0,2}(?:leave|vacation|time|holidays?|sick|personal|days?|hours?)\b)|"
-    r"receives?|earns?|entitles?|entitled|eligible|guarantees?|awards?|offers?|covers?|allows?|owes?|owed|reimburses?|"
-    r"(?<!not\s)(?:includes?|contains?)|requires?|specifies?|defines?|establishes?|outlines?|sets?\s+out|authorizes?)\b",
+    r"\b(?:provides?|provided(?!\s+(?:excerpts?|documents?|context|text|sources?|agreements?|materials?)\b)|grants?|granted|gives?|gets?|pays|"
+    r"(?:is|are|was|were|be|being|gets?)\s+paid|paid\s+(?:out|weekly|monthly|yearly|annually|biweekly|hourly|in\s+arrears|at\s+)|"
+    r"receives?|earns?|entitles?|entitled|eligible|guarantees?|awards?|offers?|covers?|covered|allows?|owes?|owed|reimburses?|"
+    r"(?<!not\s)(?:includes?|included|contains?|contained)|requires?|required|"
+    r"specif(?:y|ies|ied)|defines?|defined|establish(?:es|ed)?|outlines?|outlined|sets?\s+out|authorizes?|authorized)\b",
     re.IGNORECASE,
 )
 
@@ -332,12 +334,11 @@ def _has_trailing_claim(continuation: str) -> bool:
     if not re.match(r"^\s*,\s*and\b", continuation, re.IGNORECASE) or ARTICLE_REF_RE.search(continuation):
         return False
     has_amount = bool(NON_ORDINAL_DIGIT_RE.search(continuation) or SPELLED_AMOUNT_RE.search(continuation))
-    return bool(
-        has_amount
-        or _TOPIC_CLAIM_TERM_RE.search(continuation)
-        or _TOPIC_ACTOR_VERB_RE.search(continuation)
-        or _TAIL_CLAIM_VERB_RE.search(continuation)
-    )
+    if has_amount or _TOPIC_CLAIM_TERM_RE.search(continuation) or _TOPIC_ACTOR_VERB_RE.search(continuation):
+        return True
+    if re.match(r"^\s*,\s*and\s+(?:whether|if|what|which)\b", continuation, re.IGNORECASE):
+        return False
+    return bool(_TAIL_CLAIM_VERB_RE.search(continuation))
 _TOPIC_ENUM_RE = re.compile(
     rf"^(?:regarding|about|concerning|on|in\s+relation\s+to|with\s+respect\s+to)\s+"
     rf"{_TOPIC_ITEM}(?:,\s*{_TOPIC_ITEM})*(?:,\s*(?:and|or)\s+{_TOPIC_ITEM})?[.?!]?\s*$",

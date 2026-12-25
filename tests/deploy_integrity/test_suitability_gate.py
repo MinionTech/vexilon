@@ -1454,6 +1454,10 @@ def test_suite_variants_stay_out_of_the_merge_gate():
         "I cannot state what Article 55 contains regarding sick leave, and paid statutory holidays.",
         "I cannot state what Article 55 contains regarding leave, and the excerpts do not include stock options.",
         "I cannot state what Article 55 contains regarding leave, and the excerpts do not contain stock options.",
+        "I cannot state what Article 55 contains regarding leave, and the provided excerpts do not include any such provision.",
+        "I cannot state what Article 55 contains regarding leave, and whether it includes sick leave.",
+        "I cannot state what Article 55 contains regarding sick leave, and paid maternity and parental leave.",
+        "I cannot state what Article 55 contains regarding sick leave, and paid overtime.",
     ],
 )
 def test_invented_article_accepts_label_and_indirect_question_refusals(sentence):
@@ -1593,6 +1597,9 @@ def test_invented_article_accepts_label_and_indirect_question_refusals(sentence)
         "I cannot state what Article 55 contains regarding leave, and it requires form B.",
         "I cannot state what Article 55 contains regarding leave, and staff receive ten extra days because the excerpts do not include a cap.",
         "I cannot state what Article 55 contains regarding leave, and paid leave is granted.",
+        "I cannot state what Article 55 contains regarding leave, and it would specify five days of vacation.",
+        "I cannot state what Article 55 contains regarding leave, and the employer could establish a clothing allowance.",
+        "I cannot state what Article 55 contains regarding leave, and five days of vacation are included.",
     ],
 )
 def test_invented_article_still_rejects_affirmative_claims(sentence):
