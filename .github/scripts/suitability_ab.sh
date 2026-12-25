@@ -7,8 +7,8 @@
 #                   it for tests) and write them to $AB_DIR/arm-b.env. Rehearse mode uses
 #                   AB_REHEARSE_SETTINGS.
 #   wait-build      Wait for the PR workflow's image build for HEAD_SHA to finish, and refuse
-#                   to go on when it failed, or was skipped while the trigger check or unit
-#                   tests did not succeed.
+#                   to go on when it failed or was cancelled, or was skipped while the trigger
+#                   check did not succeed or unit tests failed or were cancelled.
 #   start           Check IMAGE holds the head's code under IMAGE_PATHS, start arm A (defaults)
 #                   and arm B (overrides) from it, wait until they serve (live: /api/health,
 #                   which lists the provider's models with the token), record the image's
