@@ -179,15 +179,15 @@ def _provision_pattern(key: str) -> re.Pattern[str]:
     return re.compile(pat, re.IGNORECASE)
 
 
-def chunk_defines_provision(chunk: dict, key: str) -> bool:
-    """Whether a chunk is a Main Agreement chunk whose heading defines the provision.
+def chunk_defines_provision(chunk: dict, key: str, document: str = "") -> bool:
+    """Whether a chunk of ``document`` (by default the Main Agreement) defines the provision.
 
     A clause X.Y counts only under Article X: the file reuses some clause numbers under
     its definitions and appendices (DEFINITIONS > 1.4 PERMANENT CAMP), and a wrong
     provision is worse than none.
     """
     path = (chunk.get("path") or "").replace("\\", "/")
-    if path.rsplit("/", 1)[-1].lower() != _NAMED_PROVISION_FILE.lower():
+    if path.rsplit("/", 1)[-1].lower() != (document or _NAMED_PROVISION_FILE).lower():
         return False
     header = chunk.get("header") or ""
     if not _header_matches_ref_patterns(header, [_provision_pattern(key)]):
@@ -212,7 +212,15 @@ NAMED_PROVISION_KEY = "named_provision"
 # Agreement's is arbitration), so "Article 9" must mean the Main Agreement's. A question
 # that names a component agreement gets no named provision at all.
 _NAMED_PROVISION_FILE = "BCGEU_20th_Main_Agreement.md"
-NAMED_PROVISION_SKIP_RE = re.compile(r"\bcomponent\s+agreements?\b", re.IGNORECASE)
+# A question about the component agreement gets no named provision for a number that
+# agreement also defines: there "Article 9" means its own. Provisions only the Main
+# Agreement has (Article 29) are still named.
+COMPONENT_AGREEMENT_FILE = "BCGEU_20th_Social_Information_Health_Component_Agreement.md"
+COMPONENT_AGREEMENT_RE = re.compile(
+    r"\bcomponent(?:'s)?\s+(?:\d+\s+)?(?:collective\s+)?agreements?\b"
+    r"|\bSIH\b|\bsocial,?\s+information\s+(?:and|&)\s+health\b",
+    re.IGNORECASE,
+)
 _DOTTED_CLAUSE_KEY_RE = re.compile(r"^(?:section|article):(\d+)\.")
 
 

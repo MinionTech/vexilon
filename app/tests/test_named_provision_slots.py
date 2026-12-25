@@ -3,6 +3,7 @@
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 import indexing
 from services import llm as llm_service
@@ -419,16 +420,40 @@ def test_a_provision_already_in_the_context_gets_no_second_chunk_across_sub_quer
     assert len(out) == 6
 
 
-def test_a_question_naming_a_component_agreement_gets_no_named_provision():
+COMPONENT_PATH = "01_primary/BCGEU_20th_Social_Information_Health_Component_Agreement.md"
+COMPONENT_ARTICLE_9 = {"text": "component 9.4", "path": COMPONENT_PATH, "header": "ARTICLE 9 - SAFETY AND HEALTH > 9.4"}
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Under Article 9 of the component agreement, what are my rights?",
+        "Under Article 9 of the Component 12 agreement what are the safety rules?",
+        "In my component's collective agreement, what does Article 9 say about safety?",
+        "What does Article 9 of the SIH agreement say?",
+    ],
+)
+def test_a_component_agreement_question_names_no_provision_that_agreement_defines(question):
     ranked = [{"text": f"r{i}"} for i in range(5)]
 
     def search_fn(index, chunks, queries, top_ks):
         return [[{"text": "main 9.1", KEY: "article:9"}, *ranked]]
 
-    out = llm_service.assemble_rag_snippets(
-        ["Under Article 9 of the component agreement, what are my rights?"], None, [], search_fn, top_k_count=5
-    )
+    out = llm_service.assemble_rag_snippets([question], None, [COMPONENT_ARTICLE_9], search_fn, top_k_count=5)
     assert _texts(out) == _texts(ranked)
+
+
+def test_a_component_agreement_question_still_names_main_only_provisions():
+    # The component agreement has no Article 29, so "Article 29" can only mean the Main Agreement's.
+    ranked = [{"text": f"r{i}"} for i in range(5)]
+
+    def search_fn(index, chunks, queries, top_ks):
+        return [[{"text": "main 29.1", KEY: "article:29"}, *ranked]]
+
+    out = llm_service.assemble_rag_snippets(
+        ["Does the component agreement change the Article 29 route?"], None, [COMPONENT_ARTICLE_9], search_fn, top_k_count=5
+    )
+    assert _texts(out)[0] == "main 29.1"
 
 
 def test_a_dotted_clause_prefers_its_own_article(monkeypatch):
@@ -513,7 +538,7 @@ def test_a_component_agreement_in_any_sub_query_skips_named_provisions():
         return [[named, *subs[0]], subs[1]]
 
     out = llm_service.assemble_rag_snippets(
-        ["Under the component agreement, what is Article 9?", "Article 9"], None, [], search_fn, top_k_count=5
+        ["Under the component agreement, what is Article 9?", "Article 9"], None, [COMPONENT_ARTICLE_9], search_fn, top_k_count=5
     )
     assert "9.1 text" not in _texts(out)
 
@@ -532,3 +557,30 @@ def test_a_provision_another_chunk_of_which_is_in_the_context_is_covered():
 
     out = llm_service.assemble_rag_snippets(["What does MOU 43 say?"], None, [], search_fn, top_k_count=5)
     assert _texts(out) == _texts(ranked)
+
+
+def test_a_provision_a_named_chunk_already_brings_gets_no_second_named_chunk():
+    # One sub-query names clause 12.8 and gets 12.8; another names Article 12 and gets 12.1.
+    # 12.8 already brings Article 12, so 12.1 is not added.
+    subs = [[{"text": f"{tag}{i}", "path": MAIN_PATH, "header": "ARTICLE 40 - MISC > 40.1"} for i in range(5)] for tag in "ab"]
+    as_clause = {"text": "12.8 text", "path": MAIN_PATH, "header": "ARTICLE 12 - SERVICE > 12.8 Relocations", KEY: "section:12.8"}
+    as_article = {"text": "12.1 text", "path": MAIN_PATH, "header": "ARTICLE 12 - SERVICE > 12.1 Postings", KEY: "article:12"}
+
+    def search_fn(index, chunks, queries, top_ks):
+        return [[as_clause, *subs[0]], [as_article, *subs[1]]]
+
+    out = llm_service.assemble_rag_snippets(["q1", "q2"], None, [], search_fn, top_k_count=5)
+    assert _texts(out)[0] == "12.8 text"
+    assert "12.1 text" not in _texts(out)
+
+
+def test_an_article_pattern_does_not_match_a_longer_article_number():
+    # A reused 1.1 under Article 12 is not Article 1's clause 1.1.
+    assert not indexing.chunk_defines_provision({"path": MAIN_PATH, "header": "ARTICLE 12 - SERVICE > 1.1 Reused"}, "section:1.1")
+    assert indexing.chunk_defines_provision({"path": MAIN_PATH, "header": "ARTICLE 1 - PREAMBLE > 1.1 Purpose"}, "section:1.1")
+    assert not indexing.chunk_defines_provision({"path": MAIN_PATH, "header": "ARTICLE 12 - SERVICE"}, "article:1")
+
+
+def test_the_component_agreement_file_is_in_the_corpus():
+    data = Path(indexing.__file__).resolve().parent / "data"
+    assert list(data.rglob(indexing.COMPONENT_AGREEMENT_FILE))

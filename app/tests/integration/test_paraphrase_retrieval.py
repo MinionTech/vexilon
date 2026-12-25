@@ -149,10 +149,27 @@ def test_a_question_naming_the_component_agreement_gets_no_main_agreement_articl
     """#986 review: the Main Agreement's Article 9 (arbitration) led the context of a
     question about the component agreement's Article 9 (safety and health)."""
     index, chunks = loaded_corpus
-    context = _retrieve(index, chunks)(
-        "Under Article 9 of the component agreement, what safety and health rights do I have?"
+    for question in (
+        "Under Article 9 of the component agreement, what safety and health rights do I have?",
+        "Under Article 9 of the Component 12 agreement what are the safety rules?",
+        "In my component's collective agreement, what does Article 9 say about safety?",
+    ):
+        context = _retrieve(index, chunks)(question)
+        assert not any(c.get(indexing.NAMED_PROVISION_KEY) for c in context), question
+
+
+def test_a_component_agreement_question_keeps_main_only_provisions(loaded_corpus):
+    """#986 review: mentioning the component agreement dropped Article 29 from s52 again,
+    though the component agreement has no Article 29."""
+    index, chunks = loaded_corpus
+    case = next(
+        c
+        for c in expand_retrieval_cases(_prompts())
+        if c["prompt_id"] == "s52_relocation_remote_location_article_29" and c["variant"] == 0
     )
-    assert not any(c.get(indexing.NAMED_PROVISION_KEY) for c in context)
+    context = _retrieve(index, chunks)(case["query"] + " Does the component agreement change that route?")
+    oracle = next(o for o in case["oracles"] if o["label"] == "Article 29")
+    assert any(oracle_matches_chunk(c, oracle) for c in context)
 
 
 def test_a_named_clause_comes_from_its_own_article(loaded_corpus):
