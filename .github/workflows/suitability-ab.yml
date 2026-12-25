@@ -56,7 +56,7 @@ jobs:
           elif [ "$HAS_LABEL" = true ] && [ "$SAME_REPO" = true ]; then
             mode=live
           elif git diff --name-only "$BASE_SHA...$HEAD_SHA" \
-              | grep -qxE '\.github/workflows/suitability-ab\.yml|\.github/scripts/suitability_ab\.(py|sh)'; then
+              | grep -qxE '\.github/workflows/suitability-ab\.yml|\.github/scripts/(suitability_ab\.(py|sh)|eval_test_space\.py|requirements-eval-test\.txt)|app/tests/integration/suitability_prompts\.json'; then
             mode=rehearse
           else
             mode=skip

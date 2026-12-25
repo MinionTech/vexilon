@@ -7,9 +7,11 @@
 #                   it for tests) and write them to $AB_DIR/arm-b.env. Rehearse mode uses
 #                   AB_REHEARSE_SETTINGS.
 #   wait-build      Wait for the PR workflow's image build for HEAD_SHA to finish, and refuse
-#                   to go on when the build was skipped because unit tests failed.
-#   start           Start arm A (defaults) and arm B (overrides) from IMAGE, wait until they
-#                   serve (live: until /api/health reaches the model), record the image's
+#                   to go on when it failed, or was skipped while the trigger check or unit
+#                   tests did not succeed.
+#   start           Check IMAGE holds the head's code under IMAGE_PATHS, start arm A (defaults)
+#                   and arm B (overrides) from it, wait until they serve (live: /api/health,
+#                   which lists the provider's models with the token), record the image's
 #                   revision and check each arm resolved the settings asked of it.
 #   eval            Run the suitability suite AB_RUNS times against both arms, side by side
 #                   in each run, and aggregate. MODE=rehearse scores synthetic answers.
@@ -30,6 +32,9 @@ AGGREGATE="$SCRIPT_DIR/suitability_ab.py"
 # Job names in .github/workflows/pr.yml; tests/deploy_integrity pins them.
 BUILD_JOB="Build & Push to GHCR"
 UNIT_JOB="Unit Tests"
+CHECK_JOB="Check Triggers"
+# Paths whose change makes pr.yml rebuild the image (its diff-triggers 'image' filter).
+IMAGE_PATHS=(app tests)
 # Arm B may set only retrieval knobs that start.sh can read back from the app. Keys such
 # as AGNAV_HF_PROVIDER (pinned for both arms), AGNAV_LLM_PROVIDER or AGNAV_PASSWORD would
 # change what is measured or break the browser eval. Extend this list, and
@@ -107,7 +112,7 @@ job_state() {
 
 cmd_wait_build() {
     : "${HEAD_SHA:?}" "${GH_REPO:?}"
-    local deadline=$((SECONDS + ${AB_BUILD_WAIT_SECONDS:-2400})) run_id build unit run_status
+    local deadline=$((SECONDS + ${AB_BUILD_WAIT_SECONDS:-2400})) run_id build check unit run_status
     while :; do
         run_id=$(gh api "repos/$GH_REPO/actions/workflows/pr.yml/runs?head_sha=$HEAD_SHA&event=pull_request&per_page=1" --jq '.workflow_runs[0].id // empty')
         if [ -n "$run_id" ]; then
@@ -118,8 +123,12 @@ cmd_wait_build() {
                     return 0
                     ;;
                 "completed skipped")
-                    # pr.yml skips the build both when the PR leaves the image alone and
-                    # when unit tests fail; only the first means main's image is current.
+                    # pr.yml skips the build when the PR leaves the image alone, but also
+                    # when unit tests fail or the trigger check never succeeded; only the
+                    # first means an ancestor image is current. start re-checks that the
+                    # image's revision matches the head on the image paths.
+                    check=$(job_state "$run_id" "$CHECK_JOB")
+                    [ "$check" = "completed success" ] || die "PR run $run_id: image build skipped and '$CHECK_JOB' is '$check'; nothing to test"
                     unit=$(job_state "$run_id" "$UNIT_JOB")
                     case "$unit" in
                         "completed success"|"completed skipped")
@@ -158,7 +167,7 @@ start_arm() {
 
 wait_serving() {
     local name="$1" port="$2" path="/api/version" deadline=$((SECONDS + 600))
-    # Live arms must also reach the model: /api/health lists models with the token.
+    # Live arms must also reach the provider: /api/health lists its models with the token.
     [ "$MODE" = live ] && path="/api/health"
     until curl -fsS "http://127.0.0.1:$port$path" > /dev/null 2>&1; do
         if [ "$(docker inspect -f '{{.State.Running}}' "ab-$name" 2>/dev/null)" != true ]; then
@@ -201,6 +210,14 @@ cmd_start() {
     revision=$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$IMAGE")
     printf 'Image: %s\nImage revision: %s\nPR head: %s\n' "$IMAGE" "${revision:-unknown}" "${HEAD_SHA:-unknown}" > "$AB_DIR/image.txt"
     cat "$AB_DIR/image.txt"
+    # The image must hold the head's code: an ancestor image is fine only when nothing
+    # under the image paths changed since it was built.
+    [ -n "$revision" ] || die "image $IMAGE has no revision label; cannot tell what code it holds"
+    : "${HEAD_SHA:?}"
+    git cat-file -e "$revision^{commit}" 2> /dev/null \
+        || die "image revision $revision is not in this checkout; cannot tell what code it holds"
+    git diff --quiet "$revision" "$HEAD_SHA" -- "${IMAGE_PATHS[@]}" \
+        || die "image revision $revision differs from the PR head $HEAD_SHA under: ${IMAGE_PATHS[*]}"
     start_arm a "$PORT_A" ""
     start_arm b "$PORT_B" "$AB_DIR/arm-b.env"
     wait_serving a "$PORT_A"

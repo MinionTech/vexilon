@@ -96,6 +96,30 @@ def test_aggregates_pass_rates_per_arm_tier_class_and_differences(tmp_path):
     assert "- Image revision: abc123" in md
     assert "| `p2` | 2 | 0/2 | 2/2 |" in md
     assert "5/8 (62.5%)" in md and "7/8 (87.5%)" in md
+    # Variant families (#1000 step 3): the base prompt plus its paraphrases, per arm.
+    assert a["by_family"] == {"p1": {"passed": 3, "total": 4}}
+    assert b["by_family"] == {"p1": {"passed": 4, "total": 4}}
+    assert "### Variant families (original + paraphrases)" in md
+    assert "| `p1` | 3/4 (75.0%) | 4/4 (100.0%) |" in md
+
+
+def test_variant_family_matches_eval_test_space():
+    import eval_test_space as gate
+
+    prompts = [
+        {"id": "s01", "expected_type": "positive"},
+        {"id": "s01~v1", "variant_of": "s01"},
+        {"id": "s01~v2", "variant_of": "s01"},
+        {"id": "s02"},
+    ]
+    outcomes = {"s01": True, "s01~v1": False, "s01~v2": True, "s02": True}
+    results = [
+        gate.EvaluationResult(prompt_id=pid, passed=ok, failures=[], warnings=[], answer_preview="", answer_excerpt="")
+        for pid, ok in outcomes.items()
+    ]
+    report = {"mode": "live", "results": [{"prompt_id": pid, "passed": ok, "failures": []} for pid, ok in outcomes.items()]}
+    summary = ab.aggregate({"a": "x", "b": "y"}, {"a": [report], "b": [report]}, {})
+    assert summary["arms"]["a"]["by_family"] == gate.summarize_variant_results(prompts, results)
 
 
 def test_variant_tier_matches_eval_test_space():
@@ -125,6 +149,41 @@ def test_mostly_error_answers_fail_the_run_but_still_publish(tmp_path, capsys):
     assert summary["arms"]["a"]["errors"] == 2 and summary["arms"]["b"]["errors"] == 0
     assert "| 2/3 |" in md  # error answers column, still published
     assert "arm a: 67%" in capsys.readouterr().err
+
+
+def test_error_prefixes_match_what_eval_test_space_emits():
+    import inspect
+
+    import eval_test_space as gate
+
+    spec = {"id": "p1", "expected_type": "positive"}
+    banner = gate.evaluate_response(spec, f"Answer text. {gate.ERROR_BANNER_SUBSTRINGS[0]} boom")
+    empty = gate.evaluate_response(spec, "")
+    assert any(f.startswith(ab.ERROR_PREFIXES) for f in banner.failures), banner.failures
+    assert empty.failures and all(f.startswith(ab.ERROR_PREFIXES) for f in empty.failures), empty.failures
+    assert 'f"transport_error: ' in inspect.getsource(gate)
+    assert ab.is_error({"failures": empty.failures})
+
+
+def test_error_rate_exactly_at_default_threshold_passes(tmp_path):
+    prompts = tmp_path / "five.json"
+    prompts.write_text(json.dumps({"prompts": [{"id": f"p{i}", "tier": 1} for i in range(5)]}), encoding="utf-8")
+    reports = []
+    for arm, errs in (("a", 1), ("b", 0)):
+        path = tmp_path / f"{arm}.json"
+        results = [
+            {"prompt_id": f"p{i}", "passed": i >= errs, "failures": ["empty_response: x"] if i < errs else []}
+            for i in range(5)
+        ]
+        path.write_text(json.dumps({"mode": "live", "results": results}), encoding="utf-8")
+        reports += ["--report", f"{arm}={path}"]
+    argv = ["--prompts", str(prompts), "--arm", "a=x", "--arm", "b=y", *reports]
+    assert ab.main(argv) == 0  # 1/5 = 20% is at, not above, the 20% default
+    # One more error answer on arm a tips it over.
+    results = [{"prompt_id": f"p{i}", "passed": False, "failures": ["empty_response: x"]} for i in range(2)]
+    results += [{"prompt_id": f"p{i}", "passed": True, "failures": []} for i in range(2, 5)]
+    (tmp_path / "a.json").write_text(json.dumps({"mode": "live", "results": results}), encoding="utf-8")
+    assert ab.main(argv) == 3
 
 
 def test_error_rate_at_threshold_passes(tmp_path):
@@ -282,6 +341,7 @@ case "$args" in
   *"workflows/pr.yml/runs"*) printf '%s\\n' "${FAKE_RUN_ID:-}" ;;
   *"/jobs"*'Build & Push to GHCR'*) printf '%s\\n' "$FAKE_BUILD" ;;
   *"/jobs"*'Unit Tests'*) printf '%s\\n' "$FAKE_UNIT" ;;
+  *"/jobs"*'Check Triggers'*) printf '%s\\n' "$FAKE_CHECK" ;;
   *"actions/runs/"*) printf '%s\\n' "$FAKE_RUN_STATUS" ;;
   *) echo "unexpected gh call: $args" >&2; exit 9 ;;
 esac
@@ -302,6 +362,7 @@ def _wait_build(tmp_path: Path, **fake):
         "AB_POLL_SECONDS": "0",
         "FAKE_RUN_ID": "1",
         "FAKE_UNIT": "completed success",
+        "FAKE_CHECK": "completed success",
         "FAKE_RUN_STATUS": "in_progress",
         **fake,
     }
@@ -322,6 +383,8 @@ def test_wait_build_proceeds(tmp_path, build, unit):
     [
         ({"FAKE_BUILD": "completed skipped", "FAKE_UNIT": "completed failure"}, "skipped because 'Unit Tests' is 'completed failure'"),
         ({"FAKE_BUILD": "completed skipped", "FAKE_UNIT": "completed cancelled"}, "skipped because 'Unit Tests'"),
+        ({"FAKE_BUILD": "completed skipped", "FAKE_CHECK": "completed failure"}, "'Check Triggers' is 'completed failure'"),
+        ({"FAKE_BUILD": "completed skipped", "FAKE_CHECK": "completed cancelled", "FAKE_UNIT": "completed skipped"}, "'Check Triggers' is 'completed cancelled'"),
         ({"FAKE_BUILD": "completed failure"}, "image build failure; nothing to test"),
         ({"FAKE_BUILD": "completed cancelled"}, "image build cancelled"),
         ({"FAKE_BUILD": "missing none", "FAKE_RUN_STATUS": "completed"}, "has no job named 'Build & Push to GHCR'"),
@@ -339,11 +402,201 @@ def test_wait_build_job_names_exist_in_pr_workflow():
     pr = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "pr.yml").read_text())
     names = {job.get("name") for job in pr["jobs"].values()}
     script = SCRIPT.read_text()
-    for name in ("Build & Push to GHCR", "Unit Tests"):
+    for name in ("Build & Push to GHCR", "Unit Tests", "Check Triggers"):
         assert name in names
         assert f'"{name}"' in script
     # The build is skipped when unit tests fail, which wait-build must tell apart.
     assert "needs.test-unit.result == 'success'" in pr["jobs"]["build"]["if"]
+
+
+def test_image_paths_match_the_pr_workflow_image_filter():
+    import re
+
+    pr = (REPO_ROOT / ".github" / "workflows" / "pr.yml").read_text()
+    block = re.search(r"\n            image:\n((?:              - .*\n)+)", pr).group(1)
+    filters = sorted(line.strip()[2:] for line in block.splitlines())
+    script_paths = re.search(r"^IMAGE_PATHS=\((.*)\)$", SCRIPT.read_text(), re.M).group(1).split()
+    assert filters == sorted(f"{p}/**" for p in script_paths)
+
+
+# --- start and eval, against fake docker, curl and eval -----------------------------
+
+FAKE_DOCKER = """#!/bin/bash
+# Fake docker: logs each call, answers inspect/exec from FAKE_* variables.
+printf '%s\\n' "docker $*" >> "$FAKE_LOG"
+case "$1" in
+  pull|run|rm|logs) ;;
+  image) printf '%s\\n' "$FAKE_REVISION" ;;
+  inspect) echo true ;;
+  exec)
+    case "$2" in
+      ab-a) printf '%s\\n' "$FAKE_SETTINGS_A" ;;
+      ab-b) printf '%s\\n' "$FAKE_SETTINGS_B" ;;
+    esac
+    ;;
+  *) echo "unexpected docker call: $*" >&2; exit 9 ;;
+esac
+"""
+
+FAKE_CURL = """#!/bin/bash
+printf '%s\\n' "curl $*" >> "$FAKE_LOG"
+"""
+
+FAKE_EVAL = """import json, os, sys
+args = sys.argv[1:]
+with open(os.environ["FAKE_LOG"], "a") as log:
+    log.write("eval " + " ".join(args) + "\\n")
+url = args[args.index("--url") + 1] if "--url" in args else ""
+if os.environ.get("FAKE_EVAL_FAIL_PORT") and url.endswith(os.environ["FAKE_EVAL_FAIL_PORT"]):
+    sys.exit(1)  # crashed before writing a report
+report = args[args.index("--json-report") + 1]
+mode = "dry-run" if "--dry-run" in args else "live"
+with open(report, "w") as f:
+    json.dump({"mode": mode, "results": [{"prompt_id": "p1", "passed": True, "failures": []}]}, f)
+sys.exit(1 if os.environ.get("FAKE_EVAL_EXIT_1") else 0)
+"""
+
+SETTINGS_A = '{"AGNAV_TOP_K": 5, "AGNAV_RRF_K": 3, "AGNAV_HEADING_REF_BOOST": 2.0}'
+SETTINGS_B = '{"AGNAV_TOP_K": 15, "AGNAV_RRF_K": 20, "AGNAV_HEADING_REF_BOOST": 2.0}'
+
+
+def _git(repo: Path, *args: str) -> str:
+    env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+    return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, check=True, env=env).stdout.strip()
+
+
+def _workspace(tmp_path: Path) -> tuple[Path, dict[str, str]]:
+    """A git checkout with an image commit, a later docs-only head, and fakes on PATH."""
+    repo = tmp_path / "repo"
+    (repo / "app" / "tests" / "integration").mkdir(parents=True)
+    (repo / ".github" / "scripts").mkdir(parents=True)
+    (repo / "app" / "tests" / "integration" / "suitability_prompts.json").write_text(
+        json.dumps({"prompts": [{"id": "p1", "tier": 1}]}), encoding="utf-8"
+    )
+    (repo / ".github" / "scripts" / "eval_test_space.py").write_text(FAKE_EVAL, encoding="utf-8")
+    _git(repo, "init", "-q")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "image")
+    image_sha = _git(repo, "rev-parse", "HEAD")
+    (repo / "README.md").write_text("docs\n", encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "docs only")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    for name, body in (("docker", FAKE_DOCKER), ("curl", FAKE_CURL)):
+        (bin_dir / name).write_text(body, encoding="utf-8")
+        (bin_dir / name).chmod(0o755)
+    python = bin_dir / "python"
+    python.write_text(f'#!/bin/bash\nexec "{sys.executable}" "$@"\n', encoding="utf-8")
+    python.chmod(0o755)
+    env = {
+        "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+        "AB_DIR": str(repo / ".tmp" / "ab"),
+        "FAKE_LOG": str(tmp_path / "calls.log"),
+        "IMAGE": "ghcr.io/o/r/agnav@sha256:abc",
+        "HEAD_SHA": _git(repo, "rev-parse", "HEAD"),
+        "FAKE_REVISION": image_sha,
+        "FAKE_SETTINGS_A": SETTINGS_A,
+        "FAKE_SETTINGS_B": SETTINGS_B,
+        "HF_TOKEN": "",
+    }
+    return repo, env
+
+
+def _ab(repo: Path, env: dict[str, str], *commands: str, **extra: str):
+    full = {**os.environ, **env, **extra}
+    for command in commands:
+        res = subprocess.run(["bash", str(SCRIPT), command], capture_output=True, text=True, env=full, cwd=repo)
+        if res.returncode != 0:
+            return res
+    return res
+
+
+def _calls(env: dict[str, str], prefix: str) -> list[str]:
+    log = Path(env["FAKE_LOG"])
+    return [line for line in log.read_text().splitlines() if line.startswith(prefix)] if log.exists() else []
+
+
+def test_start_live_pins_provider_passes_token_and_waits_on_health(tmp_path):
+    repo, env = _workspace(tmp_path)
+    res = _ab(repo, env, "arm-b-settings", "start", MODE="live", HF_TOKEN="t0k", PR_BODY="suitability-ab: AGNAV_TOP_K=15 AGNAV_RRF_K=20")
+    assert res.returncode == 0, res.stderr
+    runs = _calls(env, "docker run")
+    assert len(runs) == 2
+    for run in runs:
+        assert "-e SPACE_ID=suitability-ab -e AGNAV_HF_PROVIDER=deepinfra" in run
+        assert " -e HF_TOKEN " in run
+    assert "--env-file" not in runs[0] and "--env-file" in runs[1]
+    curls = _calls(env, "curl")
+    assert curls and all("/api/health" in c for c in curls)
+    assert "arm B resolved every override" in res.stdout
+
+
+def test_start_rehearse_passes_no_token_and_waits_on_version(tmp_path):
+    repo, env = _workspace(tmp_path)
+    res = _ab(repo, env, "arm-b-settings", "start", MODE="rehearse", HF_TOKEN="t0k")
+    assert res.returncode == 0, res.stderr
+    runs = _calls(env, "docker run")
+    assert len(runs) == 2 and all("HF_TOKEN" not in run for run in runs)
+    assert all("AGNAV_HF_PROVIDER=deepinfra" in run for run in runs)
+    assert all("/api/version" in c for c in _calls(env, "curl"))
+
+
+def test_start_live_without_token_fails(tmp_path):
+    repo, env = _workspace(tmp_path)
+    res = _ab(repo, env, "arm-b-settings", "start", MODE="live", PR_BODY="suitability-ab: AGNAV_TOP_K=15")
+    assert res.returncode != 0
+    assert "HF_TOKEN is empty" in res.stderr
+    assert not _calls(env, "docker run")
+
+
+def test_start_fails_when_arm_b_did_not_resolve_its_settings(tmp_path):
+    repo, env = _workspace(tmp_path)
+    res = _ab(repo, env, "arm-b-settings", "start", MODE="rehearse", FAKE_SETTINGS_B=SETTINGS_A)
+    assert res.returncode != 0
+    assert "arm B asked for AGNAV_TOP_K=15 but the app resolved 5" in res.stderr
+
+
+def test_start_fails_when_image_code_differs_from_the_head(tmp_path):
+    repo, env = _workspace(tmp_path)
+    (repo / "app" / "changed.py").write_text("x = 1\n", encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "app change")
+    res = _ab(repo, env, "arm-b-settings", "start", MODE="rehearse", HEAD_SHA=_git(repo, "rev-parse", "HEAD"))
+    assert res.returncode != 0
+    assert "differs from the PR head" in res.stderr
+    assert not _calls(env, "docker run")
+
+
+@pytest.mark.parametrize("revision, message", [("", "has no revision label"), ("f" * 40, "is not in this checkout")])
+def test_start_fails_when_image_revision_is_unknown(tmp_path, revision, message):
+    repo, env = _workspace(tmp_path)
+    res = _ab(repo, env, "arm-b-settings", "start", MODE="rehearse", FAKE_REVISION=revision)
+    assert res.returncode != 0
+    assert message in res.stderr
+
+
+@pytest.mark.parametrize("mode, flag, absent", [("live", "--url http://127.0.0.1:786", "--dry-run"), ("rehearse", "--dry-run", "--url")])
+def test_eval_runs_both_arms_each_run_in_the_right_mode(tmp_path, mode, flag, absent):
+    repo, env = _workspace(tmp_path)
+    extra = {"MODE": mode, "AB_RUNS": "2", "HF_TOKEN": "t0k", "PR_BODY": "suitability-ab: AGNAV_TOP_K=15 AGNAV_RRF_K=20"}
+    res = _ab(repo, env, "arm-b-settings", "start", "eval", FAKE_EVAL_EXIT_1="1", **extra)
+    assert res.returncode == 0, res.stderr
+    evals = _calls(env, "eval")
+    assert len(evals) == 4
+    assert all(flag in e and absent not in e for e in evals)
+    if mode == "live":
+        assert sum("127.0.0.1:7861" in e for e in evals) == 2 and sum("127.0.0.1:7862" in e for e in evals) == 2
+    assert (repo / ".tmp" / "ab" / "ab.md").exists()
+
+
+def test_eval_fails_when_an_arm_writes_no_report(tmp_path):
+    repo, env = _workspace(tmp_path)
+    extra = {"MODE": "live", "AB_RUNS": "1", "HF_TOKEN": "t0k", "PR_BODY": "suitability-ab: AGNAV_TOP_K=15"}
+    res = _ab(repo, env, "arm-b-settings", "start", "eval", FAKE_EVAL_FAIL_PORT="7862", **extra)
+    assert res.returncode != 0
+    assert "arm b run 1 wrote no report" in res.stderr
+    assert not (repo / ".tmp" / "ab" / "ab.md").exists()
 
 
 # --- workflow contract ------------------------------------------------------------
@@ -379,6 +632,36 @@ def test_pr_body_is_read_live_not_from_the_event():
     assert "github.event.pull_request.body" not in text
     step = next(s for s in _workflow()["jobs"]["ab"]["steps"] if s.get("name") == "Read arm B settings")
     assert step["env"]["PR_NUMBER"] == "${{ github.event.pull_request.number }}"
+
+
+def test_workflow_scopes_the_token_and_always_publishes_and_stops():
+    wf = _workflow()
+    job = wf["jobs"]["ab"]
+    assert "secrets." not in json.dumps(job.get("env", {}))
+    holders = [s.get("name") for s in job["steps"] if "secrets." in json.dumps(s)]
+    assert holders == ["Start arms"]
+    assert job["steps"][[s.get("name") for s in job["steps"]].index("Start arms")]["env"]["HF_TOKEN"] == "${{ secrets.HF_TOKEN }}"
+    assert job["env"]["AB_RUNS"] == "${{ needs.plan.outputs.mode == 'live' && '3' || '2' }}"
+    for name in ("Publish table", "Stop arms", "Upload reports"):
+        step = next(s for s in job["steps"] if s.get("name") == name)
+        assert step["if"] == "always()", name
+
+
+def test_rehearsal_runs_when_the_eval_or_its_prompts_change():
+    run = _workflow()["jobs"]["plan"]["steps"][1]["run"]
+    import re
+
+    pattern = re.search(r"grep -qxE '([^']+)'", run).group(1)
+    for path in (
+        ".github/workflows/suitability-ab.yml",
+        ".github/scripts/suitability_ab.py",
+        ".github/scripts/suitability_ab.sh",
+        ".github/scripts/eval_test_space.py",
+        ".github/scripts/requirements-eval-test.txt",
+        "app/tests/integration/suitability_prompts.json",
+    ):
+        assert re.fullmatch(pattern, path), path
+    assert not re.fullmatch(pattern, "app/indexing.py")
 
 
 def test_workflow_has_results_gate_and_no_expressions_in_run_blocks():

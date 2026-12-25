@@ -31,8 +31,9 @@ from typing import Any
 CLASSES = ("positive", "negative", "off_topic")
 # eval_test_space.py: paraphrase variants are '<id>~v<n>' and always run in tier 2.
 VARIANT_ID_SEPARATOR = "~v"
-# Failure prefixes that mean the app or browser broke, not that the answer was wrong.
-ERROR_PREFIXES = ("runtime_error_banner", "transport_error")
+# Failure prefixes that mean the app or browser broke, not that the answer was wrong
+# (eval_test_space.py; tests/deploy_integrity pins them to it).
+ERROR_PREFIXES = ("runtime_error_banner", "transport_error", "empty_response")
 DEFAULT_MAX_ERROR_RATE = 0.2
 
 
@@ -68,6 +69,11 @@ def tier_of(prompt_id: str, tiers: dict[str, str]) -> str:
     if VARIANT_ID_SEPARATOR in prompt_id:
         return "2"
     return tiers.get(prompt_id, "?")
+
+
+def family_of(prompt_id: str) -> str:
+    """The base prompt a paraphrase variant belongs to; a base prompt is its own family."""
+    return prompt_id.split(VARIANT_ID_SEPARATOR, 1)[0]
 
 
 def is_error(result: dict[str, Any]) -> bool:
@@ -133,12 +139,21 @@ def aggregate(
             if not all(bool(r["passed"]) for r in report["results"]):
                 failed_runs += 1
             prompt_ids |= ids_this_run
+        by_family: dict[str, dict[str, int]] = {}
+        families = {family_of(pid) for pid in per_prompt if VARIANT_ID_SEPARATOR in pid}
+        for pid, counts in per_prompt.items():
+            fam = family_of(pid)
+            if fam in families:
+                bucket = by_family.setdefault(fam, {"passed": 0, "total": 0})
+                bucket["passed"] += counts["passed"]
+                bucket["total"] += counts["total"]
         summary["arms"][arm] = {
             "label": label,
             "overall": overall,
             "by_tier": dict(sorted(by_tier.items())),
             "by_class": by_class,
             "per_prompt": dict(sorted(per_prompt.items())),
+            "by_family": dict(sorted(by_family.items())),
             "runs_with_failures": failed_runs,
             "errors": errors,
         }
@@ -183,6 +198,18 @@ def render_markdown(summary: dict[str, Any], notes: list[str] | None = None) -> 
         ]
         lines.append("| " + " | ".join(row) + " |")
     lines.append("")
+    families = sorted({f for arm in arms.values() for f in arm["by_family"]})
+    if families:
+        lines += ["### Variant families (original + paraphrases)", ""]
+        lines.append("| Family | " + " | ".join(names) + " |")
+        lines.append("|---|" + "---|" * len(names))
+        for fam in families:
+            cells = [
+                _rate(arms[n]["by_family"].get(fam, {}).get("passed", 0), arms[n]["by_family"].get(fam, {}).get("total", 0))
+                for n in names
+            ]
+            lines.append(f"| `{fam}` | " + " | ".join(cells) + " |")
+        lines.append("")
     diffs = summary["differences"]
     if diffs:
         lines += ["### Prompts whose pass count differs", ""]
