@@ -77,7 +77,7 @@ EMBED_DIM = int(os.getenv("EMBED_DIM", "384"))
 # Bump when chunking, citation prefixes, or vector normalization change.
 # Document-cache identity includes this value. A chunking change that does not
 # bump it keeps serving stale chunks.
-CACHE_PIPELINE_VERSION = "v4"
+CACHE_PIPELINE_VERSION = "v5"
 SIMILARITY_TOP_K = int(os.getenv("SIMILARITY_TOP_K", 40))
 # Document score boosting weights
 TIER1_BOOST = float(os.getenv("AGNAV_TIER1_BOOST", "1.2"))
@@ -290,6 +290,51 @@ def _chunk_text_prefix(source_name: str, header: str, path: str) -> str:
     return cite
 
 
+def _chunk_ranges(token_data: list[tuple[int, int, int | None, str]]) -> list[tuple[int, int]]:
+    """[start, end) token ranges for the chunks: each starts at a heading (#1010).
+
+    A section is a run of tokens under one heading breadcrumb. A chunk starts where a
+    section starts and takes whole following sections while it stays within CHUNK_SIZE
+    tokens and under the same top-level heading, so a provision's heading line opens the
+    chunk its breadcrumb names, and a short Article never hides inside the previous
+    Article's chunk. A section longer than CHUNK_SIZE is split into overlapping windows,
+    CHUNK_SIZE - CHUNK_OVERLAP apart, as the whole text used to be.
+    """
+    step = max(1, CHUNK_SIZE - CHUNK_OVERLAP)
+    sections: list[tuple[int, int]] = []
+    start = 0
+    for i in range(1, len(token_data) + 1):
+        if i == len(token_data) or token_data[i][3] != token_data[start][3]:
+            sections.append((start, i))
+            start = i
+
+    def top(i: int) -> str:
+        return (token_data[i][3] or "").split(">", 1)[0].strip()
+
+    ranges: list[tuple[int, int]] = []
+    current: tuple[int, int] | None = None
+    for s, e in sections:
+        if e - s > CHUNK_SIZE:
+            if current:
+                ranges.append(current)
+                current = None
+            w = s
+            while True:
+                ranges.append((w, min(w + CHUNK_SIZE, e)))
+                if w + CHUNK_SIZE >= e:
+                    break
+                w += step
+        elif current and e - current[0] <= CHUNK_SIZE and top(s) == top(current[0]):
+            current = (current[0], e)
+        else:
+            if current:
+                ranges.append(current)
+            current = (s, e)
+    if current:
+        ranges.append(current)
+    return ranges
+
+
 def chunk_text(
     full_text: str,
     token_data: list[tuple[int, int, int | None, str]],
@@ -299,11 +344,7 @@ def chunk_text(
     chunks = []
     if not token_data:
         return chunks
-    step = max(1, CHUNK_SIZE - CHUNK_OVERLAP)
-    idx = 0
-    start = 0
-    while start < len(token_data):
-        end = min(start + CHUNK_SIZE, len(token_data))
+    for idx, (start, end) in enumerate(_chunk_ranges(token_data)):
         char_start, _, page_num, header = token_data[start]
         _, char_end, _, _ = token_data[end - 1]
         line_prefix = _chunk_text_prefix(source_name, header, path)
@@ -318,8 +359,6 @@ def chunk_text(
         if page_num is not None:
             chunk["page"] = page_num
         chunks.append(chunk)
-        idx += 1
-        start += step
     return chunks
 
 def _resolve_pdf_path(md_path: Path) -> Path:

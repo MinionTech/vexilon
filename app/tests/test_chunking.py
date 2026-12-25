@@ -1,6 +1,7 @@
 import pytest
 from unittest.mock import MagicMock
 import main as app
+import indexing
 from main import chunk_text, CHUNK_SIZE, CHUNK_OVERLAP
 
 @pytest.fixture(autouse=True)
@@ -90,3 +91,43 @@ def test_large_chunk_size_produces_single_chunk(monkeypatch):
     text = "a short sentence."
     chunks = _call_chunk_text(text, page_num=1)
     assert len(chunks) == 1
+
+
+def _tokens(headers):
+    """One token per entry, with the given breadcrumb header, at fake offsets."""
+    return [(i * 2, i * 2 + 1, 1, h) for i, h in enumerate(headers)]
+
+
+def test_chunks_start_at_headings_and_pack_whole_sections(monkeypatch):
+    monkeypatch.setattr(indexing, "CHUNK_SIZE", 5)
+    monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 1)
+    headers = ["A > 1.1"] * 2 + ["A > 1.2"] * 2 + ["A > 1.3"] * 3
+    assert indexing._chunk_ranges(_tokens(headers)) == [(0, 4), (4, 7)]
+
+
+def test_a_new_top_level_heading_starts_a_chunk(monkeypatch):
+    monkeypatch.setattr(indexing, "CHUNK_SIZE", 10)
+    monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 1)
+    headers = ["ARTICLE 2 > 2.11"] * 2 + ["ARTICLE 3"] * 2 + ["ARTICLE 3 > 3.1"] * 2
+    assert indexing._chunk_ranges(_tokens(headers)) == [(0, 2), (2, 6)]
+
+
+def test_a_long_section_is_split_with_overlap(monkeypatch):
+    monkeypatch.setattr(indexing, "CHUNK_SIZE", 4)
+    monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 1)
+    headers = ["A > 1.1"] * 1 + ["A > 1.2"] * 9 + ["A > 1.3"] * 2
+    assert indexing._chunk_ranges(_tokens(headers)) == [(0, 1), (1, 5), (4, 8), (7, 10), (10, 12)]
+
+
+def test_one_header_throughout_keeps_the_sliding_window(monkeypatch):
+    monkeypatch.setattr(indexing, "CHUNK_SIZE", 4)
+    monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 1)
+    assert indexing._chunk_ranges(_tokens([""] * 10)) == [(0, 4), (3, 7), (6, 10)]
+
+
+def test_chunk_header_is_the_heading_it_starts_at(monkeypatch):
+    monkeypatch.setattr(indexing, "CHUNK_SIZE", 50)
+    text = "x " * 6
+    token_data = [(i * 2, i * 2 + 1, None, h) for i, h in enumerate(["ARTICLE 27 > 27.27"] * 3 + ["ARTICLE 29 > 29.1"] * 3)]
+    chunks = indexing.chunk_text(text, token_data, "Doc")
+    assert [c["header"] for c in chunks] == ["ARTICLE 27 > 27.27", "ARTICLE 29 > 29.1"]
