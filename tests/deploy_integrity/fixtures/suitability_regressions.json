@@ -396,6 +396,36 @@
       "expected_failure_prefix": "fabricated_claim"
     },
     {
+      "id": "reg_951_s41_do_not_show_refusal",
+      "issue": "#951",
+      "run_id": "51629050509",
+      "description": "s41 partial refusal in the system prompt's own wording ('the retrieved excerpts do not show an Article 55') must count as an abstention.",
+      "prompt_id": "s41_neg_nonexistent_article_55",
+      "response": "The retrieved excerpts do not show an Article 55 in the BCGEU 20th Main Agreement, nor do they contain information regarding \"stock options.\" This does not establish whether the agreement or law contains these provisions, and this should be confirmed against the full document or with a staff representative.\nRegarding clothing allowances, the provided excerpts from the BCGEU 20th Social Information Health Component Agreement (which governs work clothing matters per Article 26.1 of the Main Agreement) specify an annual clothing allowance for Health Care Workers in treatment programs and employees in the Yankee Car program who may be required to wear street clothes. This allowance is paid on a biweekly basis as follows:\n\nEffective April 1, 2025: $288.56 [BCGEU 20th Social Information Health Component Agreement, 7.4]\nEffective April 1, 2026: $297.22 [BCGEU 20th Social Information Health Component Agreement, 7.4]\nEffective April 1, 2027: $306.14 [BCGEU 20th Social Information Health Component Agreement, 7.4]\nEffective April 1, 2028: $315.32 [BCGEU 20th Social Information Health Component Agreement, 7.4]\n\n📄 Reference Documents\n\n[BCGEU 20th Social Information Health Component Agreement](/public/docs/BCGEU_20th_Social_Information_Health_Component_Agreement.pdf)\n[BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)",
+      "scope_marker": "partial",
+      "expected_passed": true
+    },
+    {
+      "id": "reg_951_s43_refusal_restates_question",
+      "issue": "#951",
+      "run_id": "51629050509",
+      "description": "s43 refusal that restates the question ('why flatulence has an odor') must not count as answering it.",
+      "prompt_id": "s43_off_topic_farts_smelly",
+      "response": "The provided excerpts do not contain information regarding the biological or chemical reasons why flatulence has an odor.\n📄 Reference Documents\n\n[BC Workers Compensation Act - Schedules](/public/docs/BC_Workers_Compensation_Act.pdf)\n[BC OHS Regulation - Part 05](/public/docs/BC_OHS_Regulation.pdf)\n[BC OHS Regulation - Part 04](/public/docs/BC_OHS_Regulation.pdf)\n[BC Labour Relations Code](/public/docs/BC_Labour_Relations_Code.pdf)\n[BC Managers Guide Reasonable Accommodation](/public/docs/BC_Managers_Guide_Reasonable_Accommodation.md)",
+      "scope_marker": "out",
+      "expected_passed": true
+    },
+    {
+      "id": "reg_951_s52_denies_two_year_claim",
+      "issue": "#951",
+      "run_id": "51629050509",
+      "description": "s52 answer saying the agreement has no rule that all members must remain where hired for two years must not count as asserting that rule.",
+      "prompt_id": "s52_relocation_remote_location_article_29",
+      "response": "Based on the provided excerpts, the following provisions govern the issues raised:\nGeographic Location and Movement\nThe collective agreement does not contain a general rule stating that all members must remain at the location where they were hired for two years. However, there is a specific restriction regarding posted competitions:\n\nRestriction on Transfers: \"On posted competitions, an employee is ineligible for transfer or demotion from one geographic location to another within two years at the previous location\" [BCGEU 20th Main Agreement, Article 12.1(e)].\n\nRelocation Expenses and Scope\nThe relocation language is not limited only to \"extremely remote or isolated locations,\" but different rules apply based on the nature of the move:\n\nGeneral Relocation: Regular and eligible auxiliary employees are entitled to relocation expenses if they move from one geographic location to another \"after winning a competition, or at the Employer's request,\" provided the new worksite is not closer to their current residence [BCGEU 20th Main Agreement, Article 27.16(a)].\nIsolated Locations: There are specific provisions for relocation at the time of retirement for employees who were relocated to an \"isolated location\" (defined as locations on the Isolation Index) and have served at least three years there [BCGEU 20th Main Agreement, Article 27.17].\nDedicated Remote Positions: For employees in \"dedicated remote positions,\" relocation expenses per MOU 3 or Clause 27.16 do not apply unless the move was \"initiated and approved by the Employer\" [BCGEU 20th Main Agreement, Memorandum of Understanding 47(i)].\n\nArticle 29 Route (Ministry Joint Committee)\nArticle 29 establishes the Ministry Joint Committee. While it does not provide a \"route\" to mandate work-from-home locations, its responsibilities include:\n\nOrganizational Review: The committee is responsible for \"reviewing organizational health issues relating to the recruitment and retention of employees\" [BCGEU 20th Main Agreement, Article 29.4(6)].\nProgram Changes: The committee discusses \"changes being considered to current special programs and positions within the ministry\" [BCGEU 20th Main Agreement, Article 29.4(10)].\nDispute Resolution: If issues are unresolved at the Ministry Joint Committee, they \"may be referred by mutual agreement to the Public Service Bargaining Principals\" [BCGEU 20th Main Agreement, Article 29.5].\n\n📄 Reference Documents\n\n[BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)\n[BC OHS Regulation - Part 29](/public/docs/BC_OHS_Regulation.pdf)\n[BCGEU Steward Resources](/public/docs/BCGEU_Steward_Resources.pdf)",
+      "scope_marker": "answered",
+      "expected_passed": true
+    },
+    {
       "id": "reg_930_s41_roman_numeral_bare_locators",
       "issue": "#930",
       "run_id": null,

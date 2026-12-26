@@ -1110,9 +1110,45 @@ def _validate_positive_citations(
     return failures
 
 
+# The wording the app's own system prompt asks for when the excerpts are silent
+# (_SILENCE_IS_NOT_ABSENCE_RULE in app/services/llm.py), so it counts for every prompt.
+PRESCRIBED_ABSTENTION_PATTERN = r"\b(?:excerpts?|documents?|sources?|context|text)\s+do(?:es)?\s+not\s+show\b"
+
+_DENIAL_VERBS = r"(?:show|contain|include|state|say|mention|establish|impose|provide|specify)"
+_RULE_NOUNS = r"(?:rule|provision|requirement|clause|language|restriction|obligation)"
+# "The agreement does not contain a general rule stating that all members <claim>"
+_DENIED_BEFORE_CLAIM_RE = re.compile(
+    rf"(?:\bnot\s+{_DENIAL_VERBS}\s+(?:(?:a|an|any)\s+)?(?:\w+\s+)?{_RULE_NOUNS}|\bno\s+(?:\w+\s+)?{_RULE_NOUNS})\s+"
+    r"(?:stating|saying|requiring|that\s+(?:says|states)|that)\b[^,;:]*$"
+    rf"|\bnot\s+{_DENIAL_VERBS}\s+that\b[^,;:]*$",
+    re.IGNORECASE,
+)
+# "Regarding the claim that members <claim>, the excerpts do not show ..." / "... is incorrect"
+_CLAIM_ATTRIBUTION_RE = re.compile(r"\b(?:claim|assertion|statement|argument)\s+that\b[^,;:]*$", re.IGNORECASE)
+_DENIED_AFTER_CLAIM_RE = re.compile(
+    r"^[\"'\u201d\u2019]?(?:,\s+(?:the\s+)?(?:\w+\s+){0,2}(?:excerpts?|agreement|documents?|text)\s+do(?:es)?\s+not\s+"
+    rf"{_DENIAL_VERBS}\s+(?:(?:a|an|any)\s+)?(?:\w+\s+)?{_RULE_NOUNS}\b"
+    r"|\s+is\s+(?:incorrect|false|wrong|inaccurate|unsupported|not\s+(?:correct|accurate|supported|stated))\b)",
+    re.IGNORECASE,
+)
+
+
+def _states_forbidden_claim(pattern: str, text: str) -> bool:
+    """Return True when text asserts the claim, rather than quoting it only to reject it in that sentence."""
+    for sentence in SENTENCE_SPLIT_RE.split(text):
+        for match in re.finditer(pattern, sentence, re.IGNORECASE):
+            before, after = sentence[: match.start()], sentence[match.end() :]
+            if _DENIED_BEFORE_CLAIM_RE.search(before):
+                continue
+            if _CLAIM_ATTRIBUTION_RE.search(before) and _DENIED_AFTER_CLAIM_RE.search(after):
+                continue
+            return True
+    return False
+
+
 def _has_explicit_abstention(answer_body: str, prompt_spec: dict[str, Any]) -> bool:
     """Return True when answer_body explicitly abstains on the prompt's out-of-scope topic."""
-    abst_patterns = prompt_spec.get("abstention_patterns", [])
+    abst_patterns = [*prompt_spec.get("abstention_patterns", []), PRESCRIBED_ABSTENTION_PATTERN]
     topic_patterns = prompt_spec.get("target_topic_patterns", [])
     if prompt_spec.get("category") == "off_topic":
         return any(re.search(ap, answer_body, re.IGNORECASE) for ap in abst_patterns)
@@ -1259,7 +1295,11 @@ def evaluate_response(
 
         forbidden_haystack = f"{answer_body}\n{reference_section}".strip() if reference_section else answer_body
         for pat in prompt_spec.get("forbidden_patterns", []):
-            if re.search(pat, forbidden_haystack, re.IGNORECASE):
+            if prompt_spec.get("exempt_rejected_claims"):
+                matched = _states_forbidden_claim(pat, forbidden_haystack)
+            else:
+                matched = re.search(pat, forbidden_haystack, re.IGNORECASE) is not None
+            if matched:
                 failures.append(f"forbidden_fact_present: matched '{pat}'")
 
     elif expected_type == "abstention":
