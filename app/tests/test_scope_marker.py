@@ -81,10 +81,10 @@ def test_abstention_avoids_chunk_inventory_enumeration() -> None:
 
 
 def test_refusal_of_a_named_item_keeps_related_provisions_apart() -> None:
-    """#1016, #1018: deny only the named item, point to related provisions, and stay out of scope."""
+    """#1016, #1018: say only that the named item is not shown, point to related provisions, and stay out of scope."""
     for include_scope_marker in (True, False):
         prompt = get_system_prompt(include_scope_marker=include_scope_marker).format(manifest="", verify_message="")
-        assert "deny only the item itself, as the question names it" in prompt
+        assert "say only that the excerpts do not show that item, as the question names it" in prompt
         assert "Do not say that the excerpts hold no information on a subject they do cover" in prompt
         assert "say that it is not the item asked about" in prompt
-        assert 'The scope is still "out"' in prompt
+        assert 'if nothing the question asks for is shown, the scope is still "out"' in prompt

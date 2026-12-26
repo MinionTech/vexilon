@@ -287,9 +287,10 @@ _SILENCE_IS_NOT_ABSENCE_RULE = (
 # misleads the member either way (#1016, #1018).
 _NAMED_ITEM_NOT_SHOWN_RULE = (
     "When the question asks for a specific article, benefit, payment, or provision by name and the excerpts do not show "
-    "that item, deny only the item itself, as the question names it. Do not say that the excerpts hold no information on "
-    "a subject they do cover. If they hold a related provision, name it with its citation and say that it is not the "
-    "item asked about. The scope is still \"out\": a related provision does not answer the question."
+    "that item, say only that the excerpts do not show that item, as the question names it. Do not say that the excerpts "
+    "hold no information on a subject they do cover. If they hold a related provision, name it with its citation and say "
+    "that it is not the item asked about. A related provision does not answer the question: if nothing the question asks "
+    "for is shown, the scope is still \"out\"."
 )
 
 
