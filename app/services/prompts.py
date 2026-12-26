@@ -4,6 +4,7 @@ Kept apart from llm.py so a change to what the models are told is visible, and c
 its own checks, without every llm.py edit doing so.
 """
 import datetime
+import re
 from pathlib import Path
 
 from brand import AGNAV_APP_NAME
@@ -176,3 +177,33 @@ _RESTATE_PROMPT = (
     "Return only the queries, one per line, with no numbering or commentary.\n\n"
     "QUESTION: {question}"
 )
+
+
+# A heading line in a chunk. The first one can follow the chunk's "[Document - HEADING] " label.
+_EXCERPT_HEADING_RE = re.compile(r"^(?:\[[^\n]*\] )?#{1,6}[ \t]+(\S[^\n]*?)[ \t#]*$", re.MULTILINE)
+_MD_LINK_RE = re.compile(r"\[([^\]\n]*)\]\([^)\n]*\)")
+
+
+def _format_context_part(chunk: dict) -> str:
+    """One excerpt under its source header.
+
+    A chunk can hold several clauses, but its label names only the one it starts at (#1012).
+    The Main Agreement's 8.5 sits under a label that says 8.4, so the model denied it when
+    another agreement's label did say 8.5 (#1034). When the label leaves a heading out, the
+    header lists every heading in the excerpt.
+    """
+    fields = [f"SOURCE: {chunk.get('source', 'Unknown')}"]
+    if chunk.get("page") is not None:
+        fields.append(f"Page: {chunk['page']}")
+    headings = _EXCERPT_HEADING_RE.findall(chunk["text"])
+    labelled = set((chunk.get("header") or "").split(" > "))
+    if any(h.upper() not in labelled for h in headings):
+        # Readers of this header end it at the first ">".
+        titles = (_MD_LINK_RE.sub(r"\1", h).replace(">", "-") for h in headings)
+        fields.append("Headings in this excerpt: " + "; ".join(titles))
+    return f"<<< {' | '.join(fields)} >>>\n{chunk['text']}"
+
+
+def format_rag_context(snippets: list[dict]) -> str:
+    """Render retrieved chunks as the source-tagged context block sent to the model."""
+    return "\n\n".join(_format_context_part(c) for c in snippets)
