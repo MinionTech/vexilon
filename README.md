@@ -162,7 +162,7 @@ The deployment process ([`.github/workflows/merge.yml`](.github/workflows/merge.
 the HF Space.
 
 - **TEST:** Every push to `main` deploys to the `bcgeu/navigator-test` Space and verifies `/api/health`.
-- **PROD:** Upon successful verification on TEST, the exact verified image is automatically promoted to the `bcgeu/navigator` Space.
+- **PROD:** Upon successful verification on TEST, the exact verified image is automatically promoted to the `bcgeu/navigator` Space, then tagged `ghcr.io/miniontech/vexilon/agnav:prod`.
 
 **Required GitHub Environment secrets and variables:**
 
