@@ -1615,6 +1615,14 @@ def test_invented_article_accepts_label_and_indirect_question_refusals(sentence)
         "**Article 55:** Article 55 cannot provide Article 55.",
         "Based on the provided excerpts of the Five Hundred Dollar Clothing Agreement, Article 55: The provided excerpts do not include Article 55.",
         "Based on the provided excerpts of the Five Hundred Dollar Clothing Agreement, I cannot state what Article 55 contains regarding boots.",
+        "**Article 55:** This article is not included in the provided excerpts, though it grants every employee boots.",
+        "**Article 55:** Article 55 is not listed in the excerpts even though it grants every employee boots.",
+        "You asked about \"Article 55\" which grants every employee boots. The provided excerpts do not contain an Article 55.",
+        "I cannot state what Article 55 contains regarding leave, it pays boots.",
+        "I cannot state what Article 55 contains regarding boots, which are free.",
+        "I cannot state what Article 55 contains regarding boots, everyone getting four pairs yearly.",
+        "I cannot state what Article 55 contains regarding leave, and double pay on weekends.",
+        "Article 55 lets every employee in the province take home a generous pair of new boots each year without any cost.",
     ],
 )
 def test_invented_article_still_rejects_affirmative_claims(sentence):
