@@ -1647,6 +1647,19 @@
             "(?<![\\d.])12\\.1\\s*\\(e\\)",
             "joint\\s+committee"
           ]
+        },
+        {
+          "query": "My boss says I have to stay in the town where I was hired for two years and can't move to Victoria. Is that actually in the agreement?",
+          "retrieval_oracles": [
+            "Clause 12.1(e)"
+          ],
+          "required_section_patterns": [
+            "(?<![\\d.])12\\.1\\s*\\(e\\)"
+          ],
+          "required_fact_patterns": [
+            "(?<![\\d.])12\\.1\\s*\\(e\\)",
+            "posted\\s+competitions?|transfer\\s+or\\s+demotion"
+          ]
         }
       ]
     }
