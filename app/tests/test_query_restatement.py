@@ -247,6 +247,43 @@ async def test_get_rag_context_without_restatement_matches_original_retrieval(mo
     assert len(snippets) == 5
 
 
+def test_describe_retrieved_snippets_reports_sections_and_chunks_not_text():
+    snippets = [
+        {"source": "BCGEU 20th Main Agreement", "header": "ARTICLE 8 - GRIEVANCES > 8.4 STEP 2", "text": "[Doc - ARTICLE 8 - GRIEVANCES > 8.4 STEP 2] ## 8.4 Step 2\n\nsecret body\n\n## 8.5 Time Limit to Reply at Step 2\n\nsecret body", "chunk_index": 7},
+        {"source": "BCGEU 20th Main Agreement", "header": "ARTICLE 12 - SERVICE CAREER POLICY > 12.1 POSTINGS", "text": "other body", "chunk_index": 3},
+        {"source": "Doc", "text": "no header"},
+    ]
+    assert llm_service.describe_retrieved_snippets(snippets, restated_start=1) == [
+        {"source": "BCGEU 20th Main Agreement", "sections": ["8.4 Step 2", "8.5 Time Limit to Reply at Step 2"], "via": "original", "chunk": 7},
+        {"source": "BCGEU 20th Main Agreement", "sections": ["12.1 POSTINGS (continued)"], "via": "restated", "chunk": 3},
+        {"source": "Doc", "sections": [], "via": "restated", "chunk": None},
+    ]
+
+
+@pytest.mark.asyncio
+async def test_get_rag_context_logs_restatement_count_and_retrieval_trace_without_content(monkeypatch, caplog):
+    monkeypatch.setattr(app, "_index", MagicMock())
+    monkeypatch.setattr(app, "_chunks", [])
+    monkeypatch.setattr(llm_service, "IS_DEV", False)
+    monkeypatch.setattr(llm_service, "unified_chat_create", AsyncMock(return_value="Transfer eligibility within two years.\n"))
+
+    def mock_search(index, chunks, queries, top_ks):
+        if queries == [STUCK_QUERY]:
+            return [[{"text": "SECRET-EXCERPT-ORIGINAL", "source": "Doc", "header": "X > 12.8 Relocations"}]]
+        return [[{"text": "SECRET-EXCERPT-RESTATED", "source": "Doc", "header": "X > 12.1 Postings"}]]
+
+    monkeypatch.setattr(app, "search_index_batch", mock_search)
+    with caplog.at_level("INFO"):
+        await llm_service.get_rag_context(STUCK_QUERY, [])
+    assert "[query-restatement] 1 restated query" in caplog.text
+    # PRIVACY.md section 5: neither the question nor its restatement reaches the logs.
+    assert "Transfer eligibility within two years" not in caplog.text
+    assert STUCK_QUERY not in caplog.text
+    assert '"sections": ["12.8 Relocations (continued)"], "via": "original"' in caplog.text
+    assert '"sections": ["12.1 Postings (continued)"], "via": "restated"' in caplog.text
+    assert "SECRET-EXCERPT" not in caplog.text
+
+
 def test_restate_prompt_keeps_details_and_covers_each_possible_clause_type():
     prompt = llm_service._RESTATE_PROMPT
     assert "Keep the concrete details from the question" in prompt

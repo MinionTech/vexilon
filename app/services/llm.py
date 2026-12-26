@@ -1,3 +1,4 @@
+import json
 import os
 import re
 import time
@@ -59,6 +60,7 @@ from indexing import (
 from services.prompts import (
     VERIFY_SYSTEM_PROMPT,
     _RESTATE_PROMPT,
+    excerpt_headings,
     format_rag_context,
     get_persona_prompt,
     get_system_prompt,
@@ -2795,6 +2797,8 @@ async def restate_query(query: str, existing: list[str]) -> list[str]:
         logger.warning(f"[query-restatement] failed; retrieving with the original wording only: {exc}")
         return []
     restated = parse_restated_queries(text, existing)
+    # Count only: restatements rewrite the member's question, and PRIVACY.md section 5
+    # promises logs never carry the content of user queries.
     logger.info(f"[query-restatement] {len(restated)} restated quer{'y' if len(restated) == 1 else 'ies'}")
     return restated
 
@@ -2819,6 +2823,24 @@ def select_restated_snippets(
             seen_texts.add(chunk["text"])
             picked.append(chunk)
     return picked
+
+
+def describe_retrieved_snippets(snippets: list[dict], restated_start: int) -> list[dict]:
+    """Source, headings and chunk number of each excerpt sent to the model, for retrieval logs.
+
+    No clause text. ``sections`` lists every heading in the excerpt, as a chunk can hold
+    several clauses, and ``chunk`` identifies the exact chunk within its source. ``via`` says whether the excerpt came
+    from the member's own wording or from a restated query.
+    """
+    return [
+        {
+            "source": c.get("source", "Unknown"),
+            "sections": excerpt_headings(c),
+            "via": "original" if i < restated_start else "restated",
+            "chunk": c.get("chunk_index"),
+        }
+        for i, c in enumerate(snippets)
+    ]
 
 
 # Excerpts per sub-query sent to the answer model. AGNAV_TOP_K overrides both the
@@ -2890,6 +2912,7 @@ async def get_rag_context(message: str, history: list[dict]) -> tuple[list[str],
         unique_snippets = await asyncio.to_thread(
             assemble_rag_snippets, queries, curr_index, curr_chunks, search_fn, top_k_count
         )
+        restated_start = len(unique_snippets)
 
         # Restated queries only add excerpts after the member's own retrieval, so
         # nothing the original wording found is ever displaced.
@@ -2904,6 +2927,7 @@ async def get_rag_context(message: str, history: list[dict]) -> tuple[list[str],
                 seen = {c["text"] for c in unique_snippets}
                 unique_snippets.extend(select_restated_snippets(restated_res, seen))
 
+        logger.info(f"[retrieval-trace] {json.dumps(describe_retrieved_snippets(unique_snippets, restated_start))}")
         sources_found = set(c.get("source", "Unknown") for c in unique_snippets)
         step.output = f"Retrieved {len(unique_snippets)} matching excerpts from {len(sources_found)} reference documents."
 
