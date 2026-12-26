@@ -200,7 +200,7 @@
           "required_fact_patterns": [
             "disciplinary",
             "supervis",
-            "(?:^|[.?!:]\\**\\s+|\\n)(?:(?!\\b(?:no|not|never|cannot|without|unless|if)\\b|n['\\u2019]t\\b)(?:[^.?!\\n]|\\.(?=\\S)))*?\\b(?:right\\s+to\\s+(?:have|bring|be\\s+(?:represented|accompanied)|(?:an?\\s+|your\\s+)?(?:shop\\s+|union\\s+)?(?:steward|rep|representa))|(?:entitled|allowed|permitted)\\s+to\\s+(?:have|bring|be\\s+(?:represented|accompanied))|(?:can|may)\\s+(?:have|bring))"
+            "(?:^|[.?!:]\\**\\s+|\\n)(?:(?!\\b(?:no|not|never|cannot|without|unless|only)\\b|n['\\u2019]t\\b)(?:[^.?!\\n]|\\.(?=\\S)))*?\\b(?:(?:right|entitled|allowed|permitted)\\s+to\\s+(?:[^.?!,;\\n]{0,40}?\\b)(?:steward|rep\\b|reps\\b|representati)|right\\s+to\\s+be\\s+(?:represented|accompanied)|(?:can|may)\\s+(?:have|bring)\\s+(?:[^.?!,;\\n]{0,40}?\\b)(?:steward|rep\\b|reps\\b|representati)|(?:steward|representative|rep)\\s+(?:can|may)\\s+(?:attend|be\\s+present))"
           ]
         },
         {

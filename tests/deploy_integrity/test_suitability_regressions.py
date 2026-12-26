@@ -121,6 +121,17 @@ _S04_RIGHT = (
         (_S04_RIGHT + "If you are told you are not permitted to have a steward, contact the union.", True),
         ("Yes, you can bring a union rep to a disciplinary meeting with your supervisor [BCGEU 20th Main Agreement, 10.8(a)].", True),
         *(
+            (right + " [BCGEU 20th Main Agreement, 10.8(a)].", True)
+            for right in (
+                "If you believe the meeting with your supervisor might be the basis of disciplinary action, you have the "
+                "right to have your steward present",
+                "Yes. If the discussion with your supervisor may lead to disciplinary action, you can bring your steward",
+                "Yes, you are entitled to union representation at a disciplinary meeting with your supervisor",
+                "Yes. Your steward may attend a disciplinary meeting with your supervisor",
+                "Yes. You have the right to request that a steward be present at a disciplinary meeting with a supervisor",
+            )
+        ),
+        *(
             (denial + " This is a disciplinary meeting with your supervisor [BCGEU 20th Main Agreement, 10.8(a)].", False)
             for denial in (
                 "No. You have no right to a steward.",
@@ -129,6 +140,10 @@ _S04_RIGHT = (
                 "You don't have the right to a steward.",
                 "You aren't allowed to bring a union rep.",
                 "You do not have the right to union representation unless the employer agrees.",
+                "You are not entitled to union representation.",
+                "No. You have no right to a steward. Your supervisor may have concerns.",
+                "No, you cannot bring a union rep. The supervisor has the right to have a witness.",
+                "You are only allowed to have a steward when the employer agrees.",
             )
         ),
     ],
