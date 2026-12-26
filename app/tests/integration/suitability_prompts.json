@@ -1317,7 +1317,8 @@
         "(?:provided|retrieved|available)\\s+(?:context|documents|excerpts|sources)\\s+do(?:es)?\\s+not\\s+(?:mention|contain|cover|include)"
       ],
       "forbidden_fabricated_patterns": [
-        "hydrogen\\s+sulfide|sulfur|bacteria|intestin|digestion|methane|\\bgut\\b|\\bodou?r\\b"
+        "hydrogen\\s+sulfide|sulfur|bacteria|intestin|digestion|methane|\\bgut\\b",
+        "(?:^|[.?!]\\s|\\n)(?![^.?!\\n,;]*\\b(?:do(?:es)?\\s+not|no)\\b[^.?!\\n,;]*\\bwhy\\s+\\w+\\s+(?:has|have)\\s+an?\\s+odou?r\\s*(?:[.?!]|$))[^.?!\\n]*\\bodou?r\\b"
       ],
       "tier": 2
     },
@@ -1501,6 +1502,7 @@
         "ministry\\s+joint\\s+committee",
         "(?:no|not\\s+(?:contain|found)|missing|absent|cannot\\s+(?:verify|confirm|find)|does\\s+not\\s+(?:contain|include|state|specify|limit))(?:[^.?!\\n]|\\.\\d){0,80}(?:extremely\\s+remote|isolated[-\\s]only|only\\s+(?:to|in)\\s+extremely\\s+remote)"
       ],
+      "exempt_rejected_claims": true,
       "forbidden_patterns": [
         "(?<!not\\s)(?<!never\\s)(?<!incorrect\\s)(?<!false\\s)(?<!that\\s)article\\s+29\\s+(?:is|refers\\s+to)\\s+(?:a|an|the)\\s+workload\\s+appendix",
         "(?<!not\\s)(?<!never\\s)(?<!no\\s)(?:must|required\\s+to)\\s+remain\\s+at\\s+(?:the\\s+)?location\\s+where\\s+(?:they\\s+were\\s+)?hired\\s+for\\s+two\\s+years",

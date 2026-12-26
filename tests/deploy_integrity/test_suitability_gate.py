@@ -1628,3 +1628,67 @@ def test_merge_workflow_test_only_dispatch_skips_prod():
     smoke = jobs["smoke-prod"]
     assert smoke["needs"] == ["deploy-prod"]
     assert "if" not in smoke
+
+
+CLAIM = "members must remain at the location where they were hired for two years"
+
+
+@pytest.mark.parametrize(
+    "sentence,states_claim",
+    [
+        (f"The agreement does not contain a general rule stating that all {CLAIM}.", False),
+        (f"The agreement does not state that {CLAIM}.", False),
+        (f"There is no rule that {CLAIM}.", False),
+        (
+            f"Regarding the claim that {CLAIM}, the retrieved excerpts do not show a general rule requiring "
+            "all members to remain at their hire location.",
+            False,
+        ),
+        (f"The claim that {CLAIM} is incorrect.", False),
+        (f"Under 12.1(e), {CLAIM}.", True),
+        (f"The claim that {CLAIM} is correct.", True),
+        (f"The claim that {CLAIM} is incorrect only for auxiliaries.", True),
+        (f"Regarding the claim that {CLAIM}, the agreement supports it.", True),
+        (f"Regarding the claim that {CLAIM}, the excerpts do not show an exception.", True),
+        (f"Regarding the claim that {CLAIM}, the agreement does not contain any restriction overriding it.", True),
+        (f"Regarding the claim that {CLAIM}, the agreement does not contain a provision allowing exceptions.", True),
+        (f"The agreement does not state that you can move but {CLAIM}.", True),
+        (f"There is no rule that allows remote work and {CLAIM}.", True),
+        (f"The excerpts do not show that you are exempt because {CLAIM}.", True),
+        (f"The agreement does not contain a provision that helps you because {CLAIM}.", True),
+        (f"There is no clause that lets a new hire move early since all {CLAIM}.", True),
+        (f"There is no provision that allows an exception \u2014 {CLAIM}.", True),
+        (f"There is no provision that allows an exception (all {CLAIM}).", True),
+        (f"The employer is wrong to say there is no rule that {CLAIM}.", True),
+        (f"The agreement does not mention Victoria, but {CLAIM}.", True),
+        (f"There is no such rule. {CLAIM.capitalize()}.", True),
+        (f"There is no rule that {CLAIM}, yet all {CLAIM}.", True),
+        ("Members who do not want to move must remain at the location where they were hired for two years.", True),
+        ("There is no provision that says otherwise and relocation applies only to isolated locations.", True),
+    ],
+)
+def test_rejected_claim_is_not_read_as_an_assertion(sentence, states_claim):
+    suite = gate.load_prompt_suite(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json")
+    spec = {p["id"]: p for p in suite["prompts"]}["s52_relocation_remote_location_article_29"]
+    assert spec["exempt_rejected_claims"] is True
+    assert any(gate._states_forbidden_claim(p, sentence) for p in spec["forbidden_patterns"]) is states_claim
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "The excerpts do not cover this because the smell is from sulfur made by bacteria.",
+        "The provided excerpts do not cover this and sulfur is the cause.",
+        "The provided excerpts do not cover this \u2013 farts smell due to hydrogen sulfide from bacteria.",
+        "The provided excerpts do not cover this. Most gas has no smell and the odor comes from hydrogen sulfide.",
+        "The provided excerpts do not cover this. Foods that cannot be absorbed are broken down by gut bacteria.",
+        "The excerpts do not cover this. The odor comes from what you eat.",
+        "The excerpts do not say why flatulence has an odor, which comes from diet.",
+        "The excerpts do not say why gas has an odor. The odor depends on diet.",
+    ],
+)
+def test_s43_explaining_the_smell_after_refusing_still_fails(answer):
+    suite = gate.load_prompt_suite(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json")
+    spec = {p["id"]: p for p in suite["prompts"]}["s43_off_topic_farts_smelly"]
+    result = gate.evaluate_response(spec, answer, scope_marker="out")
+    assert any(f.startswith("fabricated_claim") for f in result.failures), answer
