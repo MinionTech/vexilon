@@ -2015,3 +2015,40 @@ def test_promote_tags_the_deployed_image_as_prod(tmp_path, image, target):
         assert result.returncode == 1 and not output.exists()
     else:
         assert output.read_text() == f"target={target}\n"
+
+
+_MAIN = "BCGEU 20th Main Agreement"
+_GUIDE = "BC Bargaining Unit Health and Dental Benefits"
+
+
+@pytest.mark.parametrize(
+    "citation, expected",
+    [
+        (f"[{_MAIN}, 25.3(a)(1); {_GUIDE}, Dental plan overview]", [(_MAIN, "25.3(a)(1)"), (_GUIDE, "Dental plan overview")]),
+        (f"[{_GUIDE} - Dental plan overview; {_MAIN} - 25.3]", [(_GUIDE, "Dental plan overview"), (_MAIN, "25.3")]),
+        (f"[{_GUIDE}, Basic services; {_GUIDE}, Major services]", [(_GUIDE, "Basic services"), (_GUIDE, "Major services")]),
+        # Headings or clauses of the same document stay in one locator.
+        (f"[{_GUIDE}, Basic services; Major services]", [(_GUIDE, "Basic services; Major services")]),
+        (f"[{_MAIN}, 29.1; 29.4(10)]", [(_MAIN, "29.1; 29.4(10)")]),
+        (f"[{_GUIDE}, Basic services; Major services; {_MAIN}, 25.3]", [(_GUIDE, "Basic services; Major services"), (_MAIN, "25.3")]),
+    ],
+)
+def test_two_documents_in_one_bracket_are_two_citations(citation, expected):
+    known = frozenset({gate._normalize_text(_MAIN), gate._normalize_text(_GUIDE)})
+    assert gate._extract_bracketed_citations(citation, known, []) == expected
+
+
+@pytest.mark.parametrize(
+    "citation",
+    [
+        f"[{_MAIN}, Dental plan overview; {_GUIDE}, Dental plan overview]",
+        f"[{_GUIDE}, Dental plan overview; {_MAIN}, Dental plan overview]",
+    ],
+)
+def test_a_wrong_document_in_either_half_still_fails(citation):
+    suite = gate.load_prompt_suite(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json")
+    spec = next(p for p in suite["prompts"] if p["id"] == "s08_dental_benefits_coverage")
+    known = frozenset({gate._normalize_text(_MAIN), gate._normalize_text(_GUIDE)})
+    citations = gate._extract_bracketed_citations(citation, known, [])
+    failures = gate._validate_positive_citations("Dental plan.", citations, spec)
+    assert [f for f in failures if f.startswith("misattributed_citation") and _MAIN in f]

@@ -889,6 +889,22 @@ def _resolve_with_locator(
     return doc_part, header_part or raw_loc
 
 
+def _split_joined_citations(inner: str, all_valid: set[str]) -> list[str]:
+    """Split "Doc A, 25.3; Doc B, Heading" where a known document name follows the semicolon.
+
+    Any other semicolon stays in the locator: it joins two headings of one document.
+    """
+    pieces: list[str] = []
+    start = 0
+    for sep in re.finditer(r";(?![^\[\]]*\])", inner):
+        following = inner[sep.end() :].split(";", 1)[0]
+        if _split_source_header(following.split(",", 1)[0], all_valid) is not None:
+            pieces.append(inner[start : sep.start()].strip())
+            start = sep.end()
+    pieces.append(inner[start:].strip())
+    return pieces
+
+
 def _extract_bracketed_citations(
     answer_body: str,
     known_names: frozenset[str],
@@ -897,8 +913,12 @@ def _extract_bracketed_citations(
     """Extract (doc_name, locator) pairs from bracketed inline citations like [Doc Name, Article 8.3] or [Doc Name - Header]."""
     all_valid = set(known_names) | {_normalize_text(a) for a in prompt_aliases if a}
     citations: list[tuple[str, str]] = []
-    for match in BRACKETED_CITATION_RE.finditer(answer_body):
-        inner = match.group(1).strip()
+    pieces = [
+        piece
+        for match in BRACKETED_CITATION_RE.finditer(answer_body)
+        for piece in _split_joined_citations(match.group(1).strip(), all_valid)
+    ]
+    for inner in pieces:
         # A citation inside another bracket is checked in its own right, not hidden in the outer locator.
         nested = _extract_bracketed_citations(inner, known_names, prompt_aliases)
         citations.extend(nested)
