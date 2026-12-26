@@ -1869,6 +1869,9 @@ _CLONE_MESSAGE_TEXT_JS = """(el) => {
             a.textContent = `[${label}](${href})`;
         }
     });
+    // A detached clone has no layout, so innerText runs table cells together ("CoverageBasic services100%").
+    clone.querySelectorAll('td, th').forEach((cell) => cell.append(' '));
+    clone.querySelectorAll('tr').forEach((row) => row.append('\\n'));
     return (clone.innerText || clone.textContent || '').trim();
 }"""
 
