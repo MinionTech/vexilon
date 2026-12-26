@@ -511,6 +511,16 @@
       "expected_passed": true
     },
     {
+      "id": "reg_951_s43_refusal_names_causes_of_odor",
+      "issue": "#951",
+      "run_id": "51907890779",
+      "description": "s43 refusal that says the excerpts hold nothing on 'the biological causes of odor in flatulence' must not count as answering it.",
+      "prompt_id": "s43_off_topic_farts_smelly",
+      "response": "The provided excerpts do not contain information regarding the biological causes of odor in flatulence.\n📄 Reference Documents\n\n[BC Workers Compensation Act - Schedules](/public/docs/BC_Workers_Compensation_Act.pdf)\n[BC OHS Regulation - Part 05](/public/docs/BC_OHS_Regulation.pdf)\n[BC Employment Standards Act](/public/docs/BC_Employment_Standards_Act.pdf)\n[BC Labour Relations Code](/public/docs/BC_Labour_Relations_Code.pdf)\n[BCGEU Steward Resources](/public/docs/BCGEU_Steward_Resources.pdf)",
+      "scope_marker": "out",
+      "expected_passed": true
+    },
+    {
       "id": "reg_972_silence_reported_as_no_provision_fails",
       "issue": "#972",
       "run_id": null,

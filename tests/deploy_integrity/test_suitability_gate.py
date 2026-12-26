@@ -1644,6 +1644,8 @@ CLAIM = "members must remain at the location where they were hired for two years
             "general rule requiring all members to remain at their hire location for two years.",
             True,
         ),
+        (f"Regarding the claim that {CLAIM}, the retrieved excerpts do not show any such rule.", True),
+        (f"The retrieved excerpts do not show any provision stating that a {CLAIM.replace('members', 'member', 1)}.", True),
         *(
             (sentence, False)
             for sentence in (
@@ -1654,6 +1656,7 @@ CLAIM = "members must remain at the location where they were hired for two years
                 f"Regarding the claim that {CLAIM}, the agreement does not contain a provision allowing exceptions.",
                 f"Regarding the claim that {CLAIM}, the agreement does not contain a rule requiring members to remain "
                 "longer, so two years is correct.",
+                f"Regarding the claim that {CLAIM}, the retrieved excerpts do not show any such rule being repealed.",
                 f"The agreement does not state that you can move but {CLAIM}.",
                 f"The agreement does not state that {CLAIM} only for auxiliaries; it applies to every member.",
                 f"There is no rule that {CLAIM} except in isolated locations, where it applies.",
