@@ -2155,6 +2155,10 @@ def test_s41_stock_options_denied_or_invented(sentence, passes):
         "Basic Services\nSome items are paid at 100%",
         "Basic services are reimbursed at 80 percent\nOnly cleaning is reimbursed at 100%",
         "Basic services are not\nreimbursed at 100%",
+        "Basic Services Not Covered\nReimbursed at 100%",
+        "Basic Services Excluded\nThese are reimbursed at 100%",
+        "Basic And Major Services\nReimbursed at 100%",
+        "Basic and Orthodontic Services\nReimbursed at 100%",
     ],
 )
 def test_s08_heading_layout_rejects_wrong_or_unrelated_percentages(basic_section):
