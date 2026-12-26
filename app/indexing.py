@@ -75,6 +75,9 @@ EMBED_MODEL = os.getenv("EMBED_MODEL", _DEFAULT_EMBED_MODEL)
 MAX_EMBED_TOKENS = int(os.getenv("AGNAV_MAX_EMBED_TOKENS", 512))
 CHUNK_SIZE = int(os.getenv("CHUNK_SIZE", 512))
 CHUNK_OVERLAP = int(os.getenv("CHUNK_OVERLAP", 100))
+# How far a window start may move back to reach a word start: no real word is this
+# many subwords, while a run of touching punctuation can be any length.
+_MAX_WORD_SUBWORDS = 16
 EMBED_DIM = int(os.getenv("EMBED_DIM", "384"))
 # Bump when chunking, citation prefixes, or vector normalization change.
 # Document-cache identity includes this value. A chunking change that does not
@@ -403,15 +406,30 @@ def _chunk_ranges(
                 nxt = x + max(1, size - CHUNK_OVERLAP)
                 # Start at a word: a window opening on a word's later subword
                 # ("##cedures") re-tokenizes into more tokens than its budget allows.
-                while nxt > x + 1 and token_data[nxt][0] == token_data[nxt - 1][1]:
-                    nxt -= 1
+                # Offsets cannot tell a subword from touching punctuation, so look back
+                # no further than any real word runs: a long run of punctuation (a rule
+                # of hyphens) keeps the normal step rather than advancing one token at a time.
+                snap = nxt
+                floor = max(x + 1, nxt - _MAX_WORD_SUBWORDS)
+                while snap > floor and token_data[snap][0] == token_data[snap - 1][1]:
+                    snap -= 1
+                if token_data[snap][0] != token_data[snap - 1][1]:
+                    nxt = snap
                 x = nxt
         return group
 
+    def heading_lines(s: int, e: int) -> int:
+        """Tokens of section s's own heading paragraph, if it opens with one."""
+        i = bisect.bisect_right(paragraphs, s)
+        p = paragraphs[i] if i < len(paragraphs) and paragraphs[i] < e else e
+        return p - s if p < e and heading_only(s, p) else 0
+
     for s, e in sections:
         lead = parents_of(s)
-        # Bare parents open the child's windows whenever they leave room for its text.
-        carry = lead is not None and s - lead < budget(s)
+        # Bare parents open the child's windows whenever they, with the child's own heading
+        # line, leave room for its text; otherwise the window would name the child without
+        # holding its title.
+        carry = lead is not None and s - lead + heading_lines(s, e) < budget(s)
         fits = bool(current) and e - current[0] <= budget(current[0]) and top(s) == top(current[0])
         # Windows for a section over its budget, or for one that fits alone but not with
         # the bare parent heading it must not be cut off from.

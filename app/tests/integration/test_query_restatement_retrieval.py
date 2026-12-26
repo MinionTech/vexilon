@@ -66,10 +66,17 @@ async def _context(monkeypatch, loaded_corpus, query: str, restated: list[str], 
     index, chunks = loaded_corpus
     monkeypatch.setattr(app, "_index", index)
     monkeypatch.setattr(app, "_chunks", chunks)
-    monkeypatch.setattr(app, "search_index_batch", indexing.search_index_batch)
+    searched = []
+
+    def recording_search(index, chunks, queries, *args, **kwargs):
+        searched.extend(queries)
+        return indexing.search_index_batch(index, chunks, queries, *args, **kwargs)
+
+    monkeypatch.setattr(app, "search_index_batch", recording_search)
     monkeypatch.setattr(llm_service, "IS_DEV", False)
     monkeypatch.setattr(llm_service, "restate_query", restater or AsyncMock(return_value=restated))
     _queries, _ctx, snippets = await llm_service.get_rag_context(query, [])
+    _context.searched = searched
     return snippets
 
 
@@ -86,8 +93,9 @@ async def test_restated_context_only_appends(monkeypatch, loaded_corpus, query, 
     restater = AsyncMock(return_value=restated)
     with_restatement = await _context(monkeypatch, loaded_corpus, query, restated, restater)
 
-    # The restated queries were actually requested, so the context below includes them.
+    # The restatement path ran and its queries reached retrieval.
     restater.assert_awaited()
+    assert set(restated) <= set(_context.searched), _context.searched
 
     assert _has(with_restatement, phrase)
     # Restatement only appends: the original context is preserved in order.

@@ -483,11 +483,20 @@ def test_bare_parents_that_fill_the_childs_budget_keep_their_own_label(monkeypat
     # it stands alone under its own breadcrumb, not T4's, which it does not contain.
     monkeypatch.setattr(indexing, "CHUNK_SIZE", 6)
     monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 3)
-    monkeypatch.setenv("AGNAV_MAX_EMBED_TOKENS", "13")
     text = "# T2\n\n## T3\n\n### T4\n\n" + " ".join(f"w{i}" for i in range(8))
+    # Budget 4 (room 13) or 5 (room 14): the parents plus "### T4" leave no room for text,
+    # so the window would name T4 without holding its title (#1012 review).
+    for room in ("13", "14"):
+        monkeypatch.setenv("AGNAV_MAX_EMBED_TOKENS", room)
+        chunks = indexing.chunk_text(text, _md_tokens(text), "Doc", tokenizer=_WordTokenizer())
+        assert chunks[0]["header"] == "T2", (room, [(c["header"], c["text"]) for c in chunks])
+        assert chunks[0]["text"].endswith("# T2\n\n## T3"), (room, chunks[0]["text"])
+    # With room for the child's heading and a word of its text (budget 7: room 16, and a
+    # CHUNK_SIZE that no longer caps it), the parents open it.
+    monkeypatch.setattr(indexing, "CHUNK_SIZE", 8)
+    monkeypatch.setenv("AGNAV_MAX_EMBED_TOKENS", "16")
     chunks = indexing.chunk_text(text, _md_tokens(text), "Doc", tokenizer=_WordTokenizer())
-    assert chunks[0]["header"] == "T2", [(c["header"], c["text"]) for c in chunks]
-    assert chunks[0]["text"].endswith("# T2\n\n## T3"), chunks[0]["text"]
+    assert chunks[0]["header"] == "T2 > T3 > T4" and "### T4" in chunks[0]["text"] and "w0" in chunks[0]["text"]
 
 
 def test_carried_parents_stay_packed_for_the_next_child(monkeypatch):
@@ -519,10 +528,42 @@ def test_chunk_size_caps_the_budget_below_the_encoder_room(monkeypatch):
     assert len(chunks) > 1 and all(len(b) <= 4 for b in bodies), bodies
 
 
-def test_one_word_longer_than_the_step_still_advances_one_token_per_window(monkeypatch):
-    # Snapping back to a word start cannot go behind the previous window's start plus one,
-    # so a single word of many subwords (no corpus has one) still makes progress.
+def test_a_run_with_no_word_start_keeps_the_normal_step(monkeypatch):
+    # A run of touching tokens with no word start in reach (a rule of hyphens) keeps the
+    # normal step instead of advancing one token per window.
     monkeypatch.setattr(indexing, "CHUNK_SIZE", 4)
     monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 1)
     subwords = [(i, i + 1, 1, "A > 1") for i in range(6)]  # each touches the previous
-    assert _pairs(subwords) == [(0, 4), (1, 5), (2, 6)]
+    assert _pairs(subwords) == [(0, 4), (3, 6)]
+
+
+def test_a_long_punctuation_run_does_not_multiply_windows(monkeypatch):
+    # #1012 review: 2,000 touching tokens made ~1,500 windows when each start snapped back
+    # to the window before; with the bounded look-back it is the normal count.
+    monkeypatch.setattr(indexing, "CHUNK_SIZE", 512)
+    monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 100)
+    run = [(i, i + 1, 1, "A > 1") for i in range(2000)]
+    assert len(indexing._chunk_ranges(run)) == 5
+
+
+def test_the_word_start_look_back_is_bounded(monkeypatch):
+    # A word start just within the look-back is used; one just beyond it is not.
+    monkeypatch.setattr(indexing, "CHUNK_SIZE", 40)
+    monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 1)
+    span = indexing._MAX_WORD_SUBWORDS
+
+    def run_with_gap_at(g):  # tokens touch except a word start at token g
+        return [(i + (1 if i >= g else 0), i + 1 + (1 if i >= g else 0), 1, "A > 1") for i in range(60)]
+
+    assert _pairs(run_with_gap_at(39 - span))[1][0] == 39 - span
+    assert _pairs(run_with_gap_at(39 - span - 1))[1][0] == 39
+
+
+def test_a_window_may_start_one_token_after_the_last(monkeypatch):
+    # The nearest word start is the token right after the previous window's start: the
+    # window starts there rather than mid-word.
+    monkeypatch.setattr(indexing, "CHUNK_SIZE", 4)
+    monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 1)
+    # token 0 is a word; token 1 starts a word whose subwords run to token 5
+    tokens = [(0, 1, 1, "A > 1")] + [(i + 1, i + 2, 1, "A > 1") for i in range(1, 6)]
+    assert _pairs(tokens)[1][0] == 1
