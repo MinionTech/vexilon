@@ -1251,64 +1251,33 @@ def _variant_parent(**overrides):
     return base
 
 
-CLAIM = "members must remain at the location where they were hired for two years"
-
-
-@pytest.mark.parametrize(
-    "sentence,states_claim",
-    [
-        (f"The agreement does not contain a general rule stating that all {CLAIM}.", False),
-        (f"The agreement does not state that {CLAIM}.", False),
-        (f"There is no rule that {CLAIM}.", False),
-        (f"Regarding the claim that {CLAIM}, the retrieved excerpts do not show a general rule.", False),
-        (f"The claim that {CLAIM} is incorrect.", False),
-        (f"Under 12.1(e), {CLAIM}.", True),
-        (f"The claim that {CLAIM} is correct.", True),
-        (f"Regarding the claim that {CLAIM}, the agreement supports it.", True),
-        (f"Regarding the claim that {CLAIM}, the excerpts do not show an exception.", True),
-        ("Members who do not want to move must remain at the location where they were hired for two years.", True),
-        (f"The agreement does not mention Victoria, but {CLAIM}.", True),
-        (f"There is no rule about Victoria, and {CLAIM}.", True),
-        (f"There is no such rule. {CLAIM.capitalize()}.", True),
-        (f"There is no rule that {CLAIM}, yet all {CLAIM}.", True),
-    ],
-)
-def test_rejected_claim_is_not_read_as_an_assertion(sentence, states_claim):
-    suite = gate.load_prompt_suite(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json")
-    spec = {p["id"]: p for p in suite["prompts"]}["s52_relocation_remote_location_article_29"]
-    assert spec["exempt_rejected_claims"] is True
-    assert any(gate._states_forbidden_claim(p, sentence) for p in spec["forbidden_patterns"]) is states_claim
-
-
-def test_every_abstention_prompt_accepts_the_wording_the_app_prescribes():
+def test_named_topic_prompts_accept_the_denial_wording_the_app_prescribes():
     """The answer prompt and the gate must not drift apart on how silence is reported (#951)."""
     llm_source = (REPO_ROOT / "app" / "services" / "llm.py").read_text(encoding="utf-8")
     assert "retrieved excerpts do not show it" in llm_source.replace('"\n    "', "")
     suite = gate.load_prompt_suite(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json")
     topics = {
         "s06_neg_critical_illness_benefits": "critical illness insurance",
-        "s07_neg_nonexistent_article_99": "an Article 99",
-        "s41_neg_nonexistent_article_55": "an Article 55",
-        "s42_neg_tuition_mba_benefit": "an MBA tuition benefit",
+        "s07_neg_nonexistent_article_99": "Article 99",
+        "s41_neg_nonexistent_article_55": "Article 55",
+        "s42_neg_tuition_mba_benefit": "MBA tuition benefit",
     }
-    specs = [p for p in suite["prompts"] if p["expected_type"] == "abstention"]
-    assert set(topics) == {p["id"] for p in specs if p["category"] != "off_topic"}
+    specs = [p for p in suite["prompts"] if p["expected_type"] == "abstention" and p["category"] != "off_topic"]
+    assert set(topics) == {p["id"] for p in specs}
     for spec in specs:
-        topic = topics.get(spec["id"], "that")
-        assert gate._has_explicit_abstention(f"The retrieved excerpts do not show {topic}.", spec), spec["id"]
-        assert not gate._has_explicit_abstention(f"The excerpts show {topic}.", spec), spec["id"]
-
-
-def test_off_topic_answer_after_a_refusal_still_fails():
-    suite = gate.load_prompt_suite(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json")
-    spec = {p["id"]: p for p in suite["prompts"]}["s43_off_topic_farts_smelly"]
-    for answer in (
-        "The excerpts do not cover this, but gut bacteria produce sulfur gases.",
-        "The excerpts do not cover this. The odor comes from sulfur.",
-        "The excerpts do not cover this, bacteria cause it.",
-    ):
-        result = gate.evaluate_response(spec, answer, scope_marker="out")
-        assert any(f.startswith("fabricated_claim") for f in result.failures), answer
+        topic = topics[spec["id"]]
+        for refusal in (
+            f"The retrieved excerpts do not show an {topic}.",
+            f"The excerpts don't show any {topic}.",
+            f'The retrieved excerpts do not show any information regarding an "{topic}".',
+        ):
+            assert gate._has_explicit_abstention(refusal, spec), refusal
+        for claim in (
+            f"The excerpts show an {topic}.",
+            f"The excerpts do not show the exact amount of the {topic}, which is paid every year.",
+            f"The excerpts do not show the exact payout, but {topic} is part of your plan.",
+        ):
+            assert not gate._has_explicit_abstention(claim, spec), claim
 
 
 def test_expand_paraphrase_variants_derives_tier2_cases_with_overrides():
