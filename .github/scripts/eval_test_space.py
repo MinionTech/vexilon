@@ -897,6 +897,9 @@ def _extract_bracketed_citations(
     citations: list[tuple[str, str]] = []
     for match in BRACKETED_CITATION_RE.finditer(answer_body):
         inner = match.group(1).strip()
+        # A citation inside another bracket is checked in its own right, not hidden in the outer locator.
+        nested = _extract_bracketed_citations(inner, known_names, prompt_aliases)
+        citations.extend(nested)
         if "," in inner:
             raw_doc, raw_loc = (p.strip() for p in inner.split(",", 1))
             doc_part, locator_part = _resolve_with_locator(raw_doc, raw_loc, inner, all_valid)
@@ -912,7 +915,7 @@ def _extract_bracketed_citations(
             else:
                 continue
 
-        if _normalize_text(doc_part) not in all_valid and ("](" in inner or BARE_LOCATOR_PREFIX_RE.match(doc_part)):
+        if _normalize_text(doc_part) not in all_valid and (nested or "](" in inner or BARE_LOCATOR_PREFIX_RE.match(doc_part)):
             continue
         if len(doc_part) >= 4:
             citations.append((doc_part, locator_part))

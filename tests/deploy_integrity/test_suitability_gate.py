@@ -188,6 +188,26 @@ def test_long_or_nested_bracket_citation_to_unknown_source_still_fails():
         assert any(f.startswith("ungrounded_citation_source") for f in result.failures), (fake, result.failures)
 
 
+@pytest.mark.parametrize(
+    "citation,sources",
+    [
+        ("[BCGEU 20th Main Agreement, Article 14.3 [Invented Handbook, Section 4]]", {"BCGEU 20th Main Agreement", "Invented Handbook"}),
+        ("[BCGEU 20th Main Agreement, Article 14.3; [Invented Handbook, Section 4]]", {"BCGEU 20th Main Agreement", "Invented Handbook"}),
+        (
+            "[BCGEU 20th Main Agreement, Article 14.3 [BC Labour Relations Code, Section 12] and [Fake Act, Section 9]]",
+            {"BCGEU 20th Main Agreement", "BC Labour Relations Code", "Fake Act"},
+        ),
+        ("[See [BC Labour Relations Code, Section 12]]", {"BC Labour Relations Code"}),
+        ("[Source: [BC Labour Relations Code, Section 12]]", {"BC Labour Relations Code"}),
+        ("[Note: see [BC Labour Relations Code, Section 12], section 4]", {"BC Labour Relations Code"}),
+    ],
+)
+def test_citation_nested_in_another_bracket_is_checked_on_its_own(citation, sources):
+    corpus = gate.load_corpus_metadata(REPO_ROOT / "app" / "data")
+    found = gate._extract_bracketed_citations(citation, corpus.known_citation_names, [])
+    assert {doc for doc, _ in found} == sources
+
+
 def test_link_in_brackets_is_a_citation_only_with_a_known_source():
     text = "[See [Grievance - A - Grievor Case](/public/docs/forms/a.pdf), Section 2]"
     corpus = gate.load_corpus_metadata(REPO_ROOT / "app" / "data")
