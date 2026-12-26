@@ -264,7 +264,7 @@ services:
     mem_limit: 3g
     memswap_limit: 3g
     volumes:
-      - ./:/repo:ro
+      - ./:/repo:ro,z
       - ./.tmp/twin:/reports:z
     command: .github/scripts/twin_eval.sh
 

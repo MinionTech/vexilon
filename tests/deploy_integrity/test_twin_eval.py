@@ -14,7 +14,7 @@ SCRIPT = REPO_ROOT / ".github" / "scripts" / "twin_eval.sh"
 
 
 def _run(tmp_path, **extra):
-    env = {k: v for k, v in os.environ.items() if k != "HF_TOKEN"}
+    env = {k: v for k, v in os.environ.items() if k not in ("HF_TOKEN", "TWIN_PROMPTS")}
     env |= {"TWIN_OUT": str(tmp_path), "TWIN_DRY_RUN": "1", "TWIN_RUNS": "1", **extra}
     return subprocess.run([str(SCRIPT)], cwd=REPO_ROOT, env=env, capture_output=True, text=True, timeout=120)
 
@@ -35,6 +35,7 @@ def test_dry_run_compares_both_arms_and_clears_old_reports(tmp_path):
     [
         ({"TWIN_RUNS": "0"}, "TWIN_RUNS must be 1-9"),
         ({"TWIN_DRY_RUN": ""}, "HF_TOKEN is not set"),
+        ({"TWIN_DRY_RUN": "0"}, "TWIN_DRY_RUN must be 1 or unset"),
     ],
 )
 def test_refuses_before_spending(tmp_path, extra, message):

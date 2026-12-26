@@ -23,6 +23,7 @@ mkdir -p "$OUT"
 rm -f "$OUT"/{a,b}-[1-9].{json,log} "$OUT"/ab.{md,json}
 
 [[ "$RUNS" =~ ^[1-9]$ ]] || die "TWIN_RUNS must be 1-9, got '$RUNS'"
+[[ "${TWIN_DRY_RUN:-}" =~ ^1?$ ]] || die "TWIN_DRY_RUN must be 1 or unset, got '$TWIN_DRY_RUN'"
 
 if [ -z "${TWIN_DRY_RUN:-}" ]; then
     [ -n "${HF_TOKEN:-}" ] || die "HF_TOKEN is not set; export it, or set TWIN_DRY_RUN=1"

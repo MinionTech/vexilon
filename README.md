@@ -247,7 +247,7 @@ This pulls the image PROD runs, builds your working copy, asks both the full sui
 - `TWIN_DRY_RUN=1` tries the setup for free, with synthetic answers.
 - `TWIN_RUNS=1` asks one pass, about $0.29. One pass can't tell a small difference from luck.
 - To test a setting, change its default in your working copy.
-- The table and every answer are saved in `.tmp/twin/`.
+- The table and an excerpt of every answer are saved in `.tmp/twin/`.
 
 See [app/docs/E2E_TESTING.md](./app/docs/E2E_TESTING.md) for Playwright suite details,
 CI job ownership (`test-ui-e2e` in `.github/workflows/pr.yml`), and local troubleshooting.
