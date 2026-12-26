@@ -965,8 +965,8 @@ def _is_article_contrast(clause: str, match: re.Match[str]) -> bool:
 
 
 # "While Article 55 is missing, the following related provisions regarding clothing allowances are
-# present in the context:" introduces other provisions. The whole sentence must match, so no claim
-# can ride along, and the answer must deny the article elsewhere too.
+# present in the context:" introduces other provisions. The whole sentence must match and
+# its topic must hold no claim, and the answer must deny the article elsewhere too.
 ARTICLE_MISSING_LEAD_IN_RE = re.compile(
     r"^\s*(?:while|although|though|even\s+though)\s+Article\s+\d+"
     r"(?:\s+(?:of|in|from)\s+the\s+(?:BCGEU\s+)?(?:20th\s+)?Main\s+Agreement)?"
@@ -980,7 +980,12 @@ ARTICLE_MISSING_LEAD_IN_RE = re.compile(
 
 def _is_missing_article_lead_in(sentence: str) -> bool:
     lead_in = ARTICLE_MISSING_LEAD_IN_RE.match(sentence)
-    return bool(lead_in and not INDIRECT_TOPIC_BAD_RE.search(lead_in["topic"] or ""))
+    if not lead_in:
+        return False
+    topic = lead_in["topic"] or ""
+    refers_back = re.search(r"\b(?:its|this|that|these|those|such|articles?)\b", topic, re.IGNORECASE)
+    claims = (INDIRECT_TOPIC_BAD_RE, SPELLED_AMOUNT_RE, _TOPIC_CLAIM_TERM_RE, _TOPIC_ACTOR_VERB_RE)
+    return not refers_back and not any(pattern.search(topic) for pattern in claims)
 
 
 def _answer_denies_article(sentences: list[str], article_num: int) -> bool:
