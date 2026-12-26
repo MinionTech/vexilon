@@ -890,15 +890,20 @@ def _resolve_with_locator(
 
 
 def _split_joined_citations(inner: str, all_valid: set[str]) -> list[str]:
-    """Split "Doc A, 25.3; Doc B, Heading" where a known document name follows the semicolon.
+    """Split "Doc A, 25.3; Doc B, Heading" where both halves start with a known document name.
 
-    Any other semicolon stays in the locator: it joins two headings of one document.
+    Any other semicolon stays put: it joins two headings of one document, or the bracket starts with
+    an unknown name that must be checked, not dropped.
     """
+
+    def starts_with_known_document(piece: str) -> bool:
+        return _split_source_header(piece.split(",", 1)[0], all_valid) is not None
+
     pieces: list[str] = []
     start = 0
     for sep in re.finditer(r";(?![^\[\]]*\])", inner):
         following = inner[sep.end() :].split(";", 1)[0]
-        if _split_source_header(following.split(",", 1)[0], all_valid) is not None:
+        if starts_with_known_document(inner[start : sep.start()]) and starts_with_known_document(following):
             pieces.append(inner[start : sep.start()].strip())
             start = sep.end()
     pieces.append(inner[start:].strip())
