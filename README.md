@@ -235,6 +235,30 @@ podman compose up --build --abort-on-container-exit --exit-code-from test-ui-e2e
 podman compose up --build --exit-code-from test-everything test-everything && podman compose up dev
 ```
 
+### Compare answers locally
+
+The `twin` profile runs two copies of the production image, asks both the full suitability suite (72 questions) and prints their pass rates side by side. It costs Hugging Face credits: about $0.86 for the default three passes, or $0.29 for one. Set `HF_TOKEN` in your shell first.
+
+```bash
+# Compare a retrieval setting with the default
+AGNAV_TOP_K=10 podman compose --profile twin run --rm --build twin-eval
+
+# Compare your working copy (arm a) with main (arm b)
+git worktree add .tmp/main origin/main
+podman build --target runner -t vexilon:main .tmp/main/app
+TWIN_B_IMAGE=vexilon:main podman compose --profile twin run --rm --build twin-eval
+
+# Try the setup for free, with synthetic answers
+TWIN_DRY_RUN=1 AGNAV_TOP_K=10 podman compose --profile twin run --rm --build twin-eval
+
+# Stop the two copies afterwards
+podman compose --profile twin down
+```
+
+- `TWIN_RUNS` sets the number of passes, 1 to 9. One pass can't tell a small difference from luck.
+- Arm b can change `AGNAV_TOP_K` and `AGNAV_RRF_K`, or use another image with `TWIN_B_IMAGE`.
+- The table and every answer are saved in `.tmp/twin/`.
+
 See [app/docs/E2E_TESTING.md](./app/docs/E2E_TESTING.md) for Playwright suite details,
 CI job ownership (`test-ui-e2e` in `.github/workflows/pr.yml`), and local troubleshooting.
 

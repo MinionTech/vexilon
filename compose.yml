@@ -35,6 +35,24 @@ x-service-defaults: &service-defaults
   memswap_limit: 6g
   volumes: []
 
+# One arm of the local suitability comparison: the production image in production mode.
+x-twin: &twin
+  image: vexilon:twin
+  profiles: [twin]
+  environment: &twin-env
+    HF_TOKEN: ${HF_TOKEN:-}
+    SPACE_ID: twin # production mode: restatement, verification and PROD_TOP_K
+    AGNAV_HF_PROVIDER: ${TWIN_PROVIDER:-deepinfra} # one provider, so routing is not compared
+    RATE_LIMIT_PER_MINUTE: "999999"
+    RATE_LIMIT_PER_HOUR: "999999"
+  mem_limit: 2g
+  memswap_limit: 2g
+  healthcheck:
+    test: ["CMD", "curl", "-fsS", "http://localhost:7860/api/version"]
+    interval: 10s
+    timeout: 5s
+    retries: 30
+
 services:
 
   # ── Main Application
@@ -210,6 +228,50 @@ services:
         condition: service_completed_successfully
     command: >
       sh -c "echo 'ALL SYSTEMS VERIFIED'"
+
+  # ── Suitability Comparison (local twin)
+  # Asks two copies of the app the full suitability suite and compares pass rates.
+  # Spends Hugging Face credits. See "Compare answers locally" in README.md.
+  twin-a:
+    <<: *twin
+    build:
+      context: ./app
+      dockerfile: Containerfile
+      args:
+        VERSION: ${AGNAV_VERSION:-dev}
+      target: runner
+
+  twin-b:
+    <<: *twin
+    image: ${TWIN_B_IMAGE:-vexilon:twin}
+    pull_policy: never # built by twin-a, or by hand
+    environment:
+      <<: *twin-env
+      AGNAV_TOP_K: ${AGNAV_TOP_K:-}
+      AGNAV_RRF_K: ${AGNAV_RRF_K:-}
+
+  twin-eval:
+    <<: *service-defaults
+    profiles: [twin]
+    depends_on:
+      twin-a:
+        condition: service_healthy
+      twin-b:
+        condition: service_healthy
+    working_dir: /repo
+    environment:
+      HF_TOKEN: ${HF_TOKEN:-}
+      AGNAV_TOP_K: ${AGNAV_TOP_K:-}
+      AGNAV_RRF_K: ${AGNAV_RRF_K:-}
+      TWIN_B_IMAGE: ${TWIN_B_IMAGE:-}
+      TWIN_RUNS: ${TWIN_RUNS:-3}
+      TWIN_DRY_RUN: ${TWIN_DRY_RUN:-}
+    mem_limit: 3g
+    memswap_limit: 3g
+    volumes:
+      - ./:/repo:ro
+      - ./.tmp/twin:/reports:z
+    command: .github/scripts/twin_eval.sh
 
   # ── Local LLM (Ollama)
   # Core background daemon container. Runs 'ollama serve' indefinitely, loading
