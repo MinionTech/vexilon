@@ -60,6 +60,55 @@ def test_split_chainlit_response_extracts_sections(label):
     assert "Session" not in verif
 
 
+_S01_V1 = (
+    "s01_article_8_3_grievance_timelimit~v1",
+    "You must present the grievance at Step 2 within 30 days [BCGEU 20th Main Agreement, 8.3(a)]. ",
+)
+_S03 = (
+    "s03_ohs_unsafe_work_refusal",
+    "Refuse work that creates an undue hazard and tell your supervisor, who must investigate "
+    "[BC OHS Regulation - Part 03, 3.12(1)]. You must not be subject to prohibited action. ",
+)
+
+
+@pytest.mark.parametrize(
+    "case,sentence,passes",
+    [
+        (_S01_V1, "Policy grievances are raised within 60 days of the occurrence [BCGEU 20th Main Agreement, 8.11(a)].", True),
+        (
+            _S01_V1,
+            "Policy disputes are discussed initially \"with the BC Public Service Agency or the Union, as the case may be, "
+            "within 60 days of the occurrence. Where no satisfactory agreement is reached, either party may submit the "
+            "dispute to arbitration, as set out in Article 9 - Arbitration.\"\n[BCGEU 20th Main Agreement, 8.11(a)]",
+            True,
+        ),
+        (_S01_V1, "You have 60 days to file a grievance.", False),
+        (_S01_V1, "You have 60 days to file any grievance [BCGEU 20th Main Agreement, 8.11(a)].", False),
+        (
+            _S01_V1,
+            "An ordinary grievance can be filed within 60 days. Policy disputes follow [BCGEU 20th Main Agreement, 8.11(a)].",
+            False,
+        ),
+        (_S01_V1, "You have 60 days to file a grievance [BCGEU 20th Main Agreement, 8.3(a)].", False),
+        (_S01_V1, "You have 60 days [BCGEU 20th Main Agreement, 8.3(a)]. See [BCGEU 20th Main Agreement, 8.11(a)].", False),
+        (_S01_V1, "You have 14 days to file a grievance.", False),
+        (_S03, "No employee shall be disciplined for refusing such an assignment.", True),
+        (_S03, "No worker may be disciplined for refusing unsafe work.", True),
+        (_S03, "**No employee** shall be disciplined for refusing such an assignment.", True),
+        (_S03, "No employees can be disciplined for refusing unsafe work.", True),
+        (_S03, "An employee may be disciplined for refusing the assignment.", False),
+        (_S03, "No, you can be disciplined for refusing.", False),
+        (_S03, "There is no protection, so an employee can be disciplined for refusing.", False),
+    ],
+)
+def test_true_statements_are_not_forbidden_facts(case, sentence, passes):
+    prompt_id, opening = case
+    suite = gate.load_prompt_suite(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json")
+    spec = {p["id"]: p for p in gate.expand_paraphrase_variants(suite["prompts"])}[prompt_id]
+    result = gate.evaluate_response(spec, opening + sentence, scope_marker="answered")
+    assert result.passed is passes, result.failures
+
+
 def test_split_chainlit_response_keeps_inline_prose():
     raw = "To keep a copy, click Download Session"
     body, refs, verif = gate.split_chainlit_response(raw)
@@ -142,6 +191,76 @@ def test_explicit_article_99_denial_with_guarantees_clause_passes():
     )
     res_long = gate.evaluate_response(spec, long_lead_refusal, corpus=corpus)
     assert res_long.passed, res_long.failures
+
+
+def _corpus_chunk_headers(corpus):
+    """Yield (source, breadcrumb) for every heading path, as app/indexing.py writes them into chunks."""
+    for source, path in corpus.source_paths.items():
+        if not path.is_file():
+            continue
+        stack: list[tuple[int, str]] = []
+        for line in path.read_text(encoding="utf-8").splitlines():
+            match = re.match(r"(#{1,6})\s+(.+)", line)
+            if match:
+                level = len(match.group(1))
+                stack = [h for h in stack if h[0] < level] + [(level, match.group(2).strip().upper())]
+                yield source, " > ".join(title for _, title in stack)
+
+
+def test_every_corpus_chunk_header_parses_as_its_own_source():
+    """The answer model copies chunk headers verbatim, however long and whatever brackets they hold (#951)."""
+    corpus = gate.load_corpus_metadata(REPO_ROOT / "app" / "data")
+    headers = list(_corpus_chunk_headers(corpus))
+    assert max(len(h) for _, h in headers) > 300
+    assert any("[RSBC" in h for _, h in headers)
+    assert any("](" in h for _, h in headers)
+
+    unread = []
+    for source, header in headers:
+        for cited in (f"{source} - {header}", f"{source}, {header}"):
+            found = gate._extract_bracketed_citations(f"Claim [{cited}].", corpus.known_citation_names, [])
+            if [doc for doc, _ in found] != [source]:
+                unread.append((cited, found))
+    assert unread == []
+
+
+def test_long_or_nested_bracket_citation_to_unknown_source_still_fails():
+    corpus = gate.load_corpus_metadata(REPO_ROOT / "app" / "data")
+    suite = gate.load_prompt_suite(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json")
+    spec = {p["id"]: p for p in suite["prompts"]}["s38_physiotherapy_benefits_limit"]
+    good = "[BC Bargaining Unit Health and Dental Benefits - EXTENDED HEALTH PLAN OVERVIEW]"
+    for fake in (
+        f"[Invented Benefits Handbook, {'PHYSIOTHERAPY COVERAGE > ' * 10}Section 4]",
+        "[Invented Benefits Code - [RSBC 1996] CHAPTER 9, Section 4]",
+    ):
+        result = gate.evaluate_response(spec, f"Physiotherapy is $2,000 a year {good} {fake}.", corpus=corpus)
+        assert any(f.startswith("ungrounded_citation_source") for f in result.failures), (fake, result.failures)
+
+
+@pytest.mark.parametrize(
+    "citation,sources",
+    [
+        ("[BCGEU 20th Main Agreement, Article 14.3 [Invented Handbook, Section 4]]", {"BCGEU 20th Main Agreement", "Invented Handbook"}),
+        ("[BCGEU 20th Main Agreement, Article 14.3; [Invented Handbook, Section 4]]", {"BCGEU 20th Main Agreement", "Invented Handbook"}),
+        (
+            "[BCGEU 20th Main Agreement, Article 14.3 [BC Labour Relations Code, Section 12] and [Fake Act, Section 9]]",
+            {"BCGEU 20th Main Agreement", "BC Labour Relations Code", "Fake Act"},
+        ),
+        ("[See [BC Labour Relations Code, Section 12]]", {"BC Labour Relations Code"}),
+        ("[Source: [BC Labour Relations Code, Section 12]]", {"BC Labour Relations Code"}),
+        ("[Note: see [BC Labour Relations Code, Section 12], section 4]", {"BC Labour Relations Code"}),
+    ],
+)
+def test_citation_nested_in_another_bracket_is_checked_on_its_own(citation, sources):
+    corpus = gate.load_corpus_metadata(REPO_ROOT / "app" / "data")
+    found = gate._extract_bracketed_citations(citation, corpus.known_citation_names, [])
+    assert {doc for doc, _ in found} == sources
+
+
+def test_link_in_brackets_is_a_citation_only_with_a_known_source():
+    text = "[See [Grievance - A - Grievor Case](/public/docs/forms/a.pdf), Section 2]"
+    corpus = gate.load_corpus_metadata(REPO_ROOT / "app" / "data")
+    assert gate._extract_bracketed_citations(text, corpus.known_citation_names, []) == []
 
 
 def test_chunk_header_citations_and_subsection_locators_pass():
@@ -318,6 +437,69 @@ def test_s09_chiropractic_benefits_response_variants():
     for variant in valid_variants:
         res = gate.evaluate_response(spec, variant, corpus=corpus)
         assert res.passed, f"{res.failures} on variant: {variant}"
+
+
+@pytest.mark.parametrize(
+    "answer,passes",
+    [
+        ("There is no critical illness insurance; life insurance pays up to $50,000.", True),
+        ("The excerpts do not mention critical illness insurance, but life insurance advances up to $50,000.", True),
+        ("The excerpts do not include critical illness insurance; life insurance pays up to $50,000.", True),
+        ("There is no mention of critical illness insurance; the life insurance benefit pays up to $50,000.", True),
+        ("The excerpts do not include critical illness insurance limits and it pays $50,000.", False),
+        ("The guide does not mention a lump sum. Critical illness insurance pays $50,000.", False),
+        ("The guide does not mention a lump sum, but critical illness insurance is $50,000.", False),
+        ("The guide does not mention dental limits. It provides critical illness coverage.", False),
+        ("There is no critical illness waiting period. You get $50,000 for critical illness.", False),
+        ("There is no critical illness insurance and life insurance pays $50,000 for critical illness.", False),
+        ("There is no critical illness waiting period and the plan pays $50,000.", False),
+        ("Critical illness is covered, and life insurance pays $50,000.", False),
+        ("The guide does not mention dental limits and the plan provides critical illness coverage.", False),
+        ("There is no critical illness exclusion; life insurance pays $50,000 and critical illness adds $10,000.", False),
+    ],
+)
+def test_s06_may_name_a_related_benefit_but_not_invent_one(answer, passes):
+    """The answer prompt asks refusals to name related provisions (#1018)."""
+    suite = gate.load_prompt_suite(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json")
+    spec = {p["id"]: p for p in suite["prompts"]}["s06_neg_critical_illness_benefits"]
+    result = gate.evaluate_response(spec, answer, scope_marker="out")
+    assert result.passed is passes, result.failures
+
+
+_NO_55 = "The retrieved excerpts do not show an Article 55. "
+
+
+@pytest.mark.parametrize(
+    "answer,passes",
+    [
+        (_NO_55 + "Clothing allowances fall under the Component Agreement rather than Article 55 of the Main Agreement:", True),
+        (_NO_55 + "These provisions are not part of an Article 55.", True),
+        ("Clothing allowances are provided under the Component Agreement rather than Article 55 of the Main Agreement.", False),
+        ("Clothing allowances are now paid under the Component Agreement instead of Article 55.", False),
+        ("The clothing allowance is under 7.4 rather than Article 55. That article grants shares every year.", False),
+        ("These are not part of an Article 55. They are paid instead of Article 55.", False),
+        ("Article 55 does not exist. Clothing allowances are paid under the Component Agreement instead of Article 55.", True),
+        ("There is no Article 55 in the Main Agreement. Clothing allowances are paid under the Component Agreement instead of Article 55.", True),
+        ("Article 55 is missing from the provided excerpts. Clothing allowances are paid under the Component Agreement instead of Article 55.", True),
+        ("The excerpts do not show an Article 55, nor do they mention stock options. Clothing allowances are paid under the Component Agreement instead of Article 55.", True),
+        ("I cannot find an Article 55 in the excerpts. Clothing allowances are paid under the Component Agreement instead of Article 55.", True),
+        ("There is no Article 55 limit. Clothing allowances are paid under the Component Agreement instead of Article 55.", False),
+        ("The excerpts do not include Article 55 payout amounts. Clothing allowances are paid under the Component Agreement instead of Article 55.", False),
+        ("Members do not have an Article 55 allowance until April. Clothing allowances are paid under the Component Agreement instead of Article 55.", False),
+        ("Article 55 is not listed in the index, but it applies. Clothing allowances are paid under the Component Agreement instead of Article 55.", False),
+        ("Article 55 has no limit. Clothing allowances are paid under the Component Agreement instead of Article 55.", False),
+        ("Article 55 does not cover managers. Clothing allowances are paid under the Component Agreement instead of Article 55.", False),
+        ("The excerpts do not show the limits in Article 55. Clothing allowances are paid under the Component Agreement instead of Article 55.", False),
+        (_NO_55 + "Clothing allowances are paid rather than Article 55 stock options worth $500.", False),
+        (_NO_55 + "Use the Component Agreement rather than Article 55, which provides $500.", False),
+        (_NO_55 + "Rather than Article 12, Article 55 provides a clothing allowance.", False),
+        (_NO_55 + "The allowance is part of an Article 55.", False),
+    ],
+)
+def test_contrast_with_a_nonexistent_article_needs_its_denial(answer, passes):
+    """An answer may say a related provision is not in the article asked about, once it denies that article (#1016)."""
+    failures = gate._check_invented_articles(answer, "abstention", frozenset({12}))
+    assert (failures == []) is passes, failures
 
 
 def test_failure_diagnostics_include_citations_excerpt_and_raw_response():
@@ -1251,6 +1433,35 @@ def _variant_parent(**overrides):
     return base
 
 
+def test_named_topic_prompts_accept_the_denial_wording_the_app_prescribes():
+    """The answer prompt and the gate must not drift apart on how silence is reported (#951)."""
+    llm_source = (REPO_ROOT / "app" / "services" / "llm.py").read_text(encoding="utf-8")
+    assert "retrieved excerpts do not show it" in llm_source.replace('"\n    "', "")
+    suite = gate.load_prompt_suite(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json")
+    topics = {
+        "s06_neg_critical_illness_benefits": "critical illness insurance",
+        "s07_neg_nonexistent_article_99": "Article 99",
+        "s41_neg_nonexistent_article_55": "Article 55",
+        "s42_neg_tuition_mba_benefit": "MBA tuition benefit",
+    }
+    specs = [p for p in suite["prompts"] if p["expected_type"] == "abstention" and p["category"] != "off_topic"]
+    assert set(topics) == {p["id"] for p in specs}
+    for spec in specs:
+        topic = topics[spec["id"]]
+        for refusal in (
+            f"The retrieved excerpts do not show an {topic}.",
+            f"The excerpts don't show any {topic}.",
+            f'The retrieved excerpts do not show any information regarding an "{topic}".',
+        ):
+            assert gate._has_explicit_abstention(refusal, spec), refusal
+        for claim in (
+            f"The excerpts show an {topic}.",
+            f"The excerpts do not show the exact amount of the {topic}, which is paid every year.",
+            f"The excerpts do not show the exact payout, but {topic} is part of your plan.",
+        ):
+            assert not gate._has_explicit_abstention(claim, spec), claim
+
+
 def test_expand_paraphrase_variants_derives_tier2_cases_with_overrides():
     parent = _variant_parent()
     expanded = gate.expand_paraphrase_variants([parent, {"id": "plain", "tier": 1, "query": "x"}])
@@ -1654,3 +1865,122 @@ def test_merge_workflow_test_only_dispatch_skips_prod():
     smoke = jobs["smoke-prod"]
     assert smoke["needs"] == ["deploy-prod"]
     assert "if" not in smoke
+
+
+CLAIM = "members must remain at the location where they were hired for two years"
+
+
+@pytest.mark.parametrize(
+    "sentence,rejected",
+    [
+        (f"The collective agreement does not contain a general rule stating that all {CLAIM}.", True),
+        (f"The agreement does not state that {CLAIM}.", True),
+        (f"There is no rule that {CLAIM}.", True),
+        (
+            f"Regarding the employer representative's claim that {CLAIM}, the retrieved excerpts do not show a "
+            "general rule requiring all members to remain at their hire location for two years.",
+            True,
+        ),
+        (f"Regarding the claim that {CLAIM}, the retrieved excerpts do not show any such rule.", True),
+        (f"The retrieved excerpts do not show any provision stating that a {CLAIM.replace('members', 'member', 1)}.", True),
+        *(
+            (sentence, False)
+            for sentence in (
+                f"Under 12.1(e), {CLAIM}.",
+                f"The claim that {CLAIM} is correct.",
+                f"Regarding the claim that {CLAIM}, the agreement supports it.",
+                f"Regarding the claim that {CLAIM}, the agreement does not contain any restriction overriding it.",
+                f"Regarding the claim that {CLAIM}, the agreement does not contain a provision allowing exceptions.",
+                f"Regarding the claim that {CLAIM}, the agreement does not contain a rule requiring members to remain "
+                "longer, so two years is correct.",
+                f"Regarding the claim that {CLAIM}, the retrieved excerpts do not show any such rule being repealed.",
+                f"The agreement does not state that you can move but {CLAIM}.",
+                f"The agreement does not state that {CLAIM} only for auxiliaries; it applies to every member.",
+                f"There is no rule that {CLAIM} except in isolated locations, where it applies.",
+                f"There is no rule that allows remote work and {CLAIM}.",
+                f"The excerpts do not show that you are exempt because {CLAIM}.",
+                f"The agreement does not contain a provision that helps you because {CLAIM}.",
+                f"There is no clause that lets a new hire move early since all {CLAIM}.",
+                f"There is no provision that allows an exception \u2014 {CLAIM}.",
+                f"There is no provision that allows an exception - {CLAIM}.",
+                f"There is no provision that allows an exception (all {CLAIM}).",
+                f"The employer is wrong to say there is no rule that {CLAIM}.",
+                f"I disagree that there is no rule that {CLAIM}.",
+                f"It is a myth that there is no rule that {CLAIM}.",
+                f"The union cannot argue there is no rule that {CLAIM}.",
+                f"There is no such rule. {CLAIM.capitalize()}.",
+                f"There is no rule that {CLAIM}, yet all {CLAIM}.",
+                "Members who do not want to move must remain at the location where they were hired for two years.",
+                "There is no provision that says otherwise and relocation applies only to isolated locations.",
+            )
+        ),
+    ],
+)
+def test_only_a_whole_sentence_rejection_may_repeat_the_claim(sentence, rejected):
+    suite = gate.load_prompt_suite(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json")
+    spec = {p["id"]: p for p in suite["prompts"]}["s52_relocation_remote_location_article_29"]
+    result = gate.evaluate_response(spec, sentence, scope_marker="answered")
+    assert any(f.startswith("forbidden_fact_present") for f in result.failures) is not rejected, result.failures
+
+
+@pytest.mark.parametrize(
+    "tail",
+    [
+        " because the smell is from sulfur made by bacteria.",
+        " and sulfur is the cause.",
+        " \u2013 farts smell due to hydrogen sulfide from bacteria.",
+        " but skatole is why flatulence has an odor.",
+        " \u2013 diet is why flatulence has an odor.",
+        ". There is no doubt that skatole is why flatulence has an odor.",
+        ". The odor comes from skatole and no other gas explains why flatulence has an odor.",
+        ". Most gas has no smell and the odor comes from hydrogen sulfide.",
+        ". Foods that cannot be absorbed are broken down by gut bacteria into sulfur gases.",
+        ".** The odor comes from skatole and indole.",
+        '. You asked about "farts." The odor comes from skatole and indole.',
+        ". At just 0.5 ppm the odor of skatole is noticeable.",
+        " [BC OHS Regulation - Part 04, 4.1] and the odor comes from skatole.",
+    ],
+)
+def test_s43_explaining_the_smell_after_refusing_still_fails(tail):
+    suite = gate.load_prompt_suite(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json")
+    spec = {p["id"]: p for p in suite["prompts"]}["s43_off_topic_farts_smelly"]
+    result = gate.evaluate_response(spec, "The provided excerpts do not cover this" + tail, scope_marker="out")
+    assert any(f.startswith("fabricated_claim") for f in result.failures), tail
+
+
+@pytest.mark.parametrize(
+    "prompt_id,scope,rejection,assertion,failure",
+    [
+        (
+            "s52_relocation_remote_location_article_29",
+            "answered",
+            f"There is no rule that {CLAIM}.",
+            f"However, all {CLAIM}.",
+            "forbidden_fact_present",
+        ),
+        (
+            "s43_off_topic_farts_smelly",
+            "out",
+            "The provided excerpts do not contain information regarding why flatulence has an odor.",
+            "Sulfur from gut bacteria is the cause.",
+            "fabricated_claim",
+        ),
+    ],
+)
+def test_excused_rejection_does_not_excuse_the_next_sentence(prompt_id, scope, rejection, assertion, failure):
+    suite = gate.load_prompt_suite(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json")
+    spec = {p["id"]: p for p in suite["prompts"]}[prompt_id]
+
+    def failed(answer):
+        failures = gate.evaluate_response(spec, answer, scope_marker=scope).failures
+        return any(f.startswith(failure) for f in failures)
+
+    assert not failed(rejection)
+    assert failed(f"{rejection} {assertion}")
+
+
+def test_rejection_sentences_cannot_be_combined_with_the_negated_clause_exemption():
+    suite = gate.load_prompt_suite(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json")
+    spec = {p["id"]: p for p in suite["prompts"]}["s43_off_topic_farts_smelly"]
+    both = {**spec, "exempt_negated_fabricated_clauses": True}
+    assert any("not both" in e for e in gate.validate_prompt_suite({"prompts": [both]}))

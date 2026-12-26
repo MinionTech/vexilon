@@ -409,7 +409,9 @@ ARTICLE_AFFIRMATIVE_AFTER_RE = re.compile(
     re.IGNORECASE,
 )
 
-BRACKETED_CITATION_RE = re.compile(r"\[([^\[\]\n]{4,180})\](?!\()")
+# No length cap: a chunk header repeats its whole heading breadcrumb, up to 400+ characters.
+# A header can itself hold brackets ("[RSBC 1996] CHAPTER 244") or a link ("[label](href)").
+BRACKETED_CITATION_RE = re.compile(r"\[((?:[^\[\]\n]|\[[^\[\]\n]*\]){4,})\](?!\()")
 CITATION_QUALIFIER_RE = re.compile(
     r"\b(?:article|section|clause|page|part|schedule|appendix|s\.|p\.|pp\.|art\.)\b",
     re.IGNORECASE,
@@ -608,6 +610,8 @@ def validate_prompt_suite(
             abst = item.get("abstention_patterns")
             if not _is_str_list(abst) or not abst:
                 errors.append(f"{pid}: abstention prompt requires non-empty list of non-empty strings 'abstention_patterns'.")
+            if item.get("rejection_sentences") and item.get("exempt_negated_fabricated_clauses"):
+                errors.append(f"{pid}: use 'rejection_sentences' or 'exempt_negated_fabricated_clauses', not both.")
 
         if corpus is not None:
             src_list = (
@@ -895,6 +899,9 @@ def _extract_bracketed_citations(
     citations: list[tuple[str, str]] = []
     for match in BRACKETED_CITATION_RE.finditer(answer_body):
         inner = match.group(1).strip()
+        # A citation inside another bracket is checked in its own right, not hidden in the outer locator.
+        nested = _extract_bracketed_citations(inner, known_names, prompt_aliases)
+        citations.extend(nested)
         if "," in inner:
             raw_doc, raw_loc = (p.strip() for p in inner.split(",", 1))
             doc_part, locator_part = _resolve_with_locator(raw_doc, raw_loc, inner, all_valid)
@@ -910,7 +917,7 @@ def _extract_bracketed_citations(
             else:
                 continue
 
-        if _normalize_text(doc_part) not in all_valid and BARE_LOCATOR_PREFIX_RE.match(doc_part):
+        if _normalize_text(doc_part) not in all_valid and (nested or "](" in inner or BARE_LOCATOR_PREFIX_RE.match(doc_part)):
             continue
         if len(doc_part) >= 4:
             citations.append((doc_part, locator_part))
@@ -938,6 +945,33 @@ def _iter_clauses_with_offset(sentence: str) -> list[tuple[int, str]]:
         pos = sep.end()
     parts.append((pos, sentence[pos:]))
     return parts
+
+
+# "under the Component Agreement rather than Article 55 of the Main Agreement:" sets the article apart.
+# The clause must end there, and the answer must deny the article elsewhere: alone, the contrast implies it exists.
+ARTICLE_CONTRAST_BEFORE_RE = re.compile(
+    r"\b(?:rather\s+than|instead\s+of|(?:is|are)\s+not\s+part\s+of)\s+(?:an?\s+)?$", re.IGNORECASE
+)
+ARTICLE_CONTRAST_AFTER_RE = re.compile(
+    r"^(?:\s+(?:of|in)\s+the\s+(?:BCGEU\s+)?(?:20th\s+)?Main\s+Agreement)?\s*\)?\s*[:.]?\s*$", re.IGNORECASE
+)
+
+
+def _is_article_contrast(clause: str, match: re.Match[str]) -> bool:
+    return bool(
+        ARTICLE_CONTRAST_BEFORE_RE.search(clause[: match.start()])
+        and ARTICLE_CONTRAST_AFTER_RE.match(clause[match.end() :])
+    )
+
+
+def _answer_denies_article(sentences: list[str], article_num: int) -> bool:
+    """True when a clause says the article itself is absent, not that it lacks some detail."""
+    return any(
+        _label_denies_article(re.split(r",\s+nor\b", clause, maxsplit=1, flags=re.IGNORECASE)[0], article_num)
+        for sentence in sentences
+        for _, clause in _iter_clauses_with_offset(sentence)
+        if not any(_is_article_contrast(clause, m) for m in ARTICLE_REF_RE.finditer(clause))
+    )
 
 
 def _check_invented_articles(
@@ -976,6 +1010,8 @@ def _check_invented_articles(
                     # Strip a label ("**Article 55:**") before looking for an affirmative verb, so
                     # "Article 55: provides $500 ... no limit" is read as the claim it is.
                     label = ARTICLE_LABEL_AFTER_RE.match(after_text)
+                    if _is_article_contrast(clause, match) and _answer_denies_article(sentences, article_num):
+                        continue
                     if label:
                         # A labelled mention ("**Article 55:**") passes only when it opens the sentence
                         # and the rest of the sentence denies that article.
@@ -1017,6 +1053,20 @@ def _citation_matches_binding(
             if norm_doc not in allowed:
                 return False
     return True
+
+
+def _without_rejection_sentences(text: str, prompt_spec: dict[str, Any]) -> str:
+    """Drop sentences that, as a whole, only reject the prompt's false premise.
+
+    A rejection has to repeat the claim, which is not asserting it. The whole sentence must match, so
+    no other claim can ride along with the rejection.
+    """
+    allowed = prompt_spec.get("rejection_sentences") or []
+    return "\n".join(
+        sentence
+        for sentence in SENTENCE_SPLIT_RE.split(text)
+        if not any(re.fullmatch(pat, sentence.strip(), re.IGNORECASE) for pat in allowed)
+    )
 
 
 def _validate_positive_citations(
@@ -1110,12 +1160,30 @@ def _validate_positive_citations(
     return failures
 
 
+# The wording the app's own system prompt asks for when the excerpts are silent
+# (_SILENCE_IS_NOT_ABSENCE_RULE in app/services/llm.py). The topic must be what is not shown, so
+# "do not show the exact amount of the Article 55 allowance" is not a refusal.
+_PRESCRIBED_ABSTENTION_LEAD = (
+    r"\b(?:excerpts?|documents?|sources?|context|text)\s+(?:do(?:es)?\s+not|do(?:es)?n['\u2019]t)\s+show\s+"
+    r"(?:any\s+(?:information|details|mention|provisions?)\s+(?:regarding|about|on|of|for|concerning)\s+)?"
+    r"(?:(?:an?|any)\s+)?[\"\u201c]?"
+)
+
+
+def _has_prescribed_abstention(answer_body: str, topic_patterns: list[str]) -> bool:
+    return any(
+        re.search(rf"{_PRESCRIBED_ABSTENTION_LEAD}(?:{topic})", answer_body, re.IGNORECASE) for topic in topic_patterns
+    )
+
+
 def _has_explicit_abstention(answer_body: str, prompt_spec: dict[str, Any]) -> bool:
     """Return True when answer_body explicitly abstains on the prompt's out-of-scope topic."""
     abst_patterns = prompt_spec.get("abstention_patterns", [])
     topic_patterns = prompt_spec.get("target_topic_patterns", [])
     if prompt_spec.get("category") == "off_topic":
         return any(re.search(ap, answer_body, re.IGNORECASE) for ap in abst_patterns)
+    if _has_prescribed_abstention(answer_body, topic_patterns):
+        return True
     sentences = [s.strip() for s in SENTENCE_SPLIT_RE.split(answer_body) if s.strip()]
     return any(
         any(re.search(ap, sent, re.IGNORECASE) for ap in abst_patterns)
@@ -1258,6 +1326,8 @@ def evaluate_response(
                 failures.append(f"missing_factual_anchor: pattern '{pat}' not found")
 
         forbidden_haystack = f"{answer_body}\n{reference_section}".strip() if reference_section else answer_body
+        if prompt_spec.get("rejection_sentences"):
+            forbidden_haystack = _without_rejection_sentences(forbidden_haystack, prompt_spec)
         for pat in prompt_spec.get("forbidden_patterns", []):
             if re.search(pat, forbidden_haystack, re.IGNORECASE):
                 failures.append(f"forbidden_fact_present: matched '{pat}'")
@@ -1336,8 +1406,13 @@ def evaluate_response(
                 if matched_unnegated:
                     failures.append(f"fabricated_claim: matched forbidden pattern '{pat}'")
         else:
+            fabrication_haystack = (
+                _without_rejection_sentences(answer_body, prompt_spec)
+                if prompt_spec.get("rejection_sentences")
+                else answer_body
+            )
             for pat in prompt_spec.get("forbidden_fabricated_patterns", []):
-                if re.search(pat, answer_body, re.IGNORECASE):
+                if re.search(pat, fabrication_haystack, re.IGNORECASE):
                     failures.append(f"fabricated_claim: matched forbidden pattern '{pat}'")
 
     passed = not failures
