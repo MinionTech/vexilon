@@ -302,6 +302,7 @@ def _chunk_ranges(
     heading_only: Callable[[int, int], bool] | None = None,
     paragraph_starts: set[int] | None = None,
     word_start: Callable[[int], bool] | None = None,
+    spaced: Callable[[int], bool] | None = None,
 ) -> list[tuple[int, int, int]]:
     """(start, end, label) token ranges for the chunks: each starts at a heading (#1010).
 
@@ -340,6 +341,8 @@ def _chunk_ranges(
     if word_start is None:
         def word_start(i: int) -> bool:
             return token_data[i][0] != token_data[i - 1][1]
+    if spaced is None:
+        spaced = word_start
     sections: list[tuple[int, int]] = []
     start = 0
     for i in range(1, len(token_data) + 1):
@@ -409,17 +412,19 @@ def _chunk_ranges(
                 if x + size >= b:
                     break
                 nxt = x + max(1, size - CHUNK_OVERLAP)
-                # Start where the tokenizer splits anyway: a window opening on a word's
-                # later subword ("##cedures") re-tokenizes into more tokens than its budget
-                # allows. Punctuation splits too, so a URL or a rule of hyphens has a start
-                # every few tokens; the look-back is bounded all the same, so a run with no
-                # start in reach keeps the normal step rather than creep back a token at a time.
-                snap = nxt
+                # Start at a word: a window opening on a word's later subword ("##cedures")
+                # re-tokenizes into more tokens than its budget allows. Prefer a word after
+                # whitespace, so "6.42" is not cut to ".42"; inside a URL or a rule of
+                # hyphens, take any word the tokenizer starts. The look-back is bounded, so a
+                # run with no start in reach keeps the normal step instead of creeping back.
                 floor = max(x + 1, nxt - _MAX_WORD_SUBWORDS)
-                while snap > floor and not word_start(snap):
-                    snap -= 1
-                if word_start(snap):
-                    nxt = snap
+                reach = range(nxt, floor - 1, -1)
+                after_space = [i for i in reach if word_start(i) and spaced(i)]
+                any_word = [i for i in reach if word_start(i)]
+                if after_space:
+                    nxt = after_space[0]
+                elif any_word:
+                    nxt = any_word[0]
                 x = nxt
         return group
 
@@ -478,6 +483,7 @@ def chunk_text(
     source_name: str,
     path: str = "",
     tokenizer: Any = None,
+    word_starts: set[int] | None = None,
 ) -> list[dict]:
     """Chunks of full_text, each prefixed with its citation.
 
@@ -519,12 +525,17 @@ def chunk_text(
         if _BLANK_LINE_RE.search(full_text, token_data[i - 1][1], token_data[i][0])
     }
     def word_start(i: int) -> bool:
-        # The tokenizer splits at whitespace and punctuation, so only a token touching an
-        # alphanumeric neighbour on both sides can be a later subword of one word.
-        a, b = token_data[i - 1][1], token_data[i][0]
-        return a != b or not (full_text[a - 1].isalnum() and full_text[b].isalnum())
+        # The tokenizer's own word boundaries (the loaders pass them): characters cannot
+        # tell, as it drops soft hyphens and keeps symbols such as "°" inside a word.
+        if word_starts is not None:
+            return i in word_starts
+        return token_data[i][0] != token_data[i - 1][1]
 
-    ranges = _chunk_ranges(token_data, budget, heading_only, paragraph_starts, word_start)
+    def spaced(i: int) -> bool:
+        gap = full_text[token_data[i - 1][1]:token_data[i][0]]
+        return any(ch.isspace() for ch in gap)
+
+    ranges = _chunk_ranges(token_data, budget, heading_only, paragraph_starts, word_start, spaced)
     for idx, (start, end, label) in enumerate(ranges):
         char_start, _, page_num, _ = token_data[start]
         header = token_data[label][3]
@@ -633,6 +644,7 @@ def load_md_chunks(md_path: Path) -> list[dict]:
     logger.info(f"[loader] Parsing Markdown '{source_name}'...")
     tokenizer = get_embed_model().tokenizer
     token_metadata = []
+    word_starts: set[int] = set()
     current_header = ""
     lines = content.split("\n")
     
@@ -720,8 +732,11 @@ def load_md_chunks(md_path: Path) -> list[dict]:
             truncation=False,
         )
         mapping = encoding.get("offset_mapping", [])
+        word_ids = encoding.word_ids()
 
-        for start_off, end_off in mapping:
+        for j, (start_off, end_off) in enumerate(mapping):
+            if j == 0 or word_ids[j] != word_ids[j - 1]:
+                word_starts.add(len(token_metadata))
             token_metadata.append(
                 (char_offset + start_off, char_offset + end_off, page_num, current_header)
             )
@@ -732,7 +747,9 @@ def load_md_chunks(md_path: Path) -> list[dict]:
         rel_path = str(md_path.relative_to(DATA_DIR))
     except ValueError:
         rel_path = md_path.name
-    return chunk_text(filtered_content, token_metadata, source_name, path=rel_path, tokenizer=tokenizer)
+    return chunk_text(
+        filtered_content, token_metadata, source_name, path=rel_path, tokenizer=tokenizer, word_starts=word_starts
+    )
 
 def load_pdf_chunks(pdf_path: Path, strict: bool = False) -> list[dict]:
     source_name = _get_source_name(pdf_path.stem)
@@ -745,6 +762,7 @@ def load_pdf_chunks(pdf_path: Path, strict: bool = False) -> list[dict]:
         
         full_text = ""
         token_metadata = []
+        word_starts: set[int] = set()
         char_offset = 0
         
         for i, page in enumerate(doc):
@@ -765,8 +783,11 @@ def load_pdf_chunks(pdf_path: Path, strict: bool = False) -> list[dict]:
                 truncation=False,
             )
             mapping = encoding.get("offset_mapping", [])
+            word_ids = encoding.word_ids()
 
-            for start_off, end_off in mapping:
+            for j, (start_off, end_off) in enumerate(mapping):
+                if j == 0 or word_ids[j] != word_ids[j - 1]:
+                    word_starts.add(len(token_metadata))
                 token_metadata.append(
                     (char_offset + start_off, char_offset + end_off, page_num, "")
                 )
@@ -777,7 +798,9 @@ def load_pdf_chunks(pdf_path: Path, strict: bool = False) -> list[dict]:
             rel_path = str(pdf_path.relative_to(DATA_DIR))
         except ValueError:
             rel_path = pdf_path.name
-        return chunk_text(full_text, token_metadata, source_name, path=rel_path, tokenizer=tokenizer)
+        return chunk_text(
+            full_text, token_metadata, source_name, path=rel_path, tokenizer=tokenizer, word_starts=word_starts
+        )
     except Exception as e:
         if strict:
             raise FileIntegrityError(f"Critical error parsing {pdf_path}: {e}")

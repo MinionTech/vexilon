@@ -118,7 +118,7 @@ def test_no_chunk_ends_with_its_successors_parent_heading(loaded_corpus):
     assert not bad, bad[:20]
 
 
-def test_windows_inside_a_url_never_overflow_the_encoder(tmp_path):
+def test_windows_inside_long_words_never_overflow_the_encoder(tmp_path):
     """#1012 review: a window starting on a later subword of a URL's hex ID re-tokenized to
     513 tokens. Window starts now fall where the tokenizer splits (whitespace or
     punctuation), so a URL slid across every window boundary in this range stays within
@@ -129,15 +129,57 @@ def test_windows_inside_a_url_never_overflow_the_encoder(tmp_path):
     limit = indexing._effective_max_embed_tokens()
     rng = random.Random(1)
     vocab = "the employee shall be entitled to leave with pay for each grievance under this article".split()
-    url = "[Form](https://www2.gov.bc.ca/assets/gov/careers/3F7CFA8AA562449EBF041EB93FFF5B12/form.pdf)"
     over = []
-    for pad in range(250, 341):
-        body = " ".join(rng.choice(vocab) for _ in range(pad)) + " " + url + " "
-        body += " ".join(rng.choice(vocab) for _ in range(900))
-        doc = tmp_path / "Doc.md"
-        doc.write_text("# ARTICLE 1 - TEST\n\n" + body + "\n", encoding="utf-8")
-        for c in indexing.load_md_chunks(doc):
-            n = len(tokenizer(c["text"], truncation=False)["input_ids"])
-            if n > limit:
-                over.append((pad, n, c["text"][:60]))
+    # A URL with a 22-subword hex ID.
+    for word, pads in (
+        ("[Form](https://www2.gov.bc.ca/assets/gov/careers/3F7CFA8AA562449EBF041EB93FFF5B12/form.pdf)", range(250, 341)),
+    ):
+        for pad in pads:
+            body = " ".join(rng.choice(vocab) for _ in range(pad)) + " " + word + " "
+            body += " ".join(rng.choice(vocab) for _ in range(900))
+            doc = tmp_path / "Doc.md"
+            doc.write_text("# ARTICLE 1 - TEST\n\n" + body + "\n", encoding="utf-8")
+            for c in indexing.load_md_chunks(doc):
+                n = len(tokenizer(c["text"], truncation=False)["input_ids"])
+                if n > limit:
+                    over.append((word[:12], pad, n, c["text"][:60]))
     assert not over, over[:5]
+
+
+def test_the_longest_word_fits_the_window_look_back():
+    """#1012 review: a window looks back at most _MAX_WORD_SUBWORDS tokens for a word start,
+    so a corpus word longer than that could open a window mid-word."""
+    tokenizer = indexing.get_embed_model().tokenizer
+    longest = (0, "")
+    for path in (p for p in indexing._get_rag_source_files() if p.suffix == ".md"):
+        for line in path.read_text(encoding="utf-8").splitlines():
+            ids = tokenizer(line, add_special_tokens=False).word_ids()
+            run = 1
+            for j in range(1, len(ids)):
+                run = run + 1 if ids[j] == ids[j - 1] else 1
+                if run > longest[0]:
+                    longest = (run, f"{path.name}: {line[:80]}")
+    assert 0 < longest[0] <= indexing._MAX_WORD_SUBWORDS, longest
+
+
+def test_a_soft_hyphen_never_opens_a_window_mid_word(tmp_path):
+    """#1012 review: the tokenizer drops a soft hyphen, so "reclass\u00adification" is one
+    word; a character-based guess called it two, and this exact document (the review's
+    random sequence, replayed) opened a window on "##ification" at 513 tokens."""
+    import random
+
+    tokenizer = indexing.get_embed_model().tokenizer
+    limit = indexing._effective_max_embed_tokens()
+    random.seed(1)
+    vocab = "the employee shall be entitled to leave with pay for each grievance under this article".split()
+    target = None
+    for word in ["superann\u00aduation", "enti\u00adtlement", "reclass\u00adification"]:
+        for pad in range(300, 470):
+            body = " ".join(random.choice(vocab) for _ in range(pad)) + " " + word + " "
+            body += " ".join(random.choice(vocab) for _ in range(900))
+            if (word, pad) == ("reclass\u00adification", 357):
+                target = body
+    doc = tmp_path / "Doc.md"
+    doc.write_text("# ARTICLE 1 - TEST\n\n" + target + "\n", encoding="utf-8")
+    sizes = [len(tokenizer(c["text"], truncation=False)["input_ids"]) for c in indexing.load_md_chunks(doc)]
+    assert max(sizes) <= limit, sizes

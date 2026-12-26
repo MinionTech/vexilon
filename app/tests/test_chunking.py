@@ -586,16 +586,40 @@ def test_a_child_heading_with_text_directly_under_it_counts_in_the_carry(monkeyp
     assert all("### T4" in c["text"] for c in chunks if c["header"] == "T2 > T3 > T4" and "###" in c["text"])
 
 
-def test_window_starts_fall_where_the_tokenizer_splits(monkeypatch):
-    # Inside a URL every offset touches, but the tokenizer splits at punctuation, so a
-    # window may start at or after a "/" and never on a later subword of a hex-like ID.
+def test_window_starts_fall_on_the_tokenizers_word_starts(monkeypatch):
+    # Inside a URL every offset touches, so only the tokenizer knows its words: with no
+    # whitespace in reach, a window starts on a word the tokenizer starts ("/" or the ID
+    # after it), never on a later subword of an ID.
     import re
 
     monkeypatch.setattr(indexing, "CHUNK_SIZE", 8)
     monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 1)
+    monkeypatch.setattr(indexing, "_MAX_WORD_SUBWORDS", 4)
     text = "# A\na/bc/de/fghij/klmno/pq"  # every letter is unique, so bodies locate exactly
-    # One token per letter or "/"; letters of one ID touch, as subwords of one word do.
     toks = [(m.start(), m.end(), 1, "A") for m in re.finditer(r"#|A|[a-z]|/", text)]
-    bodies = [c["text"].split("] ", 1)[1] for c in indexing.chunk_text(text, toks, "Doc")]
-    # Each later window opens on the first letter after a "/": a word start.
+    # The tokenizer's words: "#", "A", each "/", and each run of letters.
+    starts = {i for i in range(len(toks)) if i == 0 or text[toks[i][0]] in "#A/" or text[toks[i][0] - 1] in "/\n"}
+    bodies = [c["text"].split("] ", 1)[1] for c in indexing.chunk_text(text, toks, "Doc", word_starts=starts)]
     assert bodies == ["# A\na/bc/d", "de/fghij", "fghij/kl", "klmno/pq"]
+    # On offsets alone no start is in reach, so the third window keeps the normal step.
+    bodies = [c["text"].split("] ", 1)[1] for c in indexing.chunk_text(text, toks, "Doc")]
+    assert bodies == ["# A\na/bc/d", "de/fghij", "j/klmno/", "/pq"]
+
+
+def test_a_window_prefers_a_word_after_whitespace(monkeypatch):
+    # #1012 review: "6.42" is three tokenizer words, so a window may legally start at
+    # ".42"; a word after whitespace in reach wins, so the clause number stays whole.
+    import re
+
+    monkeypatch.setattr(indexing, "CHUNK_SIZE", 8)
+    monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 1)
+
+    def bodies(text):
+        toks = [(m.start(), m.end(), 1, "A") for m in re.finditer(r"\d+|[.#]|[A-Za-z]", text)]
+        starts = set(range(len(toks)))  # every token starts a word, as "6", ".", "42" do
+        return [c["text"].split("] ", 1)[1] for c in indexing.chunk_text(text, toks, "Doc", word_starts=starts)]
+
+    # Tokens: # A b c d e 6 . 42 ...; the normal step lands on "." (token 7).
+    assert bodies("# A\nb c d e 6.42 g h i j k")[1].startswith("6.42")
+    # A gap holding only a dropped character (a soft hyphen) is not whitespace.
+    assert bodies("# A\nb c d e 6\u00ad.42 g h i j k")[1].startswith("6")
