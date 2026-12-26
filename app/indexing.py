@@ -257,6 +257,13 @@ def _get_source_name(stem: str) -> str:
         return " ".join(parts[2:])
     return stem.replace("_", " ")
 
+def _word_starts(encoding: Any, base: int) -> set[int]:
+    """Indices (offset by base) of the tokens that start a word, as the tokenizer splits
+    them. A line or page always opens a word: the loaders join them with a newline."""
+    word_ids = encoding.word_ids()
+    return {base + j for j in range(len(word_ids)) if j == 0 or word_ids[j] != word_ids[j - 1]}
+
+
 def _clean_page_text(text: str) -> str:
     import re
     # Remove bclaws URLs that clog the embedding
@@ -342,7 +349,8 @@ def _chunk_ranges(
         def word_start(i: int) -> bool:
             return token_data[i][0] != token_data[i - 1][1]
     if spaced is None:
-        spaced = word_start
+        def spaced(i: int) -> bool:
+            return token_data[i][0] != token_data[i - 1][1]
     sections: list[tuple[int, int]] = []
     start = 0
     for i in range(1, len(token_data) + 1):
@@ -524,12 +532,10 @@ def chunk_text(
         i for i in range(1, len(token_data))
         if _BLANK_LINE_RE.search(full_text, token_data[i - 1][1], token_data[i][0])
     }
-    def word_start(i: int) -> bool:
-        # The tokenizer's own word boundaries (the loaders pass them): characters cannot
-        # tell, as it drops soft hyphens and keeps symbols such as "°" inside a word.
-        if word_starts is not None:
-            return i in word_starts
-        return token_data[i][0] != token_data[i - 1][1]
+    # The tokenizer's own word boundaries (the loaders pass them): characters cannot tell,
+    # as it drops soft hyphens and keeps symbols such as "°" inside a word. Without them
+    # (unit tests on synthetic tokens), _chunk_ranges falls back to offset gaps.
+    word_start = word_starts.__contains__ if word_starts is not None else None
 
     def spaced(i: int) -> bool:
         gap = full_text[token_data[i - 1][1]:token_data[i][0]]
@@ -732,11 +738,9 @@ def load_md_chunks(md_path: Path) -> list[dict]:
             truncation=False,
         )
         mapping = encoding.get("offset_mapping", [])
-        word_ids = encoding.word_ids()
+        word_starts |= _word_starts(encoding, len(token_metadata))
 
-        for j, (start_off, end_off) in enumerate(mapping):
-            if j == 0 or word_ids[j] != word_ids[j - 1]:
-                word_starts.add(len(token_metadata))
+        for start_off, end_off in mapping:
             token_metadata.append(
                 (char_offset + start_off, char_offset + end_off, page_num, current_header)
             )
@@ -783,11 +787,9 @@ def load_pdf_chunks(pdf_path: Path, strict: bool = False) -> list[dict]:
                 truncation=False,
             )
             mapping = encoding.get("offset_mapping", [])
-            word_ids = encoding.word_ids()
+            word_starts |= _word_starts(encoding, len(token_metadata))
 
-            for j, (start_off, end_off) in enumerate(mapping):
-                if j == 0 or word_ids[j] != word_ids[j - 1]:
-                    word_starts.add(len(token_metadata))
+            for start_off, end_off in mapping:
                 token_metadata.append(
                     (char_offset + start_off, char_offset + end_off, page_num, "")
                 )

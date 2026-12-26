@@ -163,9 +163,9 @@ def test_the_longest_word_fits_the_window_look_back():
 
 
 def test_a_soft_hyphen_never_opens_a_window_mid_word(tmp_path):
-    """#1012 review: the tokenizer drops a soft hyphen, so "reclass\u00adification" is one
-    word; a character-based guess called it two, and this exact document (the review's
-    random sequence, replayed) opened a window on "##ification" at 513 tokens."""
+    """#1012 review: this exact document (the review's random sequence, replayed) opened a
+    window on "##ification" of "reclass\u00adification" at 513 tokens, when a window
+    took the nearest guessed word start with no preference for one after whitespace."""
     import random
 
     tokenizer = indexing.get_embed_model().tokenizer
@@ -183,3 +183,56 @@ def test_a_soft_hyphen_never_opens_a_window_mid_word(tmp_path):
     doc.write_text("# ARTICLE 1 - TEST\n\n" + target + "\n", encoding="utf-8")
     sizes = [len(tokenizer(c["text"], truncation=False)["input_ids"]) for c in indexing.load_md_chunks(doc)]
     assert max(sizes) <= limit, sizes
+
+
+def _slide(tmp_path, word, pads, write):
+    """Chunk sizes over limit as word slides across window boundaries of a long text."""
+    import random
+
+    tokenizer = indexing.get_embed_model().tokenizer
+    limit = indexing._effective_max_embed_tokens()
+    rng = random.Random(1)
+    vocab = "the employee shall be entitled to leave with pay for each grievance under this article".split()
+    over = []
+    for pad in pads:
+        body = " ".join(rng.choice(vocab) for _ in range(pad)) + " " + word + " "
+        body += " ".join(rng.choice(vocab) for _ in range(900))
+        for c in write(tmp_path, body):
+            n = len(tokenizer(c["text"], truncation=False)["input_ids"])
+            if n > limit:
+                over.append((pad, n, c["text"][:70]))
+    return over
+
+
+# Past the 64-token look-back from any whitespace, only the tokenizer's word starts keep a
+# window off a later subword (the corpus's AskMyHR links run to 111 tokens).
+_LONG_URL = "https://intranet.gov.bc.ca/" + "/".join(["reclassificationsuperannuationentitlements"] * 14) + "/form.pdf"
+
+
+def test_a_url_longer_than_the_look_back_never_overflows_the_encoder(tmp_path):
+    def write_md(d, body):
+        doc = d / "Doc.md"
+        doc.write_text("# ARTICLE 1 - TEST\n\n" + body + "\n", encoding="utf-8")
+        return indexing.load_md_chunks(doc)
+
+    assert not (over := _slide(tmp_path, _LONG_URL, range(250, 420), write_md)), over[:3]
+
+
+def test_a_pdf_url_longer_than_the_look_back_never_overflows_the_encoder(tmp_path):
+    import fitz
+
+    def write_pdf(d, body):
+        words = body.split()
+        lines = [" ".join(words[i:i + 12]) for i in range(0, len(words), 12)]
+        doc = fitz.open()
+        page = doc.new_page(width=4000, height=12 * len(lines) + 40)
+        page.insert_text((10, 20), "\n".join(lines), fontsize=8)
+        path = d / "Doc.pdf"
+        doc.save(str(path))
+        doc.close()
+        return indexing.load_pdf_chunks(path, strict=True)
+
+    with fitz.open() as probe:  # the URL survives extraction whole
+        probe.new_page(width=4000, height=100).insert_text((10, 20), _LONG_URL, fontsize=8)
+        assert _LONG_URL in probe[0].get_text()
+    assert not (over := _slide(tmp_path, _LONG_URL, range(250, 420), write_pdf)), over[:3]

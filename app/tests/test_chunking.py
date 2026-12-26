@@ -623,3 +623,19 @@ def test_a_window_prefers_a_word_after_whitespace(monkeypatch):
     assert bodies("# A\nb c d e 6.42 g h i j k")[1].startswith("6.42")
     # A gap holding only a dropped character (a soft hyphen) is not whitespace.
     assert bodies("# A\nb c d e 6\u00ad.42 g h i j k")[1].startswith("6")
+
+
+def test_word_starts_come_from_the_tokenizers_word_ids():
+    # "reclass\u00adification" is one word to the tokenizer (it drops the soft hyphen), so
+    # only its first piece starts a word; a line's first token always does.
+    class Encoding:
+        def word_ids(self):
+            return [0, 0, 1, 2, 2, 2]
+
+    assert indexing._word_starts(Encoding(), 10) == {10, 12, 13}
+
+    class OneWord:
+        def word_ids(self):
+            return [4, 4]  # a line opening mid-sequence still starts at its first token
+
+    assert indexing._word_starts(OneWord(), 0) == {0}
