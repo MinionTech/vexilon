@@ -1614,6 +1614,7 @@ def test_invented_article_accepts_label_and_indirect_question_refusals(sentence)
         "**Article 55:** Article 55 does not mention Article 55.",
         "**Article 55:** Article 55 cannot provide Article 55.",
         "Based on the provided excerpts of the Five Hundred Dollar Clothing Agreement, Article 55: The provided excerpts do not include Article 55.",
+        "Based on the provided excerpts of the Five Hundred Dollar Clothing Agreement, I cannot state what Article 55 contains regarding boots.",
     ],
 )
 def test_invented_article_still_rejects_affirmative_claims(sentence):
