@@ -347,20 +347,27 @@ def test_s06_may_name_a_related_benefit_but_not_invent_one(answer, passes):
     assert result.passed is passes, result.failures
 
 
+_NO_55 = "The retrieved excerpts do not show an Article 55. "
+
+
 @pytest.mark.parametrize(
-    "sentence,passes",
+    "answer,passes",
     [
-        ("Clothing allowances fall under the Component Agreement rather than Article 55 of the Main Agreement:", True),
-        ("These provisions are not part of an Article 55.", True),
-        ("Clothing allowances are paid rather than Article 55 stock options worth $500.", False),
-        ("Use the Component Agreement rather than Article 55, which provides $500.", False),
-        ("Rather than Article 12, Article 55 provides a clothing allowance.", False),
-        ("The allowance is part of an Article 55.", False),
+        (_NO_55 + "Clothing allowances fall under the Component Agreement rather than Article 55 of the Main Agreement:", True),
+        (_NO_55 + "These provisions are not part of an Article 55.", True),
+        ("Clothing allowances are provided under the Component Agreement rather than Article 55 of the Main Agreement.", False),
+        ("Clothing allowances are now paid under the Component Agreement instead of Article 55.", False),
+        ("The clothing allowance is under 7.4 rather than Article 55. That article grants shares every year.", False),
+        ("These are not part of an Article 55. They are paid instead of Article 55.", False),
+        (_NO_55 + "Clothing allowances are paid rather than Article 55 stock options worth $500.", False),
+        (_NO_55 + "Use the Component Agreement rather than Article 55, which provides $500.", False),
+        (_NO_55 + "Rather than Article 12, Article 55 provides a clothing allowance.", False),
+        (_NO_55 + "The allowance is part of an Article 55.", False),
     ],
 )
-def test_contrast_with_a_nonexistent_article_is_not_inventing_it(sentence, passes):
-    """An answer that points to a related provision says it is not the article asked about (#1016)."""
-    failures = gate._check_invented_articles(sentence, "abstention", frozenset({12}))
+def test_contrast_with_a_nonexistent_article_needs_its_denial(answer, passes):
+    """An answer may say a related provision is not in the article asked about, once it denies that article (#1016)."""
+    failures = gate._check_invented_articles(answer, "abstention", frozenset({12}))
     assert (failures == []) is passes, failures
 
 

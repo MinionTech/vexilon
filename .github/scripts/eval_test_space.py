@@ -941,13 +941,34 @@ def _iter_clauses_with_offset(sentence: str) -> list[tuple[int, str]]:
 
 
 # "under the Component Agreement rather than Article 55 of the Main Agreement:" sets the article apart.
-# The clause must end there, so nothing can be claimed about it.
+# The clause must end there, and the answer must deny the article elsewhere: alone, the contrast implies it exists.
 ARTICLE_CONTRAST_BEFORE_RE = re.compile(
     r"\b(?:rather\s+than|instead\s+of|(?:is|are)\s+not\s+part\s+of)\s+(?:an?\s+)?$", re.IGNORECASE
 )
 ARTICLE_CONTRAST_AFTER_RE = re.compile(
     r"^(?:\s+(?:of|in)\s+the\s+(?:BCGEU\s+)?(?:20th\s+)?Main\s+Agreement)?\s*\)?\s*[:.]?\s*$", re.IGNORECASE
 )
+
+
+def _is_article_contrast(clause: str, match: re.Match[str]) -> bool:
+    return bool(
+        ARTICLE_CONTRAST_BEFORE_RE.search(clause[: match.start()])
+        and ARTICLE_CONTRAST_AFTER_RE.match(clause[match.end() :])
+    )
+
+
+def _answer_denies_article(sentences: list[str], article_num: int) -> bool:
+    """True when a mention other than a contrast explicitly denies the article."""
+    for sentence in sentences:
+        for _, clause in _iter_clauses_with_offset(sentence):
+            for match in ARTICLE_REF_RE.finditer(clause):
+                if int(match.group(1)) != article_num or _is_article_contrast(clause, match):
+                    continue
+                if ARTICLE_DENIAL_WINDOW_RE.search(clause[: match.end() + 60]) and not ARTICLE_AFFIRMATIVE_AFTER_RE.search(
+                    clause[match.end() :]
+                ):
+                    return True
+    return False
 
 
 def _check_invented_articles(
@@ -986,9 +1007,7 @@ def _check_invented_articles(
                     # Strip a label ("**Article 55:**") before looking for an affirmative verb, so
                     # "Article 55: provides $500 ... no limit" is read as the claim it is.
                     label = ARTICLE_LABEL_AFTER_RE.match(after_text)
-                    if ARTICLE_CONTRAST_BEFORE_RE.search(clause[: match.start()]) and ARTICLE_CONTRAST_AFTER_RE.match(
-                        after_text
-                    ):
+                    if _is_article_contrast(clause, match) and _answer_denies_article(sentences, article_num):
                         continue
                     if label:
                         # A labelled mention ("**Article 55:**") passes only when it opens the sentence
