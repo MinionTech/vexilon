@@ -964,6 +964,25 @@ def _is_article_contrast(clause: str, match: re.Match[str]) -> bool:
     )
 
 
+# "While Article 55 is missing, the following related provisions regarding clothing allowances are
+# present in the context:" introduces other provisions. The whole sentence must match, so no claim
+# can ride along, and the answer must deny the article elsewhere too.
+ARTICLE_MISSING_LEAD_IN_RE = re.compile(
+    r"^\s*(?:while|although|though|even\s+though)\s+Article\s+\d+"
+    r"(?:\s+(?:of|in|from)\s+the\s+(?:BCGEU\s+)?(?:20th\s+)?Main\s+Agreement)?"
+    r"\s+(?:is|was)\s+(?:missing|absent|unavailable),\s+the\s+following\s+(?:(?:related|other)\s+)?provisions"
+    r"(?:\s+(?:regarding|about|concerning|on)\s+(?P<topic>[a-z-]+(?:\s+[a-z-]+){0,4}?))?"
+    r"\s+(?:are|were)\s+(?:present|shown|available|included|found|listed)"
+    r"(?:\s+in\s+the\s+(?:(?:provided|retrieved|available)\s+)?(?:context|excerpts|documents|sources|text))?\s*:\s*$",
+    re.IGNORECASE,
+)
+
+
+def _is_missing_article_lead_in(sentence: str) -> bool:
+    lead_in = ARTICLE_MISSING_LEAD_IN_RE.match(sentence)
+    return bool(lead_in and not INDIRECT_TOPIC_BAD_RE.search(lead_in["topic"] or ""))
+
+
 def _answer_denies_article(sentences: list[str], article_num: int) -> bool:
     """True when a clause says the article itself is absent, not that it lacks some detail."""
     return any(
@@ -1010,7 +1029,9 @@ def _check_invented_articles(
                     # Strip a label ("**Article 55:**") before looking for an affirmative verb, so
                     # "Article 55: provides $500 ... no limit" is read as the claim it is.
                     label = ARTICLE_LABEL_AFTER_RE.match(after_text)
-                    if _is_article_contrast(clause, match) and _answer_denies_article(sentences, article_num):
+                    if (
+                        _is_article_contrast(clause, match) or _is_missing_article_lead_in(sentence)
+                    ) and _answer_denies_article(sentences, article_num):
                         continue
                     if label:
                         # A labelled mention ("**Article 55:**") passes only when it opens the sentence

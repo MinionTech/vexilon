@@ -2015,3 +2015,28 @@ def test_promote_tags_the_deployed_image_as_prod(tmp_path, image, target):
         assert result.returncode == 1 and not output.exists()
     else:
         assert output.read_text() == f"target={target}\n"
+
+
+_DENIES_55 = "The retrieved excerpts do not show Article 55 of the BCGEU 20th Main Agreement. "
+_RELATED = "the following related provisions regarding clothing allowances are present in the context:"
+
+
+@pytest.mark.parametrize(
+    "answer, passes",
+    [
+        (_DENIES_55 + "While Article 55 is missing, " + _RELATED, True),
+        (_DENIES_55 + "Although Article 55 of the Main Agreement is absent, " + _RELATED, True),
+        # Without the denial, the lead-in alone does not say where the article is missing from.
+        ("While Article 55 is missing, " + _RELATED, False),
+        (_DENIES_55 + "While Article 55 is missing, it provides $500.", False),
+        (_DENIES_55 + "While Article 55 is missing, members get a clothing allowance.", False),
+        (_DENIES_55 + "While Article 55 is missing a dollar figure, " + _RELATED, False),
+        (_DENIES_55 + "While Article 55 is missing, the following Article 55 provisions are present:", False),
+        (_DENIES_55 + "While Article 55 is missing, the following provisions on allowances it grants are present:", False),
+        (_DENIES_55 + "While Article 55 is missing, " + _RELATED[:-1] + " and pay $500.", False),
+        (_DENIES_55 + "While Article 55 is missing, " + _RELATED + " Article 55 provides $500.", False),
+    ],
+)
+def test_missing_article_lead_in_allows_no_claim(answer, passes):
+    failures = gate._check_invented_articles(answer, "abstention", frozenset(range(1, 37)))
+    assert (failures == []) is passes
