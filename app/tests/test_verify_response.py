@@ -1515,3 +1515,11 @@ async def test_on_message_grieve_confirm_uses_draft_query_for_verification_conte
     assert verify_contexts[0].startswith("RAG_ONLY_CTX")
     assert "<<< SOURCE: Platform Mandatory Guidance — Ohs Safety Referral >>>" in verify_contexts[0]
     assert "1-888-621-7233" in verify_contexts[0]
+
+
+@pytest.mark.asyncio
+async def test_verifier_does_not_sample(monkeypatch, mock_llm_client):
+    """The same answer and excerpts must not be disputed on one run and verified on the next (#1016)."""
+    monkeypatch.setattr(app, "get_llm_client", lambda: mock_llm_client)
+    assert await app.verify_response("An answer.", "An excerpt.") == "ALL_CLAIMS_VERIFIED"
+    assert mock_llm_client.chat.completions.create.call_args.kwargs["temperature"] == 0

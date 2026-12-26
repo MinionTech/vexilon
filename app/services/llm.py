@@ -506,12 +506,14 @@ async def unified_chat_create(
             else:
                 raise
 
-async def unified_chat_stream(model: str, messages: list, system: str | list = None, max_tokens: int = 2048) -> AsyncIterator[str]:
+async def unified_chat_stream(model: str, messages: list, system: str | list = None, max_tokens: int = 2048, *, temperature: float = 0.0) -> AsyncIterator[str]:
+    """Stream an answer. Temperature 0 by default: left unset, the provider's own default applies,
+    and the same question on the same excerpts can be answered differently on each run (#1016)."""
     provider, actual_model = resolve_model_and_provider(model)
     client = _resolve_llm_client()
     full_messages = _build_messages(messages, system)
 
-    kwargs = {"model": actual_model, "max_tokens": max_tokens, "messages": full_messages, "stream": True, "timeout": 300.0}
+    kwargs = {"model": actual_model, "max_tokens": max_tokens, "messages": full_messages, "stream": True, "temperature": temperature, "timeout": 300.0}
 
     main_mod = _get_active_main()
     effective_max_retries = getattr(main_mod, "LLM_MAX_RETRIES", LLM_MAX_RETRIES)
@@ -603,6 +605,7 @@ async def verify_response(assistant_response: str, context: str) -> str:
         raw_verification = await unified_chat_create(
             model=effective_verify_model,
             max_tokens=512,
+            temperature=0,
             system=VERIFY_SYSTEM_PROMPT,
             messages=[{"role": "user", "content": f"RESPONSE:\n{assistant_response}\n\nCONTEXT:\n{context}"}],
         )
