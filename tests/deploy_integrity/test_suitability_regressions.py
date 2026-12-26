@@ -33,7 +33,8 @@ def eval_context():
     corpus = gate.load_corpus_metadata(REPO_ROOT / "app" / "data")
     suite = gate.load_prompt_suite(PROMPTS_PATH)
     prod_suite = gate.load_prompt_suite(PROD_SMOKE_PROMPTS_PATH)
-    prompts_by_id = {p["id"]: p for p in [*suite["prompts"], *prod_suite["prompts"]]}
+    prompts = [*gate.expand_paraphrase_variants(suite["prompts"]), *prod_suite["prompts"]]
+    prompts_by_id = {p["id"]: p for p in prompts}
     return corpus, prompts_by_id
 
 
@@ -41,7 +42,7 @@ def test_regression_fixtures_schema():
     fixtures = _load_fixtures()
     suite = gate.load_prompt_suite(PROMPTS_PATH)
     prod_suite = gate.load_prompt_suite(PROD_SMOKE_PROMPTS_PATH)
-    prompt_ids = {p["id"] for p in [*suite["prompts"], *prod_suite["prompts"]]}
+    prompt_ids = {p["id"] for p in [*gate.expand_paraphrase_variants(suite["prompts"]), *prod_suite["prompts"]]}
     seen_ids: set[str] = set()
     for idx, fixture in enumerate(fixtures):
         assert isinstance(fixture, dict), f"Fixture at index {idx} must be an object"
