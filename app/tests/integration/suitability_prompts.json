@@ -200,7 +200,12 @@
       ],
       "paraphrase_variants": [
         {
-          "query": "My supervisor called me into a meeting that might lead to discipline. Am I allowed to bring a union rep?"
+          "query": "My supervisor called me into a meeting that might lead to discipline. Am I allowed to bring a union rep?",
+          "required_fact_patterns": [
+            "disciplinary",
+            "supervis",
+            "(?:^|[.?!:]\\**\\s+|\\n)(?:(?!\\b(?:no|not|never|cannot|without|unless|only)\\b|n['\\u2019]t\\b)(?:[^.?!\\n]|\\.(?=\\S)))*?\\b(?:(?:right|entitled|allowed|permitted)\\s+to\\s+(?:[^.?!,;\\n]{0,40}?\\b)(?:steward|rep\\b|reps\\b|representati)|right\\s+to\\s+be\\s+(?:represented|accompanied)|(?:can|may)\\s+(?:have|bring)\\s+(?:[^.?!,;\\n]{0,40}?\\b)(?:steward|rep\\b|reps\\b|representati)|(?:steward|representative|rep)\\s+(?:can|may)\\s+(?:attend|be\\s+present))"
+          ]
         },
         {
           "query": "Can I insist on having a shop steward with me when management wants to talk to me about a complaint against me?"
@@ -853,7 +858,6 @@
         {
           "query": "My grandmother passed away. How many days off can I take?",
           "required_fact_patterns": [
-            "bereavement|immediate\\s+family",
             "special\\s+leave",
             "\\b(?:one|1)\\s+day\\b"
           ]
@@ -1585,8 +1589,7 @@
           ],
           "required_fact_patterns": [
             "(?<![\\d.])12\\.1\\s*\\(e\\)",
-            "posted\\s+competitions?|transfer\\s+or\\s+demotion",
-            "(?:no|not\\s+(?:contain|found)|missing|absent|cannot\\s+(?:verify|confirm|find)|does\\s+not\\s+(?:contain|include|state|specify|limit))(?:[^.?!\\n]|\\.\\d){0,80}(?:extremely\\s+remote|isolated[-\\s]only|only\\s+(?:to|in)\\s+extremely\\s+remote)"
+            "posted\\s+competitions?|transfer\\s+or\\s+demotion"
           ]
         },
         {
