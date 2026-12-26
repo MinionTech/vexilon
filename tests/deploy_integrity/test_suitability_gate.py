@@ -60,6 +60,40 @@ def test_split_chainlit_response_extracts_sections(label):
     assert "Session" not in verif
 
 
+_S01_V1 = (
+    "s01_article_8_3_grievance_timelimit~v1",
+    "You must present the grievance at Step 2 within 30 days [BCGEU 20th Main Agreement, 8.3(a)]. ",
+)
+_S03 = (
+    "s03_ohs_unsafe_work_refusal",
+    "Refuse work that creates an undue hazard and tell your supervisor, who must investigate "
+    "[BC OHS Regulation - Part 03, 3.12(1)]. You must not be subject to prohibited action. ",
+)
+
+
+@pytest.mark.parametrize(
+    "case,sentence,passes",
+    [
+        (_S01_V1, "Policy grievances are raised within 60 days of the occurrence [BCGEU 20th Main Agreement, 8.11(a)].", True),
+        (_S01_V1, "You have 60 days to file a grievance.", False),
+        (_S01_V1, "You have 60 days to file a grievance [BCGEU 20th Main Agreement, 8.3(a)].", False),
+        (_S01_V1, "You have 60 days [BCGEU 20th Main Agreement, 8.3(a)]. See [BCGEU 20th Main Agreement, 8.11(a)].", False),
+        (_S01_V1, "You have 14 days to file a grievance.", False),
+        (_S03, "No employee shall be disciplined for refusing such an assignment.", True),
+        (_S03, "No worker may be disciplined for refusing unsafe work.", True),
+        (_S03, "An employee may be disciplined for refusing the assignment.", False),
+        (_S03, "No, you can be disciplined for refusing.", False),
+        (_S03, "There is no protection, so an employee can be disciplined for refusing.", False),
+    ],
+)
+def test_true_statements_are_not_forbidden_facts(case, sentence, passes):
+    prompt_id, opening = case
+    suite = gate.load_prompt_suite(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json")
+    spec = {p["id"]: p for p in gate.expand_paraphrase_variants(suite["prompts"])}[prompt_id]
+    result = gate.evaluate_response(spec, opening + sentence, scope_marker="answered")
+    assert result.passed is passes, result.failures
+
+
 def test_split_chainlit_response_keeps_inline_prose():
     raw = "To keep a copy, click Download Session"
     body, refs, verif = gate.split_chainlit_response(raw)
