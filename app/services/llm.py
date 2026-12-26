@@ -283,6 +283,16 @@ _SILENCE_IS_NOT_ABSENCE_RULE = (
 )
 
 
+# A refusal that denies too much, or that drifts into answering with the nearest real provision,
+# misleads the member either way (#1016, #1018).
+_NAMED_ITEM_NOT_SHOWN_RULE = (
+    "When the question asks for a specific article, benefit, payment, or provision by name and the excerpts do not show "
+    "that item, deny only the item itself, as the question names it. Do not say that the excerpts hold no information on "
+    "a subject they do cover. If they hold a related provision, name it with its citation and say that it is not the "
+    "item asked about. The scope is still \"out\": a related provision does not answer the question."
+)
+
+
 def get_system_prompt(developer_mode: bool = False, *, include_scope_marker: bool = True) -> str:
     now = datetime.datetime.now().strftime("%Y-%m-%d")
     header = f"--- {AGNAV_APP_NAME.upper()} SYSTEM STATE ---\nDATE: {now}\nVERSION: {AGNAV_VERSION}\n----------------------------\n\n"
@@ -305,6 +315,7 @@ def get_system_prompt(developer_mode: bool = False, *, include_scope_marker: boo
         "ALWAYS cite your sources using the [Document Name, Header/Article] format provided in the context. "
         'When abstaining on an out-of-scope or missing topic, state what is missing without claiming or enumerating "the provided text only covers ..." across retrieved excerpts (on partial answers, still answer the supported parts normally).\n\n'
         f"{_SILENCE_IS_NOT_ABSENCE_RULE}\n\n"
+        f"{_NAMED_ITEM_NOT_SHOWN_RULE}\n\n"
     )
     if include_scope_marker:
         content += f"{scope_instructions}\n\n"
