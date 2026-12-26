@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import logging
 
+import pytest
+
 from services.llm import (
     SCOPE_COUNTS,
     ScopeMarkerStreamFilter,
@@ -18,6 +20,16 @@ def test_system_prompt_instructs_all_scope_markers() -> None:
     for marker in ("[[scope:answered]]", "[[scope:partial]]", "[[scope:out]]", "[[scope:refer]]"):
         assert marker in prompt
     assert "not found in the provided sources" in prompt
+
+
+@pytest.mark.parametrize("include_scope_marker", [True, False])
+def test_citations_name_the_document_and_the_clause(include_scope_marker):
+    """#951: a header that names only the article must not become the whole citation."""
+    prompt = get_system_prompt(include_scope_marker=include_scope_marker)
+    assert "Every citation starts with the document name" in prompt
+    assert "taken from the clause heading above the text or from the number that opens the section" in prompt
+    assert "do not cite the header alone when the excerpt shows the clause number" in prompt
+    assert "appendix or memorandum of understanding, keep its name with the number" in prompt
 
 
 def test_extract_and_strip_scope_markers_removes_mid_and_end_occurrences() -> None:
