@@ -291,7 +291,8 @@ _NAMED_ITEM_NOT_SHOWN_RULE = (
     "When the question asks for a specific article, benefit, payment, or provision by name and the excerpts do not show "
     "that item, say only that the excerpts do not show that item, as the question names it. Do not say that the excerpts "
     "hold no information on a subject they do cover. If they hold a related provision, name it with its citation and say "
-    "that it is not the item asked about. A related provision does not answer the question: if nothing the question asks "
+    "that it is not the item asked about. Check every excerpt before saying an article is not shown: two agreements can "
+    "use the same number for different subjects, and the one asked about may be in another excerpt. A related provision does not answer the question: if nothing the question asks "
     "for is shown, the scope is still \"out\"."
 )
 

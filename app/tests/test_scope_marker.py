@@ -89,6 +89,7 @@ def test_refusal_of_a_named_item_keeps_related_provisions_apart() -> None:
         assert "Do not say that the excerpts hold no information on a subject they do cover" in prompt
         assert "say that it is not the item asked about" in prompt
         assert 'if nothing the question asks for is shown, the scope is still "out"' in prompt
+        assert "Check every excerpt before saying an article is not shown" in prompt
 
 
 def test_verifier_accepts_denial_of_a_named_item_only():
