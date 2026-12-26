@@ -356,6 +356,9 @@ def test_s08_live_gold_response_and_link_preservation():
     assert res.passed, res.failures
     assert "getAttribute('href')" in gate._EXTRACT_ASSISTANT_BUBBLE_JS
     assert "[${label}](${href})" in gate._EXTRACT_ASSISTANT_BUBBLE_JS
+    # Table cells and rows must stay apart: a detached clone's innerText joins them.
+    assert "querySelectorAll('td, th').forEach((cell) => cell.append(' '))" in gate._EXTRACT_ASSISTANT_BUBBLE_JS
+    assert "querySelectorAll('tr').forEach((row) => row.append('\\n'))" in gate._EXTRACT_ASSISTANT_BUBBLE_JS
 
     cents_variant = (
         "Basic services are 100%, Major services are 65%, and Orthodontic services are 55% "
