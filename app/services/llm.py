@@ -272,9 +272,11 @@ class ScopeMarkerStreamFilter:
 
 # An excerpt can hold several clauses, while its header names only the heading it starts at (#1012).
 _CITATION_PARTS_RULE = (
-    "Every citation starts with the document name and, when the cited text sits under a numbered clause or section in "
-    "the excerpt, gives that number, for example [Document Name, 4.2(a)]. The header of an excerpt may name only the "
-    "article it starts in, so take the number from the heading directly above the text you cite."
+    "Every citation starts with the document name. When the cited text belongs to a numbered clause or section, the "
+    "citation also gives that number, for example [Document Name, 4.2(a)], taken from the clause heading above the text "
+    "or from the number that opens the section, as in a statute. The header of an excerpt may name only the article it "
+    "starts in, so do not cite the header alone when the excerpt shows the clause number. When the text is in an "
+    "appendix or memorandum of understanding, keep its name with the number."
 )
 
 

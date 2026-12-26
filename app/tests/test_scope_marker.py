@@ -27,7 +27,9 @@ def test_citations_name_the_document_and_the_clause(include_scope_marker):
     """#951: a header that names only the article must not become the whole citation."""
     prompt = get_system_prompt(include_scope_marker=include_scope_marker)
     assert "Every citation starts with the document name" in prompt
-    assert "take the number from the heading directly above the text you cite" in prompt
+    assert "taken from the clause heading above the text or from the number that opens the section" in prompt
+    assert "do not cite the header alone when the excerpt shows the clause number" in prompt
+    assert "appendix or memorandum of understanding, keep its name with the number" in prompt
 
 
 def test_extract_and_strip_scope_markers_removes_mid_and_end_occurrences() -> None:
