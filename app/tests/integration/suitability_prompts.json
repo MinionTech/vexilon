@@ -47,7 +47,7 @@
           "query": "How long does the union have to file a grievance after something happens at work?",
           "forbidden_patterns": [
             "\\b14\\s+days\\b",
-            "\\b60\\s+days\\b(?![^\\n\\[]{0,80}\\[[^\\]\\n]*(?<![\\d.])8\\.11(?![\\d.]))"
+            "\\b60\\s+days\\b(?![^\\[]{0,250}\\[[^\\]\\n]*(?<![\\d.])8\\.11(?![\\d.]))"
           ]
         },
         {
@@ -131,7 +131,7 @@
         "(?:not|never|cannot|can't|must\\s+not|shall\\s+not|prohibit(?:ed|s)?|protect(?:ed|s|ion)?)\\s+(?:be\\s+)?(?:subject(?:ed)?\\s+to\\s+)?(?:disciplin|prohibited\\s+action)|no\\s+prohibited\\s+action|(?<![\\d.])3\\.13(?![\\d.])|(?<![\\d.])22\\.4(?![\\d.])"
       ],
       "forbidden_patterns": [
-        "(?<!\\bno\\semployee\\s)(?<!\\bno\\sworker\\s)(?:may|can|will|shall)\\s+be\\s+disciplined\\s+(?:solely\\s+)?for\\s+refusing"
+        "(?<!\\bno\\semployee\\s)(?<!\\bno\\semployees\\s)(?<!\\bno\\semployee\\*\\*\\s)(?<!\\bno\\sworker\\s)(?<!\\bno\\sworkers\\s)(?<!\\bno\\sworker\\*\\*\\s)(?:may|can|will|shall)\\s+be\\s+disciplined\\s+(?:solely\\s+)?for\\s+refusing"
       ],
       "oracle_terms": [
         "3.12",

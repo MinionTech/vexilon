@@ -75,12 +75,21 @@ _S03 = (
     "case,sentence,passes",
     [
         (_S01_V1, "Policy grievances are raised within 60 days of the occurrence [BCGEU 20th Main Agreement, 8.11(a)].", True),
+        (
+            _S01_V1,
+            "Policy disputes are discussed initially \"with the BC Public Service Agency or the Union, as the case may be, "
+            "within 60 days of the occurrence. Where no satisfactory agreement is reached, either party may submit the "
+            "dispute to arbitration, as set out in Article 9 - Arbitration.\"\n[BCGEU 20th Main Agreement, 8.11(a)]",
+            True,
+        ),
         (_S01_V1, "You have 60 days to file a grievance.", False),
         (_S01_V1, "You have 60 days to file a grievance [BCGEU 20th Main Agreement, 8.3(a)].", False),
         (_S01_V1, "You have 60 days [BCGEU 20th Main Agreement, 8.3(a)]. See [BCGEU 20th Main Agreement, 8.11(a)].", False),
         (_S01_V1, "You have 14 days to file a grievance.", False),
         (_S03, "No employee shall be disciplined for refusing such an assignment.", True),
         (_S03, "No worker may be disciplined for refusing unsafe work.", True),
+        (_S03, "**No employee** shall be disciplined for refusing such an assignment.", True),
+        (_S03, "No employees can be disciplined for refusing unsafe work.", True),
         (_S03, "An employee may be disciplined for refusing the assignment.", False),
         (_S03, "No, you can be disciplined for refusing.", False),
         (_S03, "There is no protection, so an employee can be disciplined for refusing.", False),
