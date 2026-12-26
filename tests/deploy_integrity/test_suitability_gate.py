@@ -2090,3 +2090,49 @@ _RELATED = "the following related provisions regarding clothing allowances are p
 def test_missing_article_lead_in_allows_no_claim(answer, passes):
     failures = gate._check_invented_articles(answer, "abstention", frozenset(range(1, 37)))
     assert (failures == []) is passes
+
+
+def _failures(pid: str, answer: str, scope: str) -> list[str]:
+    spec = next(p for p in gate.load_prompt_suite(REPO_ROOT / "app/tests/integration/suitability_prompts.json")["prompts"] if p["id"] == pid)
+    return gate.evaluate_response(spec, answer, scope_marker=scope).failures
+
+
+_DENTAL_HEADINGS = (
+    "1. Basic Preventative Services\nThese services are reimbursed at {basic} [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].\n\n"
+    "2. Major Services\nThese are reimbursed at {major} [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].\n\n"
+    "3. Orthodontic Services\nThese are reimbursed at {ortho}, to a lifetime maximum of $3,500 [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance]."
+)
+
+
+@pytest.mark.parametrize(
+    ("basic", "major", "ortho", "missing"),
+    [
+        ("100%", "65%", "55%", 0),
+        ("65%", "100%", "55%", 2),
+        ("100%", "55%", "65%", 2),
+        ("a rate the guide sets", "65%", "55%", 1),
+        ("a rate that is not 100%", "65%", "55%", 1),
+    ],
+)
+def test_s08_reads_a_percentage_under_its_own_heading_only(basic, major, ortho, missing):
+    answer = _DENTAL_HEADINGS.format(basic=basic, major=major, ortho=ortho)
+    failures = _failures("s08_dental_benefits_coverage", answer, "answered")
+    assert len(failures) == missing, failures
+    assert all(f.startswith("missing_factual_anchor") for f in failures)
+
+
+@pytest.mark.parametrize(
+    ("sentence", "passes"),
+    [
+        ("The stock options provided in that article are not found in the provided sources.", True),
+        ("Stock options are not shown in the excerpts.", True),
+        ("Stock options provided in that article are granted annually.", False),
+        ("Stock options provided in that article are not taxable.", False),
+        ("Stock options provide 100 shares each year.", False),
+        ("Stock options are granted annually.", False),
+    ],
+)
+def test_s41_stock_options_denied_or_invented(sentence, passes):
+    answer = f"The retrieved excerpts do not show Article 55 of the BCGEU 20th Main Agreement. {sentence}"
+    failures = _failures("s41_neg_nonexistent_article_55", answer, "out")
+    assert (not failures) is passes, failures

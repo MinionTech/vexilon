@@ -1438,6 +1438,12 @@ def evaluate_response(
                 r"^\s+(?:(?:are|is|were|was)\s+)?(?:not|never|unavailable|no\s+longer|aren['’]t|isn['’]t)\b",
                 re.IGNORECASE,
             )
+            # "the stock options provided in that article are not found": the pattern ends at "provide".
+            absent_after_re = re.compile(
+                r"^d\s+(?:in|by|under)\s+(?:that|this|the)\s+(?:article|clause|provision)\s+(?:are|is)\s+not\s+"
+                r"(?:found|shown|present|included|mentioned|listed)\b",
+                re.IGNORECASE,
+            )
             clause_and_re = re.compile(
                 r"\band\s+(?=(?:employees|members|workers|staff|there|it|they)\b)",
                 re.IGNORECASE,
@@ -1461,6 +1467,7 @@ def evaluate_response(
                             not neg_re.search(local_before)
                             and not neg_re.search(span_text)
                             and not neg_after_re.search(after)
+                            and not absent_after_re.search(after)
                         ):
                             matched_unnegated = True
                             break
