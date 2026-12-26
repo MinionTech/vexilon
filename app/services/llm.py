@@ -59,6 +59,7 @@ from indexing import (
 from services.prompts import (
     VERIFY_SYSTEM_PROMPT,
     _RESTATE_PROMPT,
+    format_rag_context,
     get_persona_prompt,
     get_system_prompt,
 )
@@ -2820,14 +2821,6 @@ def select_restated_snippets(
     return picked
 
 
-def _format_context_part(chunk: dict) -> str:
-    source = chunk.get("source", "Unknown")
-    page = chunk.get("page")
-    if page is not None:
-        return f"<<< SOURCE: {source} | Page: {page} >>>\n{chunk['text']}"
-    return f"<<< SOURCE: {source} >>>\n{chunk['text']}"
-
-
 # Excerpts per sub-query sent to the answer model. AGNAV_TOP_K overrides both the
 # deployed and the local-dev value, so a single image can be A/B tested (#991).
 PROD_TOP_K = positive_int_env("AGNAV_TOP_K", 5, maximum=50)
@@ -2869,11 +2862,6 @@ def assemble_rag_snippets(
             if len(unique_snippets) >= max_snippets:
                 return unique_snippets
     return unique_snippets
-
-
-def format_rag_context(snippets: list[dict]) -> str:
-    """Render retrieved chunks as the source-tagged context block sent to the model."""
-    return "\n\n".join(_format_context_part(c) for c in snippets)
 
 
 async def get_rag_context(message: str, history: list[dict]) -> tuple[list[str], str, list[dict]]:
