@@ -30,6 +30,7 @@ jobs:
       image: ${{ steps.diff.outputs.image }}
       analysis: ${{ steps.diff.outputs.analysis }}
       suitability: ${{ steps.diff.outputs.suitability }}
+      prompts: ${{ steps.diff.outputs.prompts }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -68,6 +69,10 @@ jobs:
               - .github/scripts/eval_test_space.py
               - .github/scripts/requirements-eval-test.txt
               - app/tests/integration/suitability_prompts.json
+            prompts:
+              - app/prompts/**
+              - app/services/prompts.py
+              - .github/scripts/eval_pr_prompts.sh
 
   actionlint:
     name: Lint Workflows
@@ -368,6 +373,8 @@ jobs:
 
   build:
     name: Build & Push to GHCR
+    outputs:
+      image: ${{ steps.builder.outputs.image }}
     needs: [check, test-unit]
     if: needs.check.outputs.image == 'true' && needs.test-unit.result == 'success'
     runs-on: ubuntu-26.04
@@ -419,6 +426,59 @@ jobs:
             --data-dir app/data \
             --dry-run \
             --break-it
+
+  # Asks the PR's own image the questions a prompt change is most likely to affect. Spends
+  # about $0.08 of Hugging Face credits a run. Pass rates are a measurement: the job fails
+  # only when the run itself breaks. Forks never get the token.
+  eval-prompts:
+    name: Ask Prompt-Sensitive Questions
+    needs: [check, build]
+    if: >-
+      needs.check.outputs.prompts == 'true' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      packages: read
+    timeout-minutes: 20
+    env:
+      OUT: .tmp/eval-prompts
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15"
+
+      - name: Install eval tools
+        run: |
+          python -m pip install -r .github/scripts/requirements-eval-test.txt
+          python -m playwright install chromium --with-deps
+
+      - name: Ask and score
+        env:
+          IMAGE: ${{ needs.build.outputs.image }}
+          HF_TOKEN: ${{ secrets.HF_INFERENCE_TOKEN }}
+        run: .github/scripts/eval_pr_prompts.sh
+
+      - name: Publish table
+        if: always()
+        run: |
+          if [ -f "$OUT/table.md" ]; then
+            cat "$OUT/table.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload answers
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: eval-prompts
+          path: ${{ env.OUT }}/
+          if-no-files-found: ignore
 
   change-class:
     name: Change-Class Gate
@@ -474,7 +534,7 @@ jobs:
   # ==========================================================================
   results:
     name: PR Results
-    needs: [check, actionlint, prepare-tests, test-unit, analysis, build, test-integration-model, test-integration-app, test-ui-e2e, validate-cache, rehearse-eval-test, change-class]
+    needs: [check, actionlint, prepare-tests, test-unit, analysis, build, test-integration-model, test-integration-app, test-ui-e2e, validate-cache, rehearse-eval-test, eval-prompts, change-class]
     if: always()
     runs-on: ubuntu-slim
     timeout-minutes: 1

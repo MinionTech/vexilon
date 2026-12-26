@@ -518,7 +518,7 @@ def test_pr_workflow_selects_jobs_by_changed_files():
     assert "ready_for_review" not in types.group(1)
 
     filters = _pr_workflow_filters()
-    assert set(filters) == {"workflows", "unit", "container", "image", "analysis", "suitability"}
+    assert set(filters) == {"workflows", "unit", "container", "image", "analysis", "suitability", "prompts"}
     assert "app/**" in filters["unit"]
     assert "app/**" in filters["image"]
     assert filters["analysis"] == [
@@ -535,6 +535,11 @@ def test_pr_workflow_selects_jobs_by_changed_files():
         ".github/scripts/eval_test_space.py",
         ".github/scripts/requirements-eval-test.txt",
         "app/tests/integration/suitability_prompts.json",
+    ]
+    assert filters["prompts"] == [
+        "app/prompts/**",
+        "app/services/prompts.py",
+        ".github/scripts/eval_pr_prompts.sh",
     ]
     assert "!app/data/sources.yaml" in filters["container"]
     assert ".github/workflows/**" not in filters["container"]
