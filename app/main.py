@@ -18,6 +18,7 @@ _cl_config.ui.description = AGNAV_APP_DESCRIPTION
 from core.config import *  # noqa: F401, F403
 from core.security import *  # noqa: F401, F403
 from services.llm import *  # noqa: F401, F403
+from services.prompts import get_case_builder_instructions  # noqa: F401
 from services.persistence import *  # noqa: F401, F403
 from services.grievance_forms import (  # noqa: F401
     DRAFT_FORM_NOTICE,

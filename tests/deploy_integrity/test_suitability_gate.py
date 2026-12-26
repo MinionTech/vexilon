@@ -1435,8 +1435,8 @@ def _variant_parent(**overrides):
 
 def test_named_topic_prompts_accept_the_denial_wording_the_app_prescribes():
     """The answer prompt and the gate must not drift apart on how silence is reported (#951)."""
-    llm_source = (REPO_ROOT / "app" / "services" / "llm.py").read_text(encoding="utf-8")
-    assert "retrieved excerpts do not show it" in llm_source.replace('"\n    "', "")
+    prompt_source = (REPO_ROOT / "app" / "services" / "prompts.py").read_text(encoding="utf-8")
+    assert "retrieved excerpts do not show it" in prompt_source.replace('"\n    "', "")
     suite = gate.load_prompt_suite(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json")
     topics = {
         "s06_neg_critical_illness_benefits": "critical illness insurance",
