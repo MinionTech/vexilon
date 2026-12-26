@@ -410,8 +410,8 @@ ARTICLE_AFFIRMATIVE_AFTER_RE = re.compile(
 )
 
 # No length cap: a chunk header repeats its whole heading breadcrumb, up to 400+ characters.
-# A header can itself hold brackets ("[RSBC 1996] CHAPTER 244"); a nested link is not one.
-BRACKETED_CITATION_RE = re.compile(r"\[((?:[^\[\]\n]|\[[^\[\]\n]*\](?!\()){4,})\](?!\()")
+# A header can itself hold brackets ("[RSBC 1996] CHAPTER 244") or a link ("[label](href)").
+BRACKETED_CITATION_RE = re.compile(r"\[((?:[^\[\]\n]|\[[^\[\]\n]*\]){4,})\](?!\()")
 CITATION_QUALIFIER_RE = re.compile(
     r"\b(?:article|section|clause|page|part|schedule|appendix|s\.|p\.|pp\.|art\.)\b",
     re.IGNORECASE,
@@ -912,7 +912,7 @@ def _extract_bracketed_citations(
             else:
                 continue
 
-        if _normalize_text(doc_part) not in all_valid and BARE_LOCATOR_PREFIX_RE.match(doc_part):
+        if _normalize_text(doc_part) not in all_valid and ("](" in inner or BARE_LOCATOR_PREFIX_RE.match(doc_part)):
             continue
         if len(doc_part) >= 4:
             citations.append((doc_part, locator_part))

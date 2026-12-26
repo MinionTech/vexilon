@@ -145,10 +145,7 @@ def test_explicit_article_99_denial_with_guarantees_clause_passes():
 
 
 def _corpus_chunk_headers(corpus):
-    """Yield (source, breadcrumb) for every heading path, as app/indexing.py writes them into chunks.
-
-    Headings that are links are reduced to their label: the gate reads the rendered page.
-    """
+    """Yield (source, breadcrumb) for every heading path, as app/indexing.py writes them into chunks."""
     for source, path in corpus.source_paths.items():
         if not path.is_file():
             continue
@@ -157,8 +154,7 @@ def _corpus_chunk_headers(corpus):
             match = re.match(r"(#{1,6})\s+(.+)", line)
             if match:
                 level = len(match.group(1))
-                title = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", match.group(2)).strip().upper()
-                stack = [h for h in stack if h[0] < level] + [(level, title)]
+                stack = [h for h in stack if h[0] < level] + [(level, match.group(2).strip().upper())]
                 yield source, " > ".join(title for _, title in stack)
 
 
@@ -167,7 +163,8 @@ def test_every_corpus_chunk_header_parses_as_its_own_source():
     corpus = gate.load_corpus_metadata(REPO_ROOT / "app" / "data")
     headers = list(_corpus_chunk_headers(corpus))
     assert max(len(h) for _, h in headers) > 300
-    assert any("[" in h for _, h in headers)
+    assert any("[RSBC" in h for _, h in headers)
+    assert any("](" in h for _, h in headers)
 
     unread = []
     for source, header in headers:
@@ -191,9 +188,10 @@ def test_long_or_nested_bracket_citation_to_unknown_source_still_fails():
         assert any(f.startswith("ungrounded_citation_source") for f in result.failures), (fake, result.failures)
 
 
-def test_bracketed_text_holding_a_link_is_not_a_citation():
+def test_link_in_brackets_is_a_citation_only_with_a_known_source():
     text = "[See [Grievance - A - Grievor Case](/public/docs/forms/a.pdf), Section 2]"
-    assert gate._extract_bracketed_citations(text, frozenset(), []) == []
+    corpus = gate.load_corpus_metadata(REPO_ROOT / "app" / "data")
+    assert gate._extract_bracketed_citations(text, corpus.known_citation_names, []) == []
 
 
 def test_chunk_header_citations_and_subsection_locators_pass():
