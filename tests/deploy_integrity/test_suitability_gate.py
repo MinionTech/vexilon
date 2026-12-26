@@ -83,6 +83,12 @@ _S03 = (
             True,
         ),
         (_S01_V1, "You have 60 days to file a grievance.", False),
+        (_S01_V1, "You have 60 days to file any grievance [BCGEU 20th Main Agreement, 8.11(a)].", False),
+        (
+            _S01_V1,
+            "An ordinary grievance can be filed within 60 days. Policy disputes follow [BCGEU 20th Main Agreement, 8.11(a)].",
+            False,
+        ),
         (_S01_V1, "You have 60 days to file a grievance [BCGEU 20th Main Agreement, 8.3(a)].", False),
         (_S01_V1, "You have 60 days [BCGEU 20th Main Agreement, 8.3(a)]. See [BCGEU 20th Main Agreement, 8.11(a)].", False),
         (_S01_V1, "You have 14 days to file a grievance.", False),

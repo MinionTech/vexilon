@@ -47,7 +47,7 @@
           "query": "How long does the union have to file a grievance after something happens at work?",
           "forbidden_patterns": [
             "\\b14\\s+days\\b",
-            "\\b60\\s+days\\b(?![^\\[]{0,250}\\[[^\\]\\n]*(?<![\\d.])8\\.11(?![\\d.]))"
+            "\\b60\\s+days\\b(?!\\s+of\\s+the\\s+occurrence\\b[^\\[]{0,250}\\[[^\\]\\n]*(?<![\\d.])8\\.11(?![\\d.]))"
           ]
         },
         {
