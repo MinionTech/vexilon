@@ -235,6 +235,20 @@ podman compose up --build --abort-on-container-exit --exit-code-from test-ui-e2e
 podman compose up --build --exit-code-from test-everything test-everything && podman compose up dev
 ```
 
+### Compare answers with PROD
+
+```bash
+podman compose --profile twin up twin-eval
+```
+
+This pulls the image PROD runs, builds your working copy, asks both the full suitability suite (72 questions, three passes) and prints their pass rates side by side. Set `HF_TOKEN` in your shell first: a run costs about $0.86 in Hugging Face credits.
+
+- The two copies keep running afterwards. Stop them with `podman compose stop twin-a twin-b`.
+- `TWIN_DRY_RUN=1` tries the setup for free, with synthetic answers.
+- `TWIN_RUNS=1` asks one pass, about $0.29. One pass can't tell a small difference from luck.
+- To test a setting, change its default in your working copy.
+- The table and an excerpt of every answer are saved in `.tmp/twin/`.
+
 See [app/docs/E2E_TESTING.md](./app/docs/E2E_TESTING.md) for Playwright suite details,
 CI job ownership (`test-ui-e2e` in `.github/workflows/pr.yml`), and local troubleshooting.
 
