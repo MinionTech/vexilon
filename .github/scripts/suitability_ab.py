@@ -14,8 +14,8 @@ Usage:
       --markdown .tmp/ab.md --json .tmp/ab.json
 
 Exit codes: 0 on success; 2 on bad input (missing, unreadable or mismatched reports);
-3 when more than 20% of an arm's answers are errors (bad token, provider outage), so a
-broken run cannot pass as a measurement.
+3 when more than --max-error-rate of an arm's answers are errors (default 20%; bad token,
+provider outage), so a broken run cannot pass as a measurement.
 """
 
 from __future__ import annotations

@@ -399,6 +399,8 @@ def test_eval_prompts_scores_wrong_answers_without_failing(tmp_path):
     assert "secret" not in calls  # passed by name, never on a command line
     assert "-p 127.0.0.1:7861:7860" in calls and "AGNAV_HF_PROVIDER=deepinfra" in calls
     assert "--max-error-rate 0.1" in calls
+    asked = re.findall(r"--only (.*?) --json-report", calls)  # without it, a run asks all 72
+    assert [len(ids.split()) for ids in asked] == [8, 8]
 
 
 def test_eval_prompts_fails_when_the_answers_are_errors(tmp_path):
