@@ -2213,6 +2213,7 @@ def main(argv: list[str] | None = None) -> int:
         default="all",
         help="Prompt tier to run: 1 = merge gate (hard classes + core positives), 2 = long tail, all = full suite.",
     )
+    parser.add_argument("--only", nargs="+", metavar="ID", help="Run only these prompt ids.")
     parser.add_argument("--timeout-seconds", type=int, default=180)
     parser.add_argument("--retries", type=int, default=2)
     parser.add_argument("--skip-health-check", action="store_true")
@@ -2261,6 +2262,13 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Error: No prompts in tier {wanted}.", file=sys.stderr)
             return 1
         print(f"[eval-test] Tier {wanted}: {len(suite['prompts'])} prompts.")
+
+    if args.only:
+        unknown = sorted(set(args.only) - {p["id"] for p in suite["prompts"]})
+        if unknown:
+            print(f"Error: --only names unknown prompt ids: {', '.join(unknown)}", file=sys.stderr)
+            return 1
+        suite = {**suite, "prompts": [p for p in suite["prompts"] if p["id"] in args.only]}
 
     if args.dry_run:
         synthetic = build_synthetic_passing_responses()

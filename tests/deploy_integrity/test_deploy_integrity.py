@@ -518,7 +518,7 @@ def test_pr_workflow_selects_jobs_by_changed_files():
     assert "ready_for_review" not in types.group(1)
 
     filters = _pr_workflow_filters()
-    assert set(filters) == {"workflows", "unit", "container", "image", "analysis", "suitability"}
+    assert set(filters) == {"workflows", "unit", "container", "image", "analysis", "suitability", "prompts"}
     assert "app/**" in filters["unit"]
     assert "app/**" in filters["image"]
     assert filters["analysis"] == [
@@ -536,6 +536,11 @@ def test_pr_workflow_selects_jobs_by_changed_files():
         ".github/scripts/requirements-eval-test.txt",
         "app/tests/integration/suitability_prompts.json",
     ]
+    assert filters["prompts"] == [
+        "app/prompts/**",
+        "app/services/prompts.py",
+        ".github/scripts/eval_pr_prompts.sh",
+    ]
     assert "!app/data/sources.yaml" in filters["container"]
     assert ".github/workflows/**" not in filters["container"]
 
@@ -547,6 +552,9 @@ def test_pr_workflow_selects_jobs_by_changed_files():
     assert "app/indexing.py" in container_files
     assert "app/data/sources.yaml" in unit_files
     assert "app/data/sources.yaml" in image_files
+    # A skipped build would skip the prompt check, and PR Results reads a skip as a pass.
+    prompt_files = _git_pathspec_files(filters["prompts"])
+    assert prompt_files and prompt_files <= image_files
     assert ".github/workflows/merge.yml" in suitability_files
     assert "app/data/sources.yaml" not in suitability_files
 
