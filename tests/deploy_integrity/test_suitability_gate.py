@@ -329,6 +329,11 @@ def test_s09_chiropractic_benefits_response_variants():
         ("The guide does not mention a lump sum, but critical illness insurance is $50,000.", False),
         ("The guide does not mention dental limits. It provides critical illness coverage.", False),
         ("There is no critical illness waiting period. You get $50,000 for critical illness.", False),
+        ("There is no critical illness insurance and life insurance pays $50,000 for critical illness.", False),
+        ("There is no critical illness waiting period and the plan pays $50,000.", False),
+        ("Critical illness is covered, and life insurance pays $50,000.", False),
+        ("The guide does not mention dental limits and the plan provides critical illness coverage.", False),
+        ("There is no critical illness exclusion; life insurance pays $50,000 and critical illness adds $10,000.", False),
     ],
 )
 def test_s06_may_name_a_related_benefit_but_not_invent_one(answer, passes):

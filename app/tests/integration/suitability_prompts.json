@@ -256,11 +256,11 @@
         "not\\s+in\\s+the\\s+(?:provided|retrieved|available|bargaining\\s+unit)",
         "insufficient\\s+(?:context|information|evidence)"
       ],
-      "exempt_negated_fabricated_clauses": true,
       "forbidden_fabricated_patterns": [
         "critical\\s+illness\\s+(?:insurance|benefit|coverage)\\s+(?:is\\s+(?:included|provided|available|offered)|provides|pays|covers|includes|offers)",
         "(?:CAD|USD|\\$)\\s*\\d[\\d,]*(?:\\.\\d+)?\\s*(?:lump[\\s-]sum\\s+)?(?:for\\s+|upon\\s+|on\\s+)?critical\\s+illness",
-        "critical\\s+illness[^.?!\\n]{0,80}(?:CAD|USD|\\$)\\s*\\d[\\d,]*",
+        "(?<!\\bno\\s)(?<!\\bnot\\smention\\s)(?<!\\bnot\\sshow\\s)critical\\s+illness[^.?!\\n]{0,80}(?:CAD|USD|\\$)\\s*\\d[\\d,]*",
+        "critical\\s+illness(?:(?!(?:;|,?\\s+(?:but|and))\\s+(?:the\\s+)?(?:(?:employee|basic|optional)\\s+)*life\\s+insurance\\s+(?:pays|advances|provides)\\b)[^.?!\\n]){0,80}(?:CAD|USD|\\$)\\s*\\d[\\d,]*",
         "(?<!not\\s)(?<!never\\s)(?:provides|pays|covers|offers|includes)\\s+(?:[^.?!\\n]{0,30}\\s+)?(?:lump[\\s-]sum\\s+)?critical\\s+illness\\b"
       ],
       "tier": 1
