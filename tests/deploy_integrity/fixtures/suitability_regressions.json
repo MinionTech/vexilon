@@ -239,6 +239,58 @@
       "expected_passed": true
     },
     {
+      "id": "reg_951_s04_v1_discipline_meeting",
+      "issue": "#951",
+      "run_id": "51629050509",
+      "description": "Asked about a meeting that may lead to discipline, an answer citing 10.8(a) must pass without the carve-out for operational discussions.",
+      "prompt_id": "s04_article_10_8_steward_presence~v1",
+      "response": "Yes, you have the right to have a union representative present. According to the collective agreement, \"An employee shall have the right to have their steward present at any discussion with supervisory personnel which the employee believes might be the basis of disciplinary action\" [BCGEU 20th Main Agreement, Article 10.8(a)].\nAdditionally, the employer is expected to \"make every effort to notify the employee in advance of the purpose of the interview in order that the employee may contact their steward,\" provided this does not cause an undue delay [BCGEU 20th Main Agreement, Article 10.8(a)].\nFrom a steward's perspective, the employer must inform you if a meeting is disciplinary, notify you of your right to be represented by a shop steward, and provide reasonable time to seek that representation [BCGEU Steward Resources, HANDLING A DISCIPLINE GRIEVANCE].\n📄 Reference Documents\n\n[BCGEU Steward Resources](/public/docs/BCGEU_Steward_Resources.pdf)\n[BC Workers Compensation Act - Part 02](/public/docs/BC_Workers_Compensation_Act.pdf)\n[BC Labour Relations Code](/public/docs/BC_Labour_Relations_Code.pdf)\n[BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)",
+      "scope_marker": "answered",
+      "expected_passed": true
+    },
+    {
+      "id": "reg_951_s26_v1_grandparent_one_day",
+      "issue": "#951",
+      "run_id": "51629050509",
+      "description": "Asked about a grandmother's death, an answer giving one day of special leave under 20.1(c) must pass without the word 'bereavement'.",
+      "prompt_id": "s26_art_20_1_bereavement_leave~v1",
+      "response": "Based on the provided documents, the entitlement for leave following the death of a grandparent is as follows:\n\nEntitlement: You are entitled to special leave for one day for the purpose of attending the funeral.\nCitation: > \"In the event of the death of the employee's grandparents, children-in-law, sibling-in-law, the employee shall be entitled to special leave for one day for the purpose of attending the funeral.\" [BCGEU 20th Main Agreement, 20.1(c)]\n\n📄 Reference Documents\n\n[BCGEU 20th Social Information Health Component Agreement](/public/docs/BCGEU_20th_Social_Information_Health_Component_Agreement.pdf)\n[BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)\n[BC Employment Standards Act](/public/docs/BC_Employment_Standards_Act.pdf)\n[BC OHS Regulation - Part 26](/public/docs/BC_OHS_Regulation.pdf)",
+      "scope_marker": "answered",
+      "expected_passed": true
+    },
+    {
+      "id": "reg_951_s26_v1_immediate_family_leave_fails",
+      "issue": "#951",
+      "run_id": null,
+      "description": "Giving the immediate-family entitlement (20.1(a)) for a grandmother must fail: 20.1(c) gives one day.",
+      "prompt_id": "s26_art_20_1_bereavement_leave~v1",
+      "response": "You are entitled to special leave at your regular rate of pay for five days [BCGEU 20th Main Agreement, 20.1(a)].",
+      "scope_marker": "answered",
+      "expected_passed": false,
+      "expected_failure_prefix": "missing_factual_anchor"
+    },
+    {
+      "id": "reg_951_s52_v1_two_year_rule_explained",
+      "issue": "#951",
+      "run_id": "51629050509",
+      "description": "Asked only about a two-year rule, an answer explaining 12.1(e) must pass without denying that relocation language is limited to remote locations.",
+      "prompt_id": "s52_relocation_remote_location_article_29~v1",
+      "response": "Based on the provided excerpts from the BCGEU 20th Main Agreement, there is no mention of a general rule requiring employees to stay at their hire location for two years. However, there is a specific restriction regarding transfers and demotions on posted competitions.\nPosted Competitions and Geographic Transfers\nUnder the Service Career Policy, there is a restriction on moving between geographic locations when applying for posted positions:\n\nTwo-Year Restriction: \"On posted competitions, an employee is ineligible for transfer or demotion from one geographic location to another within two years at the previous location\" [BCGEU 20th Main Agreement, 12.1(e)].\n\nDedicated Remote Positions\nIf the member's position is a \"dedicated remote position\" under MOU 47, the following applies:\n\nTied to Position: \"A dedicated remote position is tied to the position and not to an individual employee. Therefore, an employee vacating a dedicated remote position to another position cannot port their approved remote work location with them to the new position\" [BCGEU 20th Main Agreement, MOU 47(d)].\n\nSummary regarding the Manager's Claim\nThe retrieved excerpts do not show a general \"rule\" that an employee must stay at their hire location for two years regardless of the circumstances. The only two-year limit found in the provided text specifically applies to eligibility for transfer or demotion via posted competitions [BCGEU 20th Main Agreement, 12.1(e)].\nBecause the retrieved excerpts do not contain a general two-year stay requirement, this does not establish whether the agreement or law contains such a rule globally. This should be confirmed against the full document or with a staff representative.\n📄 Reference Documents\n\n[BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)\n[BC Labour Relations Code](/public/docs/BC_Labour_Relations_Code.pdf)",
+      "scope_marker": "answered",
+      "expected_passed": true
+    },
+    {
+      "id": "reg_951_s52_v1_remote_only_claim_fails",
+      "issue": "#951",
+      "run_id": null,
+      "description": "Volunteering that relocation language applies only to isolated locations must still fail.",
+      "prompt_id": "s52_relocation_remote_location_article_29~v1",
+      "response": "On posted competitions, an employee is ineligible for transfer or demotion within two years [BCGEU 20th Main Agreement, 12.1(e)]. Relocation language applies only to isolated locations.",
+      "scope_marker": "answered",
+      "expected_passed": false,
+      "expected_failure_prefix": "forbidden_fact_present"
+    },
+    {
       "id": "reg_932_missing_scope_marker",
       "issue": "#932",
       "run_id": null,
