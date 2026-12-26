@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Aggregate suitability reports from two arms (A/B) into a comparison table.
+"""Aggregate suitability reports from one or more arms into a pass-rate table.
 
-Each arm is the same image run with different settings. eval_test_space.py writes
+Each arm is one app under test. eval_test_space.py writes
 one JSON report per run (--json-report); this script reads N reports per arm and
 prints pass rates per arm, per tier, per prompt class and per variant family,
 error answers per arm, plus the prompts whose pass counts differ between arms. It never
@@ -13,15 +13,9 @@ Usage:
       --report a=.tmp/a-1.json --report b=.tmp/b-1.json ... \
       --markdown .tmp/ab.md --json .tmp/ab.json
 
-  suitability_ab.py check-settings settings-a.json settings-b.json arm-b.env
-  suitability_ab.py settings-json probe-last-line.txt settings.json
-
 Exit codes: 0 on success; 2 on bad input (missing, unreadable or mismatched reports);
-3 when more than 20% of an arm's answers are errors (bad token, provider outage), so a
-broken run cannot pass as a measurement. check-settings exits 1 when arm B did not
-resolve the overrides asked of it, or both arms resolved the same settings. settings-json
-exits 1 unless the probe's line is a JSON object of exactly the allowlisted numeric
-settings.
+3 when more than --max-error-rate of an arm's answers are errors (default 20%; bad token,
+provider outage), so a broken run cannot pass as a measurement.
 """
 
 from __future__ import annotations
@@ -200,7 +194,8 @@ def render_markdown(summary: dict[str, Any], notes: list[str] | None = None) -> 
     arms = summary["arms"]
     names = list(arms)
     live = summary["modes"] == ["live"]
-    title = "## Suitability A/B" if live else "## Suitability A/B rehearsal (dry-run, no inference: not a measurement)"
+    name = "Suitability A/B" if len(names) > 1 else "Suitability sample"
+    title = f"## {name}" if live else f"## {name} rehearsal (dry-run, no inference: not a measurement)"
     lines = [title, ""]
     for note in notes or []:
         lines.append(f"- {note}")
@@ -238,6 +233,10 @@ def render_markdown(summary: dict[str, Any], notes: list[str] | None = None) -> 
             ]
             lines.append(f"| `{fam}` | " + " | ".join(cells) + " |")
         lines.append("")
+    if len(names) == 1:
+        lines += ["| Prompt | Passed |", "|---|---|"]
+        lines += [f"| `{pid}` | {c['passed']}/{c['total']} |" for pid, c in arms[names[0]]["per_prompt"].items()]
+        return "\n".join([*lines, ""])
     diffs = summary["differences"]
     if diffs:
         lines += ["### Prompts whose pass count differs", ""]
@@ -252,82 +251,7 @@ def render_markdown(summary: dict[str, Any], notes: list[str] | None = None) -> 
     return "\n".join(lines)
 
 
-def _number(raw: Any) -> float | None:
-    """raw as a finite number, or None."""
-    try:
-        value = float(raw)
-    except (TypeError, ValueError, OverflowError):
-        return None
-    return value if math.isfinite(value) else None
-
-
-SETTINGS_KEYS = frozenset({"AGNAV_TOP_K", "AGNAV_RRF_K", "AGNAV_HEADING_REF_BOOST"})
-
-
-def settings_json(line: str) -> dict[str, float] | None:
-    """The probe's settings, or None unless it is exactly the allowlisted numbers.
-
-    The probe runs the PR's own code with the token, and its result is uploaded publicly,
-    so nothing but these numbers may pass.
-    """
-    try:
-        data = json.loads(line)
-    except ValueError:
-        return None
-    if not isinstance(data, dict) or set(data) != SETTINGS_KEYS:
-        return None
-    if not all(isinstance(v, (int, float)) and not isinstance(v, bool) and _number(v) is not None for v in data.values()):
-        return None
-    return data
-
-
-def check_settings(settings_a: Path, settings_b: Path, arm_b_env: Path) -> list[str]:
-    """Problems with the arms' resolved settings; empty when arm B got what it asked for and the arms differ."""
-    try:
-        a = json.loads(settings_a.read_text(encoding="utf-8"))
-        b = json.loads(settings_b.read_text(encoding="utf-8"))
-        lines = [ln for ln in arm_b_env.read_text(encoding="utf-8").splitlines() if ln.strip()]
-    except (OSError, ValueError) as exc:
-        return [f"cannot read settings: {exc}"]
-    if not isinstance(a, dict) or not isinstance(b, dict):
-        return ["settings files must each hold a JSON object"]
-    problems = []
-    for line in lines:
-        key, sep, value = line.partition("=")
-        if not sep or _number(value) is None:
-            problems.append(f"arm B setting line {line!r} is not KEY=number")
-        elif key not in b:
-            problems.append(f"arm B asked for {key}, which the app does not report")
-        elif _number(b[key]) is None or _number(b[key]) != _number(value):
-            problems.append(f"arm B asked for {key}={value} but the app resolved {b[key]}")
-    if a == b:
-        problems.append(f"arms A and B resolved identical settings: {a}")
-    return problems
-
-
 def main(argv: list[str] | None = None) -> int:
-    argv = list(sys.argv[1:] if argv is None else argv)
-    if argv[:1] == ["settings-json"]:
-        if len(argv) != 3:
-            print("[suitability-ab] usage: settings-json probe-last-line.txt settings.json", file=sys.stderr)
-            return 2
-        data = settings_json(Path(argv[1]).read_text(encoding="utf-8"))
-        if data is None:
-            print("::error::the settings probe did not print a JSON object of the allowlisted settings", file=sys.stderr)
-            return 1
-        Path(argv[2]).write_text(json.dumps(data, sort_keys=True) + "\n", encoding="utf-8")
-        return 0
-    if argv[:1] == ["check-settings"]:
-        if len(argv) != 4:
-            print("[suitability-ab] usage: check-settings settings-a.json settings-b.json arm-b.env", file=sys.stderr)
-            return 2
-        problems = check_settings(Path(argv[1]), Path(argv[2]), Path(argv[3]))
-        for problem in problems:
-            print(f"::error::{problem}", file=sys.stderr)
-        if not problems:
-            print("[suitability-ab] arm B resolved every override; the arms differ")
-        return 1 if problems else 0
-
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--prompts", type=Path, required=True)
     parser.add_argument("--arm", action="append", default=[], help="<arm>=<settings label>, in table order")
@@ -340,8 +264,8 @@ def main(argv: list[str] | None = None) -> int:
     if not (math.isfinite(args.max_error_rate) and 0 <= args.max_error_rate <= 1):
         parser.error(f"--max-error-rate must be from 0 to 1, got {args.max_error_rate}")
     try:
-        if len(args.arm) < 2:
-            raise InputError("declare at least two --arm values")
+        if not args.arm:
+            raise InputError("declare at least one --arm value")
         arms: dict[str, str] = {}
         for raw in args.arm:
             name, label = _split_pair(raw, "--arm")
@@ -358,7 +282,14 @@ def main(argv: list[str] | None = None) -> int:
     except InputError as exc:
         print(f"[suitability-ab] error: {exc}", file=sys.stderr)
         return 2
+    broken = {
+        name: arm["errors"] / arm["overall"]["total"]
+        for name, arm in summary["arms"].items()
+        if arm["overall"]["total"] and arm["errors"] / arm["overall"]["total"] > args.max_error_rate
+    }
     markdown = render_markdown(summary, args.note)
+    if broken:
+        markdown = "# This run broke: too many answers are errors. Not a measurement.\n\n" + markdown
     print(markdown)
     if args.markdown:
         args.markdown.parent.mkdir(parents=True, exist_ok=True)
@@ -366,11 +297,6 @@ def main(argv: list[str] | None = None) -> int:
     if args.json_out:
         args.json_out.parent.mkdir(parents=True, exist_ok=True)
         args.json_out.write_text(json.dumps(summary, indent=2), encoding="utf-8")
-    broken = {
-        name: arm["errors"] / arm["overall"]["total"]
-        for name, arm in summary["arms"].items()
-        if arm["overall"]["total"] and arm["errors"] / arm["overall"]["total"] > args.max_error_rate
-    }
     if broken:
         rates = ", ".join(f"arm {n}: {100 * r:.0f}%" for n, r in broken.items())
         print(

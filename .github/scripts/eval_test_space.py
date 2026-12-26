@@ -1161,7 +1161,7 @@ def _validate_positive_citations(
 
 
 # The wording the app's own system prompt asks for when the excerpts are silent
-# (_SILENCE_IS_NOT_ABSENCE_RULE in app/services/llm.py). The topic must be what is not shown, so
+# (_SILENCE_IS_NOT_ABSENCE_RULE in app/services/prompts.py). The topic must be what is not shown, so
 # "do not show the exact amount of the Article 55 allowance" is not a refusal.
 _PRESCRIBED_ABSTENTION_LEAD = (
     r"\b(?:excerpts?|documents?|sources?|context|text)\s+(?:do(?:es)?\s+not|do(?:es)?n['\u2019]t)\s+show\s+"
@@ -1869,6 +1869,9 @@ _CLONE_MESSAGE_TEXT_JS = """(el) => {
             a.textContent = `[${label}](${href})`;
         }
     });
+    // A detached clone has no layout, so innerText runs table cells together ("CoverageBasic services100%").
+    clone.querySelectorAll('td, th').forEach((cell) => cell.append(' '));
+    clone.querySelectorAll('tr').forEach((row) => row.append('\\n'));
     return (clone.innerText || clone.textContent || '').trim();
 }"""
 
@@ -2213,6 +2216,7 @@ def main(argv: list[str] | None = None) -> int:
         default="all",
         help="Prompt tier to run: 1 = merge gate (hard classes + core positives), 2 = long tail, all = full suite.",
     )
+    parser.add_argument("--only", nargs="+", metavar="ID", help="Run only these prompt ids.")
     parser.add_argument("--timeout-seconds", type=int, default=180)
     parser.add_argument("--retries", type=int, default=2)
     parser.add_argument("--skip-health-check", action="store_true")
@@ -2261,6 +2265,13 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Error: No prompts in tier {wanted}.", file=sys.stderr)
             return 1
         print(f"[eval-test] Tier {wanted}: {len(suite['prompts'])} prompts.")
+
+    if args.only:
+        unknown = sorted(set(args.only) - {p["id"] for p in suite["prompts"]})
+        if unknown:
+            print(f"Error: --only names unknown prompt ids: {', '.join(unknown)}", file=sys.stderr)
+            return 1
+        suite = {**suite, "prompts": [p for p in suite["prompts"] if p["id"] in args.only]}
 
     if args.dry_run:
         synthetic = build_synthetic_passing_responses()

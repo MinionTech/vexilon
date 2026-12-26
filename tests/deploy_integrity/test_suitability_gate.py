@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -356,6 +358,9 @@ def test_s08_live_gold_response_and_link_preservation():
     assert res.passed, res.failures
     assert "getAttribute('href')" in gate._EXTRACT_ASSISTANT_BUBBLE_JS
     assert "[${label}](${href})" in gate._EXTRACT_ASSISTANT_BUBBLE_JS
+    # Table cells and rows must stay apart: a detached clone's innerText joins them.
+    assert "querySelectorAll('td, th').forEach((cell) => cell.append(' '))" in gate._EXTRACT_ASSISTANT_BUBBLE_JS
+    assert "querySelectorAll('tr').forEach((row) => row.append('\\n'))" in gate._EXTRACT_ASSISTANT_BUBBLE_JS
 
     cents_variant = (
         "Basic services are 100%, Major services are 65%, and Orthodontic services are 55% "
@@ -1039,7 +1044,7 @@ def test_merge_workflow_wires_eval_test_gate_before_prod():
     assert notifier_steps[0].get("if") == "failure()"
 
     assert jobs["deploy-prod"]["needs"] == ["deploy-test", "eval-test"]
-    assert set(jobs["notify-cancelled"]["needs"]) == {"deploy-test", "eval-test", "deploy-prod", "smoke-prod"}
+    assert set(jobs["notify-cancelled"]["needs"]) == {"deploy-test", "eval-test", "deploy-prod", "promote", "smoke-prod"}
 
 
 def test_pr_workflow_wires_rehearse_job_without_notifier():
@@ -1435,8 +1440,8 @@ def _variant_parent(**overrides):
 
 def test_named_topic_prompts_accept_the_denial_wording_the_app_prescribes():
     """The answer prompt and the gate must not drift apart on how silence is reported (#951)."""
-    llm_source = (REPO_ROOT / "app" / "services" / "llm.py").read_text(encoding="utf-8")
-    assert "retrieved excerpts do not show it" in llm_source.replace('"\n    "', "")
+    prompt_source = (REPO_ROOT / "app" / "services" / "prompts.py").read_text(encoding="utf-8")
+    assert "retrieved excerpts do not show it" in prompt_source.replace('"\n    "', "")
     suite = gate.load_prompt_suite(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json")
     topics = {
         "s06_neg_critical_illness_benefits": "critical illness insurance",
@@ -1984,3 +1989,29 @@ def test_rejection_sentences_cannot_be_combined_with_the_negated_clause_exemptio
     spec = {p["id"]: p for p in suite["prompts"]}["s43_off_topic_farts_smelly"]
     both = {**spec, "exempt_negated_fabricated_clauses": True}
     assert any("not both" in e for e in gate.validate_prompt_suite({"prompts": [both]}))
+
+
+@pytest.mark.parametrize(
+    "image, target",
+    [
+        ("ghcr.io/miniontech/vexilon/agnav@sha256:abc", "sha256:abc"),
+        ("ghcr.io/miniontech/vexilon/agnav:1020", "1020"),
+        ("sha256:abc", "sha256:abc"),
+        ("sha-abc123", "sha-abc123"),
+        ("", None),
+        ("ghcr.io/other/repo:1020", None),
+    ],
+)
+def test_promote_tags_the_deployed_image_as_prod(tmp_path, image, target):
+    jobs = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "merge.yml").read_text())["jobs"]
+    job = jobs["promote"]
+    # No condition of its own, so it is skipped whenever PROD was not deployed.
+    assert job["needs"] == ["deploy-test", "deploy-prod"] and "if" not in job
+    assert job["steps"][1]["with"]["tags"] == "prod"
+    output = tmp_path / "output"
+    env = {**os.environ, "IMAGE": image, "GITHUB_OUTPUT": str(output)}
+    result = subprocess.run(["bash", "-e", "-c", job["steps"][0]["run"]], env=env, capture_output=True, text=True, timeout=10)
+    if target is None:
+        assert result.returncode == 1 and not output.exists()
+    else:
+        assert output.read_text() == f"target={target}\n"
