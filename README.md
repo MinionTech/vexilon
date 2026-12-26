@@ -235,11 +235,19 @@ podman compose up --build --abort-on-container-exit --exit-code-from test-ui-e2e
 podman compose up --build --exit-code-from test-everything test-everything && podman compose up dev
 ```
 
-### Compare answers locally
-
-The `twin` profile runs two copies of the production image, asks both the full suitability suite (72 questions) and prints their pass rates side by side. It costs Hugging Face credits: about $0.86 for the default three passes, or $0.29 for one. Set `HF_TOKEN` in your shell first.
+### Compare answers with PROD
 
 ```bash
+podman compose --profile twin up twin-eval
+```
+
+This pulls the image PROD runs, builds your working copy, asks both the full suitability suite (72 questions, three passes) and prints their pass rates side by side. Press Ctrl-C when it finishes. Set `HF_TOKEN` in your shell first: a run costs about $0.86 in Hugging Face credits.
+
+- `TWIN_DRY_RUN=1` tries the setup for free, with synthetic answers.
+- `TWIN_RUNS=1` asks one pass, about $0.29. One pass can't tell a small difference from luck.
+- To test a setting, change its default in your working copy.
+- The table and every answer are saved in `.tmp/twin/`.
+
 # Compare a retrieval setting with the default
 AGNAV_TOP_K=10 podman compose --profile twin run --rm --build twin-eval
 
@@ -252,9 +260,10 @@ TWIN_B_IMAGE=vexilon:main podman compose --profile twin run --rm --build twin-ev
 TWIN_DRY_RUN=1 AGNAV_TOP_K=10 podman compose --profile twin run --rm --build twin-eval
 
 # Stop the two copies afterwards
-podman compose --profile twin down
+podman compose --profile twin rm -sf twin-a twin-b
 ```
 
+- To compare with a newer `main` later, first run `git worktree remove .tmp/main`.
 - `TWIN_RUNS` sets the number of passes, 1 to 9. One pass can't tell a small difference from luck.
 - Arm b can change `AGNAV_TOP_K` and `AGNAV_RRF_K`, or use another image with `TWIN_B_IMAGE`.
 - The table and every answer are saved in `.tmp/twin/`.

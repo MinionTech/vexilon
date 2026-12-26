@@ -1,9 +1,8 @@
 #!/bin/bash
 # Run the suitability suite against compose.yml's twin-a and twin-b, and compare them (#1002).
-# Started by the twin-eval service; see "Compare answers locally" in README.md.
+# Started by the twin-eval service; see "Compare answers with PROD" in README.md.
 #
-# Inputs (environment): HF_TOKEN, TWIN_RUNS (1-9), TWIN_DRY_RUN (synthetic answers, no cost),
-# and what makes arm b differ: AGNAV_TOP_K, AGNAV_RRF_K or TWIN_B_IMAGE.
+# Inputs (environment): HF_TOKEN, TWIN_RUNS (1-9), TWIN_DRY_RUN (synthetic answers, no cost).
 set -euo pipefail
 
 OUT="${TWIN_OUT:-/reports}"
@@ -11,25 +10,24 @@ RUNS="${TWIN_RUNS:-3}"
 PROMPTS="${TWIN_PROMPTS:-app/tests/integration/suitability_prompts.json}"
 SCRIPTS=.github/scripts
 
+# compose up keeps the two copies running after this script ends.
+trap 'echo "twin-eval: finished. Press Ctrl-C to stop the two copies."' EXIT
+
 die() {
     echo "twin-eval: $*" >&2
     exit 1
 }
 
+# Clear old results first, so a run that never starts can't leave a table behind.
+mkdir -p "$OUT"
+rm -f "$OUT"/{a,b}-[1-9].{json,log} "$OUT"/ab.{md,json}
+
 [[ "$RUNS" =~ ^[1-9]$ ]] || die "TWIN_RUNS must be 1-9, got '$RUNS'"
-arm_b=""
-[ -z "${TWIN_B_IMAGE:-}" ] || arm_b+=" image=$TWIN_B_IMAGE"
-[ -z "${AGNAV_TOP_K:-}" ] || arm_b+=" AGNAV_TOP_K=$AGNAV_TOP_K"
-[ -z "${AGNAV_RRF_K:-}" ] || arm_b+=" AGNAV_RRF_K=$AGNAV_RRF_K"
-[ -n "$arm_b" ] || die "both arms are the same; set AGNAV_TOP_K, AGNAV_RRF_K or TWIN_B_IMAGE"
 
 if [ -z "${TWIN_DRY_RUN:-}" ]; then
     [ -n "${HF_TOKEN:-}" ] || die "HF_TOKEN is not set; export it, or set TWIN_DRY_RUN=1"
     python -m playwright install chromium --with-deps > /dev/null
 fi
-
-mkdir -p "$OUT"
-rm -f "$OUT"/{a,b}-[1-9].{json,log} "$OUT"/ab.{md,json}
 
 run_arm() {
     local arm="$1" run="$2" report="$OUT/$1-$2.json"
@@ -56,6 +54,7 @@ for run in $(seq 1 "$RUNS"); do
     reports+=(--report "a=$OUT/a-$run.json" --report "b=$OUT/b-$run.json")
 done
 
-python "$SCRIPTS/suitability_ab.py" --prompts "$PROMPTS" \
-    --arm "a=working copy, defaults" --arm "b=${arm_b# }" \
+# 10% of answers being errors fails the run, so losing one whole pass always does.
+python "$SCRIPTS/suitability_ab.py" --prompts "$PROMPTS" --max-error-rate 0.1 \
+    --arm "a=PROD image" --arm "b=working copy" \
     "${reports[@]}" --markdown "$OUT/ab.md" --json "$OUT/ab.json"

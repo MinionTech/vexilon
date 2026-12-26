@@ -37,9 +37,9 @@ x-service-defaults: &service-defaults
 
 # One arm of the local suitability comparison: the production image in production mode.
 x-twin: &twin
-  image: vexilon:twin
   profiles: [twin]
-  environment: &twin-env
+  attach: false # keep app logs out of the results
+  environment:
     HF_TOKEN: ${HF_TOKEN:-}
     SPACE_ID: twin # production mode: restatement, verification and PROD_TOP_K
     AGNAV_HF_PROVIDER: ${TWIN_PROVIDER:-deepinfra} # one provider, so routing is not compared
@@ -230,29 +230,27 @@ services:
       sh -c "echo 'ALL SYSTEMS VERIFIED'"
 
   # ── Suitability Comparison (local twin)
-  # Asks two copies of the app the full suitability suite and compares pass rates.
-  # Spends Hugging Face credits. See "Compare answers locally" in README.md.
+  # Asks the image PROD runs (a) and your working copy (b) the full suitability suite and compares pass rates.
+  # Spends Hugging Face credits. See "Compare answers with PROD" in README.md.
   twin-a:
     <<: *twin
-    build:
-      context: ./app
-      dockerfile: Containerfile
-      args:
-        VERSION: ${AGNAV_VERSION:-dev}
-      target: runner
+    image: ghcr.io/miniontech/vexilon/agnav:prod # moved by merge.yml after each PROD deploy
+    platform: linux/amd64
+    pull_policy: always
 
   twin-b:
     <<: *twin
-    image: ${TWIN_B_IMAGE:-vexilon:twin}
-    pull_policy: never # built by twin-a, or by hand
-    environment:
-      <<: *twin-env
-      AGNAV_TOP_K: ${AGNAV_TOP_K:-}
-      AGNAV_RRF_K: ${AGNAV_RRF_K:-}
+    image: vexilon:twin
+    pull_policy: build
+    build:
+      context: ./app
+      dockerfile: Containerfile
+      target: runner
 
   twin-eval:
     <<: *service-defaults
     profiles: [twin]
+    pull_policy: build
     depends_on:
       twin-a:
         condition: service_healthy
@@ -261,9 +259,6 @@ services:
     working_dir: /repo
     environment:
       HF_TOKEN: ${HF_TOKEN:-}
-      AGNAV_TOP_K: ${AGNAV_TOP_K:-}
-      AGNAV_RRF_K: ${AGNAV_RRF_K:-}
-      TWIN_B_IMAGE: ${TWIN_B_IMAGE:-}
       TWIN_RUNS: ${TWIN_RUNS:-3}
       TWIN_DRY_RUN: ${TWIN_DRY_RUN:-}
     mem_limit: 3g
