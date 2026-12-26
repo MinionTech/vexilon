@@ -283,6 +283,14 @@ _SILENCE_IS_NOT_ABSENCE_RULE = (
 )
 
 
+# An excerpt can hold several clauses, while its header names only the heading it starts at (#1012).
+_CITATION_PARTS_RULE = (
+    "Every citation starts with the document name and, when the cited text sits under a numbered clause or section in "
+    "the excerpt, gives that number, for example [Document Name, 4.2(a)]. The header of an excerpt may name only the "
+    "article it starts in, so take the number from the heading directly above the text you cite."
+)
+
+
 def get_system_prompt(developer_mode: bool = False, *, include_scope_marker: bool = True) -> str:
     now = datetime.datetime.now().strftime("%Y-%m-%d")
     header = f"--- {AGNAV_APP_NAME.upper()} SYSTEM STATE ---\nDATE: {now}\nVERSION: {AGNAV_VERSION}\n----------------------------\n\n"
@@ -303,6 +311,7 @@ def get_system_prompt(developer_mode: bool = False, *, include_scope_marker: boo
         f"You are {AGNAV_APP_NAME}, a professional assistant for union stewards. "
         "IMPORTANT: DO NOT use <think> tags. Provide your answer directly and professionally. "
         "ALWAYS cite your sources using the [Document Name, Header/Article] format provided in the context. "
+        f"{_CITATION_PARTS_RULE} "
         'When abstaining on an out-of-scope or missing topic, state what is missing without claiming or enumerating "the provided text only covers ..." across retrieved excerpts (on partial answers, still answer the supported parts normally).\n\n'
         f"{_SILENCE_IS_NOT_ABSENCE_RULE}\n\n"
     )

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import logging
 
+import pytest
+
 from services.llm import (
     SCOPE_COUNTS,
     ScopeMarkerStreamFilter,
@@ -78,3 +80,11 @@ def test_abstention_avoids_chunk_inventory_enumeration() -> None:
     prompt = get_system_prompt()
     assert 'without claiming or enumerating "the provided text only covers ..."' in prompt
     assert "on partial answers, still answer the supported parts normally" in prompt
+
+
+@pytest.mark.parametrize("include_scope_marker", [True, False])
+def test_citations_name_the_document_and_the_clause(include_scope_marker):
+    """#951: a header that names only the article must not become the whole citation."""
+    prompt = get_system_prompt(include_scope_marker=include_scope_marker)
+    assert "Every citation starts with the document name" in prompt
+    assert "take the number from the heading directly above the text you cite" in prompt
