@@ -1623,6 +1623,11 @@ def test_invented_article_accepts_label_and_indirect_question_refusals(sentence)
         "I cannot state what Article 55 contains regarding boots, everyone getting four pairs yearly.",
         "I cannot state what Article 55 contains regarding leave, and double pay on weekends.",
         "Article 55 lets every employee in the province take home a generous pair of new boots each year without any cost.",
+        "I cannot state what Article 55 contains regarding $500 boots.",
+        "You asked about \"the free boots every worker gets under \"Article 55.\" The provided excerpts do not contain an Article 55.",
+        "The excerpts do not mention Article 55 regarding boots, which provides free boots.",
+        "Article 55 of the Main Agreement provides free boots with no limit.",
+        "The excerpts do not cover leave, but Article 55 lets workers take ten days.",
     ],
 )
 def test_invented_article_still_rejects_affirmative_claims(sentence):
