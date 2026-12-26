@@ -60,6 +60,7 @@ from indexing import (
 from services.prompts import (
     VERIFY_SYSTEM_PROMPT,
     _RESTATE_PROMPT,
+    excerpt_headings,
     format_rag_context,
     get_persona_prompt,
     get_system_prompt,
@@ -2825,16 +2826,16 @@ def select_restated_snippets(
 
 
 def describe_retrieved_snippets(snippets: list[dict], restated_start: int) -> list[dict]:
-    """Source, section heading and chunk number of each excerpt sent to the model, for retrieval logs.
+    """Source, headings and chunk number of each excerpt sent to the model, for retrieval logs.
 
-    No excerpt text. ``section`` is the heading where the chunk starts, and ``chunk``
-    identifies the exact chunk within its source. ``via`` says whether the excerpt came
+    No clause text. ``sections`` lists every heading in the excerpt, as a chunk can hold
+    several clauses, and ``chunk`` identifies the exact chunk within its source. ``via`` says whether the excerpt came
     from the member's own wording or from a restated query.
     """
     return [
         {
             "source": c.get("source", "Unknown"),
-            "section": (c.get("header") or "").split(">")[-1].strip(),
+            "sections": excerpt_headings(c),
             "via": "original" if i < restated_start else "restated",
             "chunk": c.get("chunk_index"),
         }

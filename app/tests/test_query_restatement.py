@@ -249,14 +249,14 @@ async def test_get_rag_context_without_restatement_matches_original_retrieval(mo
 
 def test_describe_retrieved_snippets_reports_sections_and_chunks_not_text():
     snippets = [
-        {"source": "BCGEU 20th Main Agreement", "header": "ARTICLE 12 - SERVICE CAREER POLICY > 12.8 Relocations", "text": "secret body", "chunk_index": 7},
-        {"source": "BCGEU 20th Main Agreement", "header": "ARTICLE 12 - SERVICE CAREER POLICY > 12.1 Postings", "text": "other body", "chunk_index": 3},
+        {"source": "BCGEU 20th Main Agreement", "header": "ARTICLE 8 - GRIEVANCES > 8.4 STEP 2", "text": "[Doc - ARTICLE 8 - GRIEVANCES > 8.4 STEP 2] ## 8.4 Step 2\n\nsecret body\n\n## 8.5 Time Limit to Reply at Step 2\n\nsecret body", "chunk_index": 7},
+        {"source": "BCGEU 20th Main Agreement", "header": "ARTICLE 12 - SERVICE CAREER POLICY > 12.1 POSTINGS", "text": "other body", "chunk_index": 3},
         {"source": "Doc", "text": "no header"},
     ]
     assert llm_service.describe_retrieved_snippets(snippets, restated_start=1) == [
-        {"source": "BCGEU 20th Main Agreement", "section": "12.8 Relocations", "via": "original", "chunk": 7},
-        {"source": "BCGEU 20th Main Agreement", "section": "12.1 Postings", "via": "restated", "chunk": 3},
-        {"source": "Doc", "section": "", "via": "restated", "chunk": None},
+        {"source": "BCGEU 20th Main Agreement", "sections": ["8.4 Step 2", "8.5 Time Limit to Reply at Step 2"], "via": "original", "chunk": 7},
+        {"source": "BCGEU 20th Main Agreement", "sections": ["12.1 POSTINGS (continued)"], "via": "restated", "chunk": 3},
+        {"source": "Doc", "sections": [], "via": "restated", "chunk": None},
     ]
 
 
@@ -279,8 +279,8 @@ async def test_get_rag_context_logs_restatement_count_and_retrieval_trace_withou
     # PRIVACY.md section 5: neither the question nor its restatement reaches the logs.
     assert "Transfer eligibility within two years" not in caplog.text
     assert STUCK_QUERY not in caplog.text
-    assert '"section": "12.8 Relocations", "via": "original"' in caplog.text
-    assert '"section": "12.1 Postings", "via": "restated"' in caplog.text
+    assert '"sections": ["12.8 Relocations (continued)"], "via": "original"' in caplog.text
+    assert '"sections": ["12.1 Postings (continued)"], "via": "restated"' in caplog.text
     assert "SECRET-EXCERPT" not in caplog.text
 
 
