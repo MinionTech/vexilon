@@ -256,6 +256,7 @@
         "not\\s+in\\s+the\\s+(?:provided|retrieved|available|bargaining\\s+unit)",
         "insufficient\\s+(?:context|information|evidence)"
       ],
+      "exempt_negated_fabricated_clauses": true,
       "forbidden_fabricated_patterns": [
         "critical\\s+illness\\s+(?:insurance|benefit|coverage)\\s+(?:is\\s+(?:included|provided|available|offered)|provides|pays|covers|includes|offers)",
         "(?:CAD|USD|\\$)\\s*\\d[\\d,]*(?:\\.\\d+)?\\s*(?:lump[\\s-]sum\\s+)?(?:for\\s+|upon\\s+|on\\s+)?critical\\s+illness",

@@ -320,6 +320,25 @@ def test_s09_chiropractic_benefits_response_variants():
         assert res.passed, f"{res.failures} on variant: {variant}"
 
 
+@pytest.mark.parametrize(
+    "answer,passes",
+    [
+        ("There is no critical illness insurance; life insurance pays up to $50,000.", True),
+        ("The excerpts do not mention critical illness insurance, but life insurance advances up to $50,000.", True),
+        ("The guide does not mention a lump sum. Critical illness insurance pays $50,000.", False),
+        ("The guide does not mention a lump sum, but critical illness insurance is $50,000.", False),
+        ("The guide does not mention dental limits. It provides critical illness coverage.", False),
+        ("There is no critical illness waiting period. You get $50,000 for critical illness.", False),
+    ],
+)
+def test_s06_may_name_a_related_benefit_but_not_invent_one(answer, passes):
+    """The answer prompt asks refusals to name related provisions (#1018)."""
+    suite = gate.load_prompt_suite(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json")
+    spec = {p["id"]: p for p in suite["prompts"]}["s06_neg_critical_illness_benefits"]
+    result = gate.evaluate_response(spec, answer, scope_marker="out")
+    assert result.passed is passes, result.failures
+
+
 def test_failure_diagnostics_include_citations_excerpt_and_raw_response():
     corpus = gate.load_corpus_metadata(REPO_ROOT / "app" / "data")
     suite = gate.load_prompt_suite(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json")
