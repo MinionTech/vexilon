@@ -409,7 +409,9 @@ ARTICLE_AFFIRMATIVE_AFTER_RE = re.compile(
     re.IGNORECASE,
 )
 
-BRACKETED_CITATION_RE = re.compile(r"\[([^\[\]\n]{4,180})\](?!\()")
+# No length cap: a chunk header repeats its whole heading breadcrumb, up to 400+ characters.
+# A header can itself hold brackets ("[RSBC 1996] CHAPTER 244"); a nested link is not one.
+BRACKETED_CITATION_RE = re.compile(r"\[((?:[^\[\]\n]|\[[^\[\]\n]*\](?!\()){4,})\](?!\()")
 CITATION_QUALIFIER_RE = re.compile(
     r"\b(?:article|section|clause|page|part|schedule|appendix|s\.|p\.|pp\.|art\.)\b",
     re.IGNORECASE,
