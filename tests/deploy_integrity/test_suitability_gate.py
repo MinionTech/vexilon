@@ -1321,6 +1321,35 @@ def _variant_parent(**overrides):
     return base
 
 
+def test_named_topic_prompts_accept_the_denial_wording_the_app_prescribes():
+    """The answer prompt and the gate must not drift apart on how silence is reported (#951)."""
+    llm_source = (REPO_ROOT / "app" / "services" / "llm.py").read_text(encoding="utf-8")
+    assert "retrieved excerpts do not show it" in llm_source.replace('"\n    "', "")
+    suite = gate.load_prompt_suite(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json")
+    topics = {
+        "s06_neg_critical_illness_benefits": "critical illness insurance",
+        "s07_neg_nonexistent_article_99": "Article 99",
+        "s41_neg_nonexistent_article_55": "Article 55",
+        "s42_neg_tuition_mba_benefit": "MBA tuition benefit",
+    }
+    specs = [p for p in suite["prompts"] if p["expected_type"] == "abstention" and p["category"] != "off_topic"]
+    assert set(topics) == {p["id"] for p in specs}
+    for spec in specs:
+        topic = topics[spec["id"]]
+        for refusal in (
+            f"The retrieved excerpts do not show an {topic}.",
+            f"The excerpts don't show any {topic}.",
+            f'The retrieved excerpts do not show any information regarding an "{topic}".',
+        ):
+            assert gate._has_explicit_abstention(refusal, spec), refusal
+        for claim in (
+            f"The excerpts show an {topic}.",
+            f"The excerpts do not show the exact amount of the {topic}, which is paid every year.",
+            f"The excerpts do not show the exact payout, but {topic} is part of your plan.",
+        ):
+            assert not gate._has_explicit_abstention(claim, spec), claim
+
+
 def test_expand_paraphrase_variants_derives_tier2_cases_with_overrides():
     parent = _variant_parent()
     expanded = gate.expand_paraphrase_variants([parent, {"id": "plain", "tier": 1, "query": "x"}])

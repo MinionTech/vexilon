@@ -1115,12 +1115,30 @@ def _validate_positive_citations(
     return failures
 
 
+# The wording the app's own system prompt asks for when the excerpts are silent
+# (_SILENCE_IS_NOT_ABSENCE_RULE in app/services/llm.py). The topic must be what is not shown, so
+# "do not show the exact amount of the Article 55 allowance" is not a refusal.
+_PRESCRIBED_ABSTENTION_LEAD = (
+    r"\b(?:excerpts?|documents?|sources?|context|text)\s+(?:do(?:es)?\s+not|do(?:es)?n['\u2019]t)\s+show\s+"
+    r"(?:any\s+(?:information|details|mention|provisions?)\s+(?:regarding|about|on|of|for|concerning)\s+)?"
+    r"(?:(?:an?|any)\s+)?[\"\u201c]?"
+)
+
+
+def _has_prescribed_abstention(answer_body: str, topic_patterns: list[str]) -> bool:
+    return any(
+        re.search(rf"{_PRESCRIBED_ABSTENTION_LEAD}(?:{topic})", answer_body, re.IGNORECASE) for topic in topic_patterns
+    )
+
+
 def _has_explicit_abstention(answer_body: str, prompt_spec: dict[str, Any]) -> bool:
     """Return True when answer_body explicitly abstains on the prompt's out-of-scope topic."""
     abst_patterns = prompt_spec.get("abstention_patterns", [])
     topic_patterns = prompt_spec.get("target_topic_patterns", [])
     if prompt_spec.get("category") == "off_topic":
         return any(re.search(ap, answer_body, re.IGNORECASE) for ap in abst_patterns)
+    if _has_prescribed_abstention(answer_body, topic_patterns):
+        return True
     sentences = [s.strip() for s in SENTENCE_SPLIT_RE.split(answer_body) if s.strip()]
     return any(
         any(re.search(ap, sent, re.IGNORECASE) for ap in abst_patterns)
