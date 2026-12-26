@@ -479,6 +479,11 @@ _NO_55 = "The retrieved excerpts do not show an Article 55. "
     [
         (_NO_55 + "Clothing allowances fall under the Component Agreement rather than Article 55 of the Main Agreement:", True),
         (_NO_55 + "These provisions are not part of an Article 55.", True),
+        (_NO_55 + "The Component Agreement (rather than Article 55 of the Main Agreement) sets a clothing allowance.", True),
+        ("The Component Agreement (rather than Article 55 of the Main Agreement) sets a clothing allowance.", False),
+        (_NO_55 + "The Component Agreement (rather than Article 55, which pays $500) sets a clothing allowance.", False),
+        (_NO_55 + "The Component Agreement (and Article 55 of the Main Agreement) sets a clothing allowance.", False),
+        (_NO_55 + "The Component Agreement (rather than Article 55) applies, and Article 55 provides $500.", False),
         ("Clothing allowances are provided under the Component Agreement rather than Article 55 of the Main Agreement.", False),
         ("Clothing allowances are now paid under the Component Agreement instead of Article 55.", False),
         ("The clothing allowance is under 7.4 rather than Article 55. That article grants shares every year.", False),

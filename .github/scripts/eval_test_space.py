@@ -957,7 +957,19 @@ ARTICLE_CONTRAST_AFTER_RE = re.compile(
 )
 
 
+# The same contrast closed in its own brackets, "(rather than Article 55 of the Main Agreement)":
+# whatever follows the bracket is about the provision before it, not the article.
+ARTICLE_BRACKETED_CONTRAST_BEFORE_RE = re.compile(r"\(\s*(?:rather\s+than|instead\s+of|not)\s+(?:an?\s+)?$", re.IGNORECASE)
+ARTICLE_BRACKETED_CONTRAST_AFTER_RE = re.compile(
+    r"^(?:\s+(?:of|in)\s+the\s+(?:BCGEU\s+)?(?:20th\s+)?Main\s+Agreement)?\s*\)", re.IGNORECASE
+)
+
+
 def _is_article_contrast(clause: str, match: re.Match[str]) -> bool:
+    if ARTICLE_BRACKETED_CONTRAST_BEFORE_RE.search(
+        clause[: match.start()]
+    ) and ARTICLE_BRACKETED_CONTRAST_AFTER_RE.match(clause[match.end() :]):
+        return True
     return bool(
         ARTICLE_CONTRAST_BEFORE_RE.search(clause[: match.start()])
         and ARTICLE_CONTRAST_AFTER_RE.match(clause[match.end() :])
