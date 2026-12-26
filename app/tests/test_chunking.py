@@ -129,17 +129,21 @@ def test_a_bare_heading_opens_the_next_long_section(monkeypatch):
     monkeypatch.setattr(indexing, "CHUNK_SIZE", 4)
     monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 1)
     headers = ["ARTICLE 12"] + ["ARTICLE 12 > 12.1"] * 6
-    always = lambda _s, _e: True  # noqa: E731
+
+    def parents(n):  # the first n tokens are heading lines; 12.1 is text
+        return lambda s, e: e <= n
+
+    always = parents(1)
     assert _pairs(_tokens(headers), heading_only=always) == [(0, 4), (3, 7)]
     # The first window is labelled with 12.1's breadcrumb, which names Article 12 too, so
     # "Clause 12.1" boosts the chunk holding 12.1's heading line.
     assert [lab for _, _, lab in indexing._chunk_ranges(_tokens(headers), heading_only=always)] == [1, 1]
     # A parent heading longer than CHUNK_OVERLAP still opens 12.1, while it leaves room.
     headers = ["ARTICLE 12"] * 3 + ["ARTICLE 12 > 12.1"] * 6
-    assert _pairs(_tokens(headers), heading_only=always) == [(0, 4), (3, 7), (6, 9)]
+    assert _pairs(_tokens(headers), heading_only=parents(3)) == [(0, 4), (3, 7), (6, 9)]
     # One that fills a whole window has no room for text, so it stands alone.
     headers = ["ARTICLE 12"] * 4 + ["ARTICLE 12 > 12.1"] * 6
-    assert _pairs(_tokens(headers), heading_only=always) == [(0, 4), (4, 8), (7, 10)]
+    assert _pairs(_tokens(headers), heading_only=parents(4)) == [(0, 4), (4, 8), (7, 10)]
     # Under another top-level heading it still starts its own chunk.
     headers = ["ARTICLE 11"] + ["ARTICLE 12 > 12.1"] * 6
     assert _pairs(_tokens(headers), heading_only=always) == [(0, 1), (1, 5), (4, 7)]
@@ -548,15 +552,16 @@ def test_a_long_punctuation_run_does_not_multiply_windows(monkeypatch):
 
 def test_the_word_start_look_back_is_bounded(monkeypatch):
     # A word start just within the look-back is used; one just beyond it is not.
-    monkeypatch.setattr(indexing, "CHUNK_SIZE", 40)
+    monkeypatch.setattr(indexing, "CHUNK_SIZE", 100)
     monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 1)
     span = indexing._MAX_WORD_SUBWORDS
+    step = 99
 
     def run_with_gap_at(g):  # tokens touch except a word start at token g
-        return [(i + (1 if i >= g else 0), i + 1 + (1 if i >= g else 0), 1, "A > 1") for i in range(60)]
+        return [(i + (1 if i >= g else 0), i + 1 + (1 if i >= g else 0), 1, "A > 1") for i in range(150)]
 
-    assert _pairs(run_with_gap_at(39 - span))[1][0] == 39 - span
-    assert _pairs(run_with_gap_at(39 - span - 1))[1][0] == 39
+    assert _pairs(run_with_gap_at(step - span))[1][0] == step - span
+    assert _pairs(run_with_gap_at(step - span - 1))[1][0] == step
 
 
 def test_a_window_may_start_one_token_after_the_last(monkeypatch):
@@ -567,3 +572,30 @@ def test_a_window_may_start_one_token_after_the_last(monkeypatch):
     # token 0 is a word; token 1 starts a word whose subwords run to token 5
     tokens = [(0, 1, 1, "A > 1")] + [(i + 1, i + 2, 1, "A > 1") for i in range(1, 6)]
     assert _pairs(tokens)[1][0] == 1
+
+
+def test_a_child_heading_with_text_directly_under_it_counts_in_the_carry(monkeypatch):
+    # #1012 review: "### T4" with its text on the next line (no blank line) is still T4's
+    # heading line; parents that leave no room for it stand alone under their own name.
+    monkeypatch.setattr(indexing, "CHUNK_SIZE", 6)
+    monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 3)
+    monkeypatch.setenv("AGNAV_MAX_EMBED_TOKENS", "14")
+    text = "# T2\n\n## T3\n\n### T4\n" + " ".join(f"w{i}" for i in range(8))
+    chunks = indexing.chunk_text(text, _md_tokens(text), "Doc", tokenizer=_WordTokenizer())
+    assert chunks[0]["header"] == "T2", [(c["header"], c["text"]) for c in chunks]
+    assert all("### T4" in c["text"] for c in chunks if c["header"] == "T2 > T3 > T4" and "###" in c["text"])
+
+
+def test_window_starts_fall_where_the_tokenizer_splits(monkeypatch):
+    # Inside a URL every offset touches, but the tokenizer splits at punctuation, so a
+    # window may start at or after a "/" and never on a later subword of a hex-like ID.
+    import re
+
+    monkeypatch.setattr(indexing, "CHUNK_SIZE", 8)
+    monkeypatch.setattr(indexing, "CHUNK_OVERLAP", 1)
+    text = "# A\na/bc/de/fghij/klmno/pq"  # every letter is unique, so bodies locate exactly
+    # One token per letter or "/"; letters of one ID touch, as subwords of one word do.
+    toks = [(m.start(), m.end(), 1, "A") for m in re.finditer(r"#|A|[a-z]|/", text)]
+    bodies = [c["text"].split("] ", 1)[1] for c in indexing.chunk_text(text, toks, "Doc")]
+    # Each later window opens on the first letter after a "/": a word start.
+    assert bodies == ["# A\na/bc/d", "de/fghij", "fghij/kl", "klmno/pq"]

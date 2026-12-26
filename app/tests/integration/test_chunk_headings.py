@@ -116,3 +116,28 @@ def test_no_chunk_ends_with_its_successors_parent_heading(loaded_corpus):
         if parsed and parsed[1] and f"{parsed[1]} > " in (nxt.get("header") or "") + " > ":
             bad.append((c.get("source"), c.get("header"), lines[-1][:60], nxt.get("header")))
     assert not bad, bad[:20]
+
+
+def test_windows_inside_a_url_never_overflow_the_encoder(tmp_path):
+    """#1012 review: a window starting on a later subword of a URL's hex ID re-tokenized to
+    513 tokens. Window starts now fall where the tokenizer splits (whitespace or
+    punctuation), so a URL slid across every window boundary in this range stays within
+    the limit (the first draft of the bounded look-back overflowed at pads 316 and 328)."""
+    import random
+
+    tokenizer = indexing.get_embed_model().tokenizer
+    limit = indexing._effective_max_embed_tokens()
+    rng = random.Random(1)
+    vocab = "the employee shall be entitled to leave with pay for each grievance under this article".split()
+    url = "[Form](https://www2.gov.bc.ca/assets/gov/careers/3F7CFA8AA562449EBF041EB93FFF5B12/form.pdf)"
+    over = []
+    for pad in range(250, 341):
+        body = " ".join(rng.choice(vocab) for _ in range(pad)) + " " + url + " "
+        body += " ".join(rng.choice(vocab) for _ in range(900))
+        doc = tmp_path / "Doc.md"
+        doc.write_text("# ARTICLE 1 - TEST\n\n" + body + "\n", encoding="utf-8")
+        for c in indexing.load_md_chunks(doc):
+            n = len(tokenizer(c["text"], truncation=False)["input_ids"])
+            if n > limit:
+                over.append((pad, n, c["text"][:60]))
+    assert not over, over[:5]

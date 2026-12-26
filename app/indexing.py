@@ -75,9 +75,10 @@ EMBED_MODEL = os.getenv("EMBED_MODEL", _DEFAULT_EMBED_MODEL)
 MAX_EMBED_TOKENS = int(os.getenv("AGNAV_MAX_EMBED_TOKENS", 512))
 CHUNK_SIZE = int(os.getenv("CHUNK_SIZE", 512))
 CHUNK_OVERLAP = int(os.getenv("CHUNK_OVERLAP", 100))
-# How far a window start may move back to reach a word start: no real word is this
-# many subwords, while a run of touching punctuation can be any length.
-_MAX_WORD_SUBWORDS = 16
+# How far a window start may move back to reach a word start. The longest single word in
+# the corpus (a 32-character hex ID) is 22 subwords; past this bound a window keeps its
+# normal step rather than creep back one token at a time.
+_MAX_WORD_SUBWORDS = 64
 EMBED_DIM = int(os.getenv("EMBED_DIM", "384"))
 # Bump when chunking, citation prefixes, or vector normalization change.
 # Document-cache identity includes this value. A chunking change that does not
@@ -300,6 +301,7 @@ def _chunk_ranges(
     budget: Callable[[int], int] | None = None,
     heading_only: Callable[[int, int], bool] | None = None,
     paragraph_starts: set[int] | None = None,
+    word_start: Callable[[int], bool] | None = None,
 ) -> list[tuple[int, int, int]]:
     """(start, end, label) token ranges for the chunks: each starts at a heading (#1010).
 
@@ -335,6 +337,9 @@ def _chunk_ranges(
     if heading_only is None:
         def heading_only(_s: int, _e: int) -> bool:
             return False
+    if word_start is None:
+        def word_start(i: int) -> bool:
+            return token_data[i][0] != token_data[i - 1][1]
     sections: list[tuple[int, int]] = []
     start = 0
     for i in range(1, len(token_data) + 1):
@@ -404,25 +409,26 @@ def _chunk_ranges(
                 if x + size >= b:
                     break
                 nxt = x + max(1, size - CHUNK_OVERLAP)
-                # Start at a word: a window opening on a word's later subword
-                # ("##cedures") re-tokenizes into more tokens than its budget allows.
-                # Offsets cannot tell a subword from touching punctuation, so look back
-                # no further than any real word runs: a long run of punctuation (a rule
-                # of hyphens) keeps the normal step rather than advancing one token at a time.
+                # Start where the tokenizer splits anyway: a window opening on a word's
+                # later subword ("##cedures") re-tokenizes into more tokens than its budget
+                # allows. Punctuation splits too, so a URL or a rule of hyphens has a start
+                # every few tokens; the look-back is bounded all the same, so a run with no
+                # start in reach keeps the normal step rather than creep back a token at a time.
                 snap = nxt
                 floor = max(x + 1, nxt - _MAX_WORD_SUBWORDS)
-                while snap > floor and token_data[snap][0] == token_data[snap - 1][1]:
+                while snap > floor and not word_start(snap):
                     snap -= 1
-                if token_data[snap][0] != token_data[snap - 1][1]:
+                if word_start(snap):
                     nxt = snap
                 x = nxt
         return group
 
     def heading_lines(s: int, e: int) -> int:
-        """Tokens of section s's own heading paragraph, if it opens with one."""
-        i = bisect.bisect_right(paragraphs, s)
-        p = paragraphs[i] if i < len(paragraphs) and paragraphs[i] < e else e
-        return p - s if p < e and heading_only(s, p) else 0
+        """Tokens of section s's own heading line(s), with or without a blank line after."""
+        p = s
+        while p < e and heading_only(s, p + 1):
+            p += 1
+        return p - s
 
     for s, e in sections:
         lead = parents_of(s)
@@ -512,7 +518,13 @@ def chunk_text(
         i for i in range(1, len(token_data))
         if _BLANK_LINE_RE.search(full_text, token_data[i - 1][1], token_data[i][0])
     }
-    ranges = _chunk_ranges(token_data, budget, heading_only, paragraph_starts)
+    def word_start(i: int) -> bool:
+        # The tokenizer splits at whitespace and punctuation, so only a token touching an
+        # alphanumeric neighbour on both sides can be a later subword of one word.
+        a, b = token_data[i - 1][1], token_data[i][0]
+        return a != b or not (full_text[a - 1].isalnum() and full_text[b].isalnum())
+
+    ranges = _chunk_ranges(token_data, budget, heading_only, paragraph_starts, word_start)
     for idx, (start, end, label) in enumerate(ranges):
         char_start, _, page_num, _ = token_data[start]
         header = token_data[label][3]
