@@ -12,6 +12,26 @@
       "expected_passed": true
     },
     {
+      "id": "reg_951_s05_nested_bracket_header",
+      "issue": "#951",
+      "run_id": "51387652530",
+      "description": "Nightly answer citing the Code by its full chunk header, which holds '[RSBC 1996]', must be read as a Labour Relations Code citation.",
+      "prompt_id": "s05_lrc_s12_duty_fair_representation",
+      "response": "Under Section 12 of the BC Labour Relations Code, a trade union or council of trade unions must not act in a manner that is \"arbitrary, discriminatory or in bad faith\" when representing any of the employees in an appropriate bargaining unit, or in the referral of persons to employment [BC Labour Relations Code - LABOUR RELATIONS CODE > LABOUR RELATIONS CODE > [RSBC 1996] CHAPTER 244 > DUTY OF FAIR REPRESENTATION].\nAccording to the BCGEU Steward Resources, these terms are defined as follows:\n\nArbitrary conduct: \"acting on opinion or bias rather than on facts\" or \"a reckless disregard of an individual's interests\" [BCGEU Steward Resources - THE DUTY OF FAIR REPRESENTATION].\nDiscriminatory conduct: when members receive \"unequal treatment that violates the protected grounds outlined in the BC Human Rights Code\" (such as age, gender, sexual orientation, indigenous identity, mental or physical disability, or race) or \"playing favourites resulting in inequality in how members are treated and represented\" [BCGEU Steward Resources - THE DUTY OF FAIR REPRESENTATION].\nBad Faith conduct: \"being intentionally misleading, dishonest, or knowingly negligent,\" which may include decisions influenced by \"personal hostility, revenge, or dishonesty\" [BCGEU Steward Resources - THE DUTY OF FAIR REPRESENTATION].\n\nThis duty extends to all workers in the bargaining unit who pay dues, regardless of whether they have signed a membership card [BCGEU Steward Resources - THE DUTY OF FAIR REPRESENTATION].\n📄 Reference Documents\n\n[BCGEU Steward Resources](/public/docs/BCGEU_Steward_Resources.pdf)\n[BC Labour Relations Code](/public/docs/BC_Labour_Relations_Code.pdf)",
+      "scope_marker": "answered",
+      "expected_passed": true
+    },
+    {
+      "id": "reg_951_s38_long_header",
+      "issue": "#951",
+      "run_id": "51817878771",
+      "description": "Nightly answer citing the benefits guide by its full 219-character chunk header must be read as a benefits guide citation.",
+      "prompt_id": "s38_physiotherapy_benefits_limit",
+      "response": "Under the BC Bargaining Unit Health and Dental Benefits, the annual physiotherapy coverage limit is $2,000/year/person.\n\n\"Physiotherapy: $2,000/year/person\" [BC Bargaining Unit Health and Dental Benefits - EXTENDED HEALTH AND DENTAL PLANS FOR BARGAINING UNIT EMPLOYEES - PROVINCE OF BRITISH COLUMBIA > EXTENDED HEALTH PLAN OVERVIEW > WHAT'S COVERED BY YOUR EXTENDED HEALTH PLAN]\n\nAdditionally, the professional services must be performed by a physiotherapist registered with the College of Physical Therapists of British Columbia, and coverage is subject to reasonable and customary limits [BC Bargaining Unit Health and Dental Benefits - EXTENDED HEALTH AND DENTAL PLANS FOR BARGAINING UNIT EMPLOYEES - PROVINCE OF BRITISH COLUMBIA > EXTENDED HEALTH PLAN OVERVIEW > WHAT'S COVERED BY YOUR EXTENDED HEALTH PLAN].\n📄 Reference Documents\n\n[BC Bargaining Unit Health and Dental Benefits](/public/docs/BC_Bargaining_Unit_Health_and_Dental_Benefits.md)\n[BC Bargaining Unit Benefits Glossary](/public/docs/BC_Bargaining_Unit_Benefits_Glossary.md)",
+      "scope_marker": "answered",
+      "expected_passed": true
+    },
+    {
       "id": "reg_877_chunk_header_millhaven",
       "issue": "#878",
       "run_id": "46553925008",
