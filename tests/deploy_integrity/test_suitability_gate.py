@@ -1602,6 +1602,18 @@ def test_invented_article_accepts_label_and_indirect_question_refusals(sentence)
         "I cannot state what Article 55 contains regarding leave, and five days of vacation are included.",
         "I cannot state what Article 55 contains regarding leave, and whether it includes sick leave, it provides free clothing.",
         "I cannot state what Article 55 contains regarding leave, and what notice is required; it pays for boots.",
+        # Each pins one rejection guard of the #982 relaxations: without it, the sentence passes.
+        "**Article 55:** The provided excerpts of the Five Hundred Dollar Clothing Agreement do not include Article 55.",
+        "**Article 55:** The excerpts do not show any cap on the yearly boot allowance employees get under Article 55.",
+        "**Article 55:** The provided excerpts do not include the boot allowance every worker gets from Article 55.",
+        "**Article 55:** I cannot find Article 55 even though it grants every employee boots.",
+        "I cannot state what free yearly boots Article 55 provides.",
+        "I cannot state what generous yearly boot allowance Article 55 provides.",
+        "Based on the provided excerpts of the Free Clothing Agreement, I cannot state what Article 55 contains regarding boots.",
+        "I cannot state what Article 55 contains regarding five hundred dollars.",
+        "**Article 55:** Article 55 does not mention Article 55.",
+        "**Article 55:** Article 55 cannot provide Article 55.",
+        "Based on the provided excerpts of the Five Hundred Dollar Clothing Agreement, Article 55: The provided excerpts do not include Article 55.",
     ],
 )
 def test_invented_article_still_rejects_affirmative_claims(sentence):
