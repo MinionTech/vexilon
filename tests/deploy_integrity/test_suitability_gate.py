@@ -325,6 +325,9 @@ def test_s09_chiropractic_benefits_response_variants():
     [
         ("There is no critical illness insurance; life insurance pays up to $50,000.", True),
         ("The excerpts do not mention critical illness insurance, but life insurance advances up to $50,000.", True),
+        ("The excerpts do not include critical illness insurance; life insurance pays up to $50,000.", True),
+        ("There is no mention of critical illness insurance; the life insurance benefit pays up to $50,000.", True),
+        ("The excerpts do not include critical illness insurance limits and it pays $50,000.", False),
         ("The guide does not mention a lump sum. Critical illness insurance pays $50,000.", False),
         ("The guide does not mention a lump sum, but critical illness insurance is $50,000.", False),
         ("The guide does not mention dental limits. It provides critical illness coverage.", False),
