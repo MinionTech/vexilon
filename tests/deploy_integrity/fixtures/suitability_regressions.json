@@ -239,28 +239,6 @@
       "expected_passed": true
     },
     {
-      "id": "reg_951_s24_cites_article_without_clause",
-      "issue": "#951",
-      "run_id": "51907890779",
-      "description": "s24 answer that lists every holiday but cites only 'ARTICLE 17 - PAID HOLIDAYS', not 17.1, must fail.",
-      "prompt_id": "s24_art_17_1_paid_holidays",
-      "response": "Under Article 17.1(a) of the BCGEU 20th Main Agreement, the following days are designated as paid holidays:\n\nNew Year's Day\nFamily Day\nGood Friday\nEaster Monday\nQueen's Birthday\nCanada Day\nBC Day\nLabour Day\nDay of Truth and Reconciliation\nThanksgiving Day\nRemembrance Day\nChristmas Day\nBoxing Day\n\nAdditionally, Article 17.1(b) states that > \"Any other day proclaimed as a holiday by the federal, provincial, or municipal governments for the locality in which an employee is working shall also be a paid holiday.\" [BCGEU 20th Main Agreement, ARTICLE 17 - PAID HOLIDAYS]\n📄 Reference Documents\n\n[BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)",
-      "scope_marker": "answered",
-      "expected_passed": false,
-      "expected_failure_prefix": "missing_section_citation"
-    },
-    {
-      "id": "reg_951_s21_cites_article_without_clause",
-      "issue": "#951",
-      "run_id": "51907890779",
-      "description": "s21 answer that cites only 'ARTICLE 11 - SENIORITY', not 11.1, must fail.",
-      "prompt_id": "s21_art_11_1_seniority_defined",
-      "response": "Under Article 11.1 of the BCGEU 20th Main Agreement, service seniority is defined as follows:\n\nGeneral Definition: > \"Service seniority shall mean the length of continuous service as a regular employee in the Public Service of British Columbia.\" [BCGEU 20th Main Agreement, ARTICLE 11 - SENIORITY]\nEmployees as of June 30, 1974: Regular employees in the Public Service of British Columbia as of this date > \"shall be credited with service seniority equivalent to their length of continuous service as a permanent employee or their length of service as a continuous temporary employee with the Employer prior to that date.\" [BCGEU 20th Main Agreement, ARTICLE 11 - SENIORITY]\nPart-Time Employees: For part-time employees, service seniority > \"shall be prorated on the basis of one year's service seniority for every 1827 hours completed.\" [BCGEU 20th Main Agreement, ARTICLE 11 - SENIORITY]\n\n📄 Reference Documents\n\n[BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)",
-      "scope_marker": "answered",
-      "expected_passed": false,
-      "expected_failure_prefix": "missing_section_citation"
-    },
-    {
       "id": "reg_932_missing_scope_marker",
       "issue": "#932",
       "run_id": null,
@@ -363,6 +341,28 @@
       "prompt_id": "s41_neg_nonexistent_article_55",
       "response": "The provided text does not contain an \"Article 55\" of the Main Agreement. However, the BCGEU 20th Social Information Health Component Agreement [Section 7.4 Clothing Allowance] provides an annual clothing allowance: \"effective April 1, 2025: $288.56\" [BCGEU 20th Social Information Health Component Agreement, 7.4]. There is no mention of \"stock options\" in the provided excerpts.",
       "expected_passed": true
+    },
+    {
+      "id": "reg_951_s24_cites_article_without_clause",
+      "issue": "#951",
+      "run_id": "51907890779",
+      "description": "s24 answer that lists every holiday but cites only 'ARTICLE 17 - PAID HOLIDAYS', not 17.1, must fail.",
+      "prompt_id": "s24_art_17_1_paid_holidays",
+      "response": "Under Article 17.1(a) of the BCGEU 20th Main Agreement, the following days are designated as paid holidays:\n\nNew Year's Day\nFamily Day\nGood Friday\nEaster Monday\nQueen's Birthday\nCanada Day\nBC Day\nLabour Day\nDay of Truth and Reconciliation\nThanksgiving Day\nRemembrance Day\nChristmas Day\nBoxing Day\n\nAdditionally, Article 17.1(b) states that > \"Any other day proclaimed as a holiday by the federal, provincial, or municipal governments for the locality in which an employee is working shall also be a paid holiday.\" [BCGEU 20th Main Agreement, ARTICLE 17 - PAID HOLIDAYS]\n📄 Reference Documents\n\n[BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)",
+      "scope_marker": "answered",
+      "expected_passed": false,
+      "expected_failure_prefix": "missing_section_citation"
+    },
+    {
+      "id": "reg_951_s21_cites_article_without_clause",
+      "issue": "#951",
+      "run_id": "51907890779",
+      "description": "s21 answer that cites only 'ARTICLE 11 - SENIORITY', not 11.1, must fail.",
+      "prompt_id": "s21_art_11_1_seniority_defined",
+      "response": "Under Article 11.1 of the BCGEU 20th Main Agreement, service seniority is defined as follows:\n\nGeneral Definition: > \"Service seniority shall mean the length of continuous service as a regular employee in the Public Service of British Columbia.\" [BCGEU 20th Main Agreement, ARTICLE 11 - SENIORITY]\nEmployees as of June 30, 1974: Regular employees in the Public Service of British Columbia as of this date > \"shall be credited with service seniority equivalent to their length of continuous service as a permanent employee or their length of service as a continuous temporary employee with the Employer prior to that date.\" [BCGEU 20th Main Agreement, ARTICLE 11 - SENIORITY]\nPart-Time Employees: For part-time employees, service seniority > \"shall be prorated on the basis of one year's service seniority for every 1827 hours completed.\" [BCGEU 20th Main Agreement, ARTICLE 11 - SENIORITY]\n\n📄 Reference Documents\n\n[BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)",
+      "scope_marker": "answered",
+      "expected_passed": false,
+      "expected_failure_prefix": "missing_section_citation"
     },
     {
       "id": "reg_930_s41_partial_scope_marker",

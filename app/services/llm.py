@@ -270,6 +270,14 @@ class ScopeMarkerStreamFilter:
         return cleaned
 
 
+# An excerpt can hold several clauses, while its header names only the heading it starts at (#1012).
+_CITATION_PARTS_RULE = (
+    "Every citation starts with the document name and, when the cited text sits under a numbered clause or section in "
+    "the excerpt, gives that number, for example [Document Name, 4.2(a)]. The header of an excerpt may name only the "
+    "article it starts in, so take the number from the heading directly above the text you cite."
+)
+
+
 # Retrieved context is a search sample, not the whole document. Members are harmed
 # most when silence in the sample is reported as "the agreement has no such rule" (#972).
 _SILENCE_IS_NOT_ABSENCE_RULE = (
@@ -280,14 +288,6 @@ _SILENCE_IS_NOT_ABSENCE_RULE = (
     "provisions. Never conclude that a document has no such rule because the excerpts are silent, and do not write "
     "\"there is no provision\", \"no such rule\", or similar for it; state that a provision does not exist only when an "
     "excerpt says so or the question names an article or section number that the document does not have."
-)
-
-
-# An excerpt can hold several clauses, while its header names only the heading it starts at (#1012).
-_CITATION_PARTS_RULE = (
-    "Every citation starts with the document name and, when the cited text sits under a numbered clause or section in "
-    "the excerpt, gives that number, for example [Document Name, 4.2(a)]. The header of an excerpt may name only the "
-    "article it starts in, so take the number from the heading directly above the text you cite."
 )
 
 

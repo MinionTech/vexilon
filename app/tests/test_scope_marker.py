@@ -22,6 +22,14 @@ def test_system_prompt_instructs_all_scope_markers() -> None:
     assert "not found in the provided sources" in prompt
 
 
+@pytest.mark.parametrize("include_scope_marker", [True, False])
+def test_citations_name_the_document_and_the_clause(include_scope_marker):
+    """#951: a header that names only the article must not become the whole citation."""
+    prompt = get_system_prompt(include_scope_marker=include_scope_marker)
+    assert "Every citation starts with the document name" in prompt
+    assert "take the number from the heading directly above the text you cite" in prompt
+
+
 def test_extract_and_strip_scope_markers_removes_mid_and_end_occurrences() -> None:
     raw = "Here is the answer [[scope:partial]] with details.\n[[scope:answered]]\n"
     scope, cleaned = extract_and_strip_scope_markers(raw)
@@ -80,11 +88,3 @@ def test_abstention_avoids_chunk_inventory_enumeration() -> None:
     prompt = get_system_prompt()
     assert 'without claiming or enumerating "the provided text only covers ..."' in prompt
     assert "on partial answers, still answer the supported parts normally" in prompt
-
-
-@pytest.mark.parametrize("include_scope_marker", [True, False])
-def test_citations_name_the_document_and_the_clause(include_scope_marker):
-    """#951: a header that names only the article must not become the whole citation."""
-    prompt = get_system_prompt(include_scope_marker=include_scope_marker)
-    assert "Every citation starts with the document name" in prompt
-    assert "take the number from the heading directly above the text you cite" in prompt
