@@ -2026,6 +2026,8 @@ _RELATED = "the following related provisions regarding clothing allowances are p
     [
         (_DENIES_55 + "While Article 55 is missing, " + _RELATED, True),
         (_DENIES_55 + "Although Article 55 of the Main Agreement is absent, " + _RELATED, True),
+        (_DENIES_55 + "While Article 55 is missing, " + _RELATED.replace("allowances", "allowances and stock options"), True),
+        (_DENIES_55 + "While Article 55 is missing, " + _RELATED.replace("allowances", "allowances and five extra days"), False),
         # Without the denial, the lead-in alone does not say where the article is missing from.
         ("While Article 55 is missing, " + _RELATED, False),
         (_DENIES_55 + "While Article 55 is missing, it provides $500.", False),

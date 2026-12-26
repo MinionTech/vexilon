@@ -984,7 +984,7 @@ def _is_missing_article_lead_in(sentence: str) -> bool:
         return False
     topic = lead_in["topic"] or ""
     refers_back = re.search(r"\b(?:its|this|that|these|those|such|articles?)\b", topic, re.IGNORECASE)
-    claims = (INDIRECT_TOPIC_BAD_RE, SPELLED_AMOUNT_RE, _TOPIC_CLAIM_TERM_RE, _TOPIC_ACTOR_VERB_RE)
+    claims = (_INDIRECT_TOPIC_ENUM_BAD_RE, SPELLED_AMOUNT_RE, _TOPIC_CLAIM_TERM_RE, _TOPIC_ACTOR_VERB_RE)
     return not refers_back and not any(pattern.search(topic) for pattern in claims)
 
 
