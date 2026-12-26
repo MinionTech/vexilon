@@ -949,17 +949,6 @@ ARTICLE_CONTRAST_AFTER_RE = re.compile(
     r"^(?:\s+(?:of|in)\s+the\s+(?:BCGEU\s+)?(?:20th\s+)?Main\s+Agreement)?\s*\)?\s*[:.]?\s*$", re.IGNORECASE
 )
 
-# The denial must be of the article itself ("do not show an Article 55"), not of a detail ("Article 55 has no limit").
-ARTICLE_ABSENT_BEFORE_RE = re.compile(
-    r"(?:\bno|(?:\bnot|n['\u2019]t)\s+(?:show|contain|include|mention|list|provide|have|reference))\s+(?:an?\s+|any\s+)?"
-    r"(?:(?:information|mention|reference|record|provisions?)\s+(?:of|on|about|to|regarding|for)\s+(?:an?\s+|any\s+)?)?[\"'\u201c*]*$",
-    re.IGNORECASE,
-)
-ARTICLE_ABSENT_AFTER_RE = re.compile(
-    r"^[\"'\u201d*]*\s+(?:does\s+not|doesn['\u2019]t)\s+exist\b|^[\"'\u201d*]*\s+is\s+not\s+(?:shown|included|listed|mentioned)\s+in\s+the\b",
-    re.IGNORECASE,
-)
-
 
 def _is_article_contrast(clause: str, match: re.Match[str]) -> bool:
     return bool(
@@ -969,18 +958,13 @@ def _is_article_contrast(clause: str, match: re.Match[str]) -> bool:
 
 
 def _answer_denies_article(sentences: list[str], article_num: int) -> bool:
-    """True when a mention other than a contrast says the article itself is absent."""
-    for sentence in sentences:
-        for _, clause in _iter_clauses_with_offset(sentence):
-            for match in ARTICLE_REF_RE.finditer(clause):
-                if int(match.group(1)) != article_num or _is_article_contrast(clause, match):
-                    continue
-                before, after = clause[: match.start()], clause[match.end() :]
-                if ARTICLE_ABSENT_AFTER_RE.match(after) or (
-                    ARTICLE_ABSENT_BEFORE_RE.search(before) and not ARTICLE_AFFIRMATIVE_AFTER_RE.search(after)
-                ):
-                    return True
-    return False
+    """True when a clause says the article itself is absent, not that it lacks some detail."""
+    return any(
+        _label_denies_article(re.split(r",\s+nor\b", clause, maxsplit=1, flags=re.IGNORECASE)[0], article_num)
+        for sentence in sentences
+        for _, clause in _iter_clauses_with_offset(sentence)
+        if not any(_is_article_contrast(clause, m) for m in ARTICLE_REF_RE.finditer(clause))
+    )
 
 
 def _check_invented_articles(
