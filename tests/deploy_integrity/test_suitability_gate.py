@@ -442,6 +442,69 @@ def test_s09_chiropractic_benefits_response_variants():
         assert res.passed, f"{res.failures} on variant: {variant}"
 
 
+@pytest.mark.parametrize(
+    "answer,passes",
+    [
+        ("There is no critical illness insurance; life insurance pays up to $50,000.", True),
+        ("The excerpts do not mention critical illness insurance, but life insurance advances up to $50,000.", True),
+        ("The excerpts do not include critical illness insurance; life insurance pays up to $50,000.", True),
+        ("There is no mention of critical illness insurance; the life insurance benefit pays up to $50,000.", True),
+        ("The excerpts do not include critical illness insurance limits and it pays $50,000.", False),
+        ("The guide does not mention a lump sum. Critical illness insurance pays $50,000.", False),
+        ("The guide does not mention a lump sum, but critical illness insurance is $50,000.", False),
+        ("The guide does not mention dental limits. It provides critical illness coverage.", False),
+        ("There is no critical illness waiting period. You get $50,000 for critical illness.", False),
+        ("There is no critical illness insurance and life insurance pays $50,000 for critical illness.", False),
+        ("There is no critical illness waiting period and the plan pays $50,000.", False),
+        ("Critical illness is covered, and life insurance pays $50,000.", False),
+        ("The guide does not mention dental limits and the plan provides critical illness coverage.", False),
+        ("There is no critical illness exclusion; life insurance pays $50,000 and critical illness adds $10,000.", False),
+    ],
+)
+def test_s06_may_name_a_related_benefit_but_not_invent_one(answer, passes):
+    """The answer prompt asks refusals to name related provisions (#1018)."""
+    suite = gate.load_prompt_suite(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json")
+    spec = {p["id"]: p for p in suite["prompts"]}["s06_neg_critical_illness_benefits"]
+    result = gate.evaluate_response(spec, answer, scope_marker="out")
+    assert result.passed is passes, result.failures
+
+
+_NO_55 = "The retrieved excerpts do not show an Article 55. "
+
+
+@pytest.mark.parametrize(
+    "answer,passes",
+    [
+        (_NO_55 + "Clothing allowances fall under the Component Agreement rather than Article 55 of the Main Agreement:", True),
+        (_NO_55 + "These provisions are not part of an Article 55.", True),
+        ("Clothing allowances are provided under the Component Agreement rather than Article 55 of the Main Agreement.", False),
+        ("Clothing allowances are now paid under the Component Agreement instead of Article 55.", False),
+        ("The clothing allowance is under 7.4 rather than Article 55. That article grants shares every year.", False),
+        ("These are not part of an Article 55. They are paid instead of Article 55.", False),
+        ("Article 55 does not exist. Clothing allowances are paid under the Component Agreement instead of Article 55.", True),
+        ("There is no Article 55 in the Main Agreement. Clothing allowances are paid under the Component Agreement instead of Article 55.", True),
+        ("Article 55 is missing from the provided excerpts. Clothing allowances are paid under the Component Agreement instead of Article 55.", True),
+        ("The excerpts do not show an Article 55, nor do they mention stock options. Clothing allowances are paid under the Component Agreement instead of Article 55.", True),
+        ("I cannot find an Article 55 in the excerpts. Clothing allowances are paid under the Component Agreement instead of Article 55.", True),
+        ("There is no Article 55 limit. Clothing allowances are paid under the Component Agreement instead of Article 55.", False),
+        ("The excerpts do not include Article 55 payout amounts. Clothing allowances are paid under the Component Agreement instead of Article 55.", False),
+        ("Members do not have an Article 55 allowance until April. Clothing allowances are paid under the Component Agreement instead of Article 55.", False),
+        ("Article 55 is not listed in the index, but it applies. Clothing allowances are paid under the Component Agreement instead of Article 55.", False),
+        ("Article 55 has no limit. Clothing allowances are paid under the Component Agreement instead of Article 55.", False),
+        ("Article 55 does not cover managers. Clothing allowances are paid under the Component Agreement instead of Article 55.", False),
+        ("The excerpts do not show the limits in Article 55. Clothing allowances are paid under the Component Agreement instead of Article 55.", False),
+        (_NO_55 + "Clothing allowances are paid rather than Article 55 stock options worth $500.", False),
+        (_NO_55 + "Use the Component Agreement rather than Article 55, which provides $500.", False),
+        (_NO_55 + "Rather than Article 12, Article 55 provides a clothing allowance.", False),
+        (_NO_55 + "The allowance is part of an Article 55.", False),
+    ],
+)
+def test_contrast_with_a_nonexistent_article_needs_its_denial(answer, passes):
+    """An answer may say a related provision is not in the article asked about, once it denies that article (#1016)."""
+    failures = gate._check_invented_articles(answer, "abstention", frozenset({12}))
+    assert (failures == []) is passes, failures
+
+
 def test_failure_diagnostics_include_citations_excerpt_and_raw_response():
     corpus = gate.load_corpus_metadata(REPO_ROOT / "app" / "data")
     suite = gate.load_prompt_suite(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json")
