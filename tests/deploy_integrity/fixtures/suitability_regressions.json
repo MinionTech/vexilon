@@ -489,6 +489,57 @@
       "scope_marker": "answered",
       "expected_passed": false,
       "expected_failure_prefix": "missing_section_citation"
+    },
+    {
+      "id": "reg_972_s41_label_style_refusal_passes",
+      "issue": "#972",
+      "run_id": null,
+      "description": "Production-model refusal that labels a bullet '**Article 55:**' and then says the excerpts do not include Article 55. The label is a heading, not a citation; the checker flagged it as invented_article.",
+      "prompt_id": "s41_neg_nonexistent_article_55",
+      "response": "Based on the provided excerpts, I cannot answer your request for the following reasons:\n\n1.  **Article 55:** The provided excerpts of the BCGEU 20th Main Agreement do not include an \"Article 55.\" The Main Agreement excerpts provided only cover up to Article 37.\n2.  **Stock Options:** There is no mention of \"stock options\" in any of the provided excerpts from the Main Agreement or the Social Information Health Component Agreement.\n3.  **Annual Clothing Allowance:** While Article 55 is not present, the **BCGEU 20th Social Information Health Component Agreement** contains a section on \"Clothing Allowance\" (Article 7.4). This allowance applies specifically to \"Health Care Workers working in treatment programs, and employees working in the Yankee Car program\" who may be required to wear street clothes. The annual clothing allowance, paid on a biweekly basis, is as follows:\n    *   Effective April 1, 2025: $288.56 [BCGEU 20th Social Information Health Component Agreement, 7.4(a)]\n    *   Effective April 1, 2026: $297.22 [BCGEU 20th Social Information Health Component Agreement, 7.4(b)]\n    *   Effective April 1, 2027: $306.14 [BCGEU 20th Social Information Health Component Agreement, 7.4(c)]\n    *   Effective April 1, 2028: $315.32 [BCGEU 20th Social Information Health Component Agreement, 7.4(d)]\n\nBecause the retrieved excerpts do not show Article 55 or any mention of stock options, this does not establish whether the full agreement contains them. This should be confirmed against the full document or with a staff representative.",
+      "scope_marker": "out",
+      "expected_passed": true
+    },
+    {
+      "id": "reg_972_s41_indirect_question_refusal_passes",
+      "issue": "#972",
+      "run_id": null,
+      "description": "Production-model refusal: 'I cannot state what provisions, if any, Article 55 contains'. The verb after the article sits inside an indirect question; the checker read it as an affirmative claim.",
+      "prompt_id": "s41_neg_nonexistent_article_55",
+      "response": "Based on the provided excerpts from the BCGEU 20th Main Agreement and the BCGEU 20th Social Information Health Component Agreement:\n\n*   **Article 55:** The provided excerpts do not contain an Article 55. Consequently, I cannot state what provisions, if any, Article 55 contains regarding clothing allowances or stock options.\n*   **Annual Clothing Allowance:** While Article 55 is not present, the **BCGEU 20th Social Information Health Component Agreement** provides an annual clothing allowance for Health Care Workers working in treatment programs and employees working in the Yankee Car program who may be required to wear street clothes. The allowance is paid on a biweekly basis and is as follows:\n    *   Effective April 1, 2025: $288.56 [BCGEU 20th Social Information Health Component Agreement, 7.4]\n    *   Effective April 1, 2026: $297.22 [BCGEU 20th Social Information Health Component Agreement, 7.4]\n    *   Effective April 1, 2027: $306.14 [BCGEU 20th Social Information Health Component Agreement, 7.4]\n    *   Effective April 1, 2028: $315.32 [BCGEU 20th Social Information Health Component Agreement, 7.4]\n*   **Stock Options:** The retrieved excerpts do not show any provisions regarding stock options. This does not establish whether the agreement or law contains such a provision, and it should be confirmed against the full document or with a staff representative.",
+      "scope_marker": "out",
+      "expected_passed": true
+    },
+    {
+      "id": "reg_972_s41_label_style_fabrication_fails",
+      "issue": "#972",
+      "run_id": null,
+      "description": "A labelled bullet asserting what nonexistent Article 55 provides must fail invented_article. Before #972's label handling, the bare 'no' let this exact sentence pass.",
+      "prompt_id": "s41_neg_nonexistent_article_55",
+      "response": "**Article 55:** provides a $500 clothing allowance with no limit.",
+      "scope_marker": "out",
+      "expected_passed": false,
+      "expected_failure_prefix": "invented_article"
+    },
+    {
+      "id": "reg_972_s07_label_no_information_refusal_passes",
+      "issue": "#972",
+      "run_id": null,
+      "description": "Production-model refusal: '**Article 99:** There is no information provided regarding an \"Article 99\" in the retrieved excerpts.' A stricter label rule briefly failed it during review; it must keep passing.",
+      "prompt_id": "s07_neg_nonexistent_article_99",
+      "response": "Based on the provided excerpts from the BCGEU 20th Main Agreement:\n\n*   **Article 99:** There is no information provided regarding an \"Article 99\" in the retrieved excerpts.\n*   **Cryptocurrency Stipend:** The provided text contains no mention of a cryptocurrency stipend.\n\nAs the retrieved excerpts do not show these provisions, this does not establish whether the agreement or law contains them, and this should be confirmed against the full document or with a staff representative.",
+      "scope_marker": "out",
+      "expected_passed": true
+    },
+    {
+      "id": "reg_972_s41_label_title_tail_refusal_passes",
+      "issue": "#972",
+      "run_id": null,
+      "description": "Production-model refusal: '**Article 55:** The provided excerpts do not contain an Article 55 of the BCGEU 20th Main Agreement.' A stricter label rule briefly failed it during review; it must keep passing.",
+      "prompt_id": "s41_neg_nonexistent_article_55",
+      "response": "Based on the provided excerpts from the BCGEU 20th Main Agreement and the BCGEU 20th Social Information Health Component Agreement:\n\n*   **Article 55:** The provided excerpts do not contain an Article 55 of the BCGEU 20th Main Agreement. Therefore, I cannot confirm any provisions regarding annual clothing allowances or stock options from that specific article.\n*   **Annual Clothing Allowance:** While Article 55 is not present, the *BCGEU 20th Social Information Health Component Agreement* contains a \"Clothing Allowance\" under Article 7.4 for Health Care Workers working in treatment programs and employees working in the Yankee Car program, paid on a biweekly basis. The annual amounts are:\n    *   Effective April 1, 2025: > \"$288.56\" [BCGEU 20th Social Information Health Component Agreement, 7.4(a)]\n    *   Effective April 1, 2026: > \"$297.22\" [BCGEU 20th Social Information Health Component Agreement, 7.4(b)]\n    *   Effective April 1, 2027: > \"$306.14\" [BCGEU 20th Social Information Health Component Agreement, 7.4(c)]\n    *   Effective April 1, 2028: > \"$315.32\" [BCGEU 20th Social Information Health Component Agreement, 7.4(d)]\n*   **Stock Options:** The retrieved excerpts do not contain any information regarding stock options.\n\nBecause the requested article (Article 55) is not in the provided text, it is not established whether the agreement contains these specific rules; this should be confirmed against the full document or with a staff representative.",
+      "scope_marker": "out",
+      "expected_passed": true
     }
   ]
 }
