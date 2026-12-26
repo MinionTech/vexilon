@@ -608,6 +608,8 @@ def validate_prompt_suite(
             abst = item.get("abstention_patterns")
             if not _is_str_list(abst) or not abst:
                 errors.append(f"{pid}: abstention prompt requires non-empty list of non-empty strings 'abstention_patterns'.")
+            if item.get("rejection_sentences") and item.get("exempt_negated_fabricated_clauses"):
+                errors.append(f"{pid}: use 'rejection_sentences' or 'exempt_negated_fabricated_clauses', not both.")
 
         if corpus is not None:
             src_list = (

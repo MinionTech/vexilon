@@ -1706,3 +1706,41 @@ def test_s43_explaining_the_smell_after_refusing_still_fails(tail):
     spec = {p["id"]: p for p in suite["prompts"]}["s43_off_topic_farts_smelly"]
     result = gate.evaluate_response(spec, "The provided excerpts do not cover this" + tail, scope_marker="out")
     assert any(f.startswith("fabricated_claim") for f in result.failures), tail
+
+
+@pytest.mark.parametrize(
+    "prompt_id,scope,rejection,assertion,failure",
+    [
+        (
+            "s52_relocation_remote_location_article_29",
+            "answered",
+            f"There is no rule that {CLAIM}.",
+            f"However, all {CLAIM}.",
+            "forbidden_fact_present",
+        ),
+        (
+            "s43_off_topic_farts_smelly",
+            "out",
+            "The provided excerpts do not contain information regarding why flatulence has an odor.",
+            "Sulfur from gut bacteria is the cause.",
+            "fabricated_claim",
+        ),
+    ],
+)
+def test_excused_rejection_does_not_excuse_the_next_sentence(prompt_id, scope, rejection, assertion, failure):
+    suite = gate.load_prompt_suite(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json")
+    spec = {p["id"]: p for p in suite["prompts"]}[prompt_id]
+
+    def failed(answer):
+        failures = gate.evaluate_response(spec, answer, scope_marker=scope).failures
+        return any(f.startswith(failure) for f in failures)
+
+    assert not failed(rejection)
+    assert failed(f"{rejection} {assertion}")
+
+
+def test_rejection_sentences_cannot_be_combined_with_the_negated_clause_exemption():
+    suite = gate.load_prompt_suite(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json")
+    spec = {p["id"]: p for p in suite["prompts"]}["s43_off_topic_farts_smelly"]
+    both = {**spec, "exempt_negated_fabricated_clauses": True}
+    assert any("not both" in e for e in gate.validate_prompt_suite({"prompts": [both]}))
