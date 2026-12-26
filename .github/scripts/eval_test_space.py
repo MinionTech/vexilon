@@ -1161,7 +1161,7 @@ def _validate_positive_citations(
 
 
 # The wording the app's own system prompt asks for when the excerpts are silent
-# (_SILENCE_IS_NOT_ABSENCE_RULE in app/services/llm.py). The topic must be what is not shown, so
+# (_SILENCE_IS_NOT_ABSENCE_RULE in app/services/prompts.py). The topic must be what is not shown, so
 # "do not show the exact amount of the Article 55 allowance" is not a refusal.
 _PRESCRIBED_ABSTENTION_LEAD = (
     r"\b(?:excerpts?|documents?|sources?|context|text)\s+(?:do(?:es)?\s+not|do(?:es)?n['\u2019]t)\s+show\s+"

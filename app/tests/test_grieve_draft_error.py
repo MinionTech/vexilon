@@ -362,7 +362,7 @@ async def test_review_confirm_triggers_draft_and_preserves_facts_on_failure(monk
 
 
 def test_case_builder_prompt_contains_draft_quality_and_grounding_rules(monkeypatch):
-    monkeypatch.setattr("services.llm._case_builder_instructions_cache", None)
+    monkeypatch.setattr("services.prompts._case_builder_instructions_cache", None)
     prompt = app.get_case_builder_instructions()
     lower = prompt.lower()
     assert "partial draft for steward and staff representative review, not ready to file" in lower
