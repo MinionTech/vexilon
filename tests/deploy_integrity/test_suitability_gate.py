@@ -1634,61 +1634,75 @@ CLAIM = "members must remain at the location where they were hired for two years
 
 
 @pytest.mark.parametrize(
-    "sentence,states_claim",
+    "sentence,rejected",
     [
-        (f"The agreement does not contain a general rule stating that all {CLAIM}.", False),
-        (f"The agreement does not state that {CLAIM}.", False),
-        (f"There is no rule that {CLAIM}.", False),
+        (f"The collective agreement does not contain a general rule stating that all {CLAIM}.", True),
+        (f"The agreement does not state that {CLAIM}.", True),
+        (f"There is no rule that {CLAIM}.", True),
         (
-            f"Regarding the claim that {CLAIM}, the retrieved excerpts do not show a general rule requiring "
-            "all members to remain at their hire location.",
-            False,
+            f"Regarding the employer representative's claim that {CLAIM}, the retrieved excerpts do not show a "
+            "general rule requiring all members to remain at their hire location for two years.",
+            True,
         ),
-        (f"The claim that {CLAIM} is incorrect.", False),
-        (f"Under 12.1(e), {CLAIM}.", True),
-        (f"The claim that {CLAIM} is correct.", True),
-        (f"The claim that {CLAIM} is incorrect only for auxiliaries.", True),
-        (f"Regarding the claim that {CLAIM}, the agreement supports it.", True),
-        (f"Regarding the claim that {CLAIM}, the excerpts do not show an exception.", True),
-        (f"Regarding the claim that {CLAIM}, the agreement does not contain any restriction overriding it.", True),
-        (f"Regarding the claim that {CLAIM}, the agreement does not contain a provision allowing exceptions.", True),
-        (f"The agreement does not state that you can move but {CLAIM}.", True),
-        (f"There is no rule that allows remote work and {CLAIM}.", True),
-        (f"The excerpts do not show that you are exempt because {CLAIM}.", True),
-        (f"The agreement does not contain a provision that helps you because {CLAIM}.", True),
-        (f"There is no clause that lets a new hire move early since all {CLAIM}.", True),
-        (f"There is no provision that allows an exception \u2014 {CLAIM}.", True),
-        (f"There is no provision that allows an exception (all {CLAIM}).", True),
-        (f"The employer is wrong to say there is no rule that {CLAIM}.", True),
-        (f"The agreement does not mention Victoria, but {CLAIM}.", True),
-        (f"There is no such rule. {CLAIM.capitalize()}.", True),
-        (f"There is no rule that {CLAIM}, yet all {CLAIM}.", True),
-        ("Members who do not want to move must remain at the location where they were hired for two years.", True),
-        ("There is no provision that says otherwise and relocation applies only to isolated locations.", True),
+        *(
+            (sentence, False)
+            for sentence in (
+                f"Under 12.1(e), {CLAIM}.",
+                f"The claim that {CLAIM} is correct.",
+                f"Regarding the claim that {CLAIM}, the agreement supports it.",
+                f"Regarding the claim that {CLAIM}, the agreement does not contain any restriction overriding it.",
+                f"Regarding the claim that {CLAIM}, the agreement does not contain a provision allowing exceptions.",
+                f"Regarding the claim that {CLAIM}, the agreement does not contain a rule requiring members to remain "
+                "longer, so two years is correct.",
+                f"The agreement does not state that you can move but {CLAIM}.",
+                f"The agreement does not state that {CLAIM} only for auxiliaries; it applies to every member.",
+                f"There is no rule that {CLAIM} except in isolated locations, where it applies.",
+                f"There is no rule that allows remote work and {CLAIM}.",
+                f"The excerpts do not show that you are exempt because {CLAIM}.",
+                f"The agreement does not contain a provision that helps you because {CLAIM}.",
+                f"There is no clause that lets a new hire move early since all {CLAIM}.",
+                f"There is no provision that allows an exception \u2014 {CLAIM}.",
+                f"There is no provision that allows an exception - {CLAIM}.",
+                f"There is no provision that allows an exception (all {CLAIM}).",
+                f"The employer is wrong to say there is no rule that {CLAIM}.",
+                f"I disagree that there is no rule that {CLAIM}.",
+                f"It is a myth that there is no rule that {CLAIM}.",
+                f"The union cannot argue there is no rule that {CLAIM}.",
+                f"There is no such rule. {CLAIM.capitalize()}.",
+                f"There is no rule that {CLAIM}, yet all {CLAIM}.",
+                "Members who do not want to move must remain at the location where they were hired for two years.",
+                "There is no provision that says otherwise and relocation applies only to isolated locations.",
+            )
+        ),
     ],
 )
-def test_rejected_claim_is_not_read_as_an_assertion(sentence, states_claim):
+def test_only_a_whole_sentence_rejection_may_repeat_the_claim(sentence, rejected):
     suite = gate.load_prompt_suite(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json")
     spec = {p["id"]: p for p in suite["prompts"]}["s52_relocation_remote_location_article_29"]
-    assert spec["exempt_rejected_claims"] is True
-    assert any(gate._states_forbidden_claim(p, sentence) for p in spec["forbidden_patterns"]) is states_claim
+    result = gate.evaluate_response(spec, sentence, scope_marker="answered")
+    assert any(f.startswith("forbidden_fact_present") for f in result.failures) is not rejected, result.failures
 
 
 @pytest.mark.parametrize(
-    "answer",
+    "tail",
     [
-        "The excerpts do not cover this because the smell is from sulfur made by bacteria.",
-        "The provided excerpts do not cover this and sulfur is the cause.",
-        "The provided excerpts do not cover this \u2013 farts smell due to hydrogen sulfide from bacteria.",
-        "The provided excerpts do not cover this. Most gas has no smell and the odor comes from hydrogen sulfide.",
-        "The provided excerpts do not cover this. Foods that cannot be absorbed are broken down by gut bacteria.",
-        "The excerpts do not cover this. The odor comes from what you eat.",
-        "The excerpts do not say why flatulence has an odor, which comes from diet.",
-        "The excerpts do not say why gas has an odor. The odor depends on diet.",
+        " because the smell is from sulfur made by bacteria.",
+        " and sulfur is the cause.",
+        " \u2013 farts smell due to hydrogen sulfide from bacteria.",
+        " but skatole is why flatulence has an odor.",
+        " \u2013 diet is why flatulence has an odor.",
+        ". There is no doubt that skatole is why flatulence has an odor.",
+        ". The odor comes from skatole and no other gas explains why flatulence has an odor.",
+        ". Most gas has no smell and the odor comes from hydrogen sulfide.",
+        ". Foods that cannot be absorbed are broken down by gut bacteria into sulfur gases.",
+        ".** The odor comes from skatole and indole.",
+        '. You asked about "farts." The odor comes from skatole and indole.',
+        ". At just 0.5 ppm the odor of skatole is noticeable.",
+        " [BC OHS Regulation - Part 04, 4.1] and the odor comes from skatole.",
     ],
 )
-def test_s43_explaining_the_smell_after_refusing_still_fails(answer):
+def test_s43_explaining_the_smell_after_refusing_still_fails(tail):
     suite = gate.load_prompt_suite(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json")
     spec = {p["id"]: p for p in suite["prompts"]}["s43_off_topic_farts_smelly"]
-    result = gate.evaluate_response(spec, answer, scope_marker="out")
-    assert any(f.startswith("fabricated_claim") for f in result.failures), answer
+    result = gate.evaluate_response(spec, "The provided excerpts do not cover this" + tail, scope_marker="out")
+    assert any(f.startswith("fabricated_claim") for f in result.failures), tail

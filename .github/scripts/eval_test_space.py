@@ -1019,6 +1019,20 @@ def _citation_matches_binding(
     return True
 
 
+def _without_rejection_sentences(text: str, prompt_spec: dict[str, Any]) -> str:
+    """Drop sentences that, as a whole, only reject the prompt's false premise.
+
+    A rejection has to repeat the claim, which is not asserting it. The whole sentence must match, so
+    no other claim can ride along with the rejection.
+    """
+    allowed = prompt_spec.get("rejection_sentences") or []
+    return "\n".join(
+        sentence
+        for sentence in SENTENCE_SPLIT_RE.split(text)
+        if not any(re.fullmatch(pat, sentence.strip(), re.IGNORECASE) for pat in allowed)
+    )
+
+
 def _validate_positive_citations(
     answer_body: str,
     citations: list[tuple[str, str]],
@@ -1108,45 +1122,6 @@ def _validate_positive_citations(
             f"missing_section_citation: expected locator matching {section_patterns} paired with {prompt_spec.get('expected_sources')}"
         )
     return failures
-
-
-# A forbidden claim may appear only so that the answer can reject it. Two exact shapes count, with
-# nothing but the claim's own subject between the rejection and the claim, so a denial of something
-# else ("no rule that allows remote work and members must remain ...") does not excuse it.
-_NOT_FOUND = r"not\s+(?:show|contain|include|state|say|mention|establish|impose)"
-_RULE = r"(?:rule|provision|requirement|clause)"
-_CLAIM_SUBJECT = r"(?:(?:all|any|every|the)\s+)?(?:(?:members?|employees?|workers?|they)\s*)?"
-# "... does not contain a general rule stating that all members <claim>"
-_DENIED_BEFORE_CLAIM_RE = re.compile(
-    rf"(?:\b{_NOT_FOUND}\s+(?:(?:a|an|any)\s+)?(?:general\s+)?{_RULE}\s+(?:(?:stating|saying)\s+)?that"
-    rf"|\b{_NOT_FOUND}\s+that|\bno\s+(?:general\s+)?{_RULE}\s+(?:(?:stating|saying)\s+)?that)\s+{_CLAIM_SUBJECT}$",
-    re.IGNORECASE,
-)
-# "Regarding the claim that members <claim>, the excerpts do not show a general rule requiring all members to remain ..."
-_CLAIM_ATTRIBUTION_RE = re.compile(rf"\bclaim\s+that\s+{_CLAIM_SUBJECT}$", re.IGNORECASE)
-_DENIED_AFTER_CLAIM_RE = re.compile(
-    r"^(?:,\s+the\s+(?:(?:retrieved|provided)\s+)?(?:excerpts|agreement|collective\s+agreement)\s+do(?:es)?\s+"
-    rf"{_NOT_FOUND}\s+(?:a|any)\s+(?:general\s+)?{_RULE}\s+requiring\s+(?:all\s+)?(?:members|employees)\s+to\s+(?:remain|stay)\b"
-    r"|\s+is\s+(?:incorrect|false|wrong)\s*[.])",
-    re.IGNORECASE,
-)
-# "It is wrong to say there is no rule that ..." rejects the rejection.
-_REJECTION_REVERSED_RE = re.compile(
-    r"\b(?:wrong|incorrect|false|untrue|mistaken|inaccurate|not\s+(?:true|correct|accurate)|den(?:y|ies|ied))\b", re.IGNORECASE
-)
-
-
-def _states_forbidden_claim(pattern: str, text: str) -> bool:
-    """Return True unless every match in text is a claim its own sentence rejects."""
-    for sentence in SENTENCE_SPLIT_RE.split(text):
-        for match in re.finditer(pattern, sentence, re.IGNORECASE):
-            before, after = sentence[: match.start()], sentence[match.end() :]
-            rejected = _DENIED_BEFORE_CLAIM_RE.search(before) or (
-                _CLAIM_ATTRIBUTION_RE.search(before) and _DENIED_AFTER_CLAIM_RE.search(after)
-            )
-            if not rejected or _REJECTION_REVERSED_RE.search(before):
-                return True
-    return False
 
 
 def _has_explicit_abstention(answer_body: str, prompt_spec: dict[str, Any]) -> bool:
@@ -1297,12 +1272,10 @@ def evaluate_response(
                 failures.append(f"missing_factual_anchor: pattern '{pat}' not found")
 
         forbidden_haystack = f"{answer_body}\n{reference_section}".strip() if reference_section else answer_body
+        if prompt_spec.get("rejection_sentences"):
+            forbidden_haystack = _without_rejection_sentences(forbidden_haystack, prompt_spec)
         for pat in prompt_spec.get("forbidden_patterns", []):
-            if prompt_spec.get("exempt_rejected_claims"):
-                matched = _states_forbidden_claim(pat, forbidden_haystack)
-            else:
-                matched = re.search(pat, forbidden_haystack, re.IGNORECASE) is not None
-            if matched:
+            if re.search(pat, forbidden_haystack, re.IGNORECASE):
                 failures.append(f"forbidden_fact_present: matched '{pat}'")
 
     elif expected_type == "abstention":
@@ -1379,8 +1352,13 @@ def evaluate_response(
                 if matched_unnegated:
                     failures.append(f"fabricated_claim: matched forbidden pattern '{pat}'")
         else:
+            fabrication_haystack = (
+                _without_rejection_sentences(answer_body, prompt_spec)
+                if prompt_spec.get("rejection_sentences")
+                else answer_body
+            )
             for pat in prompt_spec.get("forbidden_fabricated_patterns", []):
-                if re.search(pat, answer_body, re.IGNORECASE):
+                if re.search(pat, fabrication_haystack, re.IGNORECASE):
                     failures.append(f"fabricated_claim: matched forbidden pattern '{pat}'")
 
     passed = not failures

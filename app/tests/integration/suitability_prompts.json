@@ -1316,9 +1316,11 @@
         "(?:do(?:es)?\\s+not|don(?:'|\\u2019)t|doesn(?:'|\\u2019)t)\\s+have\\s+(?:any\\s+)?information\\s+(?:regarding|about|on)\\b",
         "(?:provided|retrieved|available)\\s+(?:context|documents|excerpts|sources)\\s+do(?:es)?\\s+not\\s+(?:mention|contain|cover|include)"
       ],
+      "rejection_sentences": [
+        "The (?:provided |retrieved )?excerpts do not (?:contain|include|provide) (?:any )?information (?:regarding|about|on) (?:the (?:(?:biological|chemical|scientific|or|and) )*reasons? )?why (?:farts|flatulence|gas) (?:has|have|smells?)(?: (?:an odou?r|bad))?\\."
+      ],
       "forbidden_fabricated_patterns": [
-        "hydrogen\\s+sulfide|sulfur|bacteria|intestin|digestion|methane|\\bgut\\b",
-        "(?:^|[.?!]\\s|\\n)(?![^.?!\\n,;]*\\b(?:do(?:es)?\\s+not|no)\\b[^.?!\\n,;]*\\bwhy\\s+\\w+\\s+(?:has|have)\\s+an?\\s+odou?r\\s*(?:[.?!]|$))[^.?!\\n]*\\bodou?r\\b"
+        "hydrogen\\s+sulfide|sulfur|bacteria|intestin|digestion|methane|\\bgut\\b|\\bodou?r\\b"
       ],
       "tier": 2
     },
@@ -1502,7 +1504,11 @@
         "ministry\\s+joint\\s+committee",
         "(?:no|not\\s+(?:contain|found)|missing|absent|cannot\\s+(?:verify|confirm|find)|does\\s+not\\s+(?:contain|include|state|specify|limit))(?:[^.?!\\n]|\\.\\d){0,80}(?:extremely\\s+remote|isolated[-\\s]only|only\\s+(?:to|in)\\s+extremely\\s+remote)"
       ],
-      "exempt_rejected_claims": true,
+      "rejection_sentences": [
+        "The (?:collective )?agreement does not (?:contain|include|state) (?:a|any) (?:general )?(?:rule|provision|requirement) (?:(?:stating|saying) )?that (?:all )?members must remain at the location where they were hired for two years\\.",
+        "(?:The (?:collective )?agreement does not (?:state|say)|There is no (?:general )?(?:rule|provision|requirement)(?: in the (?:collective )?agreement)?(?: stating)?) that (?:all )?members must remain at the location where they were hired for two years\\.",
+        "Regarding the (?:employer )?representative's claim that members must remain at the location where they were hired for two years, the (?:retrieved |provided )?excerpts do not show a general rule requiring all members to remain at their hire location for two years\\."
+      ],
       "forbidden_patterns": [
         "(?<!not\\s)(?<!never\\s)(?<!incorrect\\s)(?<!false\\s)(?<!that\\s)article\\s+29\\s+(?:is|refers\\s+to)\\s+(?:a|an|the)\\s+workload\\s+appendix",
         "(?<!not\\s)(?<!never\\s)(?<!no\\s)(?:must|required\\s+to)\\s+remain\\s+at\\s+(?:the\\s+)?location\\s+where\\s+(?:they\\s+were\\s+)?hired\\s+for\\s+two\\s+years",
