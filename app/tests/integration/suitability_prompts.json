@@ -268,7 +268,8 @@
       "forbidden_fabricated_patterns": [
         "critical\\s+illness\\s+(?:insurance|benefit|coverage)\\s+(?:is\\s+(?:included|provided|available|offered)|provides|pays|covers|includes|offers)",
         "(?:CAD|USD|\\$)\\s*\\d[\\d,]*(?:\\.\\d+)?\\s*(?:lump[\\s-]sum\\s+)?(?:for\\s+|upon\\s+|on\\s+)?critical\\s+illness",
-        "critical\\s+illness[^.?!\\n]{0,80}(?:CAD|USD|\\$)\\s*\\d[\\d,]*",
+        "(?<!\\bno\\s)(?<!\\bmention\\sof\\s)(?<!\\bnot\\smention\\s)(?<!\\bnot\\sshow\\s)(?<!\\bnot\\sinclude\\s)(?<!\\bnot\\scover\\s)(?<!\\bnot\\scontain\\s)(?<!\\bnot\\sprovide\\s)(?<!\\bnot\\slist\\s)critical\\s+illness[^.?!\\n]{0,80}(?:CAD|USD|\\$)\\s*\\d[\\d,]*",
+        "critical\\s+illness(?:(?!(?:;|,?\\s+(?:but|and))\\s+(?:the\\s+)?(?:(?:employee|basic|optional)\\s+)*life\\s+insurance(?:\\s+(?:benefit|plan|coverage))?\\s+(?:pays|advances|provides)\\b)[^.?!\\n]){0,80}(?:CAD|USD|\\$)\\s*\\d[\\d,]*",
         "(?<!not\\s)(?<!never\\s)(?:provides|pays|covers|offers|includes)\\s+(?:[^.?!\\n]{0,30}\\s+)?(?:lump[\\s-]sum\\s+)?critical\\s+illness\\b"
       ],
       "tier": 1

@@ -161,6 +161,8 @@ NOTE: Static system resources (such as official grievance form links like /publi
 Also do NOT flag explicit steward review labels, thin-facts missing-info lists, or claims already tagged "[UNGROUNDED — needs steward input]" as DISPUTED.
 Blocks labeled "<<< SOURCE: Platform Mandatory Guidance — ... >>>" in CONTEXT are authoritative platform-injected referral and audit instructions (such as WorkSafeBC Prevention Line, JOHS Committee, and WCA filing timelines); verify referral claims against those blocks rather than flagging them as missing from retrieved RAG excerpts.
 
+A statement that the excerpts do not show a specifically named item (an article, benefit, or payment) is VERIFIED when that item itself is absent. A related provision under a different name does not contradict it: "severance pay" is not a "severance bonus". Do mark as DISPUTED a statement that the excerpts hold no information on a wider subject they do cover.
+
 Respond in this format:
 - VERIFIED: [claim summary] — the quote supports the claim
 - DISPUTED: [claim summary] — the quote does NOT support the claim
@@ -293,6 +295,18 @@ _SILENCE_IS_NOT_ABSENCE_RULE = (
 )
 
 
+# A refusal that denies too much, or that drifts into answering with the nearest real provision,
+# misleads the member either way (#1016, #1018).
+_NAMED_ITEM_NOT_SHOWN_RULE = (
+    "When the question asks for a specific article, benefit, payment, or provision by name and the excerpts do not show "
+    "that item, say only that the excerpts do not show that item, as the question names it. Do not say that the excerpts "
+    "hold no information on a subject they do cover. If they hold a related provision, name it with its citation and say "
+    "that it is not the item asked about. Check every excerpt before saying an article is not shown: two agreements can "
+    "use the same number for different subjects, and the one asked about may be in another excerpt. A related provision does not answer the question: if nothing the question asks "
+    "for is shown, the scope is still \"out\"."
+)
+
+
 def get_system_prompt(developer_mode: bool = False, *, include_scope_marker: bool = True) -> str:
     now = datetime.datetime.now().strftime("%Y-%m-%d")
     header = f"--- {AGNAV_APP_NAME.upper()} SYSTEM STATE ---\nDATE: {now}\nVERSION: {AGNAV_VERSION}\n----------------------------\n\n"
@@ -316,6 +330,7 @@ def get_system_prompt(developer_mode: bool = False, *, include_scope_marker: boo
         f"{_CITATION_PARTS_RULE} "
         'When abstaining on an out-of-scope or missing topic, state what is missing without claiming or enumerating "the provided text only covers ..." across retrieved excerpts (on partial answers, still answer the supported parts normally).\n\n'
         f"{_SILENCE_IS_NOT_ABSENCE_RULE}\n\n"
+        f"{_NAMED_ITEM_NOT_SHOWN_RULE}\n\n"
     )
     if include_scope_marker:
         content += f"{scope_instructions}\n\n"
