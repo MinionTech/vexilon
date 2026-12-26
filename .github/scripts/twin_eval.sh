@@ -11,7 +11,7 @@ PROMPTS="${TWIN_PROMPTS:-app/tests/integration/suitability_prompts.json}"
 SCRIPTS=.github/scripts
 
 # compose up keeps the two copies running after this script ends.
-trap 'echo "twin-eval: finished. Press Ctrl-C to stop the two copies."' EXIT
+trap 'echo "twin-eval: the two copies are still running. Stop them with: podman compose stop twin-a twin-b"' EXIT
 
 die() {
     echo "twin-eval: $*" >&2

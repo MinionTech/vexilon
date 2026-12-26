@@ -241,31 +241,12 @@ podman compose up --build --exit-code-from test-everything test-everything && po
 podman compose --profile twin up twin-eval
 ```
 
-This pulls the image PROD runs, builds your working copy, asks both the full suitability suite (72 questions, three passes) and prints their pass rates side by side. Press Ctrl-C when it finishes. Set `HF_TOKEN` in your shell first: a run costs about $0.86 in Hugging Face credits.
+This pulls the image PROD runs, builds your working copy, asks both the full suitability suite (72 questions, three passes) and prints their pass rates side by side. Set `HF_TOKEN` in your shell first: a run costs about $0.86 in Hugging Face credits.
 
+- The two copies keep running afterwards. Stop them with `podman compose stop twin-a twin-b`.
 - `TWIN_DRY_RUN=1` tries the setup for free, with synthetic answers.
 - `TWIN_RUNS=1` asks one pass, about $0.29. One pass can't tell a small difference from luck.
 - To test a setting, change its default in your working copy.
-- The table and every answer are saved in `.tmp/twin/`.
-
-# Compare a retrieval setting with the default
-AGNAV_TOP_K=10 podman compose --profile twin run --rm --build twin-eval
-
-# Compare your working copy (arm a) with main (arm b)
-git worktree add .tmp/main origin/main
-podman build --target runner -t vexilon:main .tmp/main/app
-TWIN_B_IMAGE=vexilon:main podman compose --profile twin run --rm --build twin-eval
-
-# Try the setup for free, with synthetic answers
-TWIN_DRY_RUN=1 AGNAV_TOP_K=10 podman compose --profile twin run --rm --build twin-eval
-
-# Stop the two copies afterwards
-podman compose --profile twin rm -sf twin-a twin-b
-```
-
-- To compare with a newer `main` later, first run `git worktree remove .tmp/main`.
-- `TWIN_RUNS` sets the number of passes, 1 to 9. One pass can't tell a small difference from luck.
-- Arm b can change `AGNAV_TOP_K` and `AGNAV_RRF_K`, or use another image with `TWIN_B_IMAGE`.
 - The table and every answer are saved in `.tmp/twin/`.
 
 See [app/docs/E2E_TESTING.md](./app/docs/E2E_TESTING.md) for Playwright suite details,
