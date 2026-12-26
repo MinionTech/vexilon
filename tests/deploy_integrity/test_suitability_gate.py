@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -1039,7 +1041,7 @@ def test_merge_workflow_wires_eval_test_gate_before_prod():
     assert notifier_steps[0].get("if") == "failure()"
 
     assert jobs["deploy-prod"]["needs"] == ["deploy-test", "eval-test"]
-    assert set(jobs["notify-cancelled"]["needs"]) == {"deploy-test", "eval-test", "deploy-prod", "smoke-prod"}
+    assert set(jobs["notify-cancelled"]["needs"]) == {"deploy-test", "eval-test", "deploy-prod", "promote", "smoke-prod"}
 
 
 def test_pr_workflow_wires_rehearse_job_without_notifier():
@@ -1984,3 +1986,28 @@ def test_rejection_sentences_cannot_be_combined_with_the_negated_clause_exemptio
     spec = {p["id"]: p for p in suite["prompts"]}["s43_off_topic_farts_smelly"]
     both = {**spec, "exempt_negated_fabricated_clauses": True}
     assert any("not both" in e for e in gate.validate_prompt_suite({"prompts": [both]}))
+
+
+@pytest.mark.parametrize(
+    "image, target",
+    [
+        ("ghcr.io/miniontech/vexilon/agnav@sha256:abc", "sha256:abc"),
+        ("ghcr.io/miniontech/vexilon/agnav:1020", "1020"),
+        ("sha256:abc", "sha256:abc"),
+        ("sha-abc123", "sha-abc123"),
+        ("", None),
+    ],
+)
+def test_promote_tags_the_deployed_image_as_prod(tmp_path, image, target):
+    jobs = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "merge.yml").read_text())["jobs"]
+    job = jobs["promote"]
+    # No condition of its own, so it is skipped whenever PROD was not deployed.
+    assert job["needs"] == ["deploy-test", "deploy-prod"] and "if" not in job
+    assert job["steps"][1]["with"]["tags"] == "prod"
+    output = tmp_path / "output"
+    env = {**os.environ, "IMAGE": image, "GITHUB_OUTPUT": str(output)}
+    result = subprocess.run(["bash", "-e", "-c", job["steps"][0]["run"]], env=env, capture_output=True, text=True, timeout=10)
+    if target is None:
+        assert result.returncode == 1 and not output.exists()
+    else:
+        assert output.read_text() == f"target={target}\n"

@@ -233,6 +233,47 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
           title: "PROD Deployment Failure: Agreement Navigator (AgNav)"
 
+  # Same job as bcgov/quickstart-openshift: `agnav:prod` is always the image PROD runs.
+  promote:
+    name: Promote Image
+    needs: [deploy-test, deploy-prod]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 2
+    permissions:
+      contents: read
+      issues: write
+      packages: write
+    steps:
+      # A dispatch can pass a tag, a digest or a full reference; the action wants only the end.
+      - name: Read tag or digest
+        id: ref
+        env:
+          IMAGE: ${{ needs.deploy-test.outputs.image }}
+        run: |
+          target="${IMAGE##*/}"
+          case "$target" in
+            *@*) target="${target#*@}" ;;
+            sha256:*) ;;
+            *:*) target="${target#*:}" ;;
+          esac
+          [ -n "$target" ] || { echo "no image to tag" >&2; exit 1; }
+          echo "target=$target" >> "$GITHUB_OUTPUT"
+
+      - name: Tag image as prod
+        uses: shrink/actions-docker-registry-tag@e6aaef25c595b6e0edd18bf4c7dbfea3abd43299 # v5
+        with:
+          registry: ghcr.io
+          repository: miniontech/vexilon/agnav
+          target: ${{ steps.ref.outputs.target }}
+          tags: prod
+
+      - name: Notify Owners on Failure
+        if: failure()
+        uses: bcgov/actions/workflow-notifier@4e1b94f9b87caa951ea18ff325024fd144b97c12 # v1.0.0
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          title: "PROD Image Tag Failure: Agreement Navigator (AgNav)"
+
   smoke-prod:
     name: Smoke Check HF PROD
     needs: [deploy-prod]
@@ -287,7 +328,7 @@ jobs:
 
   notify-cancelled:
     name: Notify on Timeout or Cancellation
-    needs: [deploy-test, eval-test, deploy-prod, smoke-prod]
+    needs: [deploy-test, eval-test, deploy-prod, promote, smoke-prod]
     if: always() && contains(needs.*.result, 'cancelled')
     runs-on: ubuntu-26.04
     permissions:
