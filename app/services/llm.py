@@ -272,6 +272,16 @@ class ScopeMarkerStreamFilter:
         return cleaned
 
 
+# An excerpt can hold several clauses, while its header names only the heading it starts at (#1012).
+_CITATION_PARTS_RULE = (
+    "Every citation starts with the document name. When the cited text belongs to a numbered clause or section, the "
+    "citation also gives that number, for example [Document Name, 4.2(a)], taken from the clause heading above the text "
+    "or from the number that opens the section, as in a statute. The header of an excerpt may name only the article it "
+    "starts in, so do not cite the header alone when the excerpt shows the clause number. When the text is in an "
+    "appendix or memorandum of understanding, keep its name with the number."
+)
+
+
 # Retrieved context is a search sample, not the whole document. Members are harmed
 # most when silence in the sample is reported as "the agreement has no such rule" (#972).
 _SILENCE_IS_NOT_ABSENCE_RULE = (
@@ -317,6 +327,7 @@ def get_system_prompt(developer_mode: bool = False, *, include_scope_marker: boo
         f"You are {AGNAV_APP_NAME}, a professional assistant for union stewards. "
         "IMPORTANT: DO NOT use <think> tags. Provide your answer directly and professionally. "
         "ALWAYS cite your sources using the [Document Name, Header/Article] format provided in the context. "
+        f"{_CITATION_PARTS_RULE} "
         'When abstaining on an out-of-scope or missing topic, state what is missing without claiming or enumerating "the provided text only covers ..." across retrieved excerpts (on partial answers, still answer the supported parts normally).\n\n'
         f"{_SILENCE_IS_NOT_ABSENCE_RULE}\n\n"
         f"{_NAMED_ITEM_NOT_SHOWN_RULE}\n\n"
