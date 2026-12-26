@@ -610,6 +610,8 @@ def validate_prompt_suite(
             abst = item.get("abstention_patterns")
             if not _is_str_list(abst) or not abst:
                 errors.append(f"{pid}: abstention prompt requires non-empty list of non-empty strings 'abstention_patterns'.")
+            if item.get("rejection_sentences") and item.get("exempt_negated_fabricated_clauses"):
+                errors.append(f"{pid}: use 'rejection_sentences' or 'exempt_negated_fabricated_clauses', not both.")
 
         if corpus is not None:
             src_list = (
@@ -1024,6 +1026,20 @@ def _citation_matches_binding(
     return True
 
 
+def _without_rejection_sentences(text: str, prompt_spec: dict[str, Any]) -> str:
+    """Drop sentences that, as a whole, only reject the prompt's false premise.
+
+    A rejection has to repeat the claim, which is not asserting it. The whole sentence must match, so
+    no other claim can ride along with the rejection.
+    """
+    allowed = prompt_spec.get("rejection_sentences") or []
+    return "\n".join(
+        sentence
+        for sentence in SENTENCE_SPLIT_RE.split(text)
+        if not any(re.fullmatch(pat, sentence.strip(), re.IGNORECASE) for pat in allowed)
+    )
+
+
 def _validate_positive_citations(
     answer_body: str,
     citations: list[tuple[str, str]],
@@ -1281,6 +1297,8 @@ def evaluate_response(
                 failures.append(f"missing_factual_anchor: pattern '{pat}' not found")
 
         forbidden_haystack = f"{answer_body}\n{reference_section}".strip() if reference_section else answer_body
+        if prompt_spec.get("rejection_sentences"):
+            forbidden_haystack = _without_rejection_sentences(forbidden_haystack, prompt_spec)
         for pat in prompt_spec.get("forbidden_patterns", []):
             if re.search(pat, forbidden_haystack, re.IGNORECASE):
                 failures.append(f"forbidden_fact_present: matched '{pat}'")
@@ -1359,8 +1377,13 @@ def evaluate_response(
                 if matched_unnegated:
                     failures.append(f"fabricated_claim: matched forbidden pattern '{pat}'")
         else:
+            fabrication_haystack = (
+                _without_rejection_sentences(answer_body, prompt_spec)
+                if prompt_spec.get("rejection_sentences")
+                else answer_body
+            )
             for pat in prompt_spec.get("forbidden_fabricated_patterns", []):
-                if re.search(pat, answer_body, re.IGNORECASE):
+                if re.search(pat, fabrication_haystack, re.IGNORECASE):
                     failures.append(f"fabricated_claim: matched forbidden pattern '{pat}'")
 
     passed = not failures
