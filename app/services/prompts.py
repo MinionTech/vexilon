@@ -190,14 +190,17 @@ def _format_context_part(chunk: dict) -> str:
     A chunk can hold several clauses, but its label names only the one it starts at (#1012).
     The Main Agreement's 8.5 sits under a label that says 8.4, so the model denied it when
     another agreement's label did say 8.5 (#1034). When the label leaves a heading out, the
-    header lists every heading in the excerpt.
+    header lists every heading in the excerpt, starting with the clause it opens partway through.
     """
     fields = [f"SOURCE: {chunk.get('source', 'Unknown')}"]
     if chunk.get("page") is not None:
         fields.append(f"Page: {chunk['page']}")
     headings = _EXCERPT_HEADING_RE.findall(chunk["text"])
-    labelled = set((chunk.get("header") or "").split(" > "))
+    label = chunk.get("header") or ""
+    labelled = set(label.split(" > "))
     if any(h.upper() not in labelled for h in headings):
+        if label and not any(label.endswith(h.upper()) for h in headings):
+            headings.insert(0, f"{label.rsplit(' > ', 1)[-1]} (continued)")
         # Readers of this header end it at the first ">".
         titles = (_MD_LINK_RE.sub(r"\1", h).replace(">", "-") for h in headings)
         fields.append("Headings in this excerpt: " + "; ".join(titles))
