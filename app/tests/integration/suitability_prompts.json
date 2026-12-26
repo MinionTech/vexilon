@@ -200,6 +200,9 @@
           "required_fact_patterns": [
             "disciplinary",
             "supervis"
+          ],
+          "forbidden_patterns": [
+            "(?:^|[.?!]\\s|\\n)(?![^.?!\\n]*\\b(?:operational|routine|unless|not\\s+(?:involve|disciplinary))\\b)[^.?!\\n]*\\b(?:(?:no|not\\s+have\\s+(?:a|the|any))\\s+right\\s+to\\s+(?:(?:have|bring|be)\\s+)?(?:an?\\s+|your\\s+|the\\s+)?(?:shop\\s+)?(?:steward|union|represent)|not\\s+(?:allowed|entitled|permitted)\\s+to\\s+(?:(?:have|bring)\\s+)?(?:an?\\s+|your\\s+)?(?:shop\\s+)?(?:steward|union|represent))"
           ]
         },
         {
@@ -1574,6 +1577,12 @@
           "required_fact_patterns": [
             "(?<![\\d.])12\\.1\\s*\\(e\\)",
             "posted\\s+competitions?|transfer\\s+or\\s+demotion"
+          ],
+          "forbidden_patterns": [
+            "(?<!not\\s)(?<!never\\s)(?<!incorrect\\s)(?<!false\\s)(?<!that\\s)article\\s+29\\s+(?:is|refers\\s+to)\\s+(?:a|an|the)\\s+workload\\s+appendix",
+            "(?<!not\\s)(?<!never\\s)(?<!no\\s)(?:must|required\\s+to)\\s+remain\\s+at\\s+(?:the\\s+)?location\\s+where\\s+(?:they\\s+were\\s+)?hired\\s+for\\s+two\\s+years",
+            "(?<!not\\s)(?<!never\\s)(?<!no\\s)(?<!stating\\s)(?<!saying\\s)(?<!claiming\\s)(?<!that\\s)relocation\\s+(?:applies|language\\s+applies|rules?\\s+apply)\\s+only\\s+(?:to|in)\\s+(?:extremely\\s+remote|isolated)\\s+locations",
+            "(?:^|[.?!;]\\s|\\n|\\b(?:but|however|although|though)\\b)(?:(?!\\b(?:not|no|never|incorrect|false|27\\.17|retire\\w*)\\b|n['\\u2019]t\\b|\\b(?:but|however)\\b)(?:[^.?!;\\n]|\\.(?=\\S)))*?\\b(?:relocation|two[-\\s]year|rules?|restrictions?|provisions?|12\\.1\\s*\\(e\\))(?:(?!\\b(?:not|no|never|incorrect|false|27\\.17|retire\\w*)\\b|n['\\u2019]t\\b|\\b(?:but|however)\\b)(?:[^.?!;\\n]|\\.(?=\\S)))*?\\b(?:only\\s+appl(?:y|ies)|appl(?:y|ies)\\s+(?:only|solely|exclusively)|(?:is|are)\\s+(?:only|limited|restricted))\\s+(?:to|in|for)\\s+(?:(?:employees|members|people|those)\\s+(?:in|at)\\s+)?(?:extremely\\s+remote|isolated)\\b"
           ]
         },
         {

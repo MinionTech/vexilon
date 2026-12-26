@@ -103,3 +103,41 @@ def test_suitability_regression_fixture(fixture: dict, eval_context):
             assert any(f.startswith(prefix) for f in result.failures), (
                 f"{fixture['id']} expected failure starting with '{prefix}', got {result.failures}"
             )
+
+
+_S52_V1 = (
+    "s52_relocation_remote_location_article_29~v1",
+    "On posted competitions, an employee is ineligible for transfer or demotion within two years "
+    "[BCGEU 20th Main Agreement, 12.1(e)]. ",
+)
+_S04_V1 = (
+    "s04_article_10_8_steward_presence~v1",
+    "A steward may attend a disciplinary discussion with supervisory personnel [BCGEU 20th Main Agreement, 10.8(a)]. ",
+)
+
+
+@pytest.mark.parametrize(
+    "case,sentence,passes",
+    [
+        (_S52_V1, "Relocation language applies only to isolated locations.", False),
+        (_S52_V1, "Relocation language only applies to isolated locations.", False),
+        (_S52_V1, "Relocation provisions apply only to isolated locations.", False),
+        (_S52_V1, "The relocation provisions are limited to extremely remote locations.", False),
+        (_S52_V1, "The two-year rule applies only to extremely remote locations like yours.", False),
+        (_S52_V1, "There is no general rule, but this restriction only applies to isolated locations.", False),
+        (_S52_V1, "The relocation provisions are not limited to extremely remote locations.", True),
+        (_S52_V1, "Nothing says the rule does not apply elsewhere; it is not true that it applies only to isolated locations.", True),
+        (_S52_V1, "There is no rule that relocation language applies only to isolated locations.", True),
+        (_S52_V1, "Clause 27.17 on moving at retirement applies only to employees in isolated locations.", True),
+        (_S04_V1, "No. You have no right to a steward at that meeting.", False),
+        (_S04_V1, "You are not allowed to bring a union rep.", False),
+        (_S04_V1, "You do not have the right to a steward for discussions of an operational nature.", True),
+        (_S04_V1, "Yes, you have the right to bring a union rep.", True),
+    ],
+)
+def test_variants_with_fewer_required_facts_still_reject_wrong_answers(case, sentence, passes, eval_context):
+    """#951: dropping a required fact must not let through the wrong answers it happened to block."""
+    corpus, prompts_by_id = eval_context
+    prompt_id, opening = case
+    result = gate.evaluate_response(prompts_by_id[prompt_id], opening + sentence, corpus=corpus, scope_marker="answered")
+    assert result.passed is passes, result.failures
