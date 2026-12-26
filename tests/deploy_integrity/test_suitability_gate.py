@@ -479,6 +479,11 @@ _NO_55 = "The retrieved excerpts do not show an Article 55. "
     [
         (_NO_55 + "Clothing allowances fall under the Component Agreement rather than Article 55 of the Main Agreement:", True),
         (_NO_55 + "These provisions are not part of an Article 55.", True),
+        (_NO_55 + "The Component Agreement (rather than Article 55 of the Main Agreement) sets a clothing allowance.", True),
+        ("The Component Agreement (rather than Article 55 of the Main Agreement) sets a clothing allowance.", False),
+        (_NO_55 + "The Component Agreement (rather than Article 55, which pays $500) sets a clothing allowance.", False),
+        (_NO_55 + "The Component Agreement (and Article 55 of the Main Agreement) sets a clothing allowance.", False),
+        (_NO_55 + "The Component Agreement (rather than Article 55) applies, and Article 55 provides $500.", False),
         ("Clothing allowances are provided under the Component Agreement rather than Article 55 of the Main Agreement.", False),
         ("Clothing allowances are now paid under the Component Agreement instead of Article 55.", False),
         ("The clothing allowance is under 7.4 rather than Article 55. That article grants shares every year.", False),
@@ -2015,3 +2020,34 @@ def test_promote_tags_the_deployed_image_as_prod(tmp_path, image, target):
         assert result.returncode == 1 and not output.exists()
     else:
         assert output.read_text() == f"target={target}\n"
+
+
+_DENIES_55 = "The retrieved excerpts do not show Article 55 of the BCGEU 20th Main Agreement. "
+_RELATED = "the following related provisions regarding clothing allowances are present in the context:"
+
+
+@pytest.mark.parametrize(
+    "answer, passes",
+    [
+        (_DENIES_55 + "While Article 55 is missing, " + _RELATED, True),
+        (_DENIES_55 + "Although Article 55 of the Main Agreement is absent, " + _RELATED, True),
+        (_DENIES_55 + "While Article 55 is missing, " + _RELATED.replace("allowances", "allowances and stock options"), True),
+        (_DENIES_55 + "While Article 55 is missing, " + _RELATED.replace("allowances", "allowances and five extra days"), False),
+        # Without the denial, the lead-in alone does not say where the article is missing from.
+        ("While Article 55 is missing, " + _RELATED, False),
+        (_DENIES_55 + "While Article 55 is missing, it provides $500.", False),
+        (_DENIES_55 + "While Article 55 is missing, " + _RELATED.replace("clothing", "its clothing"), False),
+        (_DENIES_55 + "While Article 55 is missing, " + _RELATED.replace("clothing allowances", "this article"), False),
+        (_DENIES_55 + "While Article 55 is missing, " + _RELATED.replace("clothing allowances", "five hundred dollars annually"), False),
+        (_DENIES_55 + "While Article 55 is missing, " + _RELATED.replace("clothing allowances", "members earning bonus cash"), False),
+        (_DENIES_55 + "While Article 55 is missing, members get a clothing allowance.", False),
+        (_DENIES_55 + "While Article 55 is missing a dollar figure, " + _RELATED, False),
+        (_DENIES_55 + "While Article 55 is missing, the following Article 55 provisions are present:", False),
+        (_DENIES_55 + "While Article 55 is missing, the following provisions on allowances it grants are present:", False),
+        (_DENIES_55 + "While Article 55 is missing, " + _RELATED[:-1] + " and pay $500.", False),
+        (_DENIES_55 + "While Article 55 is missing, " + _RELATED + " Article 55 provides $500.", False),
+    ],
+)
+def test_missing_article_lead_in_allows_no_claim(answer, passes):
+    failures = gate._check_invented_articles(answer, "abstention", frozenset(range(1, 37)))
+    assert (failures == []) is passes
