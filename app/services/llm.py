@@ -161,6 +161,8 @@ NOTE: Static system resources (such as official grievance form links like /publi
 Also do NOT flag explicit steward review labels, thin-facts missing-info lists, or claims already tagged "[UNGROUNDED — needs steward input]" as DISPUTED.
 Blocks labeled "<<< SOURCE: Platform Mandatory Guidance — ... >>>" in CONTEXT are authoritative platform-injected referral and audit instructions (such as WorkSafeBC Prevention Line, JOHS Committee, and WCA filing timelines); verify referral claims against those blocks rather than flagging them as missing from retrieved RAG excerpts.
 
+A statement that the excerpts do not show a specifically named item (an article, benefit, or payment) is VERIFIED when that item itself is absent. A related provision under a different name does not contradict it: "severance pay" is not a "severance bonus". Do mark as DISPUTED a statement that the excerpts hold no information on a wider subject they do cover.
+
 Respond in this format:
 - VERIFIED: [claim summary] — the quote supports the claim
 - DISPUTED: [claim summary] — the quote does NOT support the claim

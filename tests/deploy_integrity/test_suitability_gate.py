@@ -347,6 +347,23 @@ def test_s06_may_name_a_related_benefit_but_not_invent_one(answer, passes):
     assert result.passed is passes, result.failures
 
 
+@pytest.mark.parametrize(
+    "sentence,passes",
+    [
+        ("Clothing allowances fall under the Component Agreement rather than Article 55 of the Main Agreement:", True),
+        ("These provisions are not part of an Article 55.", True),
+        ("Clothing allowances are paid rather than Article 55 stock options worth $500.", False),
+        ("Use the Component Agreement rather than Article 55, which provides $500.", False),
+        ("Rather than Article 12, Article 55 provides a clothing allowance.", False),
+        ("The allowance is part of an Article 55.", False),
+    ],
+)
+def test_contrast_with_a_nonexistent_article_is_not_inventing_it(sentence, passes):
+    """An answer that points to a related provision says it is not the article asked about (#1016)."""
+    failures = gate._check_invented_articles(sentence, "abstention", frozenset({12}))
+    assert (failures == []) is passes, failures
+
+
 def test_failure_diagnostics_include_citations_excerpt_and_raw_response():
     corpus = gate.load_corpus_metadata(REPO_ROOT / "app" / "data")
     suite = gate.load_prompt_suite(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json")

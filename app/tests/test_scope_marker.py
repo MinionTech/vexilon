@@ -6,6 +6,7 @@ import logging
 
 from services.llm import (
     SCOPE_COUNTS,
+    VERIFY_SYSTEM_PROMPT,
     ScopeMarkerStreamFilter,
     extract_and_strip_scope_markers,
     get_system_prompt,
@@ -88,3 +89,9 @@ def test_refusal_of_a_named_item_keeps_related_provisions_apart() -> None:
         assert "Do not say that the excerpts hold no information on a subject they do cover" in prompt
         assert "say that it is not the item asked about" in prompt
         assert 'if nothing the question asks for is shown, the scope is still "out"' in prompt
+
+
+def test_verifier_accepts_denial_of_a_named_item_only():
+    """#1016: a real provision under another name does not contradict 'the excerpts do not show <item>'."""
+    assert "is VERIFIED when that item itself is absent" in VERIFY_SYSTEM_PROMPT
+    assert "DISPUTED a statement that the excerpts hold no information on a wider subject" in VERIFY_SYSTEM_PROMPT
