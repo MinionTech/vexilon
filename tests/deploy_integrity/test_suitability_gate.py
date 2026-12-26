@@ -1996,6 +1996,7 @@ def test_rejection_sentences_cannot_be_combined_with_the_negated_clause_exemptio
         ("sha256:abc", "sha256:abc"),
         ("sha-abc123", "sha-abc123"),
         ("", None),
+        ("ghcr.io/other/repo:1020", None),
     ],
 )
 def test_promote_tags_the_deployed_image_as_prod(tmp_path, image, target):

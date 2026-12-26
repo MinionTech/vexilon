@@ -233,7 +233,7 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
           title: "PROD Deployment Failure: Agreement Navigator (AgNav)"
 
-  # Same job as bcgov/quickstart-openshift: `agnav:prod` is always the image PROD runs.
+  # Same job as bcgov/quickstart-openshift: `agnav:prod` is the last image deployed to PROD.
   promote:
     name: Promote Image
     needs: [deploy-test, deploy-prod]
@@ -250,6 +250,10 @@ jobs:
         env:
           IMAGE: ${{ needs.deploy-test.outputs.image }}
         run: |
+          case "$IMAGE" in
+            ghcr.io/miniontech/vexilon/agnav[:@]*) ;;
+            */*) echo "not an agnav image: $IMAGE" >&2; exit 1 ;;
+          esac
           target="${IMAGE##*/}"
           case "$target" in
             *@*) target="${target#*@}" ;;
