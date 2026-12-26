@@ -151,6 +151,7 @@ def test_mostly_error_answers_fail_the_run_but_still_publish(tmp_path, capsys):
     assert code == 3
     assert summary["arms"]["a"]["errors"] == 2 and summary["arms"]["b"]["errors"] == 0
     assert "| 2/3 |" in md  # error answers column, still published
+    assert md.startswith("# This run broke")
     assert "arm a: 67%" in capsys.readouterr().err
 
 
@@ -396,6 +397,8 @@ def test_eval_prompts_scores_wrong_answers_without_failing(tmp_path):
     assert calls.count("eval_test_space.py") == 2
     assert "SPACE_ID=eval-prompts" in calls and "docker rm -f eval-prompts" in calls
     assert "secret" not in calls  # passed by name, never on a command line
+    assert "-p 127.0.0.1:7861:7860" in calls and "AGNAV_HF_PROVIDER=deepinfra" in calls
+    assert "--max-error-rate 0.1" in calls
 
 
 def test_eval_prompts_fails_when_the_answers_are_errors(tmp_path):
@@ -439,6 +442,8 @@ def test_eval_prompts_job_runs_on_prompt_files_and_never_for_forks():
     assert "needs.check.outputs.prompts == 'true'" in job["if"]
     assert "head.repo.full_name == github.repository" in job["if"]
     assert "eval-prompts" in workflow["jobs"]["results"]["needs"]
+    checkout = job["steps"][0]["with"]
+    assert checkout == {"ref": "${{ github.event.pull_request.head.sha }}", "persist-credentials": False}
     holders = [step["name"] for step in job["steps"] if "HF_INFERENCE_TOKEN" in str(step)]
     assert holders == ["Ask and score"]
     assert "HF_INFERENCE_TOKEN" not in str({k: v for k, v in workflow["jobs"].items() if k != "eval-prompts"})

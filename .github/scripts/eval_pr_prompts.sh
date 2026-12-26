@@ -63,6 +63,7 @@ for run in $(seq 1 "$RUNS"); do
     reports+=(--report "pr=$OUT/$run.json")
 done
 
-# Exits 3 when more than 20% of the answers are errors (bad token, no credits, outage).
-python .github/scripts/suitability_ab.py --prompts "$PROMPTS" --arm "pr=this PR's image" \
+# Exits 3 when more than 10% of the answers are errors (bad token, no credits, outage),
+# so losing one whole pass of five fails the run.
+python .github/scripts/suitability_ab.py --prompts "$PROMPTS" --arm "pr=this PR's image" --max-error-rate 0.1 \
     "${reports[@]}" --markdown "$OUT/table.md" --json "$OUT/table.json"

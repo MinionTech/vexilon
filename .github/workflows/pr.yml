@@ -53,9 +53,11 @@ jobs:
               - tests/**
               - compose.yml
               - '!app/data/sources.yaml'
+            # Everything in "prompts" must also be here: eval-prompts needs the built image.
             image:
               - app/**
               - tests/**
+              - .github/scripts/eval_pr_prompts.sh
             analysis:
               - app/**
               - tests/**
@@ -419,6 +421,9 @@ jobs:
         with:
           python-version: "3.15"
 
+      - name: Install eval tools
+        run: python -m pip install -r .github/scripts/requirements-eval-test.txt
+
       - name: Rehearse TEST Suitability Gate (Dry-Run & Break-It)
         run: |
           python .github/scripts/eval_test_space.py \
@@ -444,9 +449,10 @@ jobs:
     env:
       OUT: .tmp/eval-prompts
     steps:
-      - name: Checkout
+      - name: Checkout the code the image holds
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
 
       - name: Set up Python

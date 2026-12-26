@@ -282,7 +282,14 @@ def main(argv: list[str] | None = None) -> int:
     except InputError as exc:
         print(f"[suitability-ab] error: {exc}", file=sys.stderr)
         return 2
+    broken = {
+        name: arm["errors"] / arm["overall"]["total"]
+        for name, arm in summary["arms"].items()
+        if arm["overall"]["total"] and arm["errors"] / arm["overall"]["total"] > args.max_error_rate
+    }
     markdown = render_markdown(summary, args.note)
+    if broken:
+        markdown = "# This run broke: too many answers are errors. Not a measurement.\n\n" + markdown
     print(markdown)
     if args.markdown:
         args.markdown.parent.mkdir(parents=True, exist_ok=True)
@@ -290,11 +297,6 @@ def main(argv: list[str] | None = None) -> int:
     if args.json_out:
         args.json_out.parent.mkdir(parents=True, exist_ok=True)
         args.json_out.write_text(json.dumps(summary, indent=2), encoding="utf-8")
-    broken = {
-        name: arm["errors"] / arm["overall"]["total"]
-        for name, arm in summary["arms"].items()
-        if arm["overall"]["total"] and arm["errors"] / arm["overall"]["total"] > args.max_error_rate
-    }
     if broken:
         rates = ", ".join(f"arm {n}: {100 * r:.0f}%" for n, r in broken.items())
         print(

@@ -552,6 +552,9 @@ def test_pr_workflow_selects_jobs_by_changed_files():
     assert "app/indexing.py" in container_files
     assert "app/data/sources.yaml" in unit_files
     assert "app/data/sources.yaml" in image_files
+    # A skipped build would skip the prompt check, and PR Results reads a skip as a pass.
+    prompt_files = _git_pathspec_files(filters["prompts"])
+    assert prompt_files and prompt_files <= image_files
     assert ".github/workflows/merge.yml" in suitability_files
     assert "app/data/sources.yaml" not in suitability_files
 
