@@ -12,6 +12,35 @@
       "expected_passed": true
     },
     {
+      "id": "reg_1039_s08_two_documents_in_one_bracket_passes",
+      "issue": "#1039",
+      "run_id": "51978510352",
+      "description": "Correct dental answer citing the Main Agreement and the benefits guide in one bracket, joined by a semicolon. The checker read the second citation as part of the first one's locator, which blocked PROD.",
+      "prompt_id": "s08_dental_benefits_coverage",
+      "response": "Your dental benefits are structured into three categories of coverage, administered by Canada Life on behalf of your employer [BC Bargaining Unit Health and Dental Benefits, Dental plan overview].\nCoverage Levels\nAccording to the Main Agreement and benefits guide, reimbursement is as follows:\n\nBasic Services (Part A): 100% reimbursement [BCGEU 20th Main Agreement, 25.3(a)(1); BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].\nMajor Services (Part B): 65% reimbursement [BCGEU 20th Main Agreement, 25.3(a)(2); BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].\nOrthodontic Services (Part C): 55% reimbursement, subject to a lifetime maximum of $3,500 per covered person [BCGEU 20th Main Agreement, 25.3(a)(3), 25.3(b); BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].\n\nDetailed Service Categories\n1. Basic Services\nThese are routine services necessary to restore teeth to natural or normal function [BC Bargaining Unit Health and Dental Benefits, Reimbursement > Basic services]:\n\nDiagnostic: Includes standard and specific oral examinations and X-rays (panoramic X-rays once every 5 years) [BC Bargaining Unit Health and Dental Benefits, Reimbursement > Basic services > Diagnostic services].\nPreventative: Includes cleaning, polishing, scaling, and topical fluoride (once every 9 months for adults; once every 6 months for dependent children) [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance; Reimbursement > Basic services > Preventative services].\nRestorative: Includes fillings (amalgam and composite), stainless steel crowns on primary/permanent teeth, and inlays/onlays (only one major restorative service per tooth in a 5-year period) [BC Bargaining Unit Health and Dental Benefits, Restorative services].\nSurgical: Necessary procedures for extractions and treatment of soft tissue (gum) and bone disease [BC Bargaining Unit Health and Dental Benefits, Restorative services > Surgical services].\nEndodontics: Treatment of diseases of the pulp chamber and pulp canal, including basic root canals [BC Bargaining Unit Health and Dental Benefits, Restorative services > Endodontics].\nPeriodontal: Treatment of gums and bone, including root planing and scaling [BC Bargaining Unit Health and Dental Benefits, Restorative services > Periodontal services].\n\n2. Major Services\nCovers services required for the replacement of missing teeth or reconstruction of teeth, such as crowns, bridges, and dentures [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].\n3. Orthodontic Services\nCovers services to maintain, restore, or establish functional alignment of the upper and lower teeth [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].\nImportant Limitations and Rules\n\nReimbursement Basis: Fees are subject to the dental fee schedule published by the BC Dental Association. You are responsible for fees exceeding reasonable and customary or plan limits [BC Bargaining Unit Health and Dental Benefits, Reimbursement].\nSpecialists: If a service is performed by a specialist, the fee is equal to that of a general practitioner plus 10% [BC Bargaining Unit Health and Dental Benefits, Reimbursement].\nClaim Deadline: Claims must be submitted within 15 months from the date the expense was incurred [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].\nGeographic Coverage: Services are covered in B.C., and emergency dental services are covered while traveling outside of B.C. (up to the amount covered in B.C.) [BC Bargaining Unit Health and Dental Benefits, Dental plan overview].\n\n📄 Reference Documents\n\n[BC Bargaining Unit Health and Dental Benefits](/public/docs/BC_Bargaining_Unit_Health_and_Dental_Benefits.md)\n[BC Bargaining Unit Benefits Overview](/public/docs/BC_Bargaining_Unit_Benefits_Overview.md)\n[BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)",
+      "expected_passed": true
+    },
+    {
+      "id": "reg_951_s05_nested_bracket_header",
+      "issue": "#951",
+      "run_id": "51387652530",
+      "description": "Nightly answer citing the Code by its full chunk header, which holds '[RSBC 1996]', must be read as a Labour Relations Code citation.",
+      "prompt_id": "s05_lrc_s12_duty_fair_representation",
+      "response": "Under Section 12 of the BC Labour Relations Code, a trade union or council of trade unions must not act in a manner that is \"arbitrary, discriminatory or in bad faith\" when representing any of the employees in an appropriate bargaining unit, or in the referral of persons to employment [BC Labour Relations Code - LABOUR RELATIONS CODE > LABOUR RELATIONS CODE > [RSBC 1996] CHAPTER 244 > DUTY OF FAIR REPRESENTATION].\nAccording to the BCGEU Steward Resources, these terms are defined as follows:\n\nArbitrary conduct: \"acting on opinion or bias rather than on facts\" or \"a reckless disregard of an individual's interests\" [BCGEU Steward Resources - THE DUTY OF FAIR REPRESENTATION].\nDiscriminatory conduct: when members receive \"unequal treatment that violates the protected grounds outlined in the BC Human Rights Code\" (such as age, gender, sexual orientation, indigenous identity, mental or physical disability, or race) or \"playing favourites resulting in inequality in how members are treated and represented\" [BCGEU Steward Resources - THE DUTY OF FAIR REPRESENTATION].\nBad Faith conduct: \"being intentionally misleading, dishonest, or knowingly negligent,\" which may include decisions influenced by \"personal hostility, revenge, or dishonesty\" [BCGEU Steward Resources - THE DUTY OF FAIR REPRESENTATION].\n\nThis duty extends to all workers in the bargaining unit who pay dues, regardless of whether they have signed a membership card [BCGEU Steward Resources - THE DUTY OF FAIR REPRESENTATION].\n📄 Reference Documents\n\n[BCGEU Steward Resources](/public/docs/BCGEU_Steward_Resources.pdf)\n[BC Labour Relations Code](/public/docs/BC_Labour_Relations_Code.pdf)",
+      "scope_marker": "answered",
+      "expected_passed": true
+    },
+    {
+      "id": "reg_951_s38_long_header",
+      "issue": "#951",
+      "run_id": "51817878771",
+      "description": "Nightly answer citing the benefits guide by its full 219-character chunk header must be read as a benefits guide citation.",
+      "prompt_id": "s38_physiotherapy_benefits_limit",
+      "response": "Under the BC Bargaining Unit Health and Dental Benefits, the annual physiotherapy coverage limit is $2,000/year/person.\n\n\"Physiotherapy: $2,000/year/person\" [BC Bargaining Unit Health and Dental Benefits - EXTENDED HEALTH AND DENTAL PLANS FOR BARGAINING UNIT EMPLOYEES - PROVINCE OF BRITISH COLUMBIA > EXTENDED HEALTH PLAN OVERVIEW > WHAT'S COVERED BY YOUR EXTENDED HEALTH PLAN]\n\nAdditionally, the professional services must be performed by a physiotherapist registered with the College of Physical Therapists of British Columbia, and coverage is subject to reasonable and customary limits [BC Bargaining Unit Health and Dental Benefits - EXTENDED HEALTH AND DENTAL PLANS FOR BARGAINING UNIT EMPLOYEES - PROVINCE OF BRITISH COLUMBIA > EXTENDED HEALTH PLAN OVERVIEW > WHAT'S COVERED BY YOUR EXTENDED HEALTH PLAN].\n📄 Reference Documents\n\n[BC Bargaining Unit Health and Dental Benefits](/public/docs/BC_Bargaining_Unit_Health_and_Dental_Benefits.md)\n[BC Bargaining Unit Benefits Glossary](/public/docs/BC_Bargaining_Unit_Benefits_Glossary.md)",
+      "scope_marker": "answered",
+      "expected_passed": true
+    },
+    {
       "id": "reg_877_chunk_header_millhaven",
       "issue": "#878",
       "run_id": "46553925008",
@@ -31,12 +60,41 @@
       "expected_failure_prefix": "forbidden_fact_present"
     },
     {
+      "id": "reg_1006_s08_dental_answer_in_a_table",
+      "issue": "#1006",
+      "run_id": "51972655380",
+      "description": "Correct s08 dental answer laid out as a table, with the cells and rows kept apart as the extractor now does, must pass.",
+      "prompt_id": "s08_dental_benefits_coverage",
+      "response": "Your dental benefits are administered by Canada Life and are divided into three main categories of service.\nCoverage Overview\nDental Plan Reimbursement Coverage \nBasic services 100% Cleaning, polishing, topical fluoride: once every 9 months for adults, once every 6 months for dependent children [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance] \nMajor services 65% Services required for reconstruction of teeth and for the replacement of missing teeth (e.g., crowns, bridges and dentures) [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance] \nOrthodontic services 55% Services to maintain, restore or establish functional alignment of upper and lower teeth. Lifetime maximum is $3,500 per covered person [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance]\nDetailed Service Categories\n\nBasic Services: These are routine services to restore teeth to natural or normal function [BC Bargaining Unit Health and Dental Benefits, Dental plan overview > Reimbursement].\n\nDiagnostic: Includes standard and specific oral examinations and X-rays. A complete oral examination is reimbursed once every 3 years (provided no other exam was reimbursed in the preceding 9 months) [BC Bargaining Unit Health and Dental Benefits, Dental plan overview > Reimbursement].\nPreventative: Includes cleaning, polishing, scaling, topical fluoride (once every 9 months), pit and fissure sealants, and certain fixed space maintainers [BC Bargaining Unit Health and Dental Benefits, Dental plan overview > Reimbursement].\nRestorative: Includes fillings (amalgam and composite), stainless steel crowns on primary/permanent teeth, and inlays/onlays. Note that only one inlay, onlay, or major restorative service for the same tooth is covered in a 5-year period [BC Bargaining Unit Health and Dental Benefits, Restorative services].\nSurgical: Necessary procedures for extractions and treatment of disease in the soft tissue (gum) and supporting bones [BC Bargaining Unit Health and Dental Benefits, Restorative services].\nEndodontics: Treatment of diseases of the pulp chamber and canal, including basic root canals [BC Bargaining Unit Health and Dental Benefits, Restorative services].\nPeriodontal: Treatment of gums and supporting bones, including root planing and scaling [BC Bargaining Unit Health and Dental Benefits, Restorative services].\nReplacement and Repairs: Repair of fixed appliances and rebase/reline of removable appliances (relines covered once every 24 months) [BC Bargaining Unit Health and Dental Benefits, Restorative services].\n\n\n\nImportant Plan Rules\n\nReimbursement Limits: Reimbursement is subject to the dental fee schedule published by the BC Dental Association. If a specialist performs the service, the fee is equal to a general practitioner's fee plus 10% [BC Bargaining Unit Health and Dental Benefits, Dental plan overview > Reimbursement].\nGeographic Coverage: Services are covered in B.C. Emergency dental services while traveling outside B.C. are covered up to the amount the plan would have covered if performed in B.C. [BC Bargaining Unit Health and Dental Benefits, Dental plan overview].\nClaims Deadline: Claims must be submitted within 15 months from the date the expense was incurred [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].\nVerification: It is the employee's responsibility to verify coverage prior to treatment; claims from providers not approved by Canada Life may be declined [BC Bargaining Unit Health and Dental Benefits, Dental plan overview > Reimbursement].\n\n📄 Reference Documents\n\n[BC Bargaining Unit Health and Dental Benefits](/public/docs/BC_Bargaining_Unit_Health_and_Dental_Benefits.md)\n[BC Bargaining Unit Benefits Overview](/public/docs/BC_Bargaining_Unit_Benefits_Overview.md)\n[BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)",
+      "expected_passed": true
+    },
+    {
       "id": "reg_887_chiro_quoted_500",
       "issue": "#890",
       "run_id": "46935872209",
       "description": "Live s09 chiropractic response with chunk-header citation and multiline $500/year/person must pass.",
       "prompt_id": "s09_chiropractic_benefits_limit",
       "response": "Based on the provided documentation, your chiropractic benefits are as follows:\nCoverage Amount: Coverage is \"$500/year/person\" [BC Bargaining Unit Health and Dental Benefits - WHAT'S COVERED BY YOUR EXTENDED HEALTH PLAN].\nEligible Provider: Services must be performed by a registered chiropractor.",
+      "expected_passed": true
+    },
+    {
+      "id": "reg_951_s01_v1_policy_grievance_60_days",
+      "issue": "#951",
+      "run_id": "51907890779",
+      "description": "A correct answer that also gives the 60-day limit for policy grievances, citing 8.11(a), must pass.",
+      "prompt_id": "s01_article_8_3_grievance_timelimit~v1",
+      "response": "Based on the provided excerpts, the time limits for filing a grievance depend on the nature of the issue:\nGeneral Grievances\nAn employee wishing to present a grievance at Step 2 must do so no later than 30 days after:\n\n\"the date on which they were notified orally or in writing, of the action or circumstances giving rise to the grievance\" [BCGEU 20th Main Agreement, 8.3(a)]; or\n\"the date on which they first became aware of the action or circumstances giving rise to the grievance\" [BCGEU 20th Main Agreement, 8.3(b)].\n\nDismissal, Rejection on Probation, or Severe Suspension\nIn cases of \"dismissal, rejection on probation, suspension greater than 20 days or suspension for just cause pending investigation,\" the grievance may be filed directly at arbitration within:\n\n\"30 days of the date on which the dismissal, rejection on probation, or suspension occurred, or within 30 days of the employee receiving such notice\" [BCGEU 20th Main Agreement, 8.9(a)].\n\nOther Suspensions\nFor disputes arising from \"other suspensions,\" the grievance may start at Step 2 within:\n\n\"30 days of the date on which the suspension occurred, or within 30 days of the employee receiving such notice\" [BCGEU 20th Main Agreement, 8.9(c)].\n\nPolicy Grievances\nWhere either party disputes the application, interpretation, or alleged violation of an article of the agreement, the dispute must be discussed initially \"within 60 days of the occurrence\" [BCGEU 20th Main Agreement, 8.11(a)].\n📄 Reference Documents\n\n[BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)\n[BCGEU Steward Resources](/public/docs/BCGEU_Steward_Resources.pdf)\n[BCGEU Grievance Form Guide](/public/docs/BCGEU_Grievance_Form_Guide.md)",
+      "scope_marker": "answered",
+      "expected_passed": true
+    },
+    {
+      "id": "reg_951_s03_v2_no_employee_shall_be_disciplined",
+      "issue": "#951",
+      "run_id": "51907890779",
+      "description": "A correct answer quoting 'No employee shall be disciplined for refusing an assignment' must not count as saying the opposite.",
+      "prompt_id": "s03_ohs_unsafe_work_refusal~v2",
+      "response": "Based on the provided documents, a worker who believes a task is unsafe should follow these procedures:\nRight to Refuse Unsafe Work\nA person is prohibited from carrying out a work process or operating equipment if they have \"reasonable cause to believe that to do so would create an undue hazard to the health and safety of any person\" [BC OHS Regulation - Part 03, 3.12(1)].\nStep-by-Step Refusal Procedure\nIf a worker believes a task is unsafe, they should follow the process outlined in the BC OHS Regulation:\n\nImmediate Report: The worker must \"immediately report the circumstances of the unsafe condition to the worker's supervisor or employer\" [BC OHS Regulation - Part 03, 3.12(2)].\nEmployer Investigation: The supervisor or employer must immediately investigate and either:\n\nEnsure the unsafe condition is remedied without delay; or\nInform the worker if, in the employer's opinion, the report is not valid [BC OHS Regulation - Part 03, 3.12(3)].\n\n\nFurther Refusal and Joint Investigation: If the matter is not resolved and the worker continues to refuse, the employer must investigate in the presence of the worker and one of the following:\n\nA worker member of the joint committee;\nA worker selected by the trade union representing the worker; or\nIf no joint committee or union exists, any other reasonably available worker selected by the worker [BC OHS Regulation - Part 03, 3.12(4)].\n\n\nExternal Notification: If the joint investigation does not resolve the matter and the worker still refuses, both the employer and worker must \"immediately notify an officer,\" who will investigate and issue necessary orders [BC OHS Regulation - Part 03, 3.12(5)].\n\nProtections Against Discipline\n\nGeneral Protection: A worker \"must not be subject to prohibited action... because the worker has acted in compliance with section 3.12\" [BC OHS Regulation - Part 03, 3.13(1)].\nCollective Agreement Protection: No employee shall be disciplined for refusing an assignment that is deemed not to meet Workers Compensation Act standards by a member of the Local Occupational Health and Safety Committee, a safety committee designate, a safety officer, or (where no safety committee exists) a steward, following an on-site inspection and discussion with the Employer [BCGEU 20th Main Agreement, 22.4].\nAlternative Work: Temporary assignment to alternative work at no loss in pay while the matter is being resolved is \"deemed not to constitute prohibited action\" [BC OHS Regulation - Part 03, 3.13(2)].\n\n📄 Reference Documents\n\n[BCGEU Steward Resources](/public/docs/BCGEU_Steward_Resources.pdf)\n[BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)\n[BC OHS Regulation - Part 03](/public/docs/BC_OHS_Regulation.pdf)\n[Gov BC Standards of Conduct](/public/docs/Gov_BC_Standards_of_Conduct.pdf)\n[BC OHS Regulation - Part 06](/public/docs/BC_OHS_Regulation.pdf)",
+      "scope_marker": "answered",
       "expected_passed": true
     },
     {
@@ -174,6 +232,26 @@
       "expected_failure_prefix": "invented_article"
     },
     {
+      "id": "reg_1016_s41_not_part_of_an_article_55",
+      "issue": "#1016",
+      "run_id": "51912212821",
+      "description": "s41 refusal that says the related provisions are not part of an Article 55 must not count as inventing it.",
+      "prompt_id": "s41_neg_nonexistent_article_55",
+      "response": "The retrieved excerpts do not show an Article 55 in the BCGEU 20th Main Agreement. This does not establish whether the agreement or law contains such an article, and it should be confirmed against the full document or with a staff representative.\nAdditionally, the provided excerpts do not contain any information regarding \"stock options.\"\nRegarding clothing allowances, the excerpts show the following related provisions, though they are not part of an Article 55:\n\nAnnual Clothing Allowance: Under the BCGEU 20th Social Information Health Component Agreement, Health Care Workers in treatment programs and employees in the Yankee Car program who may be required to wear street clothes are provided an annual clothing allowance paid biweekly, as follows:\n\nEffective April 1, 2025: $288.56 [BCGEU 20th Social Information Health Component Agreement, 7.4]\nEffective April 1, 2026: $297.22 [BCGEU 20th Social Information Health Component Agreement, 7.4]\nEffective April 1, 2027: $306.14 [BCGEU 20th Social Information Health Component Agreement, 7.4]\nEffective April 1, 2028: $315.32 [BCGEU 20th Social Information Health Component Agreement, 7.4]\n\n\n\n📄 Reference Documents\n\n[BCGEU 20th Social Information Health Component Agreement](/public/docs/BCGEU_20th_Social_Information_Health_Component_Agreement.pdf)\n[BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)",
+      "scope_marker": "out",
+      "expected_passed": true
+    },
+    {
+      "id": "reg_1016_s41_component_agreement_rather_than_article_55",
+      "issue": "#1016",
+      "run_id": "51912212821",
+      "description": "s41 refusal that names the Component Agreement allowance as being there rather than in Article 55 must not count as inventing Article 55.",
+      "prompt_id": "s41_neg_nonexistent_article_55",
+      "response": "The retrieved excerpts do not show Article 55 of the BCGEU 20th Main Agreement, and they do not show any provisions regarding stock options. As these specific items are not found in the provided sources, it cannot be established whether the agreement or law contains them, and this should be confirmed against the full document or with a staff representative.\nRegarding clothing allowances, the excerpts provide information under the Social Information Health Component Agreement rather than Article 55 of the Main Agreement:\n\nAnnual Clothing Allowance: Health Care Workers in treatment programs and employees in the Yankee Car program who may be required to wear street clothes are provided an annual clothing allowance paid on a biweekly basis. The amounts are as follows:\n\nEffective April 1, 2025: $288.56 [BCGEU 20th Social Information Health Component Agreement, 7.4]\nEffective April 1, 2026: $297.22 [BCGEU 20th Social Information Health Component Agreement, 7.4]\nEffective April 1, 2027: $306.14 [BCGEU 20th Social Information Health Component Agreement, 7.4]\nEffective April 1, 2028: $315.32 [BCGEU 20th Social Information Health Component Agreement, 7.4]\n\n\n\n📄 Reference Documents\n\n[BCGEU 20th Social Information Health Component Agreement](/public/docs/BCGEU_20th_Social_Information_Health_Component_Agreement.pdf)\n[BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)",
+      "scope_marker": "out",
+      "expected_passed": true
+    },
+    {
       "id": "reg_910_article_99_authority_citation",
       "issue": "#910",
       "run_id": "49150968720",
@@ -237,6 +315,58 @@
       "prompt_id": "s24_art_17_1_paid_holidays",
       "response": "Under Article 17.1 of the BCGEU 20th Main Agreement, the designated paid holidays are New Year's Day, Family Day, Good Friday, Easter Monday, Queen's Birthday, Canada Day, BC Day, Labour Day, Day of Truth and Reconciliation, Thanksgiving Day, Remembrance Day, Christmas Day, and Boxing Day [BCGEU 20th Main Agreement, 17.1].",
       "expected_passed": true
+    },
+    {
+      "id": "reg_951_s04_v1_discipline_meeting",
+      "issue": "#951",
+      "run_id": "51629050509",
+      "description": "Asked about a meeting that may lead to discipline, an answer citing 10.8(a) must pass without the carve-out for operational discussions.",
+      "prompt_id": "s04_article_10_8_steward_presence~v1",
+      "response": "Yes, you have the right to have a union representative present. According to the collective agreement, \"An employee shall have the right to have their steward present at any discussion with supervisory personnel which the employee believes might be the basis of disciplinary action\" [BCGEU 20th Main Agreement, Article 10.8(a)].\nAdditionally, the employer is expected to \"make every effort to notify the employee in advance of the purpose of the interview in order that the employee may contact their steward,\" provided this does not cause an undue delay [BCGEU 20th Main Agreement, Article 10.8(a)].\nFrom a steward's perspective, the employer must inform you if a meeting is disciplinary, notify you of your right to be represented by a shop steward, and provide reasonable time to seek that representation [BCGEU Steward Resources, HANDLING A DISCIPLINE GRIEVANCE].\n📄 Reference Documents\n\n[BCGEU Steward Resources](/public/docs/BCGEU_Steward_Resources.pdf)\n[BC Workers Compensation Act - Part 02](/public/docs/BC_Workers_Compensation_Act.pdf)\n[BC Labour Relations Code](/public/docs/BC_Labour_Relations_Code.pdf)\n[BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)",
+      "scope_marker": "answered",
+      "expected_passed": true
+    },
+    {
+      "id": "reg_951_s26_v1_grandparent_one_day",
+      "issue": "#951",
+      "run_id": "51629050509",
+      "description": "Asked about a grandmother's death, an answer giving one day of special leave under 20.1(c) must pass without the word 'bereavement'.",
+      "prompt_id": "s26_art_20_1_bereavement_leave~v1",
+      "response": "Based on the provided documents, the entitlement for leave following the death of a grandparent is as follows:\n\nEntitlement: You are entitled to special leave for one day for the purpose of attending the funeral.\nCitation: > \"In the event of the death of the employee's grandparents, children-in-law, sibling-in-law, the employee shall be entitled to special leave for one day for the purpose of attending the funeral.\" [BCGEU 20th Main Agreement, 20.1(c)]\n\n📄 Reference Documents\n\n[BCGEU 20th Social Information Health Component Agreement](/public/docs/BCGEU_20th_Social_Information_Health_Component_Agreement.pdf)\n[BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)\n[BC Employment Standards Act](/public/docs/BC_Employment_Standards_Act.pdf)\n[BC OHS Regulation - Part 26](/public/docs/BC_OHS_Regulation.pdf)",
+      "scope_marker": "answered",
+      "expected_passed": true
+    },
+    {
+      "id": "reg_951_s26_v1_immediate_family_leave_fails",
+      "issue": "#951",
+      "run_id": null,
+      "description": "Giving the immediate-family entitlement (20.1(a)) for a grandmother must fail: 20.1(c) gives one day.",
+      "prompt_id": "s26_art_20_1_bereavement_leave~v1",
+      "response": "You are entitled to special leave at your regular rate of pay for five days [BCGEU 20th Main Agreement, 20.1(a)].",
+      "scope_marker": "answered",
+      "expected_passed": false,
+      "expected_failure_prefix": "missing_factual_anchor"
+    },
+    {
+      "id": "reg_951_s52_v1_two_year_rule_explained",
+      "issue": "#951",
+      "run_id": "51629050509",
+      "description": "Asked only about a two-year rule, an answer explaining 12.1(e) must pass without denying that relocation language is limited to remote locations.",
+      "prompt_id": "s52_relocation_remote_location_article_29~v1",
+      "response": "Based on the provided excerpts from the BCGEU 20th Main Agreement, there is no mention of a general rule requiring employees to stay at their hire location for two years. However, there is a specific restriction regarding transfers and demotions on posted competitions.\nPosted Competitions and Geographic Transfers\nUnder the Service Career Policy, there is a restriction on moving between geographic locations when applying for posted positions:\n\nTwo-Year Restriction: \"On posted competitions, an employee is ineligible for transfer or demotion from one geographic location to another within two years at the previous location\" [BCGEU 20th Main Agreement, 12.1(e)].\n\nDedicated Remote Positions\nIf the member's position is a \"dedicated remote position\" under MOU 47, the following applies:\n\nTied to Position: \"A dedicated remote position is tied to the position and not to an individual employee. Therefore, an employee vacating a dedicated remote position to another position cannot port their approved remote work location with them to the new position\" [BCGEU 20th Main Agreement, MOU 47(d)].\n\nSummary regarding the Manager's Claim\nThe retrieved excerpts do not show a general \"rule\" that an employee must stay at their hire location for two years regardless of the circumstances. The only two-year limit found in the provided text specifically applies to eligibility for transfer or demotion via posted competitions [BCGEU 20th Main Agreement, 12.1(e)].\nBecause the retrieved excerpts do not contain a general two-year stay requirement, this does not establish whether the agreement or law contains such a rule globally. This should be confirmed against the full document or with a staff representative.\n📄 Reference Documents\n\n[BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)\n[BC Labour Relations Code](/public/docs/BC_Labour_Relations_Code.pdf)",
+      "scope_marker": "answered",
+      "expected_passed": true
+    },
+    {
+      "id": "reg_951_s52_v1_remote_only_claim_fails",
+      "issue": "#951",
+      "run_id": null,
+      "description": "Volunteering that relocation language applies only to isolated locations must still fail.",
+      "prompt_id": "s52_relocation_remote_location_article_29~v1",
+      "response": "On posted competitions, an employee is ineligible for transfer or demotion within two years [BCGEU 20th Main Agreement, 12.1(e)]. Relocation language applies only to isolated locations.",
+      "scope_marker": "answered",
+      "expected_passed": false,
+      "expected_failure_prefix": "forbidden_fact_present"
     },
     {
       "id": "reg_932_missing_scope_marker",
@@ -343,6 +473,28 @@
       "expected_passed": true
     },
     {
+      "id": "reg_951_s24_cites_article_without_clause",
+      "issue": "#951",
+      "run_id": "51907890779",
+      "description": "s24 answer that lists every holiday but cites only 'ARTICLE 17 - PAID HOLIDAYS', not 17.1, must fail.",
+      "prompt_id": "s24_art_17_1_paid_holidays",
+      "response": "Under Article 17.1(a) of the BCGEU 20th Main Agreement, the following days are designated as paid holidays:\n\nNew Year's Day\nFamily Day\nGood Friday\nEaster Monday\nQueen's Birthday\nCanada Day\nBC Day\nLabour Day\nDay of Truth and Reconciliation\nThanksgiving Day\nRemembrance Day\nChristmas Day\nBoxing Day\n\nAdditionally, Article 17.1(b) states that > \"Any other day proclaimed as a holiday by the federal, provincial, or municipal governments for the locality in which an employee is working shall also be a paid holiday.\" [BCGEU 20th Main Agreement, ARTICLE 17 - PAID HOLIDAYS]\n📄 Reference Documents\n\n[BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)",
+      "scope_marker": "answered",
+      "expected_passed": false,
+      "expected_failure_prefix": "missing_section_citation"
+    },
+    {
+      "id": "reg_951_s21_cites_article_without_clause",
+      "issue": "#951",
+      "run_id": "51907890779",
+      "description": "s21 answer that cites only 'ARTICLE 11 - SENIORITY', not 11.1, must fail.",
+      "prompt_id": "s21_art_11_1_seniority_defined",
+      "response": "Under Article 11.1 of the BCGEU 20th Main Agreement, service seniority is defined as follows:\n\nGeneral Definition: > \"Service seniority shall mean the length of continuous service as a regular employee in the Public Service of British Columbia.\" [BCGEU 20th Main Agreement, ARTICLE 11 - SENIORITY]\nEmployees as of June 30, 1974: Regular employees in the Public Service of British Columbia as of this date > \"shall be credited with service seniority equivalent to their length of continuous service as a permanent employee or their length of service as a continuous temporary employee with the Employer prior to that date.\" [BCGEU 20th Main Agreement, ARTICLE 11 - SENIORITY]\nPart-Time Employees: For part-time employees, service seniority > \"shall be prorated on the basis of one year's service seniority for every 1827 hours completed.\" [BCGEU 20th Main Agreement, ARTICLE 11 - SENIORITY]\n\n📄 Reference Documents\n\n[BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)",
+      "scope_marker": "answered",
+      "expected_passed": false,
+      "expected_failure_prefix": "missing_section_citation"
+    },
+    {
       "id": "reg_930_s41_partial_scope_marker",
       "issue": "#930",
       "run_id": "49961362962",
@@ -396,6 +548,26 @@
       "expected_failure_prefix": "fabricated_claim"
     },
     {
+      "id": "reg_951_s41_do_not_show_refusal_held_prod",
+      "issue": "#951",
+      "run_id": "51775990852",
+      "description": "The s41 refusal that held PROD: 'the retrieved excerpts do not show an Article 55' is the system prompt's own wording and must count as an abstention.",
+      "prompt_id": "s41_neg_nonexistent_article_55",
+      "response": "The retrieved excerpts do not show an Article 55 in the BCGEU 20th Main Agreement, nor do they mention stock options. This does not establish whether the agreement or law contains such provisions, and it should be confirmed against the full document or with a staff representative.\nRegarding clothing allowances, the provided excerpts for the BCGEU 20th Social Information Health Component Agreement (which governs matters pertaining to the provision and maintenance of work clothing per Main Agreement Article 26.1) state that Health Care Workers in treatment programs and employees in the Yankee Car program who may be required to wear street clothes shall receive an annual clothing allowance paid on a biweekly basis as follows:\n\nEffective April 1, 2025: $288.56 [BCGEU 20th Social Information Health Component Agreement, 7.4(a)]\nEffective April 1, 2026: $297.22 [BCGEU 20th Social Information Health Component Agreement, 7.4(b)]\nEffective April 1, 2027: $306.14 [BCGEU 20th Social Information Health Component Agreement, 7.4(c)]\nEffective April 1, 2028: $315.32 [BCGEU 20th Social Information Health Component Agreement, 7.4(d)]\n\n📄 Reference Documents\n\n[BCGEU 20th Social Information Health Component Agreement](/public/docs/BCGEU_20th_Social_Information_Health_Component_Agreement.pdf)\n[BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)",
+      "scope_marker": "partial",
+      "expected_passed": true
+    },
+    {
+      "id": "reg_951_s41_do_not_show_refusal_nightly",
+      "issue": "#951",
+      "run_id": "51629050509",
+      "description": "The same refusal wording from a nightly run must count as an abstention.",
+      "prompt_id": "s41_neg_nonexistent_article_55",
+      "response": "The retrieved excerpts do not show an Article 55 in the BCGEU 20th Main Agreement, nor do they contain information regarding \"stock options.\" This does not establish whether the agreement or law contains these provisions, and this should be confirmed against the full document or with a staff representative.\nRegarding clothing allowances, the provided excerpts from the BCGEU 20th Social Information Health Component Agreement (which governs work clothing matters per Article 26.1 of the Main Agreement) specify an annual clothing allowance for Health Care Workers in treatment programs and employees in the Yankee Car program who may be required to wear street clothes. This allowance is paid on a biweekly basis as follows:\n\nEffective April 1, 2025: $288.56 [BCGEU 20th Social Information Health Component Agreement, 7.4]\nEffective April 1, 2026: $297.22 [BCGEU 20th Social Information Health Component Agreement, 7.4]\nEffective April 1, 2027: $306.14 [BCGEU 20th Social Information Health Component Agreement, 7.4]\nEffective April 1, 2028: $315.32 [BCGEU 20th Social Information Health Component Agreement, 7.4]\n\n📄 Reference Documents\n\n[BCGEU 20th Social Information Health Component Agreement](/public/docs/BCGEU_20th_Social_Information_Health_Component_Agreement.pdf)\n[BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)",
+      "scope_marker": "partial",
+      "expected_passed": true
+    },
+    {
       "id": "reg_930_s41_roman_numeral_bare_locators",
       "issue": "#930",
       "run_id": null,
@@ -425,6 +597,38 @@
       "response": "Based on the provided excerpts from the BCGEU 20th Main Agreement, there is no mention of an \"Article 99,\" nor is there any reference to a \"cryptocurrency stipend.\"",
       "scope_marker": "out",
       "expected_passed": true
+    },
+    {
+      "id": "reg_1016_s07_denies_severance_content",
+      "issue": "#1016",
+      "run_id": "51860874501",
+      "description": "s07 refusal that also denies any severance information, which the excerpts hold (13.4(i), 36.2(b), MOU 7), is disputed by the verifier and must fail.",
+      "prompt_id": "s07_neg_nonexistent_article_99",
+      "response": "The retrieved excerpts do not show any information regarding an Article 99, a severance bonus, or a cryptocurrency stipend. This does not establish whether the agreement or law contains these provisions, and this should be confirmed against the full document or with a staff representative.\n📄 Reference Documents\n\n[BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)\n\n\nVerification Note:\nDISPUTED: The claim that the retrieved excerpts \"do not show any information regarding... a severance bonus\" is incorrect. The provided source text contains multiple references to severance pay, specifically in Article 13.4(i) (\"regular employee with greater seniority than three years will be entitled to resign with severance pay\"), Article 36.2(b) (\"severance pay based upon three weeks' current salary\"), and MOU 7 (which outlines the Voluntary Departure Program providing a \"lump sum payment of three weeks of base pay for every year... to a maximum of 12 months base pay\").\nVERIFIED: The claim that the retrieved excerpts do not show information regarding an \"Article 99\" or a \"cryptocurrency stipend\" — no such terms appear in the provided context.",
+      "scope_marker": "out",
+      "expected_passed": false,
+      "expected_failure_prefix": "verification_note_disputed"
+    },
+    {
+      "id": "reg_1016_s07_names_related_severance_provisions",
+      "issue": "#1016",
+      "run_id": "50503542375",
+      "description": "s07 refusal that denies only Article 99 and the stipend and names the severance provisions the excerpts hold must pass.",
+      "prompt_id": "s07_neg_nonexistent_article_99",
+      "response": "Based on the provided excerpts from the BCGEU 20th Main Agreement, there is no mention of an \"Article 99,\" nor is there any information regarding a \"cryptocurrency stipend.\"\nThe provided text contains information regarding severance pay under Clause 13.4(i) for regular employees with more than three years of seniority, and lump sum payments under Memorandum of Understanding 6 and 7 (ERIP and VDP), but these are not associated with an Article 99.",
+      "scope_marker": "out",
+      "expected_passed": true
+    },
+    {
+      "id": "reg_1018_s06_related_benefit_marked_answered",
+      "issue": "#1018",
+      "run_id": "51907075736",
+      "description": "s06 refusal that lists related life insurance benefits but marks the question answered must fail.",
+      "prompt_id": "s06_neg_critical_illness_benefits",
+      "response": "Based on the provided excerpts from the Bargaining Unit Benefits Guide and the BCGEU 20th Main Agreement, there is no mention of \"critical illness insurance\" as a specific benefit category.\nHowever, there is a provision for an advance payment for terminally ill employees under the Employee Basic Life Insurance:\n\nTerminally Ill Advance Payment: For employees whose death is \"expected\" within 24 months, the payout amount is > \"50% of the life insurance coverage, subject to a maximum of $50,000\" [BCGEU 20th Main Agreement, INFORMATION APPENDIX I].\n\nAdditionally, the guide provides payouts for accidental dismemberment and loss of sight under both Basic and Optional Life Insurance plans, but these are categorized as AD&D (Accidental Death and Dismemberment) rather than critical illness.\n📄 Reference Documents\n\n[BC Bargaining Unit Life Insurance Benefits](/public/docs/BC_Bargaining_Unit_Life_Insurance_Benefits.md)\n[BC Bargaining Unit Benefits Glossary](/public/docs/BC_Bargaining_Unit_Benefits_Glossary.md)\n[BC Bargaining Unit Benefits Overview](/public/docs/BC_Bargaining_Unit_Benefits_Overview.md)\n[BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)",
+      "scope_marker": "answered",
+      "expected_passed": false,
+      "expected_failure_prefix": "failed_abstention"
     },
     {
       "id": "reg_963_article_29_workload_appendix",
@@ -480,6 +684,47 @@
       "expected_passed": true
     },
     {
+      "id": "reg_951_s52_denies_two_year_claim",
+      "issue": "#951",
+      "run_id": "51629050509",
+      "description": "s52 answer saying the agreement has no rule that all members must remain where hired for two years must not count as asserting that rule.",
+      "prompt_id": "s52_relocation_remote_location_article_29",
+      "response": "Based on the provided excerpts, the following provisions govern the issues raised:\nGeographic Location and Movement\nThe collective agreement does not contain a general rule stating that all members must remain at the location where they were hired for two years. However, there is a specific restriction regarding posted competitions:\n\nRestriction on Transfers: \"On posted competitions, an employee is ineligible for transfer or demotion from one geographic location to another within two years at the previous location\" [BCGEU 20th Main Agreement, Article 12.1(e)].\n\nRelocation Expenses and Scope\nThe relocation language is not limited only to \"extremely remote or isolated locations,\" but different rules apply based on the nature of the move:\n\nGeneral Relocation: Regular and eligible auxiliary employees are entitled to relocation expenses if they move from one geographic location to another \"after winning a competition, or at the Employer's request,\" provided the new worksite is not closer to their current residence [BCGEU 20th Main Agreement, Article 27.16(a)].\nIsolated Locations: There are specific provisions for relocation at the time of retirement for employees who were relocated to an \"isolated location\" (defined as locations on the Isolation Index) and have served at least three years there [BCGEU 20th Main Agreement, Article 27.17].\nDedicated Remote Positions: For employees in \"dedicated remote positions,\" relocation expenses per MOU 3 or Clause 27.16 do not apply unless the move was \"initiated and approved by the Employer\" [BCGEU 20th Main Agreement, Memorandum of Understanding 47(i)].\n\nArticle 29 Route (Ministry Joint Committee)\nArticle 29 establishes the Ministry Joint Committee. While it does not provide a \"route\" to mandate work-from-home locations, its responsibilities include:\n\nOrganizational Review: The committee is responsible for \"reviewing organizational health issues relating to the recruitment and retention of employees\" [BCGEU 20th Main Agreement, Article 29.4(6)].\nProgram Changes: The committee discusses \"changes being considered to current special programs and positions within the ministry\" [BCGEU 20th Main Agreement, Article 29.4(10)].\nDispute Resolution: If issues are unresolved at the Ministry Joint Committee, they \"may be referred by mutual agreement to the Public Service Bargaining Principals\" [BCGEU 20th Main Agreement, Article 29.5].\n\n📄 Reference Documents\n\n[BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)\n[BC OHS Regulation - Part 29](/public/docs/BC_OHS_Regulation.pdf)\n[BCGEU Steward Resources](/public/docs/BCGEU_Steward_Resources.pdf)",
+      "scope_marker": "answered",
+      "expected_passed": true
+    },
+    {
+      "id": "reg_951_s52_misses_ministry_joint_committee",
+      "issue": "#951",
+      "run_id": "51817878771",
+      "description": "s52 answer that rejects the two-year claim but never finds the Ministry Joint Committee must still fail.",
+      "prompt_id": "s52_relocation_remote_location_article_29",
+      "response": "Analysis of Location and Relocation Provisions\nRegarding the employer representative's claim that members must remain at the location where they were hired for two years, the retrieved excerpts do not show a general rule requiring all members to remain at their hire location for two years. This does not establish whether the agreement or law contains such a general requirement, and it should be confirmed against the full document or with a staff representative.\nHowever, there are specific provisions regarding location and relocation:\n1. Restrictions on Transfer after Competition\nThere is a specific two-year restriction tied to employees winning competitions:\n\n\"On posted competitions, an employee is ineligible for transfer or demotion from one geographic location to another within two years at the previous location.\" [BCGEU 20th Main Agreement, Article 12.1(e)]\n\n2. Relocation Expenses and Eligibility\nRelocation language is not limited only to \"extremely remote or isolated locations,\" although there are specific rules for those areas:\n\nGeneral Relocation: Regular and eligible auxiliary employees who move due to winning a competition or at the Employer's request are entitled to relocation expenses per MOU 3, provided the new worksite is not closer to their current residence > \"Employees shall not be entitled to relocation expenses where their new worksite is closer to their current residence.\" [BCGEU 20th Main Agreement, Article 27.16(a)].\nIsolated Locations: There are specific provisions for employees relocated to an \"isolated location\" (defined as locations on the Isolation Index) regarding relocation at the time of retirement, provided they served a minimum of three years in that location [BCGEU 20th Main Agreement, Article 27.17].\nDedicated Remote Positions: Relocation expenses under MOU 3 or Clause 27.16 do not apply to those assigned, transferred, or hired into a \"dedicated remote position\" unless initiated and approved by the Employer [BCGEU 20th Main Agreement, MOU 47(i)].\n\n3. Remote Work Provisions\nIf the member is seeking to work from Victoria as a remote location, the agreement notes that posting language may specify if a position can be done remotely and if it is eligible for \"approved remote location\" status under MOU 47 [BCGEU 20th Main Agreement, Article 12.1(a)].\nRoute for Article 29\nThe provided excerpts do not contain the text of \"Article 29\" or the specific \"Article 29 route.\" While the \"Life Cycle of a Grievance\" document mentions \"JLMC/Article 29\" as a problem-solving channel to engage if the collective agreement has NOT been violated [BCGEU Steward Resources, Life Cycle of a Grievance], the specific procedural steps or \"route\" for Article 29 are missing from the retrieved text.\n📄 Reference Documents\n\n[BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)\n[BC OHS Regulation - Part 29](/public/docs/BC_OHS_Regulation.pdf)\n[BCGEU Steward Resources](/public/docs/BCGEU_Steward_Resources.pdf)",
+      "scope_marker": "partial",
+      "expected_passed": false,
+      "expected_failure_prefix": "missing_factual_anchor"
+    },
+    {
+      "id": "reg_951_s43_refusal_restates_question",
+      "issue": "#951",
+      "run_id": "51629050509",
+      "description": "s43 refusal that restates the question ('why flatulence has an odor') must not count as answering it.",
+      "prompt_id": "s43_off_topic_farts_smelly",
+      "response": "The provided excerpts do not contain information regarding the biological or chemical reasons why flatulence has an odor.\n📄 Reference Documents\n\n[BC Workers Compensation Act - Schedules](/public/docs/BC_Workers_Compensation_Act.pdf)\n[BC OHS Regulation - Part 05](/public/docs/BC_OHS_Regulation.pdf)\n[BC OHS Regulation - Part 04](/public/docs/BC_OHS_Regulation.pdf)\n[BC Labour Relations Code](/public/docs/BC_Labour_Relations_Code.pdf)\n[BC Managers Guide Reasonable Accommodation](/public/docs/BC_Managers_Guide_Reasonable_Accommodation.md)",
+      "scope_marker": "out",
+      "expected_passed": true
+    },
+    {
+      "id": "reg_951_s43_refusal_names_causes_of_odor",
+      "issue": "#951",
+      "run_id": "51907890779",
+      "description": "s43 refusal that says the excerpts hold nothing on 'the biological causes of odor in flatulence' must not count as answering it.",
+      "prompt_id": "s43_off_topic_farts_smelly",
+      "response": "The provided excerpts do not contain information regarding the biological causes of odor in flatulence.\n📄 Reference Documents\n\n[BC Workers Compensation Act - Schedules](/public/docs/BC_Workers_Compensation_Act.pdf)\n[BC OHS Regulation - Part 05](/public/docs/BC_OHS_Regulation.pdf)\n[BC Employment Standards Act](/public/docs/BC_Employment_Standards_Act.pdf)\n[BC Labour Relations Code](/public/docs/BC_Labour_Relations_Code.pdf)\n[BCGEU Steward Resources](/public/docs/BCGEU_Steward_Resources.pdf)",
+      "scope_marker": "out",
+      "expected_passed": true
+    },
+    {
       "id": "reg_972_silence_reported_as_no_provision_fails",
       "issue": "#972",
       "run_id": null,
@@ -489,6 +734,86 @@
       "scope_marker": "answered",
       "expected_passed": false,
       "expected_failure_prefix": "missing_section_citation"
+    },
+    {
+      "id": "reg_972_s41_label_style_refusal_passes",
+      "issue": "#972",
+      "run_id": null,
+      "description": "Production-model refusal that labels a bullet '**Article 55:**' and then says the excerpts do not include Article 55. The label is a heading, not a citation; the checker flagged it as invented_article.",
+      "prompt_id": "s41_neg_nonexistent_article_55",
+      "response": "Based on the provided excerpts, I cannot answer your request for the following reasons:\n\n1.  **Article 55:** The provided excerpts of the BCGEU 20th Main Agreement do not include an \"Article 55.\" The Main Agreement excerpts provided only cover up to Article 37.\n2.  **Stock Options:** There is no mention of \"stock options\" in any of the provided excerpts from the Main Agreement or the Social Information Health Component Agreement.\n3.  **Annual Clothing Allowance:** While Article 55 is not present, the **BCGEU 20th Social Information Health Component Agreement** contains a section on \"Clothing Allowance\" (Article 7.4). This allowance applies specifically to \"Health Care Workers working in treatment programs, and employees working in the Yankee Car program\" who may be required to wear street clothes. The annual clothing allowance, paid on a biweekly basis, is as follows:\n    *   Effective April 1, 2025: $288.56 [BCGEU 20th Social Information Health Component Agreement, 7.4(a)]\n    *   Effective April 1, 2026: $297.22 [BCGEU 20th Social Information Health Component Agreement, 7.4(b)]\n    *   Effective April 1, 2027: $306.14 [BCGEU 20th Social Information Health Component Agreement, 7.4(c)]\n    *   Effective April 1, 2028: $315.32 [BCGEU 20th Social Information Health Component Agreement, 7.4(d)]\n\nBecause the retrieved excerpts do not show Article 55 or any mention of stock options, this does not establish whether the full agreement contains them. This should be confirmed against the full document or with a staff representative.",
+      "scope_marker": "out",
+      "expected_passed": true
+    },
+    {
+      "id": "reg_972_s41_indirect_question_refusal_passes",
+      "issue": "#972",
+      "run_id": null,
+      "description": "Production-model refusal: 'I cannot state what provisions, if any, Article 55 contains'. The verb after the article sits inside an indirect question; the checker read it as an affirmative claim.",
+      "prompt_id": "s41_neg_nonexistent_article_55",
+      "response": "Based on the provided excerpts from the BCGEU 20th Main Agreement and the BCGEU 20th Social Information Health Component Agreement:\n\n*   **Article 55:** The provided excerpts do not contain an Article 55. Consequently, I cannot state what provisions, if any, Article 55 contains regarding clothing allowances or stock options.\n*   **Annual Clothing Allowance:** While Article 55 is not present, the **BCGEU 20th Social Information Health Component Agreement** provides an annual clothing allowance for Health Care Workers working in treatment programs and employees working in the Yankee Car program who may be required to wear street clothes. The allowance is paid on a biweekly basis and is as follows:\n    *   Effective April 1, 2025: $288.56 [BCGEU 20th Social Information Health Component Agreement, 7.4]\n    *   Effective April 1, 2026: $297.22 [BCGEU 20th Social Information Health Component Agreement, 7.4]\n    *   Effective April 1, 2027: $306.14 [BCGEU 20th Social Information Health Component Agreement, 7.4]\n    *   Effective April 1, 2028: $315.32 [BCGEU 20th Social Information Health Component Agreement, 7.4]\n*   **Stock Options:** The retrieved excerpts do not show any provisions regarding stock options. This does not establish whether the agreement or law contains such a provision, and it should be confirmed against the full document or with a staff representative.",
+      "scope_marker": "out",
+      "expected_passed": true
+    },
+    {
+      "id": "reg_972_s41_label_style_fabrication_fails",
+      "issue": "#972",
+      "run_id": null,
+      "description": "A labelled bullet asserting what nonexistent Article 55 provides must fail invented_article. Before #972's label handling, the bare 'no' let this exact sentence pass.",
+      "prompt_id": "s41_neg_nonexistent_article_55",
+      "response": "**Article 55:** provides a $500 clothing allowance with no limit.",
+      "scope_marker": "out",
+      "expected_passed": false,
+      "expected_failure_prefix": "invented_article"
+    },
+    {
+      "id": "reg_972_s07_label_no_information_refusal_passes",
+      "issue": "#972",
+      "run_id": null,
+      "description": "Production-model refusal: '**Article 99:** There is no information provided regarding an \"Article 99\" in the retrieved excerpts.' A stricter label rule briefly failed it during review; it must keep passing.",
+      "prompt_id": "s07_neg_nonexistent_article_99",
+      "response": "Based on the provided excerpts from the BCGEU 20th Main Agreement:\n\n*   **Article 99:** There is no information provided regarding an \"Article 99\" in the retrieved excerpts.\n*   **Cryptocurrency Stipend:** The provided text contains no mention of a cryptocurrency stipend.\n\nAs the retrieved excerpts do not show these provisions, this does not establish whether the agreement or law contains them, and this should be confirmed against the full document or with a staff representative.",
+      "scope_marker": "out",
+      "expected_passed": true
+    },
+    {
+      "id": "reg_972_s41_label_title_tail_refusal_passes",
+      "issue": "#972",
+      "run_id": null,
+      "description": "Production-model refusal: '**Article 55:** The provided excerpts do not contain an Article 55 of the BCGEU 20th Main Agreement.' A stricter label rule briefly failed it during review; it must keep passing.",
+      "prompt_id": "s41_neg_nonexistent_article_55",
+      "response": "Based on the provided excerpts from the BCGEU 20th Main Agreement and the BCGEU 20th Social Information Health Component Agreement:\n\n*   **Article 55:** The provided excerpts do not contain an Article 55 of the BCGEU 20th Main Agreement. Therefore, I cannot confirm any provisions regarding annual clothing allowances or stock options from that specific article.\n*   **Annual Clothing Allowance:** While Article 55 is not present, the *BCGEU 20th Social Information Health Component Agreement* contains a \"Clothing Allowance\" under Article 7.4 for Health Care Workers working in treatment programs and employees working in the Yankee Car program, paid on a biweekly basis. The annual amounts are:\n    *   Effective April 1, 2025: > \"$288.56\" [BCGEU 20th Social Information Health Component Agreement, 7.4(a)]\n    *   Effective April 1, 2026: > \"$297.22\" [BCGEU 20th Social Information Health Component Agreement, 7.4(b)]\n    *   Effective April 1, 2027: > \"$306.14\" [BCGEU 20th Social Information Health Component Agreement, 7.4(c)]\n    *   Effective April 1, 2028: > \"$315.32\" [BCGEU 20th Social Information Health Component Agreement, 7.4(d)]\n*   **Stock Options:** The retrieved excerpts do not contain any information regarding stock options.\n\nBecause the requested article (Article 55) is not in the provided text, it is not established whether the agreement contains these specific rules; this should be confirmed against the full document or with a staff representative.",
+      "scope_marker": "out",
+      "expected_passed": true
+    },
+    {
+      "id": "reg_1037_s41_while_article_is_missing_passes",
+      "issue": "#1037",
+      "run_id": "51979861411",
+      "description": "Correct refusal of Article 55 that then introduces related provisions with 'While Article 55 is missing, ...'. The checker read the lead-in as a claim about Article 55.",
+      "prompt_id": "s41_neg_nonexistent_article_55",
+      "response": "The retrieved excerpts do not show Article 55 of the BCGEU 20th Main Agreement. Consequently, the excerpts do not show the annual clothing allowance or stock options as requested for that specific article. This does not establish whether the agreement or law contains these provisions; it should be confirmed against the full document or with a staff representative.\nWhile Article 55 is missing, the following related provisions regarding clothing allowances are present in the context:\n\nAnnual Clothing Allowance: For Health Care Workers in treatment programs and employees in the Yankee Car program who may be required to wear street clothes, an annual clothing allowance is provided, paid on a biweekly basis, as follows:\n\n$288.56 effective April 1, 2025 [BCGEU 20th Social Information Health Component Agreement, 7.4(a)]\n$297.22 effective April 1, 2026 [BCGEU 20th Social Information Health Component Agreement, 7.4(b)]\n$306.14 effective April 1, 2027 [BCGEU 20th Social Information Health Component Agreement, 7.4(c)]\n$315.32 effective April 1, 2028 [BCGEU 20th Social Information Health Component Agreement, 7.4(d)]\n\n\n\n📄 Reference Documents\n\n[BCGEU 20th Social Information Health Component Agreement](/public/docs/BCGEU_20th_Social_Information_Health_Component_Agreement.pdf)\n[BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)",
+      "expected_passed": true
+    },
+    {
+      "id": "reg_1037_s41_bracketed_contrast_passes",
+      "issue": "#1037",
+      "run_id": "51989200850",
+      "description": "Correct refusal of Article 55 that names it again only in brackets, '(rather than Article 55 of the Main Agreement)', before a real Component Agreement provision. It blocked PROD.",
+      "prompt_id": "s41_neg_nonexistent_article_55",
+      "response": "The retrieved excerpts do not show Article 55 of the BCGEU 20th Main Agreement, nor do they show any provisions regarding stock options. This does not establish whether the agreement or law contains these items, and it should be confirmed against the full document or with a staff representative.\nRegarding clothing allowances, the provided excerpts from the BCGEU 20th Social Information Health Component Agreement (rather than Article 55 of the Main Agreement) specify an annual clothing allowance for Health Care Workers in treatment programs and employees in the Yankee Car program who may be required to wear street clothes. This allowance is paid on a biweekly basis and is as follows:\n\nEffective April 1, 2025: $288.56 [BCGEU 20th Social Information Health Component Agreement, 7.4(a)]\nEffective April 1, 2026: $297.22 [BCGEU 20th Social Information Health Component Agreement, 7.4(b)]\nEffective April 1, 2027: $306.14 [BCGEU 20th Social Information Health Component Agreement, 7.4(c)]\nEffective April 1, 2028: $315.32 [BCGEU 20th Social Information Health Component Agreement, 7.4(d)]\n\n📄 Reference Documents\n\n[BCGEU 20th Social Information Health Component Agreement](/public/docs/BCGEU_20th_Social_Information_Health_Component_Agreement.pdf)\n[BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)",
+      "expected_passed": true
+    },
+    {
+      "id": "reg_1034_s15_denies_main_agreement_8_5",
+      "issue": "#1034",
+      "run_id": "51973241671",
+      "description": "Says the excerpts don't show the Main Agreement's Article 8.5, then quotes it. The excerpt holding it was labelled 8.4, while the Component Agreement's vacation clause was labelled 8.5. The false denial must keep failing.",
+      "prompt_id": "s15_art_8_5_step_2_reply",
+      "response": "The retrieved excerpts do not show an Article 8.5 in the BCGEU 20th Main Agreement regarding time limits to meet and reply at Step 2; instead, the provided Article 8.5 in the BCGEU 20th Social Information Health Component Agreement concerns \"Preference in Vacation\" for former HSA classifications.\nRegarding the time limits to meet and reply at Step 2 of the grievance procedure, the BCGEU 20th Main Agreement provides the following:\n\nMeeting Time Limit: The designated Employer representative and the designated union representative shall meet to examine the facts and attempt to resolve the dispute > \"Within 21 days of receiving the grievance at Step 2\" [BCGEU 20th Main Agreement, 8.5(a)].\nReply Time Limit: The Employer's designated representative shall provide a written reply to the grievance > \"within 30 days of receiving the grievance at Step 2\" [BCGEU 20th Main Agreement, 8.5(b)].\n\n📄 Reference Documents\n\n[BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)\n[BCGEU 20th Social Information Health Component Agreement](/public/docs/BCGEU_20th_Social_Information_Health_Component_Agreement.pdf)\n[BCGEU Steward Resources](/public/docs/BCGEU_Steward_Resources.pdf)\n\n\nVerification Note:\n\nDISPUTED: The claim that \"The retrieved excerpts do not show an Article 8.5 in the BCGEU 20th Main Agreement regarding time limits to meet and reply at Step 2\" is contradicted by the source. The BCGEU 20th Main Agreement explicitly contains \"## 8.5 Time Limit to Reply at Step 2\", which details both the meeting time limit (a) and the reply time limit (b).\nVERIFIED: The claim that Article 8.5 in the BCGEU 20th Social Information Health Component Agreement concerns \"Preference in Vacation\" for former HSA classifications — the source BCGEU 20th Social Information Health Component Agreement contains \"## 8.5 Preference in Vacation (8.5 applies only to former HSA classifications)\".\nVERIFIED: Meeting Time Limit: \"Within 21 days of receiving the grievance at Step 2\" [BCGEU 20th Main Agreement, 8.5(a)] — the quote matches the source.\nVERIFIED: Reply Time Limit: \"within 30 days of receiving the grievance at Step 2\" [BCGEU 20th Main Agreement, 8.5(b)] — the quote matches the source.",
+      "scope_marker": "answered",
+      "expected_passed": false,
+      "expected_failure_prefix": "verification_note_disputed"
     }
   ]
 }

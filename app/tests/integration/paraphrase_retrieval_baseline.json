@@ -2,7 +2,7 @@
   "description": "Provision recall in the assembled answer context (top-5 per sub-query, PROD settings) for suitability prompts with retrieval_oracles, measured on original and paraphrased wording (#972). Raise these in the PR that improves retrieval; never lower them to make CI pass.",
   "top_k": 5,
   "checks": 35,
-  "recall": 0.5142,
+  "recall": 0.6571,
   "original_recall": 0.8181,
-  "variant_recall": 0.375
+  "variant_recall": 0.5833
 }

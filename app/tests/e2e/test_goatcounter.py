@@ -398,11 +398,6 @@ def test_goatcounter_error_toast_retries_until_count_callable(page: Page, app_ur
     assert page.evaluate("() => document.querySelector('[data-sonner-toast]')?.dataset?.gcTracked") == "true"
 
 
-def _non_secure_context_filtered(errors: list[str]) -> list[str]:
-    """Exclude pre-existing crypto.randomUUID error on non-HTTPS Compose URLs (http://app-ci:7860)."""
-    return [err for err in errors if "randomUUID" not in err]
-
-
 def test_goatcounter_disabled_or_blocked_never_breaks_ui(page: Page, app_url: str):
     """Unset code, blocked script, or throwing count() never produces page errors or UI regressions."""
     # 1. Code unset: even if window.goatcounter exists, no events fire.
@@ -418,7 +413,7 @@ def test_goatcounter_disabled_or_blocked_never_breaks_ui(page: Page, app_url: st
     dialog.locator("> button").click()
     expect(dialog).not_to_be_visible()
     assert _recorded_events(page) == []
-    assert _non_secure_context_filtered(page_errors) == []
+    assert page_errors == []
 
     # 2. Code set, gc.zgo.at aborted (no window.goatcounter): UI interactions still succeed.
     blocked_page = page.context.new_page()
@@ -435,7 +430,7 @@ def test_goatcounter_disabled_or_blocked_never_breaks_ui(page: Page, app_url: st
         expect(dialog).not_to_be_visible()
         blocked_page.locator("#starter-grievance-builder").click()
         blocked_page.get_by_text("Grievance Builder", exact=False).first.wait_for(state="visible", timeout=15000)
-        assert _non_secure_context_filtered(blocked_errors) == []
+        assert blocked_errors == []
     finally:
         blocked_page.close()
 
@@ -452,6 +447,6 @@ def test_goatcounter_disabled_or_blocked_never_breaks_ui(page: Page, app_url: st
         wait_for_custom_js(throwing_page)
         dialog = open_knowledge_base_drawer(throwing_page)
         expect(dialog).to_be_visible()
-        assert _non_secure_context_filtered(throwing_errors) == []
+        assert throwing_errors == []
     finally:
         throwing_page.close()

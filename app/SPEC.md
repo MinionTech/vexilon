@@ -117,6 +117,8 @@ Agreement Navigator includes an automated "Adversarial Reviewer" that double-che
 | `HF_TOKEN` | *(Required for HF)* | Hugging Face API token |
 | `PORT` | `7860` | Application port |
 | `SIMILARITY_TOP_K` | `40` | Number of chunks retrieved |
+| `AGNAV_TOP_K` | `5` (`3` in local dev) | Excerpts per sub-query sent to the answer model. Integer 1-50; anything else fails at startup |
+| `AGNAV_RRF_K` | `3` | Reciprocal-rank-fusion constant for combining dense and BM25 rankings. Integer 1-1000; anything else fails at startup |
 | `VERIFY_ENABLED` | `true` | Enable the verification bot |
 | `RATE_LIMIT_PER_HOUR` | `100` | Max requests per hour per client IP |
 

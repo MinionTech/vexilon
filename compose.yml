@@ -3,6 +3,9 @@
 x-app-env: &app-env
   UV_NO_SYNC: "1"
   HF_TOKEN: ${HF_TOKEN:-}
+  # Retrieval A/B overrides (#991, #992); blank keeps the code default.
+  AGNAV_TOP_K: ${AGNAV_TOP_K:-}
+  AGNAV_RRF_K: ${AGNAV_RRF_K:-}
   HF_HUB_OFFLINE: "1"
   TRANSFORMERS_OFFLINE: "1"
   EMBED_MODEL: /model
@@ -31,6 +34,24 @@ x-service-defaults: &service-defaults
   mem_limit: 6g
   memswap_limit: 6g
   volumes: []
+
+# One arm of the local suitability comparison: the production image in production mode.
+x-twin: &twin
+  profiles: [twin]
+  attach: false # keep app logs out of the results
+  environment:
+    HF_TOKEN: ${HF_TOKEN:-}
+    SPACE_ID: twin # production mode: restatement, verification and PROD_TOP_K
+    AGNAV_HF_PROVIDER: ${TWIN_PROVIDER:-deepinfra} # one provider, so routing is not compared
+    RATE_LIMIT_PER_MINUTE: "999999"
+    RATE_LIMIT_PER_HOUR: "999999"
+  mem_limit: 2g
+  memswap_limit: 2g
+  healthcheck:
+    test: ["CMD", "curl", "-fsS", "http://localhost:7860/api/version"]
+    interval: 10s
+    timeout: 5s
+    retries: 30
 
 services:
 
@@ -207,6 +228,45 @@ services:
         condition: service_completed_successfully
     command: >
       sh -c "echo 'ALL SYSTEMS VERIFIED'"
+
+  # ── Suitability Comparison (local twin)
+  # Asks the image PROD runs (a) and your working copy (b) the full suitability suite and compares pass rates.
+  # Spends Hugging Face credits. See "Compare answers with PROD" in README.md.
+  twin-a:
+    <<: *twin
+    image: ghcr.io/miniontech/vexilon/agnav:prod # moved by merge.yml after each PROD deploy
+    platform: linux/amd64
+    pull_policy: always
+
+  twin-b:
+    <<: *twin
+    image: vexilon:twin
+    pull_policy: build
+    build:
+      context: ./app
+      dockerfile: Containerfile
+      target: runner
+
+  twin-eval:
+    <<: *service-defaults
+    profiles: [twin]
+    pull_policy: build
+    depends_on:
+      twin-a:
+        condition: service_healthy
+      twin-b:
+        condition: service_healthy
+    working_dir: /repo
+    environment:
+      HF_TOKEN: ${HF_TOKEN:-}
+      TWIN_RUNS: ${TWIN_RUNS:-3}
+      TWIN_DRY_RUN: ${TWIN_DRY_RUN:-}
+    mem_limit: 3g
+    memswap_limit: 3g
+    volumes:
+      - ./:/repo:ro,z
+      - ./.tmp/twin:/reports:z
+    command: .github/scripts/twin_eval.sh
 
   # ── Local LLM (Ollama)
   # Core background daemon container. Runs 'ollama serve' indefinitely, loading

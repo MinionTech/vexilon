@@ -31,21 +31,31 @@ def mock_embedding_model(request, monkeypatch):
     mock_model = MagicMock()
 
     class MockEncoding(dict):
-        def __init__(self, input_ids, offset_mapping):
+        def __init__(self, input_ids, offset_mapping, word_ids=None):
             super().__init__()
             self["input_ids"] = input_ids
             self["offset_mapping"] = offset_mapping
             self.input_ids = input_ids
             self.offset_mapping = offset_mapping
+            self._word_ids = word_ids or []
+
+        def word_ids(self):
+            return self._word_ids
 
     # Mock tokenizer behavior for chunk_text
-    def mock_tokenize(text, **kwargs):
-        # Return something that looks like encoding.input_ids and encoding.offset_mapping
-        tokens = [1] * (len(text) // 4 + 1) # dummy tokens
-        offsets = [(i*4, min((i+1)*4, len(text))) for i in range(len(tokens))]
-        return MockEncoding(tokens, offsets)
-        
-    mock_model.tokenizer = mock_tokenize
+    class MockTokenizer:
+        def __call__(self, text, **kwargs):
+            # Return something that looks like encoding.input_ids and encoding.offset_mapping
+            tokens = [1] * (len(text) // 4 + 1) # dummy tokens
+            offsets = [(i*4, min((i+1)*4, len(text))) for i in range(len(tokens))]
+            # A token belongs to the whitespace-separated word its first character is in.
+            words = [len(text[:a].split()) - (0 if a == 0 or text[a - 1].isspace() else 1) for a, _ in offsets]
+            return MockEncoding(tokens, offsets, words)
+
+        def num_special_tokens_to_add(self, pair=False):
+            return 2  # [CLS] and [SEP], as the real BERT tokenizer adds
+
+    mock_model.tokenizer = MockTokenizer()
     mock_model.encode = MagicMock(return_value=[[0.1]*384])
     
     # We only patch if the test isn't an integration test that specifically wants the real deal

@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 import main as app
-from services import llm as llm_service
+from services import llm as llm_service, prompts
 
 pytestmark = pytest.mark.real_restatement
 
@@ -298,8 +298,8 @@ def test_system_prompt_treats_silent_excerpts_as_a_gap_not_an_absence():
         prompt = llm_service.get_system_prompt(include_scope_marker=include_scope_marker).format(
             manifest="", verify_message=""
         )
-        assert llm_service._SILENCE_IS_NOT_ABSENCE_RULE in prompt
-    rule = llm_service._SILENCE_IS_NOT_ABSENCE_RULE
+        assert prompts._SILENCE_IS_NOT_ABSENCE_RULE in prompt
+    rule = prompts._SILENCE_IS_NOT_ABSENCE_RULE
     assert "Never conclude that a document has no such rule because the excerpts are silent" in rule
     assert "Say this first, before any related provisions." in rule
     assert "staff representative" in rule

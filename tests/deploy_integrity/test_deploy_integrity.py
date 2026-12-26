@@ -332,6 +332,87 @@ def test_deploy_sh_dry_run_formatting():
     assert f"FROM ghcr.io/miniontech/vexilon/agnav@{digest}" in res.stdout
 
 
+def test_deploy_sh_lowercases_mixed_case_repository():
+    """GHCR paths are lowercase, so a mixed-case GITHUB_REPOSITORY must be lowercased (#1003)."""
+    deploy_script = REPO_ROOT / ".github" / "scripts" / "deploy.sh"
+    env = {**os.environ, "GITHUB_REPOSITORY": "MinionTech/Vexilon"}
+    res = subprocess.run(
+        [str(deploy_script), "bcgeu/navigator-test", "998", "--dry-run"],
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+    assert res.returncode == 0, res.stderr
+    assert "FROM ghcr.io/miniontech/vexilon/agnav:998" in res.stdout
+
+
+# Case-modifying expansions are bash 4+ only (${v,,} ${v^^} ${v,} ${v^}, ${v~~} ${v~},
+# and bash 5.1's ${v@U} ${v@L} ${v@u}; on names, positional and special parameters and
+# array elements, with or without a pattern). macOS bash 3.2 fails with "bad
+# substitution" (#1003), or for array elements silently skips the case change. CI runs
+# bash 5, so it cannot catch them by running the scripts. Other bash 4 syntax is left
+# to a real bash 3.2 check (#1007).
+_BASH4_CASE_EXPANSION = re.compile(
+    r"\$\{(?!!-)!?(?:[A-Za-z_][A-Za-z0-9_]*|[0-9]+|\$(?:[A-Za-z_][A-Za-z0-9_]*|[0-9])|\$\{(?:[A-Za-z_][A-Za-z0-9_]*|[0-9]+)\}|[@*$!?#-])(?:\[(?:[^][]|\[[^]]*\])*\]|(?<=[A-Za-z0-9_])[@*])?(?:,|\^|~|@[ULu])"
+)
+
+
+def _logical_lines(text):
+    """Yield (first line number, line) with every backslash-newline joined.
+
+    Bash does not join inside comments, single quotes or quoted heredocs, or after an
+    escaped `\\\\`; joining there too errs strict.
+    """
+    start, parts = None, []
+    for lineno, line in enumerate(text.splitlines(), 1):
+        if start is None:
+            start = lineno
+        if line.endswith("\\"):
+            parts.append(line[:-1])
+            continue
+        parts.append(line)
+        yield start, "".join(parts)
+        start, parts = None, []
+    if parts:
+        yield start, "".join(parts)
+
+
+def test_case_expansion_check_covers_nested_array_index():
+    # bash 3.2 runs these with the case change skipped, so only this check sees them.
+    assert _BASH4_CASE_EXPANSION.search("${a[b[0]],,}")
+    assert _BASH4_CASE_EXPANSION.search("${names[${order[i]}]^^}")
+    assert not _BASH4_CASE_EXPANSION.search("${a[0]} [x],")
+
+
+def test_case_expansion_check_covers_eval_built_indirection():
+    # eval "x=\${$n,,}": bash 3.2 reports bad substitution and leaves x empty.
+    assert _BASH4_CASE_EXPANSION.search('eval "x=\\${$n,,}"')
+    assert _BASH4_CASE_EXPANSION.search('eval "x=\\${${n}^^}"')
+    assert _BASH4_CASE_EXPANSION.search('eval "x=\\${$1,,}"')
+    assert _BASH4_CASE_EXPANSION.search('eval "x=\\${${10}^^}"')
+    assert not _BASH4_CASE_EXPANSION.search('eval "x=\\${$n}"')
+
+
+def test_logical_lines_join_backslash_newline():
+    text = 'echo "${v\\\n,,}"\necho ok\n'
+    assert list(_logical_lines(text)) == [(1, 'echo "${v,,}"'), (3, "echo ok")]
+    assert _BASH4_CASE_EXPANSION.search(dict(_logical_lines(text))[1])
+
+
+def test_github_scripts_avoid_bash4_case_expansions():
+    """.github/scripts must run under macOS bash 3.2 for local deploys (#1003)."""
+    scripts = sorted((REPO_ROOT / ".github" / "scripts").glob("*.sh"))
+    assert scripts, "no .github/scripts/*.sh found"
+    hits = []
+    for script in scripts:
+        for lineno, line in _logical_lines(script.read_text()):
+            # No comment skip: lines starting with # inside an unquoted heredoc or a
+            # multi-line string are still expanded by bash.
+            if _BASH4_CASE_EXPANSION.search(line):
+                hits.append(f"{script.name}:{lineno}: {line.strip()}")
+    assert not hits, "bash 4+ case-modifying expansion breaks macOS bash 3.2:\n" + "\n".join(hits)
+
+
 def test_verify_deployment_sh_requires_space_id():
     """Ensures verify_deployment.sh fails fast when SPACE_ID is missing."""
     verify_script = REPO_ROOT / ".github" / "scripts" / "verify_deployment.sh"
@@ -437,7 +518,7 @@ def test_pr_workflow_selects_jobs_by_changed_files():
     assert "ready_for_review" not in types.group(1)
 
     filters = _pr_workflow_filters()
-    assert set(filters) == {"workflows", "unit", "container", "image", "analysis", "suitability"}
+    assert set(filters) == {"workflows", "unit", "container", "image", "analysis", "suitability", "prompts"}
     assert "app/**" in filters["unit"]
     assert "app/**" in filters["image"]
     assert filters["analysis"] == [
@@ -455,6 +536,11 @@ def test_pr_workflow_selects_jobs_by_changed_files():
         ".github/scripts/requirements-eval-test.txt",
         "app/tests/integration/suitability_prompts.json",
     ]
+    assert filters["prompts"] == [
+        "app/prompts/**",
+        "app/services/prompts.py",
+        ".github/scripts/eval_pr_prompts.sh",
+    ]
     assert "!app/data/sources.yaml" in filters["container"]
     assert ".github/workflows/**" not in filters["container"]
 
@@ -466,6 +552,9 @@ def test_pr_workflow_selects_jobs_by_changed_files():
     assert "app/indexing.py" in container_files
     assert "app/data/sources.yaml" in unit_files
     assert "app/data/sources.yaml" in image_files
+    # A skipped build would skip the prompt check, and PR Results reads a skip as a pass.
+    prompt_files = _git_pathspec_files(filters["prompts"])
+    assert prompt_files and prompt_files <= image_files
     assert ".github/workflows/merge.yml" in suitability_files
     assert "app/data/sources.yaml" not in suitability_files
 
