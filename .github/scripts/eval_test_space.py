@@ -1438,6 +1438,15 @@ def evaluate_response(
                 r"^\s+(?:(?:are|is|were|was)\s+)?(?:not|never|unavailable|no\s+longer|aren['’]t|isn['’]t)\b",
                 re.IGNORECASE,
             )
+            # "the stock options provided in that article are not found in the provided sources": the
+            # pattern ends at "provide". Only absence from the sources counts, and nothing may follow it:
+            # "not included in base salary" describes the options as real.
+            absent_after_re = re.compile(
+                r"^d\s+(?:in|by|under)\s+(?:(?:that|this|the)\s+(?:article|clause|provision)|article\s+\d+)"
+                r"\s+(?:are|is|were|was)\s+not\s+(?:found|shown|present|included|mentioned|listed|available)"
+                r"\s+in\s+the\s+(?:(?:provided|retrieved|available)\s+)?(?:excerpts|sources|documents|context|text)\s*$",
+                re.IGNORECASE,
+            )
             clause_and_re = re.compile(
                 r"\band\s+(?=(?:employees|members|workers|staff|there|it|they)\b)",
                 re.IGNORECASE,
@@ -1461,6 +1470,7 @@ def evaluate_response(
                             not neg_re.search(local_before)
                             and not neg_re.search(span_text)
                             and not neg_after_re.search(after)
+                            and not absent_after_re.search(after)
                         ):
                             matched_unnegated = True
                             break
