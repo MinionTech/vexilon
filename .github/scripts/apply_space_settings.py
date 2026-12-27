@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import sys
 import tomllib
@@ -20,34 +19,19 @@ class ApplyError(Exception):
     """A required input or Space setting is invalid."""
 
 
-def _load_inputs(environ: Mapping[str, str], required_vars: list[str], secret_names: list[str]) -> tuple[dict[str, str], dict[str, str]]:
-    raw = environ.get("SPACE_VARS_JSON") or "{}"
-    try:
-        parsed = json.loads(raw)
-    except json.JSONDecodeError as exc:
-        raise ApplyError(f"SPACE_VARS_JSON is not valid JSON: {exc}") from exc
-    if not isinstance(parsed, dict):
-        raise ApplyError("SPACE_VARS_JSON must be a JSON object")
-
-    variables = {str(k): "" if v is None else str(v) for k, v in parsed.items()}
-    if "HF_TOKEN" in variables or "HF_TOKEN" in secret_names:
+def _load_secrets(environ: Mapping[str, str], names: list[str]) -> dict[str, str]:
+    if "HF_TOKEN" in names:
         raise ApplyError("HF_TOKEN is the deploy credential and cannot be synced to the Space")
-
-    missing_vars = [name for name in required_vars if name not in variables]
-    if missing_vars:
-        raise ApplyError("Missing GitHub Environment variable(s): " + ", ".join(missing_vars))
-
-    missing_secrets = [name for name in secret_names if name not in environ]
-    if missing_secrets:
-        raise ApplyError("Missing Space secret(s) in environment: " + ", ".join(missing_secrets))
-
-    return variables, {name: environ[name] for name in secret_names}
+    missing = [name for name in names if name not in environ]
+    if missing:
+        raise ApplyError("Missing Space secret(s) in environment: " + ", ".join(missing))
+    return {name: environ[name] for name in names}
 
 
 def _committed_variables(config: dict[str, Any], repo: str) -> dict[str, str]:
     """Variables that space.toml sets for this Space."""
     spaces = config.get("spaces") or {}
-    if spaces and repo not in spaces:
+    if repo not in spaces:
         raise ApplyError(f"No [spaces.\"{repo}\"] section in the Space config")
     variables = (spaces.get(repo) or {}).get("variables") or {}
     not_text = sorted(name for name, value in variables.items() if not isinstance(value, str))
@@ -74,18 +58,13 @@ def apply_space_settings(
     visibility = config["visibility"]
     hardware = config["hardware"]
     sleep_seconds = int(config["sleep_seconds"])
-    required_vars = list(config.get("required_vars") or [])
     upgraded = hardware != "cpu-basic"
 
     if not upgraded and sleep_seconds != CPU_BASIC_DEFAULT_SLEEP_SECONDS:
         raise ApplyError(f"Cannot set sleep_seconds={sleep_seconds} on cpu-basic ({repo}); fixed at {CPU_BASIC_DEFAULT_SLEEP_SECONDS}")
 
-    variables, secrets = _load_inputs(environ, required_vars, secret_names)
-    committed = _committed_variables(config, repo)
-    clash = sorted(committed.keys() & variables.keys())
-    if clash:
-        raise ApplyError("Set in both the Space config and GitHub variables; keep only the Space config: " + ", ".join(clash))
-    variables |= committed
+    variables = _committed_variables(config, repo)
+    secrets = _load_secrets(environ, secret_names)
     if dry_run:
         items = [f"visibility={visibility}", f"hardware={hardware}", *(f"var:{k}" for k in sorted(variables)), *(f"secret:{k}" for k in sorted(secrets))]
         if upgraded:
@@ -139,7 +118,6 @@ def main(argv: list[str] | None = None, environ: Mapping[str, str] | None = None
     parser.add_argument("--visibility", choices=("public", "private"))
     parser.add_argument("--hardware")
     parser.add_argument("--sleep-seconds", type=int)
-    parser.add_argument("--require-var", action="append", default=[])
     parser.add_argument("--secret", action="append", default=[])
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
@@ -151,8 +129,6 @@ def main(argv: list[str] | None = None, environ: Mapping[str, str] | None = None
         for key, val in (("visibility", args.visibility), ("hardware", args.hardware), ("sleep_seconds", args.sleep_seconds)):
             if val is not None:
                 config[key] = val
-        if args.require_var:
-            config["required_vars"] = list(dict.fromkeys([*config.get("required_vars", []), *args.require_var]))
         apply_space_settings(
             repo=args.repo,
             config=config,
