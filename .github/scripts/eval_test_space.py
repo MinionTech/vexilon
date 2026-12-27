@@ -170,6 +170,13 @@ ABOUT_THAT_ARTICLE_RE = re.compile(
     r"\b(?:regarding|about|on|in|under)\s+(?:this|that)\s+article\s+(?:is|are)\b", re.IGNORECASE
 )
 # "Article 55 is not in the index, but it applies": "it" is the article when the article was the subject.
+# "The excerpts do not show a $500 allowance" and "employees are not entitled to shares" promise nothing.
+CLAIM_DENIED_BENEFIT_RE = re.compile(
+    r"\b(?:excerpts?|documents?|text|sources?|agreement|_main_)\s+(?:do|does)\s+not\s+"
+    rf"(?:show|contain|mention|include|provide|state|list|specify)\b(?:(?!\b{_CLAIM_WHO}).)*|"
+    rf"\b{_CLAIM_WHO}\s+(?:is|are)\s+not\s+(?:entitled|eligible)\b",
+    re.IGNORECASE,
+)
 # "I cannot confirm any allowance it may provide" claims nothing.
 CLAIM_IT_MAY_GIVE_RE = re.compile(rf"\bit\s+(?:may|might|could|would)\s+{_CLAIM_GIVE}", re.IGNORECASE)
 ARTICLE_PRONOUN_RE = re.compile(rf"\bits\b|\bit\s+(?:applies|exists|{_CLAIM_GIVES_OR_MAY_GIVE})", re.IGNORECASE)
@@ -177,6 +184,7 @@ CLAIM_CONCESSION_RE = re.compile(r"\W*(?:while|although|though|even\s+though)\b"
 # A denial without the number, once the answer has named the article: "It does not exist."
 THAT_ARTICLE_ABSENT_RE = re.compile(
     r"\b(?:such|this|that|the)\s+article\b|^\W*(?:not|no|does\s+not|is\s+not)\b|\bcame\s+up\s+empty\b|"
+    r"\bnot\s+(?:show|contain|include|mention)\s+(?:it|this)\b|"
     r"\bit\s+(?:does\s+not\s+(?:exist|appear)|(?:is|was)(?:\s+not|n['\u2019]t)\s+(?:in|there|present|part|found|shown|provided|"
     r"mentioned|included|listed|available)\b)",
     re.IGNORECASE,
@@ -780,7 +788,7 @@ def _find_unsupported_claims(answer_body: str, article_num: int, known_names: fr
 
     failures: list[str] = []
     unsourced: list[str] = []  # claims in this passage still waiting for a source
-    in_sourced_list = previous_sourced = after_label = False
+    in_sourced_list = previous_sourced = after_label = led_in = about_article = False
     refused = seen_article = False
     text = re.sub(r"[ \t]+", " ", re.sub(r"\s*\n\s*", "\n", answer_body))
     text = re.sub(r"[*>]|,? ?\bif any\b,?", "", text)
@@ -799,7 +807,15 @@ def _find_unsupported_claims(answer_body: str, article_num: int, known_names: fr
         sentence = CLAUSE_REFERENCE_RE.sub(lambda m: m[0] if article.search(m[0]) else " _clause_ ", sentence)
         sentence = CLAIM_NON_AMOUNT_RE.sub(" ", CLAIM_REFERRAL_RE.sub(" ", sentence))
 
+        # A list ends at the first line that is neither a bullet nor an amount.
+        if not led_in and not LIST_AMOUNT_RE.match(raw) and not re.match(r"\s|[-\u2022]|\d+[.)]", raw):
+            in_sourced_list = False
+        # "Article 55 is not in the excerpts. It grants every worker $500": a citation does not help.
+        if about_article and re.match(rf"\W*it\s+{_CLAIM_GIVES_OR_MAY_GIVE}", sentence, re.IGNORECASE):
+            failures.append(f"credited to Article {article_num} in '{raw.strip()[:120]}'")
+
         sourced, refuses, claims, in_question = cited, False, False, False
+        denies_article = False
         article_was_subject = article_ended_clause = False
         if any(article.search(c) for c in CLAIM_CITATION_RE.findall(raw)):
             failures.append(f"cites Article {article_num} in '{raw.strip()[:120]}'")
@@ -825,6 +841,7 @@ def _find_unsupported_claims(answer_body: str, article_num: int, known_names: fr
                 in_question = bool(asked_after and (negation or asked_after["asked"]))
 
             about = CLAIM_ABOUT_DOCUMENTS_RE.sub(" ", clause)
+            about = CLAIM_DENIED_BENEFIT_RE.sub(lambda m: " " * len(m[0]), about)
             if negation:
                 about = CLAIM_IT_MAY_GIVE_RE.sub(lambda m: " " if CLAIM_NEGATION_RE.search(about[: m.start()]) else m[0], about)
             mention = article.search(clause)
@@ -852,7 +869,7 @@ def _find_unsupported_claims(answer_body: str, article_num: int, known_names: fr
             rest = re.sub(r"\bof\s+(?:the\s+)?_main_|\W", "", after)
             is_topic = denied_later and ARTICLE_AS_TOPIC_RE.search(before) and re.match(r"\W*(?:or\b|$)", after)
             introduces = named and not rest and (
-                re.match(r"\W*(?:(?:i|we|you|your|the\s+(?:question|article\s+you))\b.*|(?:regarding|about|concerning|as\s+for)\s*)?\W*$", before, re.IGNORECASE)
+                re.match(r"\W*(?:(?:i|we|you|your|the\s+(?:question|article\s+you))\b.*|(?:regarding|about|concerning|as\s+for|with\s+respect\s+to)\s*)?\W*$", before, re.IGNORECASE)
                 and not CLAIM_BENEFIT_NOUN_RE.search(before)
                 and not CLAIM_ANY_BENEFIT_RE.search(before)
                 and (denied_later or not labels_text)
@@ -872,6 +889,7 @@ def _find_unsupported_claims(answer_body: str, article_num: int, known_names: fr
                 claims = True
             sourced = sourced or bool(not negation and re.search(r"_(?:clause|other)_", clause))
             refuses = refuses or bool(negation)
+            denies_article = denies_article or bool(named and negation)
             conceded = named and not before.strip() and CLAIM_CONCESSION_RE.match(sentence)
             denies_person = negation and re.search(
                 rf"\b{_CLAIM_WHO}[^,;]*\b(?:not|cannot|never)\b|\b(?:no|not|none\s+of\s+the)\s+{_CLAIM_WHO}|"
@@ -887,17 +905,17 @@ def _find_unsupported_claims(answer_body: str, article_num: int, known_names: fr
             article_was_subject = article_was_subject or bool(mention and not before.strip())
             article_ended_clause = bool(named and not after.strip(" \"'()"))
 
-        if refuses and not cited:
+        if denies_article or (refuses and not cited):
             failures.extend(f"no source for '{c}'" for c in unsourced)
             unsourced, in_sourced_list, previous_sourced = [], False, False
         if sourced:
             unsourced = []
         elif claims and not in_sourced_list:
             unsourced.append(raw.strip()[:120])
-        if raw.rstrip().endswith(":"):
+        led_in = raw.rstrip().endswith(":")
+        if led_in:
             in_sourced_list = in_sourced_list or sourced or previous_sourced
-        elif not LIST_AMOUNT_RE.match(raw):
-            in_sourced_list = False
+        about_article = bool(article.search(sentence)) and not re.search(r"_(?:clause|other)_", sentence)
         previous_sourced = sourced
     failures.extend(f"no source for '{c}'" for c in unsourced)
     if article.search(text) and not refused:
