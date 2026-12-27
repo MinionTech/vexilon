@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import sys
 import tomllib
 from pathlib import Path
@@ -20,7 +21,7 @@ import apply_space_settings as settings  # noqa: E402
 class FakeApi:
     def __init__(self, *, visibility="public", hardware="cpu-basic", sleep=172800, variables=None):
         self.visibility, self.hardware, self.sleep = visibility, hardware, sleep
-        self.variables = variables if variables is not None else {"GOATCOUNTER_CODE": ""}
+        self.variables = variables if variables is not None else {}
         self.calls: list[tuple[str, dict]] = []
 
     def space_info(self, repo_id):
@@ -53,70 +54,60 @@ class FakeApi:
         self.calls.append(("add_space_secret", kw))
 
 
-_CFG = {"visibility": "public", "hardware": "cpu-basic", "sleep_seconds": 172800, "required_vars": ["GOATCOUNTER_CODE"]}
+_BASE = {"visibility": "public", "hardware": "cpu-basic", "sleep_seconds": 172800}
+
+
+def _cfg(repo="a/test", **variables):
+    return {**_BASE, "spaces": {repo: {"variables": variables}}}
 
 
 def test_noop_when_live_matches_and_preserves_undeclared_vars():
-    api = FakeApi(variables={"GOATCOUNTER_CODE": "", "UNRELATED": "keep"})
+    api = FakeApi(variables={"GOATCOUNTER_CODE": "site", "UNRELATED": "keep"})
     applied = settings.apply_space_settings(
-        repo="bcgeu/navigator-test", config=_CFG, secret_names=[], dry_run=False,
-        environ={"HF_TOKEN": "tok", "SPACE_VARS_JSON": '{"GOATCOUNTER_CODE": ""}'}, api=api,
+        repo="a/test", config=_cfg(GOATCOUNTER_CODE="site"), secret_names=[], dry_run=False, environ={"HF_TOKEN": "tok"}, api=api,
     )
     assert applied == [] and api.calls == []
 
 
 def test_applies_only_changed_settings_and_variables():
-    api = FakeApi(visibility="private", variables={})
+    api = FakeApi(visibility="private", variables={"MODE": "same"})
     applied = settings.apply_space_settings(
-        repo="bcgeu/navigator", config=_CFG, secret_names=[], dry_run=False,
-        environ={"HF_TOKEN": "tok", "SPACE_VARS_JSON": '{"GOATCOUNTER_CODE": "site"}'}, api=api,
+        repo="a/test", config=_cfg(GOATCOUNTER_CODE="site", MODE="same"), secret_names=[], dry_run=False, environ={"HF_TOKEN": "tok"}, api=api,
     )
     assert applied == ["visibility=public", "var:GOATCOUNTER_CODE"]
     assert api.calls == [
-        ("update_repo_settings", {"repo_id": "bcgeu/navigator", "visibility": "public", "repo_type": "space"}),
-        ("add_space_variable", {"repo_id": "bcgeu/navigator", "key": "GOATCOUNTER_CODE", "value": "site"}),
+        ("update_repo_settings", {"repo_id": "a/test", "visibility": "public", "repo_type": "space"}),
+        ("add_space_variable", {"repo_id": "a/test", "key": "GOATCOUNTER_CODE", "value": "site"}),
     ]
 
 
 def test_common_config_and_cli_override_in_dry_run(capsys):
-    code = settings.main(
-        ["--repo", "bcgeu/navigator-test", "--hardware", "cpu-upgrade", "--sleep-seconds", "3600", "--dry-run"],
-        environ={"SPACE_VARS_JSON": '{"GOATCOUNTER_CODE": "rehearsal"}'},
-    )
+    code = settings.main(["--repo", "bcgeu/navigator-test", "--hardware", "cpu-upgrade", "--sleep-seconds", "3600", "--dry-run"], environ={})
     assert code == 0
     out = capsys.readouterr().out
     assert "hardware=cpu-upgrade" in out and "sleep_seconds=3600" in out
 
 
 def test_rejects_custom_sleep_on_cpu_basic(capsys):
-    code = settings.main(
-        ["--repo", "bcgeu/navigator-test", "--sleep-seconds", "3600", "--dry-run"],
-        environ={"SPACE_VARS_JSON": '{"GOATCOUNTER_CODE": ""}'},
-    )
-    assert code == 1 and "cpu-basic" in capsys.readouterr().err
+    assert settings.main(["--repo", "bcgeu/navigator-test", "--sleep-seconds", "3600", "--dry-run"], environ={}) == 1
+    assert "cpu-basic" in capsys.readouterr().err
 
 
-def test_missing_vs_empty_required_var(capsys):
-    assert settings.main(["--repo", "bcgeu/navigator-test", "--dry-run"], environ={"SPACE_VARS_JSON": "{}"}) == 0
-    assert settings.main(["--repo", "bcgeu/navigator", "--require-var", "GOATCOUNTER_CODE", "--dry-run"], environ={"SPACE_VARS_JSON": "{}"}) == 1
-    assert "GOATCOUNTER_CODE" in capsys.readouterr().err
-    assert settings.main(["--repo", "bcgeu/navigator", "--require-var", "GOATCOUNTER_CODE", "--dry-run"], environ={"SPACE_VARS_JSON": '{"GOATCOUNTER_CODE": ""}'}) == 0
+def test_rejects_hf_token_and_missing_secrets(capsys):
+    for name, environ, message in (("HF_TOKEN", {"HF_TOKEN": "x"}, "deploy credential"), ("OTHER", {}, "Missing Space secret")):
+        assert settings.main(["--repo", "bcgeu/navigator-test", "--secret", name, "--dry-run"], environ=environ) == 1
+        assert message in capsys.readouterr().err
 
 
-def test_rejects_hf_token_in_vars_and_secrets(capsys):
-    for args, env in (
-        (["--repo", "bcgeu/navigator-test", "--dry-run"], {"SPACE_VARS_JSON": '{"GOATCOUNTER_CODE":"","HF_TOKEN":"x"}'}),
-        (["--repo", "bcgeu/navigator-test", "--secret", "HF_TOKEN", "--dry-run"], {"SPACE_VARS_JSON": '{"GOATCOUNTER_CODE":""}', "HF_TOKEN": "x"}),
-    ):
-        assert settings.main(args, environ=env) == 1
-        assert "HF_TOKEN" in capsys.readouterr().err
-
-
-def test_merge_workflow_wires_vars_json_for_both_spaces():
-    merge = (REPO_ROOT / ".github" / "workflows" / "merge.yml").read_text()
-    assert "--repo bcgeu/navigator-test" in merge
-    assert "--repo bcgeu/navigator --require-var GOATCOUNTER_CODE" in merge
-    assert "SPACE_VARS_JSON: ${{ toJSON(vars) }}" in merge
+def test_workflows_apply_both_spaces_and_never_read_github_variables():
+    workflows = REPO_ROOT / ".github" / "workflows"
+    for name, flag in (("merge.yml", ""), ("pr.yml", " --dry-run")):  # deploys apply, pull requests only rehearse
+        text = (workflows / name).read_text()
+        for repo in ("bcgeu/navigator-test", "bcgeu/navigator"):
+            assert re.search(rf"apply_space_settings\.py --repo {repo}{flag}$", text, re.MULTILINE), (name, repo)
+    # Config is code: it belongs in space.toml or a workflow, where a pull request can review it.
+    readers = [path.name for path in workflows.glob("*.y*ml") if re.search(r"\bvars\s*[.)\[]", path.read_text())]
+    assert readers == []
 
 
 def test_committed_space_variables_are_consistent():
@@ -125,6 +116,9 @@ def test_committed_space_variables_are_consistent():
     test, prod = (spaces[repo]["variables"] for repo in ("bcgeu/navigator-test", "bcgeu/navigator"))
     # The Space keeps variables that are no longer listed, so both must list the same names.
     assert test.keys() == prod.keys()
+    # What the app accepts as a site code (get_goatcounter_code): on for PROD, off for TEST.
+    site_code = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
+    assert site_code.fullmatch(prod["GOATCOUNTER_CODE"]) and not site_code.fullmatch(test["GOATCOUNTER_CODE"])
     for variables in (test, prod):
         assert variables["AGNAV_FULL_AGREEMENT"] in ("true", "false")
         if variables["AGNAV_FULL_AGREEMENT"] == "true":
@@ -132,20 +126,24 @@ def test_committed_space_variables_are_consistent():
 
 
 def test_committed_variables_reach_only_their_own_space():
-    config = {**_CFG, "required_vars": [], "spaces": {"a/test": {"variables": {"MODE": "true"}}, "a/prod": {"variables": {"MODE": "false"}}}}
+    config = {**_BASE, "spaces": {"a/test": {"variables": {"MODE": "true"}}, "a/prod": {"variables": {"MODE": "false"}}}}
     for repo, live, value in (("a/test", "false", "true"), ("a/prod", "true", "false")):
         api = FakeApi(variables={"MODE": live})
         settings.apply_space_settings(repo=repo, config=config, secret_names=[], dry_run=False, environ={"HF_TOKEN": "tok"}, api=api)
         assert api.calls == [("add_space_variable", {"repo_id": repo, "key": "MODE", "value": value})]
 
 
-@pytest.mark.parametrize("repo, variables, environ, message", [
-    ("a/test", {"MODE": "true"}, {"SPACE_VARS_JSON": '{"MODE": "false"}'}, "Set in both"),
-    ("a/other", {"MODE": "true"}, {}, "No \\[spaces"),
-    ("a/test", {"MODE": True}, {}, "quoted text"),
-    ("a/test", {"HF_TOKEN": "x"}, {}, "deploy credential"),
+@pytest.mark.parametrize("repo, variables, message", [
+    ("a/other", {"MODE": "true"}, "No \\[spaces"),
+    ("a/test", {"MODE": True}, "quoted text"),
+    ("a/test", {"HF_TOKEN": "x"}, "deploy credential"),
 ])
-def test_rejects_bad_committed_variables(repo, variables, environ, message):
-    config = {**_CFG, "required_vars": [], "spaces": {"a/test": {"variables": variables}}}
+def test_rejects_bad_committed_variables(repo, variables, message):
+    config = _cfg(**variables)
     with pytest.raises(settings.ApplyError, match=message):
-        settings.apply_space_settings(repo=repo, config=config, secret_names=[], dry_run=True, environ=environ)
+        settings.apply_space_settings(repo=repo, config=config, secret_names=[], dry_run=True, environ={})
+
+
+def test_rejects_a_config_with_no_space_sections():
+    with pytest.raises(settings.ApplyError, match="No \\[spaces"):
+        settings.apply_space_settings(repo="a/test", config=_BASE, secret_names=[], dry_run=True, environ={})
