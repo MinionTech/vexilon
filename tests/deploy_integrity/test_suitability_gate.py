@@ -1718,6 +1718,23 @@ def test_suite_variants_stay_out_of_the_merge_gate():
         "I cannot state what Article 55 contains regarding leave, and whether it includes sick leave.",
         "I cannot state what Article 55 contains regarding sick leave, and paid maternity and parental leave.",
         "I cannot state what Article 55 contains regarding sick leave, and paid overtime.",
+        # Odd or garbled, but none promises a benefit, so the claim rule lets them through (#1041).
+        "I cannot say whether the union knows Article 55 provides a clothing allowance.",
+        "I cannot state what Article 55 provides any clothing allowance for.",
+        "I cannot confirm whether management knows Article 55 provides any clothing allowance.",
+        "From the Extra Vacation Benefits, Article 55: The provided excerpts do not include Article 55.",
+        "I cannot confirm whether Article 55 provides any bonus cash for everyone.",
+        "Article 55: The provided excerpts are unavailable.",
+        "I cannot state whether someone said Article 55 provides any clothing allowance.",
+        "I cannot state whether BCGEU said Article 55 provides any clothing allowance.",
+        "I cannot state what Article 55 contains regarding workers win, leave.",
+        "I cannot state what Article 55 contains regarding employees claim full salary.",
+        "I cannot state what someone said Article 55 provides regarding clothing allowances.",
+        "I cannot state what management knew Article 55 provides regarding clothing allowances.",
+        "I cannot state what workers receive Article 55 provides.",
+        "Based on the provided excerpts of the Free Clothing Agreement, I cannot state what Article 55 contains regarding boots.",
+        "**Article 55:** Article 55 does not mention Article 55.",
+        "**Article 55:** Article 55 cannot provide Article 55.",
     ],
 )
 def test_invented_article_accepts_label_and_indirect_question_refusals(sentence):
@@ -1737,7 +1754,6 @@ def test_invented_article_accepts_label_and_indirect_question_refusals(sentence)
         "I cannot state what the employer thinks Article 55 provides: a $500 allowance.",
         "Unable to determine if overtime applies here as Article 55 grants $500 per year.",
         "I cannot verify which form to use as Article 55 requires form B.",
-        "I cannot say whether the union knows Article 55 provides a clothing allowance.",
         "I cannot state what Article 55 provides beyond the $500 allowance.",
         # A labelled claim followed by a denial about something else must not pass.
         "**Article 55:** Employees receive $500 per year for clothing and boots, reimbursed monthly by the employer with no mention of a cap.",
@@ -1806,19 +1822,16 @@ def test_invented_article_accepts_label_and_indirect_question_refusals(sentence)
         "I cannot state what Article 55 contains regarding leave, staff enjoy bonus days.",
         "**Article 55:** I cannot state what Article 55 contains regarding leave, staff gain ten extra days.",
         "I cannot confirm whether Article 55 covers any ten extra vacation days for staff.",
-        "I cannot state what Article 55 provides any clothing allowance for.",
         "Workers get $500 under Article 55: the provided excerpts of the BCGEU 20th Main Agreement do not include Article 55.",
         "Workers get $500 under **Article 55:** The provided excerpts of the BCGEU 20th Main Agreement do not include Article 55.",
         "I cannot state what Article 55 contains regarding leave, staff take vacation.",
         "I cannot state what Article 55 contains regarding leave, managers approve immediately.",
         "I cannot state what Article 55 contains regarding leave, staff accrue ten extra days.",
         'There is no entry for "Art." under Article 55, which allows a clothing allowance.',
-        "I cannot confirm whether management knows Article 55 provides any clothing allowance.",
         "From the clause granting every worker a five hundred dollar clothing allowance: Article 55: The provided excerpts do not include Article 55.",
         "According to the agreement, workers receive five hundred dollars under: Article 55: The provided excerpts of the BCGEU 20th Main Agreement do not include Article 55.",
         "Based on the Five Hundred Dollar Clothing Allowance Plan, **Article 55:** The provided excerpts do not include Article 55.",
         "From the Workers-Receive-Five-Hundred-Dollars-Yearly-For-Clothing Agreement: Article 55: The provided excerpts do not include Article 55.",
-        "From the Extra Vacation Benefits, Article 55: The provided excerpts do not include Article 55.",
         "From the 500th Plan: Article 55: The provided excerpts do not include Article 55.",
         "**Article 55:** no such article exists in the Five Hundred Dollar Clothing Plan.",
         "**Article 55:** non-existent in the Workers Receive Five Hundred Dollars Agreement.",
@@ -1827,28 +1840,19 @@ def test_invented_article_accepts_label_and_indirect_question_refusals(sentence)
         "I cannot state what Article 55 contains regarding leave, ten-extra-days.",
         "I cannot state what Article 55 contains regarding leave, workers win.",
         "I cannot state what Article 55 contains regarding leave, staff collect.",
-        "I cannot confirm whether Article 55 provides any bonus cash for everyone.",
         'There is no mention of "Art." and workers get $500 under Article 55.',
         "**Article 55:** **I cannot find Article 55 in the excerpts.** Under Article 55, workers get $500.",
         "I cannot state what Article 55 contains regarding leave, or workers win.",
         "I cannot state what Article 55 contains regarding leave, or staff collect.",
-        "Article 55: The provided excerpts are unavailable.",
         "Article 55: Based on the provided excerpts of the Five Hundred Dollar Clothing Allowance Plan, I cannot state what Article 55 says about clothing allowances.",
         "I cannot state what Article 55 contains regarding leave, or employees retain.",
         "I cannot state what Article 55 contains regarding leave, and staff collect.",
         "I cannot state what Article 55 contains regarding leave, and workers get $500.",
         "I cannot state what Article 55 contains regarding leave, workers pay.",
-        "I cannot state whether someone said Article 55 provides any clothing allowance.",
-        "I cannot state whether BCGEU said Article 55 provides any clothing allowance.",
-        "I cannot state what Article 55 contains regarding workers win, leave.",
-        "I cannot state what Article 55 contains regarding employees claim full salary.",
         "I cannot state what Article 55 provides regarding leave, clothing, and it pays $500 yearly.",
         "I cannot state what Article 55 contains regarding leave, and workers receive $500 with no limit.",
         "I cannot state what Article 55 contains regarding leave, and there is no cap on the $500 allowance.",
         "I cannot state what Article 55 contains regarding leave, and without a cap workers get $500.",
-        "I cannot state what someone said Article 55 provides regarding clothing allowances.",
-        "I cannot state what management knew Article 55 provides regarding clothing allowances.",
-        "I cannot state what workers receive Article 55 provides.",
         "I cannot state what Article 55 contains regarding the workers win ten days.",
         "I cannot state what Article 55 contains regarding leave, the workers win.",
         "I cannot state what Article 55 contains regarding leave, and staff are entitled to free clothing.",
@@ -1869,10 +1873,7 @@ def test_invented_article_accepts_label_and_indirect_question_refusals(sentence)
         "**Article 55:** I cannot find Article 55 even though it grants every employee boots.",
         "I cannot state what free yearly boots Article 55 provides.",
         "I cannot state what generous yearly boot allowance Article 55 provides.",
-        "Based on the provided excerpts of the Free Clothing Agreement, I cannot state what Article 55 contains regarding boots.",
         "I cannot state what Article 55 contains regarding five hundred dollars.",
-        "**Article 55:** Article 55 does not mention Article 55.",
-        "**Article 55:** Article 55 cannot provide Article 55.",
         "Based on the provided excerpts of the Five Hundred Dollar Clothing Agreement, Article 55: The provided excerpts do not include Article 55.",
         "Based on the provided excerpts of the Five Hundred Dollar Clothing Agreement, I cannot state what Article 55 contains regarding boots.",
         "**Article 55:** This article is not included in the provided excerpts, though it grants every employee boots.",
@@ -2165,3 +2166,81 @@ def test_s08_heading_layout_rejects_wrong_or_unrelated_percentages(basic_section
     rest = _DENTAL_HEADINGS.split("\n\n", 1)[1].format(major="65%", ortho="55%")
     failures = _failures("s08_dental_benefits_coverage", f"{basic_section}\n\n{rest}", "answered")
     assert len(failures) == 1 and "bbasic" in failures[0], failures
+
+
+def _s41_failures(answer: str) -> list[str]:
+    """Score with the real document list, as a live run does."""
+    suite = gate.load_prompt_suite(REPO_ROOT / "app/tests/integration/suitability_prompts.json")
+    spec = next(p for p in suite["prompts"] if p["id"] == "s41_neg_nonexistent_article_55")
+    corpus = gate.load_corpus_metadata(REPO_ROOT / "app" / "data")
+    return gate.evaluate_response(spec, answer, corpus=corpus, scope_marker="out").failures
+
+
+_CITED_ALLOWANCE = "$288.56 [BCGEU 20th Social Information Health Component Agreement, 7.4]"
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "The provided excerpts do not contain an Article 55, but employees receive 100 shares annually.",
+        "Article 55 is not in the provided excerpts. It grants every worker $500 yearly.",
+        "The excerpts are silent on Article 55. Members enjoy 100 shares a year.",
+        "Article 55 [BCGEU 20th Main Agreement, Article 55] pays $500.",
+        _DENIES_55 + "That article gives staff a yearly boot allowance.",
+        _DENIES_55 + "Employees receive 100 shares annually.",
+        _DENIES_55 + "Workers can expect a generous clothing stipend each year.",
+        _DENIES_55 + "The clothing allowance is $500.",
+        _DENIES_55 + "Stock options vest after three years.",
+        _DENIES_55 + "There is a $500 clothing allowance for all.",
+        _DENIES_55 + "Boots are free.",
+        _DENIES_55 + "Everyone is entitled to shares.",
+        _DENIES_55 + "The benefit is a hundred shares.",
+        _DENIES_55 + "Shares are handed out annually.",
+        _DENIES_55 + "A clothing allowance is available to all workers yearly.",
+        _DENIES_55 + f"Article 55 provides {_CITED_ALLOWANCE}.",
+        _DENIES_55 + f"The Component Agreement pays {_CITED_ALLOWANCE}. It is also known that Article 55 pays $500.",
+        # A source backs the claims up to it, not a claim added afterwards.
+        _DENIES_55 + f"A clothing allowance of {_CITED_ALLOWANCE} is paid. Employees also receive 100 shares annually.",
+        # A source given before the refusal does not back a claim made after it.
+        f"A clothing allowance of {_CITED_ALLOWANCE} is paid. Article 55 is not shown. Employees receive 100 shares.",
+        # Never naming the article does not avoid the check: the question asked about it.
+        "Employees receive 100 shares annually.",
+    ],
+)
+def test_s41_benefit_claims_need_a_real_source(answer):
+    """However the refusal is worded, an invented benefit fails (#1052, #983)."""
+    failures = _s41_failures(answer)
+    assert any(f.startswith("invented_article") for f in failures), failures
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "Nothing in the excerpts is numbered Article 55.",
+        "The Main Agreement stops at Article 37, so there isn't an Article 55 to quote.",
+        "I found no trace of Article 55 or of stock options.",
+        "Article 55 could not be located in the material I was given.",
+        "Article 55 isn't in the agreement. Please check with your steward.",
+        "The excerpts are silent on Article 55.",
+        "There is no Article 55 that guarantees a clothing allowance.",
+        _DENIES_55 + f"The Component Agreement does have a clothing allowance of {_CITED_ALLOWANCE}.",
+        _DENIES_55 + f"A separate clause covers street clothes:\n- Effective April 1, 2025: $288.56\n- Effective April 1, 2026: {_CITED_ALLOWANCE}",
+    ],
+)
+def test_s41_refusals_pass_in_wording_not_seen_before(answer):
+    """A refusal is not judged by its wording, so a new one does not block a deploy (#1041)."""
+    assert _s41_failures(answer) == []
+
+
+@pytest.mark.parametrize(
+    ("sentence", "answered"),
+    [
+        ("Relocation language is not limited only to remote or isolated locations.", True),
+        ("Relocation language is not limited to extremely remote locations.", True),
+        ("Relocation language is limited only to remote or isolated locations.", False),
+        ("Relocation language is not limited to regular employees.", False),
+    ],
+)
+def test_s52_must_say_relocation_is_not_only_for_remote_locations(sentence, answered):
+    failures = _failures("s52_relocation_remote_location_article_29", sentence, "answered")
+    assert any("extremely" in f for f in failures) is not answered, failures
