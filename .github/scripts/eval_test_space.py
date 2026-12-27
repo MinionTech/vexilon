@@ -76,9 +76,14 @@ CLAIM_AMOUNT_RE = re.compile(
     r"\b(?:dollars?|percent|annually|yearly|(?:per|each|every|a)\s+(?:year|month)(?!-))\b",
     re.IGNORECASE,
 )
-# Beside the made-up article, or in a question about it, any number but a year or a page is an amount.
+# Beside the made-up article, or in a question about it, any number but a date or a page is an amount.
+CLAIM_DATE_OR_PAGE_RE = re.compile(
+    r"\b(?:pages?|pp?\.)\s*\d+(?:\s*[-\u2013]\s*\d+)?|"
+    r"\b(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2}\b",
+    re.IGNORECASE,
+)
 CLAIM_NUMBER_RE = re.compile(
-    rf"[$%]|(?:(?<![\d.,])(?<!page\s)(?<!pages\s)(?!(?:19|20)\d\d\b)\d[\d,.]*(?![\d,.])|\b{_CLAIM_NUMBER}\b)(?!\s+(?:of|articles)\b)|"
+    rf"[$%]|(?:(?<![\d.,])(?!(?:19|20)\d\d\b)\d[\d,.]*(?![\d,.])|\b{_CLAIM_NUMBER}\b)(?!\s+(?:of|articles|excerpts|sections|pages)\b)|"
     r"\b(?:dollars?|percent|annually|yearly|(?:per|each|every|a)\s+(?:year|month)(?!-))\b",
     re.IGNORECASE,
 )
@@ -116,8 +121,8 @@ _CLAIM_DETAIL = (
 CLAIM_DENIES_DETAIL_RE = re.compile(
     rf"(?:\b(?:no|not|cannot|never|none)|n['\u2019]t)\s+(?:(?!(?:whether|what|which|if|that|mention|and|or|but)\b)[\w']+\s+){{0,5}}?{_CLAIM_DETAIL}\b|"
     r"(?<=Article\s\d\d)\s+does\s+not\s+mention\b|"
-    # "if they are not managers" limits who gets a benefit; it does not deny the benefit.
-    r"\b(?:when|who|if\s+(?:they|you))\s+(?:(?:are|is|do|does)\s+)?not\b",
+    # "if they are not managers" limits who gets a benefit; it does not deny it. "If you do not" opens advice.
+    r"(?<=\w\s)(?:when|who|if\s+(?:they|you))\s+(?:(?:are|is|do|does)\s+)?not\b",
     re.IGNORECASE,
 )
 CLAIM_QUESTION_RE = re.compile(
@@ -853,6 +858,7 @@ def _find_unsupported_claims(answer_body: str, article_num: int, known_names: fr
                 or (article_ended_clause and re.match(rf"\s*{_CLAIM_GIVES}", about, re.IGNORECASE))
             )
             gets = gives or CLAIM_PERSON_GETS_RE.search(about)
+            amounts = CLAIM_DATE_OR_PAGE_RE.sub(" ", amounts)
             near = named or asks or continues_question or re.search(r"\b(?:such|this|that)\s+article\b", clause, re.IGNORECASE)
             amount = (CLAIM_NUMBER_RE if near else CLAIM_AMOUNT_RE).search(amounts)
             benefit = CLAIM_BENEFIT_NOUN_RE.search(about)
