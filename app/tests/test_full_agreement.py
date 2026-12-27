@@ -65,6 +65,8 @@ async def test_answer_and_fact_check_open_with_the_same_agreement_text(monkeypat
         assert system.startswith(block)
         assert system.count("ineligible for transfer or demotion from one geographic") == 1
     assert all("statute excerpt" in system for system in answers)
+    # Its title page calls it the "Twentieth Main Public Service Agreement"; the app links it by this name.
+    assert all(f"Always cite it as [{MAIN}, clause number]" in system for system in answers)
     assert "statute excerpt" in check["messages"][0]["content"]
     assert "ineligible for transfer or demotion" not in check["messages"][0]["content"]
 

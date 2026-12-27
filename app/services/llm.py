@@ -2909,7 +2909,8 @@ def assemble_rag_snippets(
 FULL_AGREEMENT_ENABLED = os.getenv("AGNAV_FULL_AGREEMENT", "false").strip().lower() == "true"
 FULL_AGREEMENT_SOURCE = "BCGEU 20th Main Agreement"
 _OTHER_EXCERPTS_NOTE = (
-    "(The complete Main Agreement at the start of these instructions is part of this context. "
+    f"(The complete {FULL_AGREEMENT_SOURCE} at the start of these instructions is part of this context. "
+    f"Always cite it as [{FULL_AGREEMENT_SOURCE}, clause number], never by the title inside the document. "
     "Excerpts from other documents follow, if any.)\n\n"
 )
 
