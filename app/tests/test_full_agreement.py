@@ -159,3 +159,20 @@ async def test_agreement_is_listed_once_when_search_finds_it(monkeypatch):
     monkeypatch.setattr(app, "search_index_batch", lambda i, c, queries, k: [[dict(found)] for _ in queries])
     _, _, snippets = await llm_service.get_rag_context("Who pays for overtime?", [])
     assert [s["source"] for s in snippets] == [MAIN]
+
+
+def test_every_clause_answers_only_to_its_own_number(monkeypatch):
+    """8.4 mentions 8.3, so matching on every number in the text let 8.4 be quoted as 8.3."""
+    monkeypatch.setattr(llm_service, "FULL_AGREEMENT_ENABLED", True)
+    monkeypatch.setattr(app, "_source_path_map", {MAIN: AGREEMENT}, raising=False)
+    # A search excerpt spanning both clauses must not bring the loose match back.
+    span = {"source": MAIN, "text": "## 8.3 Time Limits\n\n## 8.4 Step 2\n\nSubject to the time limits in Clause 8.3"}
+    excerpts = llm_service._parse_context_excerpts(llm_service.build_answer_context([span, SNIPPETS[1]]))
+    assert any("statute excerpt" in text for text, _ in excerpts)
+
+    def check(number):
+        claim = f'The step is "Subject to the time limits in Clause 8.3" [Article {number}].'
+        return llm_service._evaluate_claim_grounding(claim, "", excerpts)
+
+    assert check("8.4") is None
+    assert check("8.3") == "quoted text does not match the cited article/section in retrieved context"

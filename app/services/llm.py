@@ -1,3 +1,4 @@
+import functools
 import json
 import os
 import re
@@ -882,6 +883,7 @@ def _extract_provision_identifiers(text: str) -> set[str]:
 _AGREEMENT_SECTION_RE = re.compile(
     r"(?m)^(?=#{1,6}[ \t]+(?:\d+\.\d|ARTICLE\b|APPENDIX\b|MEMORANDUM\b|INFORMATION\b|LETTER\b))"
 )
+_CLAUSE_HEADING_RE = re.compile(r"#{1,6}[ \t]+(\d+(?:\.\d+)+)")
 
 
 def _parse_context_excerpts(context: str) -> list[tuple[str, set[str]]]:
@@ -890,16 +892,23 @@ def _parse_context_excerpts(context: str) -> list[tuple[str, set[str]]]:
     # so a quote would pass with any citation.
     agreement, raw = split_full_agreement(context or "")
     parts = _AGREEMENT_SECTION_RE.split(agreement)
-    parts += re.split(r"(?=<<<\s*SOURCE:[^>]*>>>)", raw.strip(), flags=re.IGNORECASE)
+    found = re.split(r"(?=<<<\s*SOURCE:[^>]*>>>)", raw.strip(), flags=re.IGNORECASE)
+    if agreement:
+        # Already covered clause by clause above; an excerpt can span several clauses.
+        found = [part for part in found if not _AGREEMENT_EXCERPT_RE.match(part)]
+    clause_count = len(parts)
+    parts += found
     excerpts: list[tuple[str, set[str]]] = []
-    for part in parts:
+    for position, part in enumerate(parts):
         chunk = part.strip()
         if not chunk:
             continue
         norm_text = _normalize_for_quote_match(chunk)
         if not norm_text:
             continue
-        identifiers = _extract_provision_identifiers(chunk)
+        # A numbered clause answers only to its own number, not to clauses its text refers to.
+        heading = _CLAUSE_HEADING_RE.match(chunk) if position < clause_count else None
+        identifiers = {heading.group(1)} if heading else _extract_provision_identifiers(chunk)
         excerpts.append((norm_text, identifiers))
     return excerpts
 
@@ -2915,13 +2924,20 @@ def assemble_rag_snippets(
 # Trial (#994), off by default: send the whole Main Agreement as well as search excerpts.
 FULL_AGREEMENT_ENABLED = os.getenv("AGNAV_FULL_AGREEMENT", "false").strip().lower() == "true"
 FULL_AGREEMENT_SOURCE = "BCGEU 20th Main Agreement"
+_AGREEMENT_EXCERPT_RE = re.compile(rf"<<<\s*SOURCE:\s*{re.escape(FULL_AGREEMENT_SOURCE)}\s*(?:\||>>>)")
+
+
+@functools.lru_cache(maxsize=1)
+def _read_full_agreement(path: Path) -> str:
+    """Read once: the file ships in the image, and each question needs it several times."""
+    return format_full_document(FULL_AGREEMENT_SOURCE, path.read_text(encoding="utf-8")) + "\n\n"
 
 
 def _full_agreement_block() -> str:
     path = getattr(_get_active_main(), "_source_path_map", _source_path_map).get(FULL_AGREEMENT_SOURCE)
     if path is None:
         raise RuntimeError(f"AGNAV_FULL_AGREEMENT is on but {FULL_AGREEMENT_SOURCE!r} is not in the knowledge base")
-    return format_full_document(FULL_AGREEMENT_SOURCE, path.read_text(encoding="utf-8")) + "\n\n"
+    return _read_full_agreement(path)
 
 
 def build_answer_context(snippets: list[dict]) -> str:
