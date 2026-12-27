@@ -90,3 +90,16 @@ def test_usage_log_shows_cached_tokens(caplog):
         llm_service._log_usage("m:p", None)
     assert caplog.text.count("[llm-usage]") == 1
     assert "model=m:p prompt=120 cached=100 completion=5" in caplog.text
+
+
+@pytest.mark.parametrize("clause, reason", [
+    ("8.5", None),
+    ("10.2", "quoted text does not match the cited article/section in retrieved context"),
+])
+def test_grievance_draft_quotes_must_come_from_the_clause_they_cite(monkeypatch, clause, reason):
+    """As one excerpt, the whole agreement would accept any quote with any clause number."""
+    monkeypatch.setattr(llm_service, "FULL_AGREEMENT_ENABLED", True)
+    monkeypatch.setattr(app, "_source_path_map", {MAIN: AGREEMENT}, raising=False)
+    excerpts = llm_service._parse_context_excerpts(llm_service.build_answer_context([]))
+    claim = f'The Employer "shall reply in writing to an employee\'s grievance within 30 days" [Article {clause}].'
+    assert llm_service._evaluate_claim_grounding(claim, "", excerpts) == reason

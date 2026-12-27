@@ -445,7 +445,7 @@ jobs:
     permissions:
       contents: read
       packages: read
-    timeout-minutes: 45
+    timeout-minutes: 20
     env:
       OUT: .tmp/eval-prompts
     steps:
@@ -469,7 +469,7 @@ jobs:
         env:
           IMAGE: ${{ needs.build.outputs.image }}
           HF_TOKEN: ${{ secrets.HF_INFERENCE_TOKEN }}
-        run: .github/scripts/eval_full_agreement_trial.sh
+        run: .github/scripts/eval_pr_prompts.sh
 
       - name: Publish table
         if: always()

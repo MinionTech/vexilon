@@ -878,12 +878,19 @@ def _extract_provision_identifiers(text: str) -> set[str]:
     return identifiers
 
 
+# A heading that opens a clause, article, appendix or memorandum of the Main Agreement.
+_AGREEMENT_SECTION_RE = re.compile(
+    r"(?m)^(?=#{1,6}[ \t]+(?:\d+\.\d|ARTICLE\b|APPENDIX\b|MEMORANDUM\b|INFORMATION\b|LETTER\b))"
+)
+
+
 def _parse_context_excerpts(context: str) -> list[tuple[str, set[str]]]:
     """Split retrieved context into (normalized_text, provision_identifiers) excerpts."""
-    raw = (context or "").strip()
-    if not raw:
-        return []
-    parts = re.split(r"(?=<<<\s*SOURCE:[^>]*>>>)", raw, flags=re.IGNORECASE)
+    # One entry per clause: as a single excerpt the whole agreement holds every clause number,
+    # so a quote would pass with any citation.
+    agreement, raw = split_full_agreement(context or "")
+    parts = _AGREEMENT_SECTION_RE.split(agreement)
+    parts += re.split(r"(?=<<<\s*SOURCE:[^>]*>>>)", raw.strip(), flags=re.IGNORECASE)
     excerpts: list[tuple[str, set[str]]] = []
     for part in parts:
         chunk = part.strip()
@@ -2905,7 +2912,7 @@ def assemble_rag_snippets(
     return unique_snippets
 
 
-# Trial (#994), off by default: send the whole Main Agreement instead of excerpts from it.
+# Trial (#994), off by default: send the whole Main Agreement as well as search excerpts.
 FULL_AGREEMENT_ENABLED = os.getenv("AGNAV_FULL_AGREEMENT", "false").strip().lower() == "true"
 FULL_AGREEMENT_SOURCE = "BCGEU 20th Main Agreement"
 
