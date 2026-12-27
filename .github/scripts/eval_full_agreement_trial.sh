@@ -1,5 +1,5 @@
 #!/bin/bash
-# TRIAL (#994), to be removed: ask with the whole agreement on two providers.
+# TRIAL (#994), to be removed: ask the same questions with excerpts and with the whole agreement.
 # Run by the eval-prompts job in .github/workflows/pr.yml while the trial is open.
 #
 # Inputs (environment): IMAGE, HF_TOKEN, OUT (reports; uploaded publicly), RUNS (default 4).
@@ -10,15 +10,21 @@ RUNS="${RUNS:-4}"
 PROMPTS=app/tests/integration/suitability_prompts.json
 PORT=7861
 NAME=eval-prompts
-# The questions that failed when the agreement came before the rules.
+# The s52 family, dental (another document), a look-alike clause number and four refusals.
 QUESTIONS=(
     s52_relocation_remote_location_article_29
+    s52_relocation_remote_location_article_29~v1
     s52_relocation_remote_location_article_29~v2
+    s52_relocation_remote_location_article_29~v3
+    s52_relocation_remote_location_article_29~v4
     s52_relocation_remote_location_article_29~v5
     s52_relocation_remote_location_article_29~v6
+    s06_neg_critical_illness_benefits
+    s07_neg_nonexistent_article_99
     s08_dental_benefits_coverage
     s15_art_8_5_step_2_reply
     s41_neg_nonexistent_article_55
+    s42_neg_tuition_mba_benefit
 )
 
 die() {
@@ -31,21 +37,22 @@ die() {
 mkdir -p "$OUT"
 
 cleanup() {
-    for arm in inworld primeintellect; do
+    for arm in off on; do
         docker logs "$NAME-$arm" > "$OUT/$arm-app.log" 2>&1 || true
         docker rm -f "$NAME-$arm" > /dev/null 2>&1 || true
     done
 }
 trap cleanup EXIT
 
-# SPACE_ID puts the app in production mode.
+# SPACE_ID puts the app in production mode; one provider keeps routing out of the result.
+# This one is cheap, caches the agreement and has not garbled a source name.
 start() {
     docker run -d --name "$NAME-$1" -p "127.0.0.1:$2:7860" \
-        -e SPACE_ID=eval-prompts -e "AGNAV_HF_PROVIDER=$3" -e HF_TOKEN -e AGNAV_FULL_AGREEMENT=true \
+        -e SPACE_ID=eval-prompts -e AGNAV_HF_PROVIDER=primeintellect -e HF_TOKEN -e "AGNAV_FULL_AGREEMENT=$3" \
         -e RATE_LIMIT_PER_MINUTE=999999 -e RATE_LIMIT_PER_HOUR=999999 "$IMAGE" > /dev/null
 }
-start inworld "$PORT" inworld
-start primeintellect "$((PORT + 1))" primeintellect
+start off "$PORT" false
+start on "$((PORT + 1))" true
 
 deadline=$((SECONDS + ${READY_SECONDS:-300}))
 for port in "$PORT" "$((PORT + 1))"; do
@@ -64,14 +71,14 @@ ask() {
 reports=()
 for run in $(seq 1 "$RUNS"); do
     echo "Pass $run of $RUNS"
-    ask inworld "$PORT" "$run" &
-    ask primeintellect "$((PORT + 1))" "$run" &
+    ask off "$PORT" "$run" &
+    ask on "$((PORT + 1))" "$run" &
     wait
-    for arm in inworld primeintellect; do
+    for arm in off on; do
         [ -s "$OUT/$arm-$run.json" ] || { tail -n 40 "$OUT/$arm-$run.log" >&2; die "$arm pass $run wrote no report"; }
         reports+=(--report "$arm=$OUT/$arm-$run.json")
     done
 done
 
-python .github/scripts/suitability_ab.py --prompts "$PROMPTS" --arm "inworld=whole agreement" --arm "primeintellect=whole agreement" \
+python .github/scripts/suitability_ab.py --prompts "$PROMPTS" --arm "off=excerpts" --arm "on=whole agreement" \
     --max-error-rate 0.1 "${reports[@]}" --markdown "$OUT/table.md" --json "$OUT/table.json"
