@@ -505,7 +505,7 @@ async def verify_response(assistant_response: str, context: str) -> str:
         raw_verification = await unified_chat_create(
             model=effective_verify_model,
             max_tokens=512,
-            system=f"{agreement}{VERIFY_SYSTEM_PROMPT}",
+            system=f"{VERIFY_SYSTEM_PROMPT}\n\n{agreement}" if agreement else VERIFY_SYSTEM_PROMPT,
             messages=[{"role": "user", "content": f"RESPONSE:\n{assistant_response}\n\nCONTEXT:\n{context}"}],
         )
         if not raw_verification:
@@ -2909,7 +2909,7 @@ def assemble_rag_snippets(
 FULL_AGREEMENT_ENABLED = os.getenv("AGNAV_FULL_AGREEMENT", "false").strip().lower() == "true"
 FULL_AGREEMENT_SOURCE = "BCGEU 20th Main Agreement"
 _OTHER_EXCERPTS_NOTE = (
-    f"(The complete {FULL_AGREEMENT_SOURCE} at the start of these instructions is part of this context. "
+    f"(The complete {FULL_AGREEMENT_SOURCE} above is part of this context. "
     f"Always cite it as [{FULL_AGREEMENT_SOURCE}, clause number], never by the title inside the document. "
     "Excerpts from other documents follow, if any.)\n\n"
 )
@@ -2934,8 +2934,8 @@ def build_answer_context(snippets: list[dict]) -> str:
 def split_full_agreement(context: str) -> tuple[str, str]:
     """Split a context into the agreement block and the rest.
 
-    Every call puts the block at the very start of its prompt. Providers cache a prompt by
-    its opening text, so identical openings let the answer and the fact-check share one copy.
+    Providers cache a prompt by its opening text, so only fixed text may come before the block.
+    The rules do: with the block ahead of them, the model denied clauses it then quoted.
     """
     if not FULL_AGREEMENT_ENABLED:
         return "", context
@@ -3061,7 +3061,7 @@ def _build_rag_prompt_and_messages(
     extra_block = f"\n\n{extra_rules}" if extra_rules else ""
     agreement, context = split_full_agreement(context)
     system = (
-        f"{agreement}{master_rules}\n\n{base_persona}\n\n{audit_rules}{extra_block}\n\n"
+        f"{master_rules}\n\n{agreement}{base_persona}\n\n{audit_rules}{extra_block}\n\n"
         f"--- KNOWLEDGE BASE CONTEXT ---\n{context}"
     )
 

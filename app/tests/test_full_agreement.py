@@ -45,7 +45,7 @@ def test_missing_agreement_fails_loudly(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_answer_and_fact_check_open_with_the_same_agreement_text(monkeypatch):
+async def test_only_fixed_text_comes_before_the_agreement(monkeypatch):
     """Providers cache by opening text, so nothing that varies may come before the agreement."""
     monkeypatch.setattr(llm_service, "FULL_AGREEMENT_ENABLED", True)
     monkeypatch.setattr(app, "_source_path_map", {MAIN: AGREEMENT}, raising=False)
@@ -59,14 +59,19 @@ async def test_answer_and_fact_check_open_with_the_same_agreement_text(monkeypat
         llm_service._build_rag_prompt_and_messages(q, [], persona_mode=mode, context=context, queries=[q])[0]
         for q, mode in (("Is off-duty conduct grounds for discipline?", "Lookup"), ("Dental?", "Grieve"))
     ]
+    openings = {system[: system.index(block) + len(block)] for system in answers}
+    assert len(openings) == 1
+    assert "[[scope:" in openings.pop().split(block)[0]  # the rules come first
+    assert answers[0] != answers[1]
+    for system in answers:
+        assert system.count("ineligible for transfer or demotion from one geographic") == 1
+        assert "statute excerpt" in system.split(block)[1]
+        # Its title page calls it the "Twentieth Main Public Service Agreement"; the app links it by this name.
+        assert f"Always cite it as [{MAIN}, clause number]" in system
+
     await llm_service.verify_response("An answer.", context)
     check = create.await_args.kwargs
-    for system in (*answers, check["system"]):
-        assert system.startswith(block)
-        assert system.count("ineligible for transfer or demotion from one geographic") == 1
-    assert all("statute excerpt" in system for system in answers)
-    # Its title page calls it the "Twentieth Main Public Service Agreement"; the app links it by this name.
-    assert all(f"Always cite it as [{MAIN}, clause number]" in system for system in answers)
+    assert check["system"] == f"{llm_service.VERIFY_SYSTEM_PROMPT}\n\n{block}"
     assert "statute excerpt" in check["messages"][0]["content"]
     assert "ineligible for transfer or demotion" not in check["messages"][0]["content"]
 
