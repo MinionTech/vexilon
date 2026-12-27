@@ -1,31 +1,15 @@
 #!/bin/bash
-# TRIAL (#994), to be removed: ask the same questions with excerpts and with the whole agreement.
+# TRIAL (#994), to be removed: ask the whole suite with excerpts and with the whole agreement.
 # Run by the eval-prompts job in .github/workflows/pr.yml while the trial is open.
 #
-# Inputs (environment): IMAGE, HF_TOKEN, OUT (reports; uploaded publicly), RUNS (default 4).
+# Inputs (environment): IMAGE, HF_TOKEN, OUT (reports; uploaded publicly), RUNS (default 1).
 set -euo pipefail
 
 OUT="${OUT:-.tmp/eval-prompts}"
-RUNS="${RUNS:-4}"
+RUNS="${RUNS:-1}"
 PROMPTS=app/tests/integration/suitability_prompts.json
 PORT=7861
 NAME=eval-prompts
-# The s52 family, dental (another document), a look-alike clause number and four refusals.
-QUESTIONS=(
-    s52_relocation_remote_location_article_29
-    s52_relocation_remote_location_article_29~v1
-    s52_relocation_remote_location_article_29~v2
-    s52_relocation_remote_location_article_29~v3
-    s52_relocation_remote_location_article_29~v4
-    s52_relocation_remote_location_article_29~v5
-    s52_relocation_remote_location_article_29~v6
-    s06_neg_critical_illness_benefits
-    s07_neg_nonexistent_article_99
-    s08_dental_benefits_coverage
-    s15_art_8_5_step_2_reply
-    s41_neg_nonexistent_article_55
-    s42_neg_tuition_mba_benefit
-)
 
 die() {
     echo "::error::$*" >&2
@@ -65,7 +49,7 @@ done
 ask() {
     # A wrong answer exits 1 and still writes the report: that is the measurement.
     python .github/scripts/eval_test_space.py --prompts "$PROMPTS" --data-dir app/data \
-        --url "http://127.0.0.1:$2" --only "${QUESTIONS[@]}" \
+        --url "http://127.0.0.1:$2" \
         --json-report "$OUT/$1-$3.json" > "$OUT/$1-$3.log" 2>&1 || true
 }
 reports=()
