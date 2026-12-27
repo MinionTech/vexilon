@@ -2,7 +2,7 @@
 
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
@@ -103,3 +103,47 @@ def test_grievance_draft_quotes_must_come_from_the_clause_they_cite(monkeypatch,
     excerpts = llm_service._parse_context_excerpts(llm_service.build_answer_context([]))
     claim = f'The Employer "shall reply in writing to an employee\'s grievance within 30 days" [Article {clause}].'
     assert llm_service._evaluate_claim_grounding(claim, "", excerpts) == reason
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("enabled", [True, False])
+async def test_setting_reaches_the_answer_and_its_sources(monkeypatch, caplog, enabled):
+    """Search finds only a statute here; the agreement must still be sent and listed as a source."""
+    monkeypatch.setattr(llm_service, "FULL_AGREEMENT_ENABLED", enabled)
+    monkeypatch.setattr(app, "_source_path_map", {MAIN: AGREEMENT}, raising=False)
+    monkeypatch.setattr(app, "_index", MagicMock())
+    monkeypatch.setattr(app, "_chunks", [])
+    monkeypatch.setattr(app, "search_index_batch", lambda i, c, queries, k: [[dict(SNIPPETS[1])] for _ in queries])
+    with caplog.at_level("INFO"):
+        _, context, snippets = await llm_service.get_rag_context("Who pays for overtime?", [])
+    assert context.startswith(f"<<< SOURCE: {MAIN} | COMPLETE DOCUMENT") == enabled
+    assert context.endswith("statute excerpt")
+    assert [s["source"] for s in snippets] == ["Employment Standards Act", *([MAIN] if enabled else [])]
+    # PRIVACY.md section 5, and no 600,000-character log lines.
+    assert "statute excerpt" not in caplog.text and "ineligible for transfer" not in caplog.text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("enabled", [True, False])
+async def test_usage_is_requested_only_when_on(monkeypatch, enabled):
+    async def stream():
+        yield SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content="hi"))], usage=None)
+
+    create = AsyncMock(return_value=stream())
+    client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+    monkeypatch.setattr(llm_service, "FULL_AGREEMENT_ENABLED", enabled)
+    monkeypatch.setattr(llm_service, "_resolve_llm_client", lambda *a: client)
+    assert [t async for t in llm_service.unified_chat_stream(model="m", messages=[])] == ["hi"]
+    assert create.await_args.kwargs.get("stream_options") == ({"include_usage": True} if enabled else None)
+
+
+def test_startup_fails_when_the_agreement_is_missing(monkeypatch):
+    monkeypatch.setattr(llm_service, "FULL_AGREEMENT_ENABLED", True)
+    monkeypatch.setattr(app, "load_precomputed_index", lambda: (MagicMock(), []), raising=False)
+    monkeypatch.setattr(app, "_fetch_pdf_cache_if_missing", lambda: None, raising=False)
+    monkeypatch.setattr(app, "_get_rag_source_files", lambda: [], raising=False)
+    for name in ("_index", "_chunks", "_source_path_map", "INTEGRITY_WARNING"):
+        monkeypatch.setattr(app, name, None, raising=False)
+        monkeypatch.setattr(llm_service, name, getattr(llm_service, name))
+    with pytest.raises(RuntimeError, match="AGNAV_FULL_AGREEMENT is on"):
+        llm_service.startup()

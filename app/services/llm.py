@@ -2995,7 +2995,11 @@ async def get_rag_context(message: str, history: list[dict]) -> tuple[list[str],
         sources_found = set(c.get("source", "Unknown") for c in unique_snippets)
         step.output = f"Retrieved {len(unique_snippets)} matching excerpts from {len(sources_found)} reference documents."
 
-    return queries, build_answer_context(unique_snippets), unique_snippets
+    context = build_answer_context(unique_snippets)
+    if FULL_AGREEMENT_ENABLED and all(c.get("source") != FULL_AGREEMENT_SOURCE for c in unique_snippets):
+        # Reference links and citation checks read the sources from here.
+        unique_snippets.append({"source": FULL_AGREEMENT_SOURCE, "text": ""})
+    return queries, context, unique_snippets
 
 def format_rag_error_message(exc: Exception) -> str:
     """Map exceptions to user-facing error messages, hiding internal error details."""
@@ -3340,6 +3344,9 @@ def startup(force_rebuild: bool = False):
         main_mod._chunks = _chunks
         main_mod._source_path_map = _source_path_map
         main_mod.INTEGRITY_WARNING = INTEGRITY_WARNING
+
+    if FULL_AGREEMENT_ENABLED:
+        _full_agreement_block()  # stop here, not on every question, if the agreement is missing
 
     get_download_files_fn = getattr(main_mod, "_get_download_source_files", _get_download_source_files)
     doc_list = get_download_files_fn()
