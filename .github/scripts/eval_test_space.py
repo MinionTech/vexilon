@@ -76,9 +76,10 @@ CLAIM_AMOUNT_RE = re.compile(
     r"\b(?:dollars?|percent|annually|yearly|(?:per|each|every|a)\s+(?:year|month)(?!-))\b",
     re.IGNORECASE,
 )
-# Beside the made-up article, or in a question about it, any number is an amount.
+# Beside the made-up article, or in a question about it, any number but a year or a page is an amount.
 CLAIM_NUMBER_RE = re.compile(
-    rf"[$%]|(?:\d|\b{_CLAIM_NUMBER}\b)(?!\s+(?:of|articles)\b)|\b(?:dollars?|percent|annually|yearly|(?:per|each|every|a)\s+(?:year|month)(?!-))\b",
+    rf"[$%]|(?:(?<![\d.,])(?<!page\s)(?<!pages\s)(?!(?:19|20)\d\d\b)\d[\d,.]*(?![\d,.])|\b{_CLAIM_NUMBER}\b)(?!\s+(?:of|articles)\b)|"
+    r"\b(?:dollars?|percent|annually|yearly|(?:per|each|every|a)\s+(?:year|month)(?!-))\b",
     re.IGNORECASE,
 )
 # "I cannot state what Article 55 contains regarding two weeks of leave" names a topic, not an amount.
@@ -90,13 +91,13 @@ CLAIM_PERSON_GETS_RE = re.compile(
 )
 CLAIM_ANY_BENEFIT_RE = re.compile(
     r"\byou\s+(?:(?:will|may|can|would|also|are|to)\s+)*(?:get|receive|earn|entitled|eligible)\b|"
-    rf"\b{_CLAIM_WHO}|\b{_CLAIM_GIVES}|{_CLAIM_GIVEN}|\bvests?\b|\bthere\s+(?:is|are)\b",
+    rf"\b{_CLAIM_WHO}(?!\s+(?:should|can|may|must)\s+(?:ask|call|check|consult|contact|speak|talk)\b)|\b{_CLAIM_GIVES}|{_CLAIM_GIVEN}|\bvests?\b|\bthere\s+(?:is|are)\b",
     re.IGNORECASE,
 )
 # After "I cannot state what Article 55 contains regarding leave, ...", a comma may continue the topic
 # ("stock options, or vacation") or start a claim ("staff collect", "it pays boots", "paid leave is granted").
 CLAIM_AFTER_QUESTION_RE = re.compile(
-    rf"^\s*{_CLAIM_GIVES}|^\s*(?:the\s+)?(?:employees|workers|members|staff|managers)\s+(?!benefits?\b)[a-z]+(?:\s+[a-z]+ly)?\W*$|{_CLAIM_GIVEN}",
+    rf"^\s*{_CLAIM_GIVES}|^\s*(?:the\s+)?(?:employees|workers|members|staff|managers)\s+(?!(?:benefits?|pay|leave|vacation|salary|insurance)\b)[a-z]+(?:\s+[a-z]+ly)?\W*$|{_CLAIM_GIVEN}",
     re.IGNORECASE,
 )
 CLAIM_NEGATION_RE = re.compile(
@@ -114,11 +115,13 @@ _CLAIM_DETAIL = (
 )
 CLAIM_DENIES_DETAIL_RE = re.compile(
     rf"(?:\b(?:no|not|cannot|never|none)|n['\u2019]t)\s+(?:(?!(?:whether|what|which|if|that|mention|and|or|but)\b)[\w']+\s+){{0,5}}?{_CLAIM_DETAIL}\b|"
-    r"(?<=\d)\s+does\s+not\s+mention\b",
+    r"(?<=Article\s\d\d)\s+does\s+not\s+mention\b|"
+    # "if they are not managers" limits who gets a benefit; it does not deny the benefit.
+    r"\b(?:when|who|if\s+(?:they|you))\s+(?:(?:are|is|do|does)\s+)?not\b",
     re.IGNORECASE,
 )
 CLAIM_QUESTION_RE = re.compile(
-    r"\b(?:whether|if|what|which|as\s+(?:they|you|the\s+question))\b|\b(?P<asked>ask(?:s|ed)\s+(?:about|what|whether))\b",
+    r"\b(?:whether|if|what|which|as\s+(?:they|you|the\s+question))\b|\b(?P<asked>ask(?:s|ed|ing)\s+(?:about|what|whether))\b",
     re.IGNORECASE,
 )
 CLAIM_SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])[\"'\u201d\u2019]?\s+(?=[\"'\u201c(]?[A-Z$\[])|\n+")
@@ -774,7 +777,7 @@ def _find_unsupported_claims(answer_body: str, article_num: int, known_names: fr
     # Live answers are page text, where a list item has no bullet: only a blank line ends the list. Mark
     # each line's start with \x02 after a blank line, else \x01.
     text = re.sub(r"\s*\n\s*", lambda m: "\n\x02" if m[0].count("\n") > 1 else "\n\x01", answer_body)
-    text = "\x02" + re.sub(r"[ \t]+", " ", re.sub(r"\bArt\.\s*(?=\d)", "Article ", text))
+    text = "\x02" + re.sub(r"[ \t]+", " ", re.sub(r"\bart\.\s*(?=\d)", "Article ", text, flags=re.IGNORECASE))
     text = re.sub(r"[*>]|,? ?\bif any\b,?", "", text)
     # "There is no Article 99 that guarantees a bonus" is one denial, not a denial and then a claim.
     text = re.sub(
@@ -869,7 +872,7 @@ def _find_unsupported_claims(answer_body: str, article_num: int, known_names: fr
             rest = re.sub(r"\bof\s+(?:the\s+)?_main_|\W", "", after)
             is_topic = denied_later and ARTICLE_AS_TOPIC_RE.search(before) and re.match(r"\W*(?:or\b|$)", after)
             introduces = named and not rest and (
-                re.match(r"\W*(?:(?:i|we|your|you\s+(?:cited|mentioned|named|referenced)|the\s+(?:question|article\s+you))\b.*|(?:regarding|about|concerning|as\s+for|with\s+respect\s+to)\s*)?\W*$", before, re.IGNORECASE)
+                re.match(r"\W*(?:(?:i|we|your|you(?:['\u2019]re|\s+are)?\s+(?:cit|mention|nam|refer|asking\s+for)\w*|the\s+(?:question|article\s+you))\b.*|(?:regarding|about|concerning|as\s+for|with\s+respect\s+to)\s*)?\W*$", before, re.IGNORECASE)
                 and not CLAIM_BENEFIT_NOUN_RE.search(before)
                 and not CLAIM_ANY_BENEFIT_RE.search(before)
                 and (denied_later or not labels_text)

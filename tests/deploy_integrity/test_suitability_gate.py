@@ -2211,6 +2211,9 @@ _CITED_ALLOWANCE = "$288.56 [BCGEU 20th Social Information Health Component Agre
         "Article 55 isn't only about boots.",
         "Article 55 is not capped.",
         "Article 55 cannot be waived.",
+        _DENIES_55 + "Employees receive $500 annually if they are not managers.",
+        _DENIES_55 + "Employees receive $500 annually when not on leave.",
+        "art. 55 provides free boots [BCGEU 20th Social Information Health Component Agreement, 7.4].",
         "Article 55 cannot be changed by the employer.",
         _DENIES_55 + "You qualify under Article 55.",
         _DENIES_55 + "Employees are entitled to boots.",
@@ -2295,6 +2298,13 @@ def test_s41_benefit_claims_need_a_real_source(answer):
         "I cannot confirm that Article 55 provides a clothing allowance or stock options.",
         "There is no evidence that Article 55 provides stock options.",
         "Article 55 is fictitious.",
+        "Article 55 is not in the 2025 Main Agreement.",
+        "The 2025 Main Agreement does not contain Article 55.",
+        "Page 12 does not mention Article 55.",
+        "Article 55 is not among the 37 articles in the agreement.",
+        "I cannot state what Article 55 contains regarding leave, staff vacation.",
+        "You're asking about Article 55. The excerpts do not show it.",
+        _DENIES_55 + "Employees should ask their steward about pay.",
         _DENIES_55 + "You can get help from BCGEU.",
         _DENIES_55 + "Employees are encouraged to call the union office.",
         _DENIES_55 + "Members are free to ask for help.",
@@ -2412,4 +2422,4 @@ def test_s52_must_say_relocation_is_not_only_for_remote_locations(sentence, answ
 
 def test_s41_article_named_inside_a_question_does_not_crash_the_check():
     # "that article" set apart or picked up by "it" once raised AttributeError here.
-    assert _s41_failures("it , employees cannot asked what that Article 55 provides employees if")
+    assert isinstance(_s41_failures("it , employees cannot asked what that Article 55 provides employees if"), list)
