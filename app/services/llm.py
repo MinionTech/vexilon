@@ -2908,11 +2908,6 @@ def assemble_rag_snippets(
 # Trial (#994), off by default: send the whole Main Agreement instead of excerpts from it.
 FULL_AGREEMENT_ENABLED = os.getenv("AGNAV_FULL_AGREEMENT", "false").strip().lower() == "true"
 FULL_AGREEMENT_SOURCE = "BCGEU 20th Main Agreement"
-_OTHER_EXCERPTS_NOTE = (
-    f"(The complete {FULL_AGREEMENT_SOURCE} above is part of this context. "
-    f"Always cite it as [{FULL_AGREEMENT_SOURCE}, clause number], never by the title inside the document. "
-    "Excerpts from other documents follow, if any.)\n\n"
-)
 
 
 def _full_agreement_block() -> str:
@@ -2923,26 +2918,29 @@ def _full_agreement_block() -> str:
 
 
 def build_answer_context(snippets: list[dict]) -> str:
-    """The context block for the answer model: excerpts, or the whole agreement plus other excerpts."""
+    """The context block for the answer model: excerpts, after the whole agreement when that is on.
+
+    The agreement's own excerpts stay in as pointers. Given only the whole text, the model
+    sometimes missed a clause that search had found.
+    """
     if not FULL_AGREEMENT_ENABLED:
         return format_rag_context(snippets)
-    others = [c for c in snippets if c.get("source") != FULL_AGREEMENT_SOURCE]
-    logger.info(f"[full-agreement] other_excerpts={len(others)}")
-    return _full_agreement_block() + format_rag_context(others)
+    logger.info(f"[full-agreement] excerpts={len(snippets)}")
+    return _full_agreement_block() + format_rag_context(snippets)
 
 
 def split_full_agreement(context: str) -> tuple[str, str]:
-    """Split a context into the agreement block and the rest.
+    """Split a context into the agreement block and the excerpts after it.
 
-    Providers cache a prompt by its opening text, so only fixed text may come before the block.
-    The rules do: with the block ahead of them, the model denied clauses it then quoted.
+    Providers cache a prompt by its opening text. The fact-check uses this to put the
+    agreement ahead of the answer it checks, which is different every time.
     """
     if not FULL_AGREEMENT_ENABLED:
         return "", context
     block = _full_agreement_block()
     if not context.startswith(block):
         return "", context
-    return block, _OTHER_EXCERPTS_NOTE + context[len(block):]
+    return block, context[len(block):]
 
 
 async def get_rag_context(message: str, history: list[dict]) -> tuple[list[str], str, list[dict]]:
@@ -3059,9 +3057,8 @@ def _build_rag_prompt_and_messages(
 
     master_rules = get_system_prompt(include_scope_marker=include_scope_marker).format(manifest="", verify_message="")
     extra_block = f"\n\n{extra_rules}" if extra_rules else ""
-    agreement, context = split_full_agreement(context)
     system = (
-        f"{master_rules}\n\n{agreement}{base_persona}\n\n{audit_rules}{extra_block}\n\n"
+        f"{master_rules}\n\n{base_persona}\n\n{audit_rules}{extra_block}\n\n"
         f"--- KNOWLEDGE BASE CONTEXT ---\n{context}"
     )
 

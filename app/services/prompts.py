@@ -220,5 +220,5 @@ def format_full_document(source: str, text: str) -> str:
     """A whole document as one context block, marked so its silence can be relied on (#994)."""
     return (
         f"<<< SOURCE: {source} | COMPLETE DOCUMENT, not a search excerpt: "
-        f"a rule that is not stated below is not in this document. Cite it as [{source}, clause number] >>>\n{text.strip()}"
+        f"a rule that is not stated below is not in this document >>>\n{text.strip()}"
     )

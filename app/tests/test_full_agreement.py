@@ -26,14 +26,14 @@ def test_off_by_default_sends_only_excerpts():
 
 
 @pytest.mark.parametrize("snippets, tail", [(SNIPPETS, "statute excerpt"), ([], None)])
-def test_sends_the_whole_agreement_first_then_other_documents(monkeypatch, snippets, tail):
+def test_sends_the_whole_agreement_first_then_the_excerpts(monkeypatch, snippets, tail):
     monkeypatch.setattr(llm_service, "FULL_AGREEMENT_ENABLED", True)
     monkeypatch.setattr(app, "_source_path_map", {MAIN: AGREEMENT}, raising=False)
     context = llm_service.build_answer_context(snippets)
     assert context.startswith(f"<<< SOURCE: {MAIN} | COMPLETE DOCUMENT")
     assert AGREEMENT.read_text(encoding="utf-8").strip() in context
     assert "ineligible for transfer or demotion from one geographic" in context
-    assert "main excerpt" not in context
+    assert ("main excerpt" in context) == bool(snippets)
     assert context.rstrip().endswith(tail or AGREEMENT.read_text(encoding="utf-8").strip())
 
 
@@ -46,34 +46,28 @@ def test_missing_agreement_fails_loudly(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_only_fixed_text_comes_before_the_agreement(monkeypatch):
-    """Providers cache by opening text, so nothing that varies may come before the agreement."""
+    """Providers cache by opening text, so the question and the answer must come after the agreement."""
     monkeypatch.setattr(llm_service, "FULL_AGREEMENT_ENABLED", True)
     monkeypatch.setattr(app, "_source_path_map", {MAIN: AGREEMENT}, raising=False)
     monkeypatch.setattr(app, "VERIFY_ENABLED", True)
     create = AsyncMock(return_value="ALL_CLAIMS_VERIFIED")
     monkeypatch.setattr(llm_service, "unified_chat_create", create)
-    context = llm_service.build_answer_context(SNIPPETS)
     block = llm_service._full_agreement_block()
 
-    answers = [
-        llm_service._build_rag_prompt_and_messages(q, [], persona_mode=mode, context=context, queries=[q])[0]
-        for q, mode in (("Is off-duty conduct grounds for discipline?", "Lookup"), ("Dental?", "Grieve"))
-    ]
-    openings = {system[: system.index(block) + len(block)] for system in answers}
+    openings = set()
+    for question, snippets in (("Dental?", SNIPPETS), ("Bereavement leave?", SNIPPETS[:1])):
+        context = llm_service.build_answer_context(snippets)
+        system, _ = llm_service._build_rag_prompt_and_messages(
+            question, [], persona_mode="Lookup", context=context, queries=[question]
+        )
+        assert system.count(block) == 1
+        openings.add(system.split(block)[0])
+        await llm_service.verify_response(f"Answer to {question}", context)
+        check = create.await_args.kwargs
+        assert check["system"] == f"{llm_service.VERIFY_SYSTEM_PROMPT}\n\n{block}"
+        assert "main excerpt" in check["messages"][0]["content"]
+        assert block not in check["messages"][0]["content"]
     assert len(openings) == 1
-    assert "[[scope:" in openings.pop().split(block)[0]  # the rules come first
-    assert answers[0] != answers[1]
-    for system in answers:
-        assert system.count("ineligible for transfer or demotion from one geographic") == 1
-        assert "statute excerpt" in system.split(block)[1]
-        # Its title page calls it the "Twentieth Main Public Service Agreement"; the app links it by this name.
-        assert f"Always cite it as [{MAIN}, clause number]" in system
-
-    await llm_service.verify_response("An answer.", context)
-    check = create.await_args.kwargs
-    assert check["system"] == f"{llm_service.VERIFY_SYSTEM_PROMPT}\n\n{block}"
-    assert "statute excerpt" in check["messages"][0]["content"]
-    assert "ineligible for transfer or demotion" not in check["messages"][0]["content"]
 
 
 def test_split_leaves_ordinary_context_alone(monkeypatch):
