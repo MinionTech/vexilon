@@ -3057,6 +3057,10 @@ def _build_rag_prompt_and_messages(
 
     master_rules = get_system_prompt(include_scope_marker=include_scope_marker).format(manifest="", verify_message="")
     extra_block = f"\n\n{extra_rules}" if extra_rules else ""
+    if FULL_AGREEMENT_ENABLED:
+        # The rules added for some questions go last: ahead of the agreement they would stop
+        # the provider reusing its cached copy.
+        context, audit_rules = f"{context}\n\n{audit_rules}".rstrip(), ""
     system = (
         f"{master_rules}\n\n{base_persona}\n\n{audit_rules}{extra_block}\n\n"
         f"--- KNOWLEDGE BASE CONTEXT ---\n{context}"

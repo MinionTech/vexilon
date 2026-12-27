@@ -53,9 +53,14 @@ async def test_only_fixed_text_comes_before_the_agreement(monkeypatch):
     create = AsyncMock(return_value="ALL_CLAIMS_VERIFIED")
     monkeypatch.setattr(llm_service, "unified_chat_create", create)
     block = llm_service._full_agreement_block()
+    rule = SimpleNamespace(name="Constructive Dismissal", content="criteria", keywords=set())
+    monkeypatch.setattr(
+        llm_service, "_find_matched_doctrine_tests", lambda message, queries=None: [rule] if "relocation" in message else []
+    )
 
     openings = set()
-    for question, snippets in (("Dental?", SNIPPETS), ("Bereavement leave?", SNIPPETS[:1])):
+    # The last question adds a mandatory rule block to the prompt.
+    for question, snippets in (("Dental?", SNIPPETS), ("Bereavement leave?", SNIPPETS[:1]), ("Is this relocation allowed?", SNIPPETS)):
         context = llm_service.build_answer_context(snippets)
         system, _ = llm_service._build_rag_prompt_and_messages(
             question, [], persona_mode="Lookup", context=context, queries=[question]
@@ -68,6 +73,7 @@ async def test_only_fixed_text_comes_before_the_agreement(monkeypatch):
         assert "main excerpt" in check["messages"][0]["content"]
         assert block not in check["messages"][0]["content"]
     assert len(openings) == 1
+    assert "MANDATORY LOGIC CHECK" in system.split(block)[1]
 
 
 def test_split_leaves_ordinary_context_alone(monkeypatch):
