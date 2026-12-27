@@ -341,6 +341,17 @@ def compute_retry_delay(attempt: int, exc: Exception | None = None) -> float:
     jitter = random.uniform(0.75, 1.25)
     return min(raw_delay * jitter, effective_max_delay)
 
+def _log_usage(actual_model: str, usage: Any) -> None:
+    """Log token counts, including how much of the prompt the provider served from its cache."""
+    if usage is None:
+        return
+    details = getattr(usage, "prompt_tokens_details", None)
+    logger.info(
+        f"[llm-usage] model={actual_model} prompt={getattr(usage, 'prompt_tokens', None)} "
+        f"cached={getattr(details, 'cached_tokens', None)} completion={getattr(usage, 'completion_tokens', None)}"
+    )
+
+
 async def unified_chat_create(
     model: str,
     messages: list,
@@ -375,6 +386,7 @@ async def unified_chat_create(
             resp = await client.chat.completions.create(**kwargs)
             elapsed = time.perf_counter() - t0
             logger.info(f"[llm-call] Completion creation attempt {attempt + 1} elapsed: {elapsed:.2f} seconds")
+            _log_usage(actual_model, getattr(resp, "usage", None))
             content = resp.choices[0].message.content
             return content or ""
         except Exception as exc:
@@ -396,6 +408,8 @@ async def unified_chat_stream(model: str, messages: list, system: str | list = N
     full_messages = _build_messages(messages, system)
 
     kwargs = {"model": actual_model, "max_tokens": max_tokens, "messages": full_messages, "stream": True, "timeout": 300.0}
+    if FULL_AGREEMENT_ENABLED:
+        kwargs["stream_options"] = {"include_usage": True}
 
     main_mod = _get_active_main()
     effective_max_retries = getattr(main_mod, "LLM_MAX_RETRIES", LLM_MAX_RETRIES)
@@ -434,6 +448,9 @@ async def unified_chat_stream(model: str, messages: list, system: str | list = N
             elapsed = time.perf_counter() - t0
             logger.info(f"[llm-call] First stream chunk received in {elapsed:.2f} seconds")
             first_chunk = False
+
+        if FULL_AGREEMENT_ENABLED:
+            _log_usage(actual_model, getattr(chunk, "usage", None))
 
         if chunk.choices:
             delta = chunk.choices[0].delta
@@ -484,10 +501,11 @@ async def verify_response(assistant_response: str, context: str) -> str:
     if not effective_verify_enabled:
         return ""
     try:
+        agreement, context = split_full_agreement(context)
         raw_verification = await unified_chat_create(
             model=effective_verify_model,
             max_tokens=512,
-            system=VERIFY_SYSTEM_PROMPT,
+            system=f"{agreement}{VERIFY_SYSTEM_PROMPT}",
             messages=[{"role": "user", "content": f"RESPONSE:\n{assistant_response}\n\nCONTEXT:\n{context}"}],
         )
         if not raw_verification:
@@ -2890,22 +2908,40 @@ def assemble_rag_snippets(
 # Trial (#994), off by default: send the whole Main Agreement instead of excerpts from it.
 FULL_AGREEMENT_ENABLED = os.getenv("AGNAV_FULL_AGREEMENT", "false").strip().lower() == "true"
 FULL_AGREEMENT_SOURCE = "BCGEU 20th Main Agreement"
+_OTHER_EXCERPTS_NOTE = (
+    "(The complete Main Agreement at the start of these instructions is part of this context. "
+    "Excerpts from other documents follow, if any.)\n\n"
+)
 
 
-def build_answer_context(snippets: list[dict]) -> str:
-    """The context block for the answer model: excerpts, or the whole agreement plus other excerpts.
-
-    The agreement comes first because it never changes, so a provider can cache it.
-    """
-    if not FULL_AGREEMENT_ENABLED:
-        return format_rag_context(snippets)
+def _full_agreement_block() -> str:
     path = getattr(_get_active_main(), "_source_path_map", _source_path_map).get(FULL_AGREEMENT_SOURCE)
     if path is None:
         raise RuntimeError(f"AGNAV_FULL_AGREEMENT is on but {FULL_AGREEMENT_SOURCE!r} is not in the knowledge base")
-    text = path.read_text(encoding="utf-8")
+    return format_full_document(FULL_AGREEMENT_SOURCE, path.read_text(encoding="utf-8")) + "\n\n"
+
+
+def build_answer_context(snippets: list[dict]) -> str:
+    """The context block for the answer model: excerpts, or the whole agreement plus other excerpts."""
+    if not FULL_AGREEMENT_ENABLED:
+        return format_rag_context(snippets)
     others = [c for c in snippets if c.get("source") != FULL_AGREEMENT_SOURCE]
-    logger.info(f"[full-agreement] chars={len(text)} other_excerpts={len(others)}")
-    return "\n\n".join(filter(None, [format_full_document(FULL_AGREEMENT_SOURCE, text), format_rag_context(others)]))
+    logger.info(f"[full-agreement] other_excerpts={len(others)}")
+    return _full_agreement_block() + format_rag_context(others)
+
+
+def split_full_agreement(context: str) -> tuple[str, str]:
+    """Split a context into the agreement block and the rest.
+
+    Every call puts the block at the very start of its prompt. Providers cache a prompt by
+    its opening text, so identical openings let the answer and the fact-check share one copy.
+    """
+    if not FULL_AGREEMENT_ENABLED:
+        return "", context
+    block = _full_agreement_block()
+    if not context.startswith(block):
+        return "", context
+    return block, _OTHER_EXCERPTS_NOTE + context[len(block):]
 
 
 async def get_rag_context(message: str, history: list[dict]) -> tuple[list[str], str, list[dict]]:
@@ -3022,8 +3058,9 @@ def _build_rag_prompt_and_messages(
 
     master_rules = get_system_prompt(include_scope_marker=include_scope_marker).format(manifest="", verify_message="")
     extra_block = f"\n\n{extra_rules}" if extra_rules else ""
+    agreement, context = split_full_agreement(context)
     system = (
-        f"{master_rules}\n\n{base_persona}\n\n{audit_rules}{extra_block}\n\n"
+        f"{agreement}{master_rules}\n\n{base_persona}\n\n{audit_rules}{extra_block}\n\n"
         f"--- KNOWLEDGE BASE CONTEXT ---\n{context}"
     )
 
