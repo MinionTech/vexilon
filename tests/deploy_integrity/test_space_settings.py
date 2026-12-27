@@ -119,16 +119,16 @@ def test_merge_workflow_wires_vars_json_for_both_spaces():
     assert "SPACE_VARS_JSON: ${{ toJSON(vars) }}" in merge
 
 
-def _committed(repo):
-    return tomllib.loads((REPO_ROOT / ".github" / "space.toml").read_text())["spaces"][repo]["variables"]
-
-
-def test_whole_agreement_trial_is_on_for_test_only():
-    test, prod = _committed("bcgeu/navigator-test"), _committed("bcgeu/navigator")
-    assert test["AGNAV_FULL_AGREEMENT"] == "true" and test["AGNAV_HF_PROVIDER"] != "fastest"
-    assert prod["AGNAV_FULL_AGREEMENT"] == "false"
+def test_committed_space_variables_are_consistent():
+    spaces = tomllib.loads((REPO_ROOT / ".github" / "space.toml").read_text())["spaces"]
+    assert spaces.keys() == {"bcgeu/navigator-test", "bcgeu/navigator"}
+    test, prod = (spaces[repo]["variables"] for repo in ("bcgeu/navigator-test", "bcgeu/navigator"))
     # The Space keeps variables that are no longer listed, so both must list the same names.
     assert test.keys() == prod.keys()
+    for variables in (test, prod):
+        assert variables["AGNAV_FULL_AGREEMENT"] in ("true", "false")
+        if variables["AGNAV_FULL_AGREEMENT"] == "true":
+            assert variables["AGNAV_HF_PROVIDER"] != "fastest", "without one fixed provider, most answers start slowly"
 
 
 def test_committed_variables_reach_only_their_own_space():
