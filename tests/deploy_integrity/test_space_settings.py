@@ -101,10 +101,10 @@ def test_rejects_hf_token_and_missing_secrets(capsys):
 
 def test_workflows_apply_both_spaces_and_never_read_github_variables():
     workflows = REPO_ROOT / ".github" / "workflows"
-    for name in ("merge.yml", "pr.yml"):
+    for name, flag in (("merge.yml", ""), ("pr.yml", " --dry-run")):  # deploys apply, pull requests only rehearse
         text = (workflows / name).read_text()
         for repo in ("bcgeu/navigator-test", "bcgeu/navigator"):
-            assert re.search(rf"apply_space_settings\.py --repo {repo}(?: --dry-run)?$", text, re.MULTILINE), (name, repo)
+            assert re.search(rf"apply_space_settings\.py --repo {repo}{flag}$", text, re.MULTILINE), (name, repo)
     # Config is code: it belongs in space.toml or a workflow, where a pull request can review it.
     readers = [path.name for path in workflows.glob("*.y*ml") if re.search(r"\bvars\s*[.)\[]", path.read_text())]
     assert readers == []
