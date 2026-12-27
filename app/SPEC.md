@@ -119,6 +119,7 @@ Agreement Navigator includes an automated "Adversarial Reviewer" that double-che
 | `SIMILARITY_TOP_K` | `40` | Number of chunks retrieved |
 | `AGNAV_TOP_K` | `5` (`3` in local dev) | Excerpts per sub-query sent to the answer model. Integer 1-50; anything else fails at startup |
 | `AGNAV_RRF_K` | `3` | Reciprocal-rank-fusion constant for combining dense and BM25 rankings. Integer 1-1000; anything else fails at startup |
+| `AGNAV_FULL_AGREEMENT` | `false` | Trial: send the whole Main Agreement (about 120,000 tokens) with every question, plus excerpts from other documents |
 | `VERIFY_ENABLED` | `true` | Enable the verification bot |
 | `RATE_LIMIT_PER_HOUR` | `100` | Max requests per hour per client IP |
 

@@ -214,3 +214,11 @@ def _format_context_part(chunk: dict) -> str:
 def format_rag_context(snippets: list[dict]) -> str:
     """Render retrieved chunks as the source-tagged context block sent to the model."""
     return "\n\n".join(_format_context_part(c) for c in snippets)
+
+
+def format_full_document(source: str, text: str) -> str:
+    """A whole document as one context block, marked so its silence can be relied on (#994)."""
+    return (
+        f"<<< SOURCE: {source} | COMPLETE DOCUMENT, not a search excerpt: "
+        f"a rule that is not stated below is not in this document >>>\n{text.strip()}"
+    )

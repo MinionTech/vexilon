@@ -61,6 +61,7 @@ from services.prompts import (
     VERIFY_SYSTEM_PROMPT,
     _RESTATE_PROMPT,
     excerpt_headings,
+    format_full_document,
     format_rag_context,
     get_persona_prompt,
     get_system_prompt,
@@ -2886,6 +2887,27 @@ def assemble_rag_snippets(
     return unique_snippets
 
 
+# Trial (#994), off by default: send the whole Main Agreement instead of excerpts from it.
+FULL_AGREEMENT_ENABLED = os.getenv("AGNAV_FULL_AGREEMENT", "false").strip().lower() == "true"
+FULL_AGREEMENT_SOURCE = "BCGEU 20th Main Agreement"
+
+
+def build_answer_context(snippets: list[dict]) -> str:
+    """The context block for the answer model: excerpts, or the whole agreement plus other excerpts.
+
+    The agreement comes first because it never changes, so a provider can cache it.
+    """
+    if not FULL_AGREEMENT_ENABLED:
+        return format_rag_context(snippets)
+    path = getattr(_get_active_main(), "_source_path_map", _source_path_map).get(FULL_AGREEMENT_SOURCE)
+    if path is None:
+        raise RuntimeError(f"AGNAV_FULL_AGREEMENT is on but {FULL_AGREEMENT_SOURCE!r} is not in the knowledge base")
+    text = path.read_text(encoding="utf-8")
+    others = [c for c in snippets if c.get("source") != FULL_AGREEMENT_SOURCE]
+    logger.info(f"[full-agreement] chars={len(text)} other_excerpts={len(others)}")
+    return "\n\n".join(filter(None, [format_full_document(FULL_AGREEMENT_SOURCE, text), format_rag_context(others)]))
+
+
 async def get_rag_context(message: str, history: list[dict]) -> tuple[list[str], str, list[dict]]:
     if history and (not IS_DEV or os.getenv("AGNAV_FORCE_CONDENSE") == "true"):
         async with status_step("context synthesis...") as step:
@@ -2931,7 +2953,7 @@ async def get_rag_context(message: str, history: list[dict]) -> tuple[list[str],
         sources_found = set(c.get("source", "Unknown") for c in unique_snippets)
         step.output = f"Retrieved {len(unique_snippets)} matching excerpts from {len(sources_found)} reference documents."
 
-    return queries, format_rag_context(unique_snippets), unique_snippets
+    return queries, build_answer_context(unique_snippets), unique_snippets
 
 def format_rag_error_message(exc: Exception) -> str:
     """Map exceptions to user-facing error messages, hiding internal error details."""
