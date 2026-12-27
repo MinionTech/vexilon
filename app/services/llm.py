@@ -3346,7 +3346,7 @@ def startup(force_rebuild: bool = False):
         main_mod.INTEGRITY_WARNING = INTEGRITY_WARNING
 
     if FULL_AGREEMENT_ENABLED:
-        _full_agreement_block()  # stop here, not on every question, if the agreement is missing
+        _full_agreement_block()  # if the agreement is missing, fail when a chat opens
 
     get_download_files_fn = getattr(main_mod, "_get_download_source_files", _get_download_source_files)
     doc_list = get_download_files_fn()

@@ -137,7 +137,7 @@ async def test_usage_is_requested_only_when_on(monkeypatch, enabled):
     assert create.await_args.kwargs.get("stream_options") == ({"include_usage": True} if enabled else None)
 
 
-def test_startup_fails_when_the_agreement_is_missing(monkeypatch):
+def test_opening_a_chat_fails_when_the_agreement_is_missing(monkeypatch):
     monkeypatch.setattr(llm_service, "FULL_AGREEMENT_ENABLED", True)
     monkeypatch.setattr(app, "load_precomputed_index", lambda: (MagicMock(), []), raising=False)
     monkeypatch.setattr(app, "_fetch_pdf_cache_if_missing", lambda: None, raising=False)
@@ -147,3 +147,15 @@ def test_startup_fails_when_the_agreement_is_missing(monkeypatch):
         monkeypatch.setattr(llm_service, name, getattr(llm_service, name))
     with pytest.raises(RuntimeError, match="AGNAV_FULL_AGREEMENT is on"):
         llm_service.startup()
+
+
+@pytest.mark.asyncio
+async def test_agreement_is_listed_once_when_search_finds_it(monkeypatch):
+    monkeypatch.setattr(llm_service, "FULL_AGREEMENT_ENABLED", True)
+    monkeypatch.setattr(app, "_source_path_map", {MAIN: AGREEMENT}, raising=False)
+    monkeypatch.setattr(app, "_index", MagicMock())
+    monkeypatch.setattr(app, "_chunks", [])
+    found = {"source": MAIN, "text": "agreement excerpt"}
+    monkeypatch.setattr(app, "search_index_batch", lambda i, c, queries, k: [[dict(found)] for _ in queries])
+    _, _, snippets = await llm_service.get_rag_context("Who pays for overtime?", [])
+    assert [s["source"] for s in snippets] == [MAIN]
