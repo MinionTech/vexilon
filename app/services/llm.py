@@ -60,6 +60,7 @@ from indexing import (
 from services.prompts import (
     VERIFY_SYSTEM_PROMPT,
     _RESTATE_PROMPT,
+    _SECOND_LOOK_PROMPT,
     excerpt_headings,
     format_rag_context,
     get_persona_prompt,
@@ -2825,18 +2826,54 @@ def select_restated_snippets(
     return picked
 
 
-def describe_retrieved_snippets(snippets: list[dict], restated_start: int) -> list[dict]:
+# Trial (#972), off by default: one more model call per answer.
+SECOND_LOOK_ENABLED = os.getenv("AGNAV_SECOND_LOOK", "false").strip().lower() == "true"
+
+
+async def second_look_queries(question: str, context: str, existing: list[str]) -> list[str]:
+    """Read the first results and return searches worded as the missing clauses would be.
+
+    Returns nothing when the model says the excerpts settle the question, or when the call
+    fails or is slow: the answer then uses the excerpts already found.
+    """
+    if not (question or "").strip() or not (context or "").strip():
+        return []
+    try:
+        text = await asyncio.wait_for(
+            unified_chat_create(
+                model=CONDENSE_MODEL,
+                max_tokens=260,
+                temperature=0,
+                messages=[{"role": "user", "content": _SECOND_LOOK_PROMPT.format(question=question, excerpts=context)}],
+            ),
+            timeout=_RESTATE_TIMEOUT_SECONDS,
+        )
+    except Exception as exc:
+        # Exception type only: provider errors can echo the request, which holds the question.
+        logger.warning(f"[second-look] failed ({type(exc).__name__}); answering from the first results")
+        return []
+    queries = [q for q in parse_restated_queries(text, existing) if q.strip(" .").upper() != "NONE"]
+    # Count only (PRIVACY.md section 5).
+    logger.info(f"[second-look] searches={len(queries)}")
+    return queries
+
+
+def describe_retrieved_snippets(
+    snippets: list[dict], restated_start: int, second_look_start: int | None = None
+) -> list[dict]:
     """Source, headings and chunk number of each excerpt sent to the model, for retrieval logs.
 
     No clause text. ``sections`` lists every heading in the excerpt, as a chunk can hold
     several clauses, and ``chunk`` identifies the exact chunk within its source. ``via`` says whether the excerpt came
-    from the member's own wording or from a restated query.
+    from the member's own wording, a restated query or the second look.
     """
+    if second_look_start is None:
+        second_look_start = len(snippets)
     return [
         {
             "source": c.get("source", "Unknown"),
             "sections": excerpt_headings(c),
-            "via": "original" if i < restated_start else "restated",
+            "via": "original" if i < restated_start else "restated" if i < second_look_start else "second-look",
             "chunk": c.get("chunk_index"),
         }
         for i, c in enumerate(snippets)
@@ -2927,7 +2964,24 @@ async def get_rag_context(message: str, history: list[dict]) -> tuple[list[str],
                 seen = {c["text"] for c in unique_snippets}
                 unique_snippets.extend(select_restated_snippets(restated_res, seen))
 
-        logger.info(f"[retrieval-trace] {json.dumps(describe_retrieved_snippets(unique_snippets, restated_start))}")
+        second_look_start = len(unique_snippets)
+        if SECOND_LOOK_ENABLED and unique_snippets:
+            missing = await second_look_queries(
+                condensed, format_rag_context(unique_snippets), [*queries, *restated, condensed]
+            )
+            if missing:
+                try:
+                    found = await asyncio.to_thread(
+                        search_fn, curr_index, curr_chunks, missing, [top_k_count] * len(missing)
+                    )
+                except Exception as exc:
+                    logger.warning(f"[second-look] search failed ({type(exc).__name__}); answering from the first results")
+                else:
+                    seen = {c["text"] for c in unique_snippets}
+                    unique_snippets.extend(select_restated_snippets(found, seen))
+
+        trace = describe_retrieved_snippets(unique_snippets, restated_start, second_look_start)
+        logger.info(f"[retrieval-trace] {json.dumps(trace)}")
         sources_found = set(c.get("source", "Unknown") for c in unique_snippets)
         step.output = f"Retrieved {len(unique_snippets)} matching excerpts from {len(sources_found)} reference documents."
 

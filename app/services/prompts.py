@@ -179,6 +179,24 @@ _RESTATE_PROMPT = (
 )
 
 
+# Second look (#972 trial): reads the first results and searches again in the clauses' own wording.
+_SECOND_LOOK_PROMPT = (
+    "You help search a database of collective agreement clauses, labour statutes, and workplace policies.\n"
+    "Below are a question and the excerpts a first search found. The clause that governs the question may be missing, "
+    "because clauses use different words from the people asking.\n"
+    "Write 1 to 3 sentences, each one as the missing clause itself would state its rule. They are used only as search queries.\n"
+    "- When the question says someone claims a rule exists, write the rule as a clause would state it: who is eligible or "
+    "ineligible, for what, for how long, and any exception.\n"
+    "- Use the formal vocabulary seen in the excerpts, and keep the question's time periods and amounts.\n"
+    "- Give each separate issue in the question that no excerpt settles its own sentence.\n"
+    "- Do not repeat a rule an excerpt already states. Do not add clause or article numbers unless the question states them.\n"
+    "If the excerpts already state every rule the question asks about, return only: NONE\n"
+    "Otherwise return only the sentences, one per line, with no numbering or commentary.\n\n"
+    "QUESTION: {question}\n\n"
+    "EXCERPTS:\n{excerpts}"
+)
+
+
 # A heading line in a chunk. The first one can follow the chunk's "[Document - HEADING] " label.
 _EXCERPT_HEADING_RE = re.compile(r"^(?:\[[^\n]*\] )?#{1,6}[ \t]+(\S[^\n]*?)[ \t#]*$", re.MULTILINE)
 _MD_LINK_RE = re.compile(r"\[([^\]\n]*)\]\([^)\n]*\)")
