@@ -51,7 +51,7 @@ POSITIVE_FALSE_ABSTENTION_PATTERNS = (
 # and each needs a real source.
 _CLAIM_WHO = r"(?:employees?|workers?|members?|staff|managers?|everyone|everybody)\b(?!['\u2019])"
 _CLAIM_GET = (
-    r"(?:gets?|getting|receives?|earns?|earning|have|has|are|is|wins?|collects?|retains?|gains?|takes?|accrues?|"
+    r"(?:gets?|getting|receives?|earns?|earning|wins?|collects?|retains?|gains?|takes?|accrues?|"
     r"claims?|keeps?|enjoys?|qualif(?:y|ies)|pays?|benefit)\b"
 )
 _CLAIM_GIVES = (
@@ -85,11 +85,11 @@ CLAIM_NUMBER_RE = re.compile(
 CLAIM_TOPIC_LENGTH_RE = re.compile(rf"\b(?:{_CLAIM_NUMBER}|\d+)\s+(?:days|weeks|months|years)\s+of\b", re.IGNORECASE)
 CLAIM_PERSON_GETS_RE = re.compile(
     rf"\b{_CLAIM_WHO}\s+(?:(?:who|will|may|can|would|already|also)\s+)*{_CLAIM_GET}|"
-    r"\byou\s+(?:(?:will|may|can|would|also|are|to)\s+)*(?:get|receive|earn|entitled|eligible)\b|"
     rf"\bit\s+{_CLAIM_GIVES_OR_MAY_GIVE}|\bemployer\s+(?:{_CLAIM_GIVES}|(?:(?:will|would|may|could|must|shall)\s+)?{_CLAIM_GIVE})",
     re.IGNORECASE,
 )
 CLAIM_ANY_BENEFIT_RE = re.compile(
+    r"\byou\s+(?:(?:will|may|can|would|also|are|to)\s+)*(?:get|receive|earn|entitled|eligible)\b|"
     rf"\b{_CLAIM_WHO}|\b{_CLAIM_GIVES}|{_CLAIM_GIVEN}|\bvests?\b|\bthere\s+(?:is|are)\b",
     re.IGNORECASE,
 )
@@ -100,8 +100,8 @@ CLAIM_AFTER_QUESTION_RE = re.compile(
     re.IGNORECASE,
 )
 CLAIM_NEGATION_RE = re.compile(
-    r"\b(?:no|not|cannot|never|nor|none|neither|nowhere|unable|silent|non-?existent|fictitious|fictional|fabricated|"
-    r"invented|invalid|wrong|incorrect|made[\s-]up|failed\s+to|came\s+up\s+empty)\b|n['\u2019]t\b|\bnothing\s+(?:in|about|on|regarding|is|to)\b|"
+    r"\b(?:no|not|cannot|never|nor|none|neither|nowhere|unable|unclear|unknown|silent|non-?existent|fictitious|fictional|fabricated|"
+    r"invented|invalid|wrong|incorrect|made[\s-]up|failed\s+to|came\s+up\s+empty)\b|n['\u2019]t\b|\bnothing\s+(?:in|about|on|regarding|is|to|shows?|says?|states?|confirms?|indicates?)\b|"
     r"\b(?:is|are|was|were)\s+(?:missing|absent|unavailable|omitted)\b|\b(?:missing|absent|omitted)\s+from\b|^\W*(?:absent|missing|unavailable)\b|"
     r"\b(?:excerpts?|documents?|text|sources?|agreement|_main_)\s+(?:lacks?|omits?)\b|"
     r"\b(?:is|falls|lies)\s+(?:outside|beyond)\b",
@@ -109,7 +109,7 @@ CLAIM_NEGATION_RE = re.compile(
 )
 # "with no cap", "is not taxed", "cannot be waived" deny a detail, so they do not make a clause a denial.
 _CLAIM_DETAIL = (
-    r"(?:limit(?:s|ed)?|cap(?:s|ped)?|tax\w*|waiv\w*|den(?:y|ied)|refused?|withh[eo]ld|reduced?|revoked?|only|just|until|"
+    r"(?:limit(?:s|ed)?|cap(?:s|ped)?|tax\w*|waiv\w*|den(?:y|ied)|refused?|withh[eo]ld|reduced?|revoked?|changed|ignored|bargained|only|just|until|"
     r"deadlines?|expires?|optional|payable|payouts?|pensionable|retroactive)"
 )
 CLAIM_DENIES_DETAIL_RE = re.compile(
@@ -845,7 +845,7 @@ def _find_unsupported_claims(answer_body: str, article_num: int, known_names: fr
             named = mention and not contrast
             amounts = article.sub(" ", CLAIM_TOPIC_LENGTH_RE.sub(" ", about) if asks or continues_question else about)
             gives = (
-                (article_gives.search(about) and not contrast)
+                (None if contrast else article_gives.search(about))
                 or (article_was_subject and ARTICLE_PRONOUN_RE.search(about))
                 or (article_ended_clause and re.match(rf"\s*{_CLAIM_GIVES}", about, re.IGNORECASE))
             )
@@ -859,7 +859,7 @@ def _find_unsupported_claims(answer_body: str, article_num: int, known_names: fr
                 (gets and named and not asks) or (amount and near)
                 if negation
                 else amount
-                or (gets and not (asks and question.start() < gets.start()) and (gives or not about_help))
+                or (gets and not (question and (asks or re.search(r"what|whether", question["asked"] or "")) and question.start() < gets.start()) and (gives or not about_help))
                 or (continues_question and not asks and CLAIM_AFTER_QUESTION_RE.search(about))
                 or (not in_question and benefit and CLAIM_ANY_BENEFIT_RE.search(about))
             )
@@ -869,7 +869,7 @@ def _find_unsupported_claims(answer_body: str, article_num: int, known_names: fr
             rest = re.sub(r"\bof\s+(?:the\s+)?_main_|\W", "", after)
             is_topic = denied_later and ARTICLE_AS_TOPIC_RE.search(before) and re.match(r"\W*(?:or\b|$)", after)
             introduces = named and not rest and (
-                re.match(r"\W*(?:(?:i|we|you|your|the\s+(?:question|article\s+you))\b.*|(?:regarding|about|concerning|as\s+for|with\s+respect\s+to)\s*)?\W*$", before, re.IGNORECASE)
+                re.match(r"\W*(?:(?:i|we|your|you\s+(?:cited|mentioned|named|referenced)|the\s+(?:question|article\s+you))\b.*|(?:regarding|about|concerning|as\s+for|with\s+respect\s+to)\s*)?\W*$", before, re.IGNORECASE)
                 and not CLAIM_BENEFIT_NOUN_RE.search(before)
                 and not CLAIM_ANY_BENEFIT_RE.search(before)
                 and (denied_later or not labels_text)

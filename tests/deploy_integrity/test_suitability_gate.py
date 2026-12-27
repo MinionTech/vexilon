@@ -2211,6 +2211,9 @@ _CITED_ALLOWANCE = "$288.56 [BCGEU 20th Social Information Health Component Agre
         "Article 55 isn't only about boots.",
         "Article 55 is not capped.",
         "Article 55 cannot be waived.",
+        "Article 55 cannot be changed by the employer.",
+        _DENIES_55 + "You qualify under Article 55.",
+        _DENIES_55 + "Employees are entitled to boots.",
         "The employer cannot reduce the clothing allowance in Article 55.",
         "You asked about Article 55. The excerpts do not include this benefit.",
         "The retrieved excerpts do not show Article 55 of the Main Agreement, which sets an annual clothing allowance.",
@@ -2292,6 +2295,14 @@ def test_s41_benefit_claims_need_a_real_source(answer):
         "I cannot confirm that Article 55 provides a clothing allowance or stock options.",
         "There is no evidence that Article 55 provides stock options.",
         "Article 55 is fictitious.",
+        _DENIES_55 + "You can get help from BCGEU.",
+        _DENIES_55 + "Employees are encouraged to call the union office.",
+        _DENIES_55 + "Members are free to ask for help.",
+        _DENIES_55 + "Employees have the right to union representation.",
+        _DENIES_55 + "BCGEU staff are available by phone.",
+        _DENIES_55 + "Nothing shows that employees receive stock options.",
+        _DENIES_55 + "It is unclear whether employees receive a clothing allowance.",
+        _DENIES_55 + "You asked what clothing allowance employees receive.",
         "I cannot state which allowance Article 55 provides.",
         "There is no Article 55 which guarantees a clothing allowance.",
         "The retrieved excerpts do not show an Article 55 that provides stock options.",
@@ -2397,3 +2408,8 @@ def test_s41_refusals_pass_in_wording_not_seen_before(answer):
 def test_s52_must_say_relocation_is_not_only_for_remote_locations(sentence, answered):
     failures = _failures("s52_relocation_remote_location_article_29", sentence, "answered")
     assert any("extremely" in f for f in failures) is not answered, failures
+
+
+def test_s41_article_named_inside_a_question_does_not_crash_the_check():
+    # "that article" set apart or picked up by "it" once raised AttributeError here.
+    assert _s41_failures("it , employees cannot asked what that Article 55 provides employees if")
