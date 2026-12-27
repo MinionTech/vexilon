@@ -171,7 +171,7 @@ the HF Space.
 | `HF_TOKEN` | Environment secret | `test` and `prod` | Deploy image and apply Space settings via the Hugging Face API |
 | `GOATCOUNTER_CODE` | Environment variable (not a Secret) | `prod` (required), `test` (optional) | GoatCounter subdomain code (for example `vexilon`). Omit on `test` to keep analytics off on `navigator-test`. |
 
-Common Space defaults live in [`.github/space.toml`](.github/space.toml), with per-environment overrides passed on the command line in [`.github/workflows/merge.yml`](.github/workflows/merge.yml). On each deploy, [`.github/scripts/apply_space_settings.py`](.github/scripts/apply_space_settings.py) syncs those settings and GitHub Environment variables (`toJSON(vars)`) onto `bcgeu/navigator-test` or `bcgeu/navigator`. It does not delete undeclared Space variables or secrets. A missing required variable (`GOATCOUNTER_CODE` on `prod`) or a Hugging Face API failure fails the deploy.
+App settings that differ between TEST and PROD go in [`.github/space.toml`](.github/space.toml), one section per Space, and change through a pull request, not as GitHub variables. The deploy fails if a name is set in both places. Common Space defaults live in the same file, with per-environment overrides passed on the command line in [`.github/workflows/merge.yml`](.github/workflows/merge.yml). On each deploy, [`.github/scripts/apply_space_settings.py`](.github/scripts/apply_space_settings.py) syncs those settings and GitHub Environment variables (`toJSON(vars)`) onto `bcgeu/navigator-test` or `bcgeu/navigator`. It does not delete undeclared Space variables or secrets. A missing required variable (`GOATCOUNTER_CODE` on `prod`) or a Hugging Face API failure fails the deploy.
 
 ### One-time setup
 
