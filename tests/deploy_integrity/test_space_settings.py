@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+import tomllib
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -116,3 +117,35 @@ def test_merge_workflow_wires_vars_json_for_both_spaces():
     assert "--repo bcgeu/navigator-test" in merge
     assert "--repo bcgeu/navigator --require-var GOATCOUNTER_CODE" in merge
     assert "SPACE_VARS_JSON: ${{ toJSON(vars) }}" in merge
+
+
+def _committed(repo):
+    return tomllib.loads((REPO_ROOT / ".github" / "space.toml").read_text())["spaces"][repo]["variables"]
+
+
+def test_whole_agreement_trial_is_on_for_test_only():
+    test, prod = _committed("bcgeu/navigator-test"), _committed("bcgeu/navigator")
+    assert test["AGNAV_FULL_AGREEMENT"] == "true" and test["AGNAV_HF_PROVIDER"] != "fastest"
+    assert prod["AGNAV_FULL_AGREEMENT"] == "false"
+    # The Space keeps variables that are no longer listed, so both must list the same names.
+    assert test.keys() == prod.keys()
+
+
+def test_committed_variables_reach_only_their_own_space():
+    config = {**_CFG, "required_vars": [], "spaces": {"a/test": {"variables": {"MODE": "true"}}, "a/prod": {"variables": {"MODE": "false"}}}}
+    for repo, live, value in (("a/test", "false", "true"), ("a/prod", "true", "false")):
+        api = FakeApi(variables={"MODE": live})
+        settings.apply_space_settings(repo=repo, config=config, secret_names=[], dry_run=False, environ={"HF_TOKEN": "tok"}, api=api)
+        assert api.calls == [("add_space_variable", {"repo_id": repo, "key": "MODE", "value": value})]
+
+
+@pytest.mark.parametrize("repo, variables, environ, message", [
+    ("a/test", {"MODE": "true"}, {"SPACE_VARS_JSON": '{"MODE": "false"}'}, "Set in both"),
+    ("a/other", {"MODE": "true"}, {}, "No \\[spaces"),
+    ("a/test", {"MODE": True}, {}, "quoted text"),
+    ("a/test", {"HF_TOKEN": "x"}, {}, "deploy credential"),
+])
+def test_rejects_bad_committed_variables(repo, variables, environ, message):
+    config = {**_CFG, "required_vars": [], "spaces": {"a/test": {"variables": variables}}}
+    with pytest.raises(settings.ApplyError, match=message):
+        settings.apply_space_settings(repo=repo, config=config, secret_names=[], dry_run=True, environ=environ)

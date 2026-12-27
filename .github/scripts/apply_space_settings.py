@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Apply common Hugging Face Space settings (.github/space.toml) + CLI overrides."""
+"""Apply Hugging Face Space settings (.github/space.toml) + CLI overrides."""
 
 from __future__ import annotations
 
@@ -44,6 +44,20 @@ def _load_inputs(environ: Mapping[str, str], required_vars: list[str], secret_na
     return variables, {name: environ[name] for name in secret_names}
 
 
+def _committed_variables(config: dict[str, Any], repo: str) -> dict[str, str]:
+    """Variables that space.toml sets for this Space."""
+    spaces = config.get("spaces") or {}
+    if spaces and repo not in spaces:
+        raise ApplyError(f"No [spaces.\"{repo}\"] section in the Space config")
+    variables = (spaces.get(repo) or {}).get("variables") or {}
+    not_text = sorted(name for name, value in variables.items() if not isinstance(value, str))
+    if not_text:
+        raise ApplyError("Space config variable(s) must be quoted text: " + ", ".join(not_text))
+    if "HF_TOKEN" in variables:
+        raise ApplyError("HF_TOKEN is the deploy credential and cannot be synced to the Space")
+    return dict(variables)
+
+
 def _hw_name(value: Any) -> str | None:
     return value.value if hasattr(value, "value") else (None if value is None else str(value))
 
@@ -67,6 +81,11 @@ def apply_space_settings(
         raise ApplyError(f"Cannot set sleep_seconds={sleep_seconds} on cpu-basic ({repo}); fixed at {CPU_BASIC_DEFAULT_SLEEP_SECONDS}")
 
     variables, secrets = _load_inputs(environ, required_vars, secret_names)
+    committed = _committed_variables(config, repo)
+    clash = sorted(committed.keys() & variables.keys())
+    if clash:
+        raise ApplyError("Set in both the Space config and GitHub variables; keep only the Space config: " + ", ".join(clash))
+    variables |= committed
     if dry_run:
         items = [f"visibility={visibility}", f"hardware={hardware}", *(f"var:{k}" for k in sorted(variables)), *(f"secret:{k}" for k in sorted(secrets))]
         if upgraded:
