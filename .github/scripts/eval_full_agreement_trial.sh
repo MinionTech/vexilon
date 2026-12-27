@@ -45,10 +45,10 @@ cleanup() {
 trap cleanup EXIT
 
 # SPACE_ID puts the app in production mode; one provider keeps routing out of the result.
-# This provider is cheap and discounts cached input, which matters at 120,000 tokens a call.
+# This one was among the fastest in the provider probe and reused its cache for both calls.
 start() {
     docker run -d --name "$NAME-$1" -p "127.0.0.1:$2:7860" \
-        -e SPACE_ID=eval-prompts -e AGNAV_HF_PROVIDER=primeintellect -e HF_TOKEN -e "AGNAV_FULL_AGREEMENT=$3" \
+        -e SPACE_ID=eval-prompts -e AGNAV_HF_PROVIDER=inworld -e HF_TOKEN -e "AGNAV_FULL_AGREEMENT=$3" \
         -e RATE_LIMIT_PER_MINUTE=999999 -e RATE_LIMIT_PER_HOUR=999999 "$IMAGE" > /dev/null
 }
 start off "$PORT" false
@@ -78,6 +78,15 @@ for run in $(seq 1 "$RUNS"); do
         [ -s "$OUT/$arm-$run.json" ] || { tail -n 40 "$OUT/$arm-$run.log" >&2; die "$arm pass $run wrote no report"; }
         reports+=(--report "$arm=$OUT/$arm-$run.json")
     done
+done
+
+# How long does the provider keep the agreement cached? Ask one question after each idle gap.
+for minutes in ${IDLE_MINUTES:-2 5 10}; do
+    sleep "$((minutes * 60))"
+    echo "Idle $minutes minutes"
+    python .github/scripts/eval_test_space.py --prompts "$PROMPTS" --data-dir app/data \
+        --url "http://127.0.0.1:$((PORT + 1))" --only s15_art_8_5_step_2_reply \
+        --json-report "$OUT/idle-$minutes.json" > "$OUT/idle-$minutes.log" 2>&1 || true
 done
 
 python .github/scripts/suitability_ab.py --prompts "$PROMPTS" --arm "off=excerpts" --arm "on=whole agreement" \

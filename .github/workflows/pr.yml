@@ -469,7 +469,7 @@ jobs:
         env:
           IMAGE: ${{ needs.build.outputs.image }}
           HF_TOKEN: ${{ secrets.HF_INFERENCE_TOKEN }}
-        run: .github/scripts/probe_full_agreement.sh
+        run: .github/scripts/eval_full_agreement_trial.sh
 
       - name: Publish table
         if: always()
