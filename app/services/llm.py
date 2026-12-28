@@ -632,6 +632,10 @@ _ARTICLE_OR_SECTION_RE = re.compile(
     r"|\bss?\.\s*\d+(?:\.\d+)*\b",
     re.IGNORECASE,
 )
+# The Standards of Conduct has no clause numbers, so a quote from it is cited by the document's name.
+_CONDUCT_TARGET = "standards of conduct"
+_CONDUCT_NAME_RE = re.compile(rf"\b{_CONDUCT_TARGET}\b(?! for political staff)", re.IGNORECASE)
+_CITATION_RE = re.compile(rf"{_CONDUCT_NAME_RE.pattern}|{_ARTICLE_OR_SECTION_RE.pattern}", re.IGNORECASE)
 _SOURCE_HEADER_RE = re.compile(r"<<<\s*SOURCE:[^>]*>>>", re.IGNORECASE)
 _INLINE_QUOTE_RE = re.compile(r'"([^"\n]{8,})"')
 _ABBREV_END_RE = re.compile(r"\b(?:art|sec|no|p|pp|s|ss|v|e\.g|i\.e|etc|mr|ms|dr|wm|co|ltd)\.$", re.IGNORECASE)
@@ -917,9 +921,9 @@ def _parse_context_excerpts(context: str) -> list[tuple[str, set[str]]]:
         heading = _CLAUSE_HEADING_RE.match(chunk) if position < clause_count else None
         if heading:
             identifiers = {heading.group(1)}
-        elif position < clause_count and chunk.startswith(f"<<< SOURCE: {FULL_CONDUCT_SOURCE} |"):
+        elif _CONDUCT_SOURCE_RE.match(chunk):
             # It has no numbered clauses; the numbers in its text are the agreement's.
-            identifiers = set()
+            identifiers = {_CONDUCT_TARGET}
         else:
             identifiers = _extract_provision_identifiers(chunk)
         excerpts.append((norm_text, identifiers))
@@ -972,17 +976,19 @@ def _mask_quoted_spans(text: str) -> str:
 
 def _extract_single_citation_target(citation_text: str) -> str | None:
     """Extract the primary normalized provision identifier from one citation match."""
+    if (citation_text or "").lower() == _CONDUCT_TARGET:
+        return _CONDUCT_TARGET
     num_match = re.search(r"([a-z]?\d+(?:\.\d+)*)", (citation_text or "").lower())
     return num_match.group(1) if num_match else None
 
 
-def _extract_last_citation_before(
+def _extract_citations_before(
     raw_text: str,
     masked_text: str,
     pos: int,
     min_start: int,
-) -> str | None:
-    """Return closest preceding citation identifier within the current sentence/clause before pos."""
+) -> list[str]:
+    """Return the closest numbered citation before pos in the current sentence/clause, and the Standards of Conduct if named."""
     raw_window = raw_text[min_start:pos]
     masked_window = masked_text[min_start:pos]
 
@@ -1001,9 +1007,11 @@ def _extract_last_citation_before(
             masked_clause = masked_clause[last_start:]
 
     matches = list(_ARTICLE_OR_SECTION_RE.finditer(masked_clause))
-    if not matches:
-        return None
-    return _extract_single_citation_target(matches[-1].group(0))
+    target = _extract_single_citation_target(matches[-1].group(0)) if matches else None
+    targets = [target] if target else []
+    if _CONDUCT_NAME_RE.search(masked_clause):
+        targets.append(_CONDUCT_TARGET)
+    return targets
 
 
 def _extract_trailing_citation_targets(text: str, pos: int) -> tuple[list[str], int]:
@@ -1013,7 +1021,7 @@ def _extract_trailing_citation_targets(text: str, pos: int) -> tuple[list[str], 
         return [], 0
     inner = match.group(1) if match.group(1) is not None else match.group(2)
     targets: list[str] = []
-    for cit in _ARTICLE_OR_SECTION_RE.finditer(inner):
+    for cit in _CITATION_RE.finditer(inner):
         target = _extract_single_citation_target(cit.group(0))
         if target and target not in targets:
             targets.append(target)
@@ -1022,20 +1030,20 @@ def _extract_trailing_citation_targets(text: str, pos: int) -> tuple[list[str], 
 
 def _merge_bound_targets(
     primary_targets: list[str],
-    secondary_target: str | None,
+    secondary_targets: list[str],
 ) -> tuple[list[str], bool]:
     """Check agreement between primary and secondary citation targets without unioning conflicting ones."""
-    if secondary_target and primary_targets:
-        conflict = secondary_target not in primary_targets and not any(
-            pt.startswith(f"{secondary_target}.") or secondary_target.startswith(f"{pt}.")
-            for pt in primary_targets
-        )
-        return primary_targets, conflict
-    if primary_targets:
-        return primary_targets, False
-    if secondary_target:
-        return [secondary_target], False
-    return [], False
+    if not primary_targets:
+        return secondary_targets, False
+    numbered = [t for t in secondary_targets if t != _CONDUCT_TARGET]
+    if primary_targets == [_CONDUCT_TARGET]:
+        return primary_targets + numbered, False  # the quote may come from either
+    conflict = any(
+        t not in primary_targets
+        and not any(pt.startswith(f"{t}.") or t.startswith(f"{pt}.") for pt in primary_targets)
+        for t in numbered
+    )
+    return primary_targets, conflict
 
 
 def _extract_blockquote_quote_and_targets(body: str) -> list[tuple[str, list[str], bool]]:
@@ -1047,10 +1055,10 @@ def _extract_blockquote_quote_and_targets(body: str) -> list[tuple[str, list[str
         extracted: list[tuple[str, list[str], bool]] = []
         for match in inline_matches:
             quote_text = match.group(1).strip()
-            pre_target = _extract_last_citation_before(body, masked_body, match.start(), prev_quote_end)
+            pre_targets = _extract_citations_before(body, masked_body, match.start(), prev_quote_end)
             post_targets, post_consumed = _extract_trailing_citation_targets(body, match.end())
             prev_quote_end = match.end() + post_consumed
-            line_targets, line_conflict = _merge_bound_targets(post_targets, pre_target)
+            line_targets, line_conflict = _merge_bound_targets(post_targets, pre_targets)
             extracted.append((quote_text, line_targets, line_conflict))
         return extracted
 
@@ -1058,7 +1066,7 @@ def _extract_blockquote_quote_and_targets(body: str) -> list[tuple[str, list[str
     trail_m = re.search(r"\s*[.,;:!?]?\s*(?:\[([^\]]+)\]|\(([^)]+)\))\s*$", body)
     if trail_m:
         inner_trail = trail_m.group(1) if trail_m.group(1) is not None else trail_m.group(2)
-        for cit in _ARTICLE_OR_SECTION_RE.finditer(inner_trail):
+        for cit in _CITATION_RE.finditer(inner_trail):
             t = _extract_single_citation_target(cit.group(0))
             if t and t not in line_targets:
                 line_targets.append(t)
@@ -1084,7 +1092,7 @@ def _group_support_blockquotes(support_lines: list[str]) -> list[tuple[list[str]
         while idx < len(support_lines):
             cur = support_lines[idx].strip()
             if cur.startswith("—"):
-                for cit in _ARTICLE_OR_SECTION_RE.finditer(support_lines[idx]):
+                for cit in _CITATION_RE.finditer(support_lines[idx]):
                     t = _extract_single_citation_target(cit.group(0))
                     if t and t not in attr_targets:
                         attr_targets.append(t)
@@ -1125,14 +1133,14 @@ def _extract_quotes_with_local_citations(
 
     for match in _INLINE_QUOTE_RE.finditer(norm_claim):
         quote = match.group(1).strip()
-        pre_target = _extract_last_citation_before(norm_claim, masked_claim, match.start(), prev_quote_end)
+        pre_targets = _extract_citations_before(norm_claim, masked_claim, match.start(), prev_quote_end)
         post_targets, post_consumed = _extract_trailing_citation_targets(norm_claim, match.end())
         prev_quote_end = match.end() + post_consumed
-        bound, has_conflict = _merge_bound_targets(post_targets, pre_target)
+        bound, has_conflict = _merge_bound_targets(post_targets, pre_targets)
         results.append((quote, bound, has_conflict))
 
     bq_groups = _group_support_blockquotes(norm_support.splitlines())
-    claim_last_target = _extract_last_citation_before(norm_claim, masked_claim, len(norm_claim), 0)
+    claim_targets = _extract_citations_before(norm_claim, masked_claim, len(norm_claim), 0)
     single_group = len(bq_groups) == 1
     for bq_lines, group_attr_targets in bq_groups:
         for body in bq_lines:
@@ -1141,17 +1149,18 @@ def _extract_quotes_with_local_citations(
             for quote_text, line_targets, line_conflict in bq_items:
                 if len(quote_text) < 8:
                     continue
-                if multi_on_line and line_targets:
+                if multi_on_line and any(t != _CONDUCT_TARGET for t in line_targets):
                     combined_attr = line_targets
-                    secondary = claim_last_target if single_group else None
-                    attr_conflict = bool(group_attr_targets) and not any(
+                    secondary = claim_targets if single_group else []
+                    numbered_attr = [gt for gt in group_attr_targets if gt != _CONDUCT_TARGET]
+                    attr_conflict = bool(numbered_attr) and not any(
                         gt in line_targets
                         or any(lt.startswith(f"{gt}.") or gt.startswith(f"{lt}.") for lt in line_targets)
-                        for gt in group_attr_targets
+                        for gt in numbered_attr
                     )
                 else:
                     combined_attr = list(dict.fromkeys([*line_targets, *group_attr_targets]))
-                    secondary = claim_last_target if (single_group or not combined_attr) else None
+                    secondary = claim_targets if (single_group or not combined_attr) else []
                     attr_conflict = False
                 bound, has_conflict = _merge_bound_targets(combined_attr, secondary)
                 results.append((quote_text, bound, has_conflict or line_conflict or attr_conflict))
@@ -1471,6 +1480,13 @@ def _evaluate_claim_grounding(
             return "quoted text not found verbatim in retrieved context"
         if not local_targets:
             return "missing article/section citation alongside quote"
+        if _CONDUCT_TARGET in local_targets:
+            if any(_CONDUCT_TARGET in ids for _, ids in matching_excerpts):
+                cited = [(text, ids) for text, ids in matching_excerpts if _citation_matches_excerpt(local_targets, ids)]
+                matched_quotes_and_excerpts.append((quote, cited))
+                continue
+            # Not from there, so any numbered citation beside the name must hold on its own.
+            local_targets = [t for t in local_targets if t != _CONDUCT_TARGET]
         if has_conflict or len(local_targets) > 1 and not all(
             any(_citation_matches_excerpt([t], ids) for _, ids in matching_excerpts)
             for t in local_targets
@@ -2939,6 +2955,7 @@ FULL_AGREEMENT_ENABLED = os.getenv("AGNAV_FULL_AGREEMENT", "false").strip().lowe
 FULL_AGREEMENT_SOURCE = "BCGEU 20th Main Agreement"
 FULL_CONDUCT_SOURCE = "Gov BC Standards of Conduct"
 FULL_DOCUMENT_SOURCES = (FULL_AGREEMENT_SOURCE, FULL_CONDUCT_SOURCE)
+_CONDUCT_SOURCE_RE = re.compile(rf"<<<\s*SOURCE:\s*{re.escape(FULL_CONDUCT_SOURCE)}\s*(?:\||>>>)")
 _FULL_DOCUMENT_EXCERPT_RE = re.compile(
     rf"<<<\s*SOURCE:\s*(?:{'|'.join(map(re.escape, FULL_DOCUMENT_SOURCES))})\s*(?:\||>>>)"
 )
