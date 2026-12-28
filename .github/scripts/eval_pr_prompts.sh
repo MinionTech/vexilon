@@ -33,10 +33,12 @@ die() {
 mkdir -p "$OUT"
 
 # TEMPORARY: time the documents' first and later reads instead of asking the usual questions.
+if [ "${GITHUB_JOB:-}" = eval-prompts ]; then
 docker run --rm -e SPACE_ID=probe -e AGNAV_FULL_AGREEMENT=true -e AGNAV_HF_PROVIDER=primeintellect -e HF_TOKEN \
     -e PYTHONPATH=/app -w /app -v "$PWD/.github/scripts/probe_cache.py:/probe.py:ro" "$IMAGE" python /probe.py 2>&1 |
     tee "$OUT/probe.log" | grep -E "PROBE|llm-usage|Error|error"
 exit 0
+fi
 
 cleanup() {
     echo "::group::App log"
