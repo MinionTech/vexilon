@@ -32,6 +32,12 @@ die() {
 [ -n "${HF_TOKEN:-}" ] || die "HF_TOKEN is empty: the repository secret HF_INFERENCE_TOKEN is missing"
 mkdir -p "$OUT"
 
+# TEMPORARY: time the documents' first and later reads instead of asking the usual questions.
+docker run --rm -e SPACE_ID=probe -e AGNAV_FULL_AGREEMENT=true -e AGNAV_HF_PROVIDER=primeintellect -e HF_TOKEN \
+    -e PYTHONPATH=/app -w /app -v "$PWD/.github/scripts/probe_cache.py:/probe.py:ro" "$IMAGE" python /probe.py 2>&1 |
+    tee "$OUT/probe.log" | grep -E "PROBE|llm-usage|Error|error"
+exit 0
+
 cleanup() {
     echo "::group::App log"
     docker logs "$NAME" 2>&1 || true
