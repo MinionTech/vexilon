@@ -637,9 +637,13 @@ def split_chainlit_response(raw_text: str) -> tuple[str, str, str]:
     return cleaned, reference_section, verification_note
 
 
-def _has_part_component(text: str) -> bool:
-    """Return True when text contains a source-identifying 'Part NN' component."""
-    return bool(PART_COMPONENT_RE.search(text))
+def _part_names_a_source(doc: str, locator: str) -> bool:
+    """Return True when the locator holds a 'Part NN' that could belong to the source's own name.
+
+    Some statutes are stored one document per part, so a made-up part is a made-up source. The Main
+    Agreement is one document: "Appendix 4, Part 1" is a place in it.
+    """
+    return bool(PART_COMPONENT_RE.search(locator)) and not MAIN_AGREEMENT_RE.search(doc)
 
 
 def _split_source_header(
@@ -658,7 +662,7 @@ def _split_source_header(
         prefix = cleaned[: match.start()].strip()
         suffix = cleaned[match.end() :].strip()
         # Never strip any source-identifying 'Part NN' suffix component onto a shorter alias.
-        if prefix and suffix and not _has_part_component(suffix) and _normalize_text(prefix) in all_valid:
+        if prefix and suffix and not _part_names_a_source(prefix, suffix) and _normalize_text(prefix) in all_valid:
             best = (prefix, suffix)
     return best
 
@@ -670,7 +674,7 @@ def _resolve_with_locator(
     all_valid: set[str],
 ) -> tuple[str, str]:
     """Resolve raw_doc + raw_loc while refusing to strip 'Part NN' from locator text."""
-    if _has_part_component(raw_loc):
+    if _part_names_a_source(raw_doc, raw_loc):
         return inner, ""
     resolved = _split_source_header(raw_doc, all_valid)
     if resolved is None:
