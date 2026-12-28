@@ -21,7 +21,7 @@ To reduce the "Information Gap" for union stewards by providing a mobile-first, 
 |---|---|---|
 | **Interface** | Chainlit 2.11 | Rapid, high-performance web UI with native streaming support. |
 | **Logic** | Python 3.14 | Standard for LLM orchestration and RAG pipelines. |
-| **LLM (PROD)** | Hugging Face Router | Access to google/gemma-4-31B-it via high-speed "fastest" API. |
+| **LLM (PROD)** | Hugging Face Router | Access to google/gemma-4-31B-it through one fixed provider, set in `.github/space.toml`. |
 | **LLM (DEV)** | Ollama | Local execution of tinyllama for zero-config, containerized development. |
 | **Embeddings** | `BAAI/bge-small-en-v1.5` | State-of-the-art local CPU embeddings; avoids 3GB CUDA dependencies. |
 | **Vector Store** | FAISS | Ultra-fast, in-memory CPU vector index; requires no database server. |
@@ -73,11 +73,11 @@ Agreement Navigator moves beyond messy PDF-to-text extraction by using a special
 
 ## 7. Cost Estimate
 
-| Component | Rate | Estimated Monthly (moderate use) |
+| Component | Rate | Estimated cost (lowest when the provider reuses its cached documents) |
 |---|---|---|
-| **Hugging Face Router** | google/gemma-4-31B-it (Fastest) | ~$5–10 CAD |
+| **Hugging Face Router** | google/gemma-4-31B-it, whole documents sent with each question | About US$12–23 per 1,000 questions |
 | **Embeddings** | `bge-small-en-v1.5` | $0 (Runs locally on CPU) |
-| **Total** | | **~$5–15 CAD/month** |
+| **Total** | | **About US$12–23 per 1,000 questions** |
 
 ---
 
@@ -119,7 +119,7 @@ Agreement Navigator includes an automated "Adversarial Reviewer" that double-che
 | `SIMILARITY_TOP_K` | `40` | Number of chunks retrieved |
 | `AGNAV_TOP_K` | `5` (`3` in local dev) | Excerpts per sub-query sent to the answer model. Integer 1-50; anything else fails at startup |
 | `AGNAV_RRF_K` | `3` | Reciprocal-rank-fusion constant for combining dense and BM25 rankings. Integer 1-1000; anything else fails at startup |
-| `AGNAV_FULL_AGREEMENT` | `false` | Trial: send the whole Main Agreement and Standards of Conduct (about 160,000 tokens) ahead of the search excerpts. Set `AGNAV_HF_PROVIDER` to one provider that caches prompts, or most answers take 12 seconds or more to start |
+| `AGNAV_FULL_AGREEMENT` | `false` | On for TEST and PROD: send the whole Main Agreement and Standards of Conduct (about 160,000 tokens) ahead of the search excerpts. Set `AGNAV_HF_PROVIDER` to one provider that caches prompts, or most answers take 12 seconds or more to start |
 | `VERIFY_ENABLED` | `true` | Enable the verification bot |
 | `RATE_LIMIT_PER_HOUR` | `100` | Max requests per hour per client IP |
 

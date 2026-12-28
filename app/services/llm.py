@@ -2950,7 +2950,7 @@ def assemble_rag_snippets(
     return unique_snippets
 
 
-# Trial (#994), off by default: send these documents whole as well as search excerpts.
+# On for TEST and PROD in .github/space.toml, off by default: send these documents whole as well as search excerpts.
 FULL_AGREEMENT_ENABLED = os.getenv("AGNAV_FULL_AGREEMENT", "false").strip().lower() == "true"
 FULL_AGREEMENT_SOURCE = "BCGEU 20th Main Agreement"
 FULL_CONDUCT_SOURCE = "Gov BC Standards of Conduct"
