@@ -60,21 +60,26 @@ Using ONLY the reference document(s) and Grievance Form Guide provided below:
 def build_system_prompt(doc_name: str, mode: str = "qa") -> str:
     """Build a strictly static prefix for prompt caching.
 
-    No timestamps, request IDs, or dynamic text go above or inside this block.
+    Document text comes first and mode-specific rules come last so toggling
+    between Q&A and grievance draft mode preserves the cached document prefix.
+    No timestamps, request IDs, or dynamic text go in this block.
     """
+    if mode not in {"qa", "grievance"}:
+        raise ValueError(f"Unsupported mode: {mode!r}")
+    if doc_name not in DOCUMENTS:
+        raise KeyError(f"Unknown document: {doc_name!r}")
+
     entry = DOCUMENTS[doc_name]
     doc_path = DATA_DIR / entry["path"]
     doc_text = doc_path.read_text(encoding="utf-8")
 
-    rules = GRIEVANCE_RULES if mode == "grievance" else QA_RULES
-    parts = [
-        rules,
-        f"\n\n=== DOCUMENT: {doc_name} ({entry['path']}) ===\n\n{doc_text}",
-    ]
+    parts = [f"=== DOCUMENT: {doc_name} ({entry['path']}) ===\n\n{doc_text}"]
     if entry["include_form_guide"] == "true" or mode == "grievance":
         guide_text = GRIEVANCE_FORM_GUIDE.read_text(encoding="utf-8")
         parts.append(
             "\n\n=== DOCUMENT: BCGEU Grievance Form Guide "
             f"(forms/BCGEU_Grievance_Form_Guide.md) ===\n\n{guide_text}"
         )
+    rules = GRIEVANCE_RULES if mode == "grievance" else QA_RULES
+    parts.append(f"\n\n=== INSTRUCTIONS ===\n\n{rules}")
     return "".join(parts)

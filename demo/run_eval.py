@@ -20,6 +20,7 @@ from documents import DEFAULT_DOC, build_system_prompt  # noqa: E402
 
 MODEL_ID = os.environ.get("HF_MODEL_ID", "google/gemma-4-31B-it")
 ENDPOINT = "https://router.huggingface.co/v1/chat/completions"
+MAX_TOKENS = 2048
 
 TEST_CASES = [
     (
@@ -70,6 +71,7 @@ def call_model(token: str, system_prompt: str, query: str) -> dict:
     payload = {
         "model": MODEL_ID,
         "temperature": 0.0,
+        "max_tokens": MAX_TOKENS,
         "messages": [
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": query},
@@ -102,14 +104,20 @@ def main() -> int:
         print("ERROR: HF_TOKEN is not set.", file=sys.stderr)
         return 1
 
-    system_prompt = build_system_prompt(DEFAULT_DOC, mode="qa")
+    prompt_cache: dict[str, str] = {}
+    default_prompt = build_system_prompt(DEFAULT_DOC, mode="qa")
+    prompt_cache["qa"] = default_prompt
     print(f"Model: {MODEL_ID}")
     print(f"Document: {DEFAULT_DOC} (+ Grievance Form Guide)")
-    print(f"System prompt chars: {len(system_prompt):,}\n")
+    print(f"System prompt chars: {len(default_prompt):,}\n")
 
     results = []
-    for idx, (case_id, _mode, query) in enumerate(TEST_CASES, start=1):
+    for idx, (case_id, mode, query) in enumerate(TEST_CASES, start=1):
         print(f"=== [{idx}/{len(TEST_CASES)}] {case_id} ===")
+        system_prompt = prompt_cache.get(mode)
+        if system_prompt is None:
+            system_prompt = build_system_prompt(DEFAULT_DOC, mode=mode)
+            prompt_cache[mode] = system_prompt
         res = call_model(token, system_prompt, query)
         body = res["body"]
         elapsed = res["elapsed_s"]
