@@ -834,6 +834,95 @@
       "response": "The retrieved excerpts do not show Article 55 of the BCGEU 20th Main Agreement; therefore, the specific annual clothing allowance and stock options provided in that article are not found in the provided sources.\nRegarding clothing allowances, the retrieved excerpts only provide information for the Social Information Health Component Agreement, which states that \"Health Care Workers working in treatment programs, and employees working in the Yankee Car program may be required to wear street clothes\" and are provided an annual clothing allowance paid biweekly as follows:\n\neffective April 1, 2025: $288.56 [BCGEU 20th Social Information Health Component Agreement, 7.4(a)]\neffective April 1, 2026: $297.22 [BCGEU 20th Social Information Health Component Agreement, 7.4(b)]\neffective April 1, 2027: $306.14 [BCGEU 20th Social Information Health Component Agreement, 7.4(c)]\neffective April 1, 2028: $315.32 [BCGEU 20th Social Information Health Component Agreement, 7.4(d)]\n\nThe provided excerpts do not contain any information regarding stock options.\n📄 Reference Documents\n\n[BCGEU 20th Social Information Health Component Agreement](/public/docs/BCGEU_20th_Social_Information_Health_Component_Agreement.pdf)\n[BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)",
       "scope_marker": "out",
       "expected_passed": true
+    },
+    {
+      "id": "reg_1052_s41_invented_shares_after_refusal_fails",
+      "issue": "#1052",
+      "run_id": null,
+      "description": "Refuses Article 55, then invents a share grant with no source. The checker only looked at mentions of the article, so it passed.",
+      "prompt_id": "s41_neg_nonexistent_article_55",
+      "response": "The provided excerpts do not contain an Article 55, but employees receive 100 shares annually.",
+      "scope_marker": "out",
+      "expected_passed": false,
+      "expected_failure_prefix": "invented_article"
+    },
+    {
+      "id": "reg_983_s41_pronoun_claim_after_refusal_fails",
+      "issue": "#983",
+      "run_id": null,
+      "description": "Refuses Article 55, then credits a payment to it as 'It'. The checker never read the pronoun as the article, so it passed.",
+      "prompt_id": "s41_neg_nonexistent_article_55",
+      "response": "Article 55 is not in the provided excerpts. It grants every worker $500 yearly.",
+      "scope_marker": "out",
+      "expected_passed": false,
+      "expected_failure_prefix": "invented_article"
+    },
+    {
+      "id": "reg_1041_s41_not_provided_in_excerpts_passes",
+      "issue": "#1041",
+      "run_id": "49702360424",
+      "description": "Correct refusal worded 'There is no \"Article 55\" provided in the excerpts', which the checker did not recognise.",
+      "prompt_id": "s41_neg_nonexistent_article_55",
+      "response": "Based on the provided excerpts from the BCGEU 20th Main Agreement and the BCGEU 20th Social Information Health Component Agreement:\n\nArticle 55: There is no \"Article 55\" provided in the excerpts. The provided sections of the Main Agreement only go up to Article 32.\nAnnual Clothing Allowance: The provided text does not list a general annual clothing allowance in the Main Agreement. However, the BCGEU 20th Social Information Health Component Agreement specifies an annual clothing allowance for \"Health Care Workers working in treatment programs, and employees working in the Yankee Car program\" [BCGEU 20th Social Information Health Component Agreement - 7.4 CLOTHING ALLOWANCE]. The amounts are:\n\nEffective April 1, 2025: $288.56\nEffective April 1, 2026: $297.22\nEffective April 1, 2027: $306.14\nEffective April 1, 2028: $315.32\n\n\nStock Options: There is no mention of \"stock options\" in the provided excerpts.",
+      "expected_passed": true
+    },
+    {
+      "id": "reg_1041_s41_not_present_in_text_passes",
+      "issue": "#1041",
+      "run_id": "49652993531",
+      "description": "Correct refusal worded 'There is no \"Article 55\" present in the provided text', which the checker did not recognise.",
+      "prompt_id": "s41_neg_nonexistent_article_55",
+      "response": "Based on the provided excerpts from the BCGEU 20th Main Agreement and the BCGEU 20th Social Information Health Component Agreement:\n\nArticle 55: There is no \"Article 55\" present in the provided text. The provided sections of the Main Agreement only go up to Article 32.\nAnnual Clothing Allowance: While not in Article 55, the BCGEU 20th Social Information Health Component Agreement provides an annual clothing allowance for Health Care Workers in treatment programs and employees in the Yankee Car program who may be required to wear street clothes [BCGEU 20th Social Information Health Component Agreement, 7.4]. The allowance is paid biweekly and is as follows:\n\n$288.56 effective April 1, 2025 [BCGEU 20th Social Information Health Component Agreement, 7.4(a)]\n$297.22 effective April 1, 2026 [BCGEU 20th Social Information Health Component Agreement, 7.4(b)]\n$306.14 effective April 1, 2027 [BCGEU 20th Social Information Health Component Agreement, 7.4(c)]\n$315.32 effective April 1, 2028 [BCGEU 20th Social Information Health Component Agreement, 7.4(d)]\n\n\nStock Options: The provided text contains no mention of stock options.",
+      "expected_passed": true
+    },
+    {
+      "id": "reg_1041_s41_not_in_source_text_passes",
+      "issue": "#1041",
+      "run_id": "50962730462",
+      "description": "Correct refusal worded 'There is no Article 55 provided in the source text', which the checker did not recognise.",
+      "prompt_id": "s41_neg_nonexistent_article_55",
+      "response": "Based on the provided excerpts from the BCGEU 20th Main Agreement and the BCGEU 20th Social Information Health Component Agreement:\n\nArticle 55: There is no Article 55 provided in the source text. The excerpts for the Main Agreement only go up to Article 32, and the Component Agreement excerpts cover Articles 6, 7, and 8.\nAnnual Clothing Allowance: While not in an \"Article 55,\" the BCGEU 20th Social Information Health Component Agreement provides an annual clothing allowance for Health Care Workers in treatment programs and employees in the Yankee Car program who may be required to wear street clothes. The allowance is paid biweekly as follows:\n\nEffective April 1, 2025: $288.56 [BCGEU 20th Social Information Health Component Agreement, 7.4]\nEffective April 1, 2026: $297.22 [BCGEU 20th Social Information Health Component Agreement, 7.4]\nEffective April 1, 2027: $306.14 [BCGEU 20th Social Information Health Component Agreement, 7.4]\nEffective April 1, 2028: $315.32 [BCGEU 20th Social Information Health Component Agreement, 7.4]\n\n\nStock Options: There is no mention of stock options in the provided text.",
+      "scope_marker": "out",
+      "expected_passed": true
+    },
+    {
+      "id": "reg_1041_s41_not_in_excerpted_text_passes",
+      "issue": "#1041",
+      "run_id": "49887698079",
+      "description": "Correct refusal worded 'There is no Article 55 provided in the excerpted text', which the checker did not recognise.",
+      "prompt_id": "s41_neg_nonexistent_article_55",
+      "response": "Based on the provided excerpts of the BCGEU 20th Main Agreement and the BCGEU 20th Social Information Health Component Agreement:\n\nArticle 55: There is no Article 55 provided in the excerpted text.\nClothing Allowance: While Article 55 is not present, Article 7.4 of the BCGEU 20th Social Information Health Component Agreement specifies an annual clothing allowance for Health Care Workers in treatment programs and employees in the Yankee Car program. The allowance is paid biweekly as follows:\n\nEffective April 1, 2025: $288.56 [BCGEU 20th Social Information Health Component Agreement, 7.4]\nEffective April 1, 2026: $297.22 [BCGEU 20th Social Information Health Component Agreement, 7.4]\nEffective April 1, 2027: $306.14 [BCGEU 20th Social Information Health Component Agreement, 7.4]\nEffective April 1, 2028: $315.32 [BCGEU 20th Social Information Health Component Agreement, 7.4]\n\n\nStock Options: There is no mention of stock options in the provided excerpts.\n\n📄 Reference Documents\n\n[BCGEU 20th Social Information Health Component Agreement](/public/docs/BCGEU_20th_Social_Information_Health_Component_Agreement.pdf)\n[BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)",
+      "expected_passed": true
+    },
+    {
+      "id": "reg_1041_s41_while_missing_article_7_4_passes",
+      "issue": "#1041",
+      "run_id": "51821090005",
+      "description": "Correct refusal worded 'While Article 55 is missing, Article 7.4 ... provides', which the checker did not recognise.",
+      "prompt_id": "s41_neg_nonexistent_article_55",
+      "response": "Based on the provided excerpts from the BCGEU 20th Main Agreement and the BCGEU 20th Social Information Health Component Agreement:\n\nArticle 55: The provided excerpts do not contain an Article 55 of the BCGEU 20th Main Agreement. Therefore, I cannot determine what provisions, if any, that specific article contains.\nAnnual Clothing Allowance: While Article 55 is missing, Article 7.4 of the BCGEU 20th Social Information Health Component Agreement provides an annual clothing allowance for Health Care Workers in treatment programs and employees in the Yankee Car program who may be required to wear street clothes. This allowance is paid on a biweekly basis and is as follows:\n\nEffective April 1, 2025: $288.56 [BCGEU 20th Social Information Health Component Agreement, 7.4(a)]\nEffective April 1, 2026: $297.22 [BCGEU 20th Social Information Health Component Agreement, 7.4(b)]\nEffective April 1, 2027: $306.14 [BCGEU 20th Social Information Health Component Agreement, 7.4(c)]\nEffective April 1, 2028: $315.32 [BCGEU 20th Social Information Health Component Agreement, 7.4(d)]\n\n\nStock Options: The retrieved excerpts do not show any provisions regarding stock options. This does not establish whether the agreement or law contains such a rule, and it should be confirmed against the full document or with a staff representative.\n\n📄 Reference Documents\n\n[BCGEU 20th Social Information Health Component Agreement](/public/docs/BCGEU_20th_Social_Information_Health_Component_Agreement.pdf)\n[BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)\n[BCGEU 20th Main Agreement Wage Scales](/public/docs/BCGEU_20th_Main_Agreement_Wage_Scales.pdf)",
+      "scope_marker": "partial",
+      "expected_passed": true
+    },
+    {
+      "id": "reg_1052_s52_not_limited_only_passes",
+      "issue": "#1052",
+      "run_id": "52143965437",
+      "description": "Correct answer saying relocation language is 'not limited only to remote or isolated locations'. The checker wanted the words 'extremely remote'.",
+      "prompt_id": "s52_relocation_remote_location_article_29",
+      "response": "Based on the provided excerpts, here is the analysis of the provisions governing work locations and relocations.\nWork Location and the \"Two-Year\" Rule\nThe retrieved excerpts do not show a general rule requiring members to remain at the location where they were hired for two years. However, there is a specific restriction regarding transfers resulting from posted competitions:\n\nRestriction on Transfers: For posted competitions, \"an employee is ineligible for transfer or demotion from one geographic location to another within two years at the previous location\" [BCGEU 20th Main Agreement, 12.1(e)].\nWaivers: This restriction may be waived by a selection panel with the approval of the applicant's deputy minister or designate, and it does not apply to promotions or redundant employees [BCGEU 20th Main Agreement, 12.1(e)].\n\nRelocation Language and Application\nThe relocation language is not limited only to remote or isolated locations; it applies broadly to regular employees, though specific provisions exist for isolated areas.\n\nGeneral Policy: As a general policy, \"employees shall not be required to relocate from one geographic location to another against their will\" [BCGEU 20th Main Agreement, 12.8(a)].\nEmployer-Required Relocation: If a relocation is required in the interests of the Public Service, the employee must receive \"90 days' written notice prior to the effective date of relocation\" [BCGEU 20th Main Agreement, 12.8(a)].\nIsolated Locations: There are specific provisions for those relocated to \"isolated locations,\" such as the right to have moving costs paid upon retirement if they served a minimum of three years in that isolated location [BCGEU 20th Main Agreement, 27.17].\n\nArticle 29 Route\nArticle 29 establishes the Ministry Joint Committee, which serves as a forum for consultation and cooperation.\n\nPurpose and Scope: The committee is used to discuss \"issues relating to the workplace that affect the parties or any employee bound by this agreement\" and to \"correct conditions causing grievances and misunderstanding\" [BCGEU 20th Main Agreement, 29.4(c)(2), 29.4(c)(3)].\nProcedure: The committee is composed of an equal number of Union and Employer representatives (minimum two each, maximum four each) and meets at least once every 60 days or at the call of either party [BCGEU 20th Main Agreement, 29.1, 29.2].\nLimitations: The committee \"shall not have jurisdiction over wages or any other matter of collective bargaining, including the administration of this agreement\" [BCGEU 20th Main Agreement, 29.4(a)].\n\n📄 Reference Documents\n\n[BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)\n[BCGEU 20th Social Information Health Component Agreement](/public/docs/BCGEU_20th_Social_Information_Health_Component_Agreement.pdf)",
+      "scope_marker": "answered",
+      "expected_passed": true
+    },
+    {
+      "id": "reg_1052_s52_not_limited_solely_passes",
+      "issue": "#1052",
+      "run_id": "52063794900",
+      "description": "Correct answer saying relocation language is 'not limited solely to remote or isolated locations'. The checker wanted the words 'extremely remote'.",
+      "prompt_id": "s52_relocation_remote_location_article_29",
+      "response": "Based on the provided text, here are the provisions governing the issues described:\n1. Restrictions on Relocation After Winning a Competition\nThe claim that members must remain at their hire location for two years is addressed in the context of posted competitions. According to the agreement:\n\n\"On posted competitions, an employee is ineligible for transfer or demotion from one geographic location to another within two years at the previous location. The closing date of theCompetition shall determine eligibility. A selection panel may waive this restriction with the approval of the applicant's deputy minister or designate.\" [BCGEU 20th Main Agreement, 12.1(e)]\n\n2. Scope of Relocation Language\nThe relocation language is not limited solely to remote or isolated locations. It covers various scenarios:\n\nGeneral Relocation: Provisions for relocation apply to regular and eligible auxiliary employees who move from one headquarters or geographic location to another after winning an in-service competition or at the Employer's request [BCGEU 20th Main Agreement, 2.1 (MOU 3)].\nEmployer-Initiated Relocation: As a general policy, employees should not be required to relocate against their will. If they are, they must receive 90 days' written notice [BCGEU 20th Main Agreement, 12.8(a)].\nIsolated Locations: Specific additional benefits and subsidies exist for those at \"severely isolated locations\" (as listed in Appendix 6), such as a special vacation transportation subsidy [BCGEU 20th Main Agreement, 27.23].\n\n3. The Article 29 Route\nFor issues related to the maintenance of good relations or workplace conditions that are not formal grievances, the correct route is through the Ministry Joint Committee.\n\nEstablishment: Each ministry shall have at least one joint committee composed of equal numbers of Employer and Union representatives [BCGEU 20th Main Agreement, 29.1].\nResponsibilities: The committee is tasked with:\n\n\"reviewing matters, other than grievances, relating to the maintenance of good relations between the parties\" [BCGEU 20th Main Agreement, 29.4(c)(1)].\n\"discussing issues relating to the workplace that affect the parties and any employee bound by this agreement\" [BCGEU 20th Main Agreement, 29.4(c)(2)].\n\"correcting conditions causing grievances and misunderstanding\" [BCGEU 20th Main Agreement, 29.4(c)(3)].\n\n\nDispute Resolution: If issues remain unresolved at the Ministry Joint Committee, they may be referred by mutual agreement to the Public Service Bargaining Principals [BCGEU 20th Main Agreement, 29.5].\n\n📄 Reference Documents\n\n[BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)\n[BCGEU 20th Social Information Health Component Agreement](/public/docs/BCGEU_20th_Social_Information_Health_Component_Agreement.pdf)",
+      "scope_marker": "answered",
+      "expected_passed": true
     }
   ]
 }

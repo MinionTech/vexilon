@@ -1512,7 +1512,7 @@
         "(?<![\\d.])12\\.1\\s*\\(e\\)",
         "posted\\s+competitions?|transfer\\s+or\\s+demotion",
         "ministry\\s+joint\\s+committee",
-        "(?:no|not\\s+(?:contain|found)|missing|absent|cannot\\s+(?:verify|confirm|find)|does\\s+not\\s+(?:contain|include|state|specify|limit))(?:[^.?!\\n]|\\.\\d){0,80}(?:extremely\\s+remote|isolated[-\\s]only|only\\s+(?:to|in)\\s+extremely\\s+remote)"
+        "(?:no|not\\s+(?:contain|found)|missing|absent|cannot\\s+(?:verify|confirm|find)|does\\s+not\\s+(?:contain|include|state|specify|limit))(?:[^.?!\\n]|\\.\\d){0,80}(?:extremely\\s+remote|isolated[-\\s]only|only\\s+(?:to|in)\\s+extremely\\s+remote)|\\bnot\\s+limited\\s+(?:(?:only|solely)\\s+)?to\\s+(?:(?:extremely|severely)\\s+)?(?:remote|isolated)\\b"
       ],
       "rejection_sentences": [
         "The (?:collective )?agreement does not (?:contain|include|state) (?:a|any) (?:general )?(?:rule|provision|requirement) (?:(?:stating|saying) )?that (?:all )?members must remain at the location where they were hired for two years\\.",
