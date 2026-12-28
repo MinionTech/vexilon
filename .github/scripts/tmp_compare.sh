@@ -3,7 +3,7 @@
 set -euo pipefail
 
 OUT="${OUT:-.tmp/eval-prompts}"
-RUNS="${RUNS:-2}"
+RUNS="${RUNS:-3}"
 PROMPTS=.github/scripts/tmp_member_questions.json
 
 die() {
@@ -35,14 +35,12 @@ ask() {
     done
 }
 
-ask search 7861 false fastest --only c1_side_business c2_hockey_tickets c3_campaign c4_sister_hiring c5_misuse_of_money c6_facebook & a=$!
-ask whole 7862 true primeintellect & b=$!
-wait "$a"; wait "$b"
+ask whole 7862 true primeintellect --only c1_side_business c4_sister_hiring n13_birthday_off s07_neg_nonexistent_article_99 s41_neg_nonexistent_article_55
 
 reports=()
-for arm in search whole; do
+for arm in whole; do
     for run in $(seq 1 "$RUNS"); do reports+=(--report "$arm=$OUT/$arm-$run.json"); done
 done
 python .github/scripts/suitability_ab.py --prompts "$PROMPTS" --max-error-rate 0.1 \
-    --arm "search=PROD settings" --arm "whole=this PR" \
+    --arm "whole=this PR" \
     "${reports[@]}" --markdown "$OUT/table.md" --json "$OUT/table.json"
