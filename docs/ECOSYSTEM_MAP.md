@@ -19,7 +19,6 @@ flowchart LR
     BCGEU["BCGEU\n(Agreements, wages & forms)"]
     GovBC["BC Gov MyHR\n(Conduct, benefits & HR policy)"]
     BCLaws["BC Laws\n(Labour, OHS & rights acts)"]
-    Fed["Gov Canada (TBS)\n(Social media guidance)"]
   end
 
   subgraph L4["Hosting, Operations & Analytics"]
@@ -42,7 +41,6 @@ flowchart LR
   BCGEU -- "Reviewed updates" --> GH
   GovBC -- "Reviewed updates" --> GH
   BCLaws -- "Reviewed updates" --> GH
-  Fed -- "Reviewed updates" --> GH
   GH -- "Verified builds & content" --> Vexilon
   GH -- "Deploys live app" --> HF
   Maint -. "PR reviews & alerts" .- GH
@@ -62,13 +60,12 @@ flowchart LR
 | **Content Sources** | **BCGEU** | Union agreements & forms | Main agreement, wage scales, component agreement, steward resources, and grievance Forms 0/A/B/C. |
 | **Content Sources** | **BC Gov MyHR** | Employer policy & benefit docs | Standards of Conduct, STIIP, benefits, flexible work, and workplace accommodation guidance. |
 | **Content Sources** | **BC Laws (Civix)** | Provincial legislation | Labour Relations Code, Employment Standards Act, Human Rights Code, OHS Regulation, Workers Compensation Act. |
-| **Content Sources** | **Gov Canada (TBS)** | Federal reference guidance | Social media guidance document included for public service reference. |
 | **Operations** | **Hugging Face** | Cloud hosting & AI processing | Hosts the live Spaces (`bcgeu/navigator` and `bcgeu/navigator-test`) and runs the AI model that generates responses. |
 | **Operations** | **GitHub (`MinionTech/vexilon`)** | Source control & automation | Holds the open-source code, runs automated checks, deploys verified builds, and opens weekly update alerts. |
 | **Operations** | **GoatCounter** | Cookieless analytics (PROD only) | Counts anonymous visits and fixed UI feature-usage events on the public dashboard. |
 | **Operations** | **Maintainer / Privacy Officer** | Steward of the service | Reviews code and document updates, handles alerts, and serves as Privacy Officer under [PRIVACY.md](../PRIVACY.md). |
 
-*The reference library draws from 73 registered documents (agreements, conduct policies, provincial legislation, benefits/workplace guides, and form guides) plus 4 downloadable BCGEU grievance PDF forms. For the full technical list, see [app/data/sources.yaml](../app/data/sources.yaml).*
+*The reference library draws from 72 registered documents (agreements, conduct policies, provincial legislation, benefits/workplace guides, and form guides) plus 4 downloadable BCGEU grievance PDF forms. For the full technical list, see [app/data/sources.yaml](../app/data/sources.yaml).*
 
 ---
 
