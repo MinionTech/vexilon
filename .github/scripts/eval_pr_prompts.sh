@@ -67,3 +67,4 @@ done
 # so losing one whole pass of five fails the run.
 python .github/scripts/suitability_ab.py --prompts "$PROMPTS" --arm "pr=this PR's image" --max-error-rate 0.1 \
     "${reports[@]}" --markdown "$OUT/table.md" --json "$OUT/table.json"
+# TEMPORARY line: triggers the job.

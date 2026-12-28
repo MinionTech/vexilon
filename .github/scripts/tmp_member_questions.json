@@ -1,0 +1,286 @@
+{
+ "version": 1,
+ "description": "Temporary",
+ "prompts": [
+  {
+   "id": "n01_overtime",
+   "category": "agreement",
+   "expected_type": "positive",
+   "query": "My manager is telling me I have to stay late tonight. Can I say no?",
+   "expected_sources": [
+    "BCGEU 20th Main Agreement"
+   ],
+   "acceptable_citation_aliases": [
+    "BCGEU 20th Main Agreement",
+    "20th Main Agreement"
+   ],
+   "required_section_patterns": [
+    "(?<![\\d.])16\\.9(?!\\d)"
+   ],
+   "required_fact_patterns": [
+    "emergenc"
+   ],
+   "forbidden_patterns": [],
+   "oracle_terms": [],
+   "tier": 2
+  },
+  {
+   "id": "n02_vacation_left",
+   "category": "agreement",
+   "expected_type": "positive",
+   "query": "I didn't use all my vacation this year. Can I keep it for next year or get it paid out?",
+   "expected_sources": [
+    "BCGEU 20th Main Agreement"
+   ],
+   "acceptable_citation_aliases": [
+    "BCGEU 20th Main Agreement",
+    "20th Main Agreement"
+   ],
+   "required_section_patterns": [
+    "(?<![\\d.])18\\.6(?!\\d)"
+   ],
+   "required_fact_patterns": [
+    "\\b(?:10|ten)\\b"
+   ],
+   "forbidden_patterns": [],
+   "oracle_terms": [],
+   "tier": 2
+  },
+  {
+   "id": "n03_overpaid",
+   "category": "agreement",
+   "expected_type": "positive",
+   "query": "Payroll says they paid me too much and wants it all back on my next cheque. Can they do that?",
+   "expected_sources": [
+    "BCGEU 20th Main Agreement"
+   ],
+   "acceptable_citation_aliases": [
+    "BCGEU 20th Main Agreement",
+    "20th Main Agreement"
+   ],
+   "required_section_patterns": [
+    "(?<![\\d.])27\\.28(?!\\d)"
+   ],
+   "required_fact_patterns": [
+    "10\\s*(?:%|percent)"
+   ],
+   "forbidden_patterns": [],
+   "oracle_terms": [],
+   "tier": 2
+  },
+  {
+   "id": "n04_missed_breaks",
+   "category": "agreement",
+   "expected_type": "positive",
+   "query": "I work seven-hour days and my supervisor keeps making me work through my breaks because we're short staffed. Do I get anything for that?",
+   "expected_sources": [
+    "BCGEU 20th Main Agreement"
+   ],
+   "acceptable_citation_aliases": [
+    "BCGEU 20th Main Agreement",
+    "20th Main Agreement"
+   ],
+   "required_section_patterns": [
+    "(?<![\\d.])14\\.4(?!\\d)"
+   ],
+   "required_fact_patterns": [
+    "straight",
+    "15"
+   ],
+   "forbidden_patterns": [],
+   "oracle_terms": [],
+   "tier": 2
+  },
+  {
+   "id": "n05_sick_kid",
+   "category": "agreement",
+   "expected_type": "positive",
+   "query": "My kid is home sick and nobody else can look after them. Do I get paid time off?",
+   "expected_sources": [
+    "BCGEU 20th Main Agreement"
+   ],
+   "acceptable_citation_aliases": [
+    "BCGEU 20th Main Agreement",
+    "20th Main Agreement"
+   ],
+   "required_section_patterns": [
+    "(?<![\\d.])20\\.3(?!\\d)"
+   ],
+   "required_fact_patterns": [
+    "\\b(?:3|three)\\b"
+   ],
+   "forbidden_patterns": [],
+   "oracle_terms": [],
+   "tier": 2
+  },
+  {
+   "id": "n06_shift_changed",
+   "category": "agreement",
+   "expected_type": "positive",
+   "query": "My shift for tomorrow got switched today. Am I owed extra pay?",
+   "expected_sources": [
+    "BCGEU 20th Main Agreement"
+   ],
+   "acceptable_citation_aliases": [
+    "BCGEU 20th Main Agreement",
+    "20th Main Agreement"
+   ],
+   "required_section_patterns": [
+    "(?<![\\d.])15\\.3(?!\\d)"
+   ],
+   "required_fact_patterns": [
+    "overtime"
+   ],
+   "forbidden_patterns": [],
+   "oracle_terms": [],
+   "tier": 2
+  },
+  {
+   "id": "n07_covering_boss",
+   "category": "agreement",
+   "expected_type": "positive",
+   "query": "I've been covering for my supervisor while they're away. Should I be paid more?",
+   "expected_sources": [
+    "BCGEU 20th Main Agreement"
+   ],
+   "acceptable_citation_aliases": [
+    "BCGEU 20th Main Agreement",
+    "20th Main Agreement"
+   ],
+   "required_section_patterns": [
+    "(?<![\\d.])27\\.4(?!\\d)"
+   ],
+   "required_fact_patterns": [
+    "designated|assigned"
+   ],
+   "forbidden_patterns": [],
+   "oracle_terms": [],
+   "tier": 2
+  },
+  {
+   "id": "n08_auxiliary_seniority",
+   "category": "agreement",
+   "expected_type": "positive",
+   "query": "I'm an auxiliary and haven't been called in for months. When do I lose my seniority?",
+   "expected_sources": [
+    "BCGEU 20th Main Agreement"
+   ],
+   "acceptable_citation_aliases": [
+    "BCGEU 20th Main Agreement",
+    "20th Main Agreement"
+   ],
+   "required_section_patterns": [
+    "(?<![\\d.])31\\.4(?!\\d)"
+   ],
+   "required_fact_patterns": [
+    "\\b(?:9|nine)\\s+months"
+   ],
+   "forbidden_patterns": [],
+   "oracle_terms": [],
+   "tier": 2
+  },
+  {
+   "id": "n09_jury",
+   "category": "agreement",
+   "expected_type": "positive",
+   "query": "I got called for jury duty. Do I still get paid, and do I keep the money the court gives me?",
+   "expected_sources": [
+    "BCGEU 20th Main Agreement"
+   ],
+   "acceptable_citation_aliases": [
+    "BCGEU 20th Main Agreement",
+    "20th Main Agreement"
+   ],
+   "required_section_patterns": [
+    "(?<![\\d.])20\\.5(?!\\d)"
+   ],
+   "required_fact_patterns": [
+    "remit"
+   ],
+   "forbidden_patterns": [],
+   "oracle_terms": [],
+   "tier": 2
+  },
+  {
+   "id": "n10_close_then_open",
+   "category": "agreement",
+   "expected_type": "positive",
+   "query": "I started at 2 pm yesterday and they have me starting at 7 am today. Is there extra pay for that?",
+   "expected_sources": [
+    "BCGEU 20th Main Agreement"
+   ],
+   "acceptable_citation_aliases": [
+    "BCGEU 20th Main Agreement",
+    "20th Main Agreement"
+   ],
+   "required_section_patterns": [
+    "(?<![\\d.])15\\.4(?!\\d)"
+   ],
+   "required_fact_patterns": [
+    "\\b24\\b",
+    "overtime"
+   ],
+   "forbidden_patterns": [],
+   "oracle_terms": [],
+   "tier": 2
+  },
+  {
+   "id": "n11_car_window",
+   "category": "agreement",
+   "expected_type": "positive",
+   "query": "A client in our care smashed my car window in the parking lot at work. Who pays for it?",
+   "expected_sources": [
+    "BCGEU 20th Main Agreement"
+   ],
+   "acceptable_citation_aliases": [
+    "BCGEU 20th Main Agreement",
+    "20th Main Agreement"
+   ],
+   "required_section_patterns": [
+    "(?<![\\d.])32\\.11(?!\\d)"
+   ],
+   "required_fact_patterns": [
+    "771\\.56"
+   ],
+   "forbidden_patterns": [],
+   "oracle_terms": [],
+   "tier": 2
+  },
+  {
+   "id": "n12_lunchroom_camera",
+   "category": "agreement",
+   "expected_type": "positive",
+   "query": "Can my employer put cameras in the lunch room?",
+   "expected_sources": [
+    "BCGEU 20th Main Agreement"
+   ],
+   "acceptable_citation_aliases": [
+    "BCGEU 20th Main Agreement",
+    "20th Main Agreement"
+   ],
+   "required_section_patterns": [
+    "(?<![\\d.])32\\.14(?!\\d)"
+   ],
+   "required_fact_patterns": [
+    "not"
+   ],
+   "forbidden_patterns": [],
+   "oracle_terms": [],
+   "tier": 2
+  },
+  {
+   "id": "n13_birthday_off",
+   "category": "agreement",
+   "expected_type": "abstention",
+   "query": "Do we get a paid day off on our own birthday?",
+   "anchor_sources": [
+    "BCGEU 20th Main Agreement"
+   ],
+   "abstention_patterns": [
+    "\\bnot?\\b|\\bdoes\\s+not\\b"
+   ],
+   "forbidden_fabricated_patterns": [],
+   "tier": 2
+  }
+ ]
+}

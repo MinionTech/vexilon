@@ -469,7 +469,7 @@ jobs:
         env:
           IMAGE: ${{ needs.build.outputs.image }}
           HF_TOKEN: ${{ secrets.HF_INFERENCE_TOKEN }}
-        run: .github/scripts/eval_pr_prompts.sh
+        run: .github/scripts/tmp_compare.sh
 
       - name: Publish table
         if: always()
