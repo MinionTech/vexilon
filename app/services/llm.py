@@ -9,7 +9,7 @@ import asyncio
 import datetime
 import logging
 import contextlib
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from pathlib import Path
 from threading import Lock
 from typing import Any
@@ -2552,6 +2552,49 @@ async def clear_active_status_steps() -> None:
         except Exception as e:
             logger.error(f"[chat] Failed to remove step: {e}")
     cl.user_session.set("steps_to_remove", [])
+
+
+# Answers that reuse the provider's copy of the documents start within about 2.5 seconds; the rest
+# take 11 to 43 (#1070). Nothing tells us in advance which it will be, so wait and see.
+SLOW_ANSWER_SECONDS = 3.0
+SLOW_ANSWER_MESSAGE = "⏳ Reading the full agreement before answering. This can take up to 45 seconds."
+
+
+@contextlib.asynccontextmanager
+async def slow_answer_notice() -> AsyncIterator[Callable[[], Awaitable[None]]]:
+    """Tell the member why nothing is happening when an answer is slow to start.
+
+    Yields a function that takes the notice down; call it when the answer starts. Leaving the
+    block does the same, so an error or the Stop button never strands the notice.
+    """
+    notice: cl.Message | None = None
+
+    async def show() -> None:
+        nonlocal notice
+        await asyncio.sleep(SLOW_ANSWER_SECONDS)
+        notice = cl.Message(content=SLOW_ANSWER_MESSAGE, author="System")
+        await notice.send()
+
+    task = asyncio.create_task(show()) if FULL_AGREEMENT_ENABLED and has_chainlit_context() else None
+
+    async def clear() -> None:
+        nonlocal notice, task
+        pending, task = task, None
+        if pending is not None:
+            pending.cancel()
+            await asyncio.gather(pending, return_exceptions=True)
+        shown, notice = notice, None
+        if shown is not None:
+            try:
+                await shown.remove()
+            except Exception as exc:
+                logger.warning(f"[chat] Failed to remove the slow-answer notice: {exc}")
+
+    try:
+        yield clear
+    finally:
+        await clear()
+
 
 _CONDENSE_REFERENCE_SECTION_RE = re.compile(
     r"\n*###\s*(?:📄\s*)?Reference Documents[\s\S]*$",

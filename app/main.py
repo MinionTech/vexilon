@@ -338,26 +338,28 @@ async def on_message(message: cl.Message) -> None:
             }
             if grieve_draft:
                 stream_kwargs["wizard_facts"] = draft_facts
-            async for chunk in rag_review_stream(
-                sanitized,
-                history,
-                "Grieve" if grieve_draft else persona,
-                **stream_kwargs,
-            ):
-                if not chunk:
-                    continue
-                visible_chunk = scope_filter.process(chunk)
-                if not visible_chunk:
-                    continue
-                if not first_token_received and visible_chunk.strip():
-                    first_token_received = True
-                    await clear_active_status_steps()
-                    if grieve_draft and not is_error_assistant_response(visible_chunk):
-                        await out.stream_token(build_provisional_grieve_banner(draft_facts) + "\n\n")
-                        provisional_banner_sent = True
+            async with slow_answer_notice() as clear_slow_notice:
+                async for chunk in rag_review_stream(
+                    sanitized,
+                    history,
+                    "Grieve" if grieve_draft else persona,
+                    **stream_kwargs,
+                ):
+                    if not chunk:
+                        continue
+                    visible_chunk = scope_filter.process(chunk)
+                    if not visible_chunk:
+                        continue
+                    if not first_token_received and visible_chunk.strip():
+                        first_token_received = True
+                        await clear_slow_notice()
+                        await clear_active_status_steps()
+                        if grieve_draft and not is_error_assistant_response(visible_chunk):
+                            await out.stream_token(build_provisional_grieve_banner(draft_facts) + "\n\n")
+                            provisional_banner_sent = True
 
-                accumulated += visible_chunk
-                await out.stream_token(visible_chunk)
+                    accumulated += visible_chunk
+                    await out.stream_token(visible_chunk)
 
             tail_chunk = scope_filter.flush()
             if tail_chunk:
