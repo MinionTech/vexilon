@@ -8,7 +8,6 @@ from __future__ import annotations
 import hashlib
 import re
 import urllib.error
-import urllib.parse
 import urllib.request
 from email.message import EmailMessage
 from pathlib import Path
@@ -99,8 +98,8 @@ def test_sources_yaml_exists_and_valid():
 
 def test_no_sources_from_canada_ca():
     """A federal guide filed as a BC one told BC members to follow federal rules on running for office."""
-    hosts = {entry.path: urllib.parse.urlsplit(entry.url or "").hostname for entry in load_registry(SOURCES_YAML)}
-    federal = [path for path, host in hosts.items() if f".{host}".endswith(".canada.ca")]
+    host = re.compile(r"https?://([^/?#]*\.)?canada\.ca\.?([:/?#]|$)", re.IGNORECASE)
+    federal = [entry.path for entry in load_registry(SOURCES_YAML) if host.match(entry.url or "")]
     assert federal == []
 
 
