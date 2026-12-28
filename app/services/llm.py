@@ -3011,7 +3011,48 @@ def _full_documents_block() -> str:
     return "".join(_read_full_document(source, paths[source]) for source in FULL_DOCUMENT_SOURCES)
 
 
-def build_answer_context(snippets: list[dict]) -> str:
+# TEMPORARY (#1070, never merged): send only the agreement's articles that search points to, each whole.
+ARTICLES_TOP_K = int(os.getenv("AGNAV_ARTICLES_TOP_K", "0"))
+_ARTICLES_END = "<<< END OF ARTICLES AND DOCUMENTS >>>\n\n"
+_ARTICLE_START_RE = re.compile(r"(?m)^(?=# |## (?:APPENDIX|MEMORANDUM|Appendix))")
+
+
+def _flat(text: str) -> str:
+    return " ".join(text.split()).lower()
+
+
+@functools.lru_cache
+def _agreement_articles() -> tuple[tuple[str, str], ...]:
+    paths = getattr(_get_active_main(), "_source_path_map", _source_path_map)
+    text = paths[FULL_AGREEMENT_SOURCE].read_text(encoding="utf-8")
+    return tuple((part.strip(), _flat(part)) for part in _ARTICLE_START_RE.split(text) if part.strip())
+
+
+def _article_of(chunk: dict) -> int | None:
+    text = _flat(chunk["text"])
+    for start in (0, len(text) // 3, len(text) // 2):
+        probe = text[start:start + 70]
+        for number, (_, flat) in enumerate(_agreement_articles()):
+            if probe and probe in flat:
+                return number
+    return None
+
+
+def _articles_block(found: list[dict]) -> str:
+    articles = _agreement_articles()
+    picked = {_article_of(c) for c in found if c.get("source") == FULL_AGREEMENT_SOURCE} - {None}
+    headings = "; ".join(text.splitlines()[0].lstrip("# ") for text, _ in articles)
+    paths = getattr(_get_active_main(), "_source_path_map", _source_path_map)
+    logger.info(f"[whole-articles] picked={len(picked)} of {len(articles)}")
+    return (
+        f"<<< SOURCE: {FULL_AGREEMENT_SOURCE} | SELECTED ARTICLES, each complete; the other articles are not shown >>>\n"
+        f"Every article, appendix and memorandum in this agreement: {headings}\n\n"
+        + "\n\n".join(articles[number][0] for number in sorted(picked)) + "\n\n"
+        + _read_full_document(FULL_CONDUCT_SOURCE, paths[FULL_CONDUCT_SOURCE]) + _ARTICLES_END
+    )
+
+
+def build_answer_context(snippets: list[dict], wide: list[dict] | None = None) -> str:
     """The context block for the answer model: excerpts, after the whole documents when that is on.
 
     Excerpts of those documents stay in as pointers. Given only the whole text, the model
@@ -3020,6 +3061,8 @@ def build_answer_context(snippets: list[dict]) -> str:
     if not FULL_AGREEMENT_ENABLED:
         return format_rag_context(snippets)
     logger.info(f"[full-agreement] excerpts={len(snippets)}")
+    if ARTICLES_TOP_K:
+        return _articles_block([*snippets, *(wide or [])]) + format_rag_context(snippets)
     return _full_documents_block() + format_rag_context(snippets)
 
 
@@ -3031,6 +3074,9 @@ def split_full_documents(context: str) -> tuple[str, str]:
     """
     if not FULL_AGREEMENT_ENABLED:
         return "", context
+    if ARTICLES_TOP_K:
+        documents, end, rest = context.partition(_ARTICLES_END)
+        return (documents + end, rest) if end else ("", context)
     block = _full_documents_block()
     if not context.startswith(block):
         return "", context
@@ -3082,7 +3128,12 @@ async def get_rag_context(message: str, history: list[dict]) -> tuple[list[str],
         sources_found = set(c.get("source", "Unknown") for c in unique_snippets)
         step.output = f"Retrieved {len(unique_snippets)} matching excerpts from {len(sources_found)} reference documents."
 
-    context = build_answer_context(unique_snippets)
+    wide = None
+    if ARTICLES_TOP_K:
+        wide = await asyncio.to_thread(
+            assemble_rag_snippets, queries, curr_index, curr_chunks, search_fn, ARTICLES_TOP_K
+        )
+    context = build_answer_context(unique_snippets, wide)
     if FULL_AGREEMENT_ENABLED:
         # Reference links and citation checks read the sources from here.
         found = {c.get("source") for c in unique_snippets}

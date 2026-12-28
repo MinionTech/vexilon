@@ -4,6 +4,7 @@ Kept apart from llm.py so a change to what the models are told is visible, and c
 its own checks, without every llm.py edit doing so.
 """
 import datetime
+import os
 import re
 from pathlib import Path
 
@@ -152,6 +153,16 @@ _WHOLE_DOCUMENTS_RULE = (
 _NAMED_ITEM_NOT_IN_SOURCES_RULE = _NAMED_ITEM_NOT_SHOWN_RULE.replace("excerpt", "source").replace(
     "as the question names it.", "as the question names it, and that it should be confirmed with a staff representative."
 )
+if int(os.getenv("AGNAV_ARTICLES_TOP_K", "0")):  # TEMPORARY (#1070, never merged)
+    _WHOLE_DOCUMENTS_RULE = (
+        "The context holds articles of the Main Agreement chosen by search, each complete, then one complete document, "
+        "then search excerpts. A list names every article, appendix and memorandum in the Main Agreement; the text of "
+        "those not chosen is not shown. Look for the answer throughout the articles and documents, not only where the "
+        "excerpts point. Refer to a document by the name after \"SOURCE:\". "
+        + _SILENCE_IS_NOT_ABSENCE_RULE.replace("The context holds search excerpts, not the complete documents. ", "")
+        .replace("retrieved excerpts", "sources").replace("no excerpt states", "no source states")
+        .replace("excerpts are silent", "sources are silent").replace("an excerpt says", "a source says")
+    )
 # Repeated after the documents: the model lost track of these rules over 160,000 tokens.
 WHOLE_DOCUMENTS_REMINDER = (
     "Reminder: in every citation, give the document name exactly as it appears after \"SOURCE:\", not the title printed "
