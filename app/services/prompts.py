@@ -142,14 +142,20 @@ _NAMED_ITEM_NOT_SHOWN_RULE = (
 _WHOLE_DOCUMENTS_RULE = (
     "The context holds complete documents, each marked COMPLETE DOCUMENT, followed by search excerpts from other "
     "documents. Look for the answer throughout the complete documents, not only where the excerpts point. Refer to a "
-    "document by its name, and never call a complete document an excerpt. When the question asks whether a specific "
-    "rule, limit, right, or obligation exists (including one someone else has claimed) and the complete documents do "
+    "document by the name after \"SOURCE:\", and never call a complete document an excerpt. When the question asks "
+    "whether a specific rule, limit, right, or obligation exists (including one someone else has claimed) and the complete documents do "
     "not contain it, name the documents that do not contain it. If it could be in a document you have only excerpts "
     "from, such as a component agreement, a statute, or a benefits guide, say that the excerpts do not show it and that "
     "this does not establish whether that document contains it. In both cases say that it should be confirmed with a "
     "staff representative. Say this first, before any related provisions."
 )
 _NAMED_ITEM_NOT_IN_SOURCES_RULE = _NAMED_ITEM_NOT_SHOWN_RULE.replace("excerpt", "source")
+# Repeated after the documents: the model lost track of these rules over 160,000 tokens.
+WHOLE_DOCUMENTS_REMINDER = (
+    "Reminder: in every citation, give the document name exactly as it appears after \"SOURCE:\", not the title printed "
+    "inside the document."
+)
+SCOPE_MARKER_REMINDER = "End the response, however short, with its [[scope:...]] marker on its own final line."
 VERIFY_WHOLE_DOCUMENTS_RULE = (
     "The complete documents below are sources too. Check them, as well as the excerpts under CONTEXT, before calling a "
     "quote, clause, or citation missing or unsupported."

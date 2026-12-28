@@ -207,6 +207,20 @@ def test_prompt_wording_matches_what_is_sent(monkeypatch, enabled):
         assert (text in system) != enabled
 
 
+@pytest.mark.parametrize("enabled, marker", [(True, True), (True, False), (False, True)])
+def test_citation_and_marker_rules_are_repeated_after_the_documents(monkeypatch, enabled, marker):
+    """Sent whole, the Standards of Conduct was cited by its web page title, and short answers lost their marker."""
+    monkeypatch.setattr(llm_service, "FULL_AGREEMENT_ENABLED", enabled)
+    monkeypatch.setattr(app, "_source_path_map", PATHS, raising=False)
+    system, _ = llm_service._build_rag_prompt_and_messages(
+        "Overtime?", [], persona_mode="Lookup", context=llm_service.build_answer_context(SNIPPETS), queries=[],
+        include_scope_marker=marker,
+    )
+    after = system.split("statute excerpt")[1]
+    assert (llm_service.WHOLE_DOCUMENTS_REMINDER in after) == enabled
+    assert (llm_service.SCOPE_MARKER_REMINDER in after) == (enabled and marker)
+
+
 def test_conduct_quotes_do_not_pass_as_an_agreement_clause(monkeypatch):
     """The documents are joined, so the second must not be read as part of the first one's last section."""
     monkeypatch.setattr(llm_service, "FULL_AGREEMENT_ENABLED", True)

@@ -59,8 +59,10 @@ from indexing import (
 )
 
 from services.prompts import (
+    SCOPE_MARKER_REMINDER,
     VERIFY_SYSTEM_PROMPT,
     VERIFY_WHOLE_DOCUMENTS_RULE,
+    WHOLE_DOCUMENTS_REMINDER,
     _RESTATE_PROMPT,
     excerpt_headings,
     format_full_document,
@@ -3102,7 +3104,8 @@ def _build_rag_prompt_and_messages(
     if FULL_AGREEMENT_ENABLED:
         # The rules added for some questions go last: ahead of the agreement they would stop
         # the provider reusing its cached copy.
-        context, audit_rules = f"{context}\n\n{audit_rules}".rstrip(), ""
+        reminder = f"{WHOLE_DOCUMENTS_REMINDER} {SCOPE_MARKER_REMINDER if include_scope_marker else ''}".rstrip()
+        context, audit_rules = f"{context}\n\n{audit_rules}".rstrip() + f"\n\n{reminder}", ""
     system = (
         f"{master_rules}\n\n{base_persona}\n\n{audit_rules}{extra_block}\n\n"
         f"--- KNOWLEDGE BASE CONTEXT ---\n{context}"
