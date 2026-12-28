@@ -307,14 +307,15 @@ async def on_message(message: cl.Message) -> None:
         scope_filter = ScopeMarkerStreamFilter()
         if STRUCTURED_RESPONSE_ENABLED and not grieve_draft:
             try:
-                structured_resp, rendered_report = await rag_structured_response(
-                    sanitized,
-                    history,
-                    persona,
-                    context=effective_context,
-                    queries=effective_queries,
-                    snippets=snippets,
-                )
+                async with slow_answer_notice():
+                    structured_resp, rendered_report = await rag_structured_response(
+                        sanitized,
+                        history,
+                        persona,
+                        context=effective_context,
+                        queries=effective_queries,
+                        snippets=snippets,
+                    )
                 await clear_active_status_steps()
                 accumulated = rendered_report
                 await out.stream_token(rendered_report)

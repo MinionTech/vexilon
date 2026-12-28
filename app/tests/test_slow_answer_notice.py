@@ -126,3 +126,41 @@ async def test_a_notice_that_cannot_be_shown_or_removed_is_logged_and_does_not_b
     assert events[:2] == ["Within ", "30 days."]
     assert "Failed to show the slow-answer notice" in caplog.text
     assert "Failed to remove the slow-answer notice" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_stop_during_the_removal_still_removes_the_notice(ask, events, monkeypatch):
+    make = llm_service.cl.Message
+    removing = asyncio.Event()
+
+    async def remove():
+        if not removing.is_set():
+            removing.set()
+            await asyncio.sleep(5)
+        events.append("removed")
+
+    def slow_to_remove(content="", **kwargs):
+        message = make(content=content, **kwargs)
+        if content == llm_service.SLOW_ANSWER_MESSAGE:
+            message.remove.side_effect = remove
+        return message
+
+    monkeypatch.setattr("chainlit.Message", slow_to_remove)
+    task = asyncio.create_task(ask(answer_after(0.2)))
+    await asyncio.wait_for(removing.wait(), 3)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert events == ["notice", "removed"]
+
+
+@pytest.mark.asyncio
+async def test_structured_mode_shows_the_notice_and_removes_it_before_the_report(ask, events, monkeypatch):
+    async def structured(*_, **__):
+        await asyncio.sleep(0.2)
+        return MagicMock(scope=None, confidence=None), "Report"
+
+    monkeypatch.setattr(app, "STRUCTURED_RESPONSE_ENABLED", True)
+    monkeypatch.setattr(app, "rag_structured_response", structured)
+    await ask(answer_after(0))
+    assert events[:3] == ["notice", "removed", "Report"]

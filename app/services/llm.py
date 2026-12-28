@@ -2576,6 +2576,7 @@ async def slow_answer_notice() -> AsyncIterator[Callable[[], Awaitable[None]]]:
         try:
             await notice.send()
         except Exception as exc:
+            # Keep the reference: a send can fail after the notice is on screen, so clear() still removes it.
             logger.warning(f"[chat] Failed to show the slow-answer notice: {exc}")
 
     task = asyncio.create_task(show()) if FULL_AGREEMENT_ENABLED and has_chainlit_context() else None
@@ -2586,12 +2587,13 @@ async def slow_answer_notice() -> AsyncIterator[Callable[[], Awaitable[None]]]:
         if pending is not None:
             pending.cancel()
             await asyncio.gather(pending, return_exceptions=True)
-        shown, notice = notice, None
-        if shown is not None:
+        if notice is not None:
             try:
-                await shown.remove()
+                await notice.remove()
             except Exception as exc:
                 logger.warning(f"[chat] Failed to remove the slow-answer notice: {exc}")
+            # Only now: if Stop interrupts the removal, leaving the block tries again.
+            notice = None
 
     try:
         yield clear
