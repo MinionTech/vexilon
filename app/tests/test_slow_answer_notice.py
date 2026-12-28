@@ -110,7 +110,9 @@ async def test_the_stop_button_removes_the_notice(ask, events):
 
 
 @pytest.mark.asyncio
-async def test_a_notice_that_cannot_be_shown_or_removed_does_not_break_the_answer(ask, events, monkeypatch):
+async def test_a_notice_that_cannot_be_shown_or_removed_is_logged_and_does_not_break_the_answer(
+    ask, events, monkeypatch, caplog
+):
     make = llm_service.cl.Message
 
     def broken(content="", **kwargs):
@@ -122,3 +124,5 @@ async def test_a_notice_that_cannot_be_shown_or_removed_does_not_break_the_answe
     monkeypatch.setattr("chainlit.Message", broken)
     await ask(answer_after(0.2))
     assert events[:2] == ["Within ", "30 days."]
+    assert "Failed to show the slow-answer notice" in caplog.text
+    assert "Failed to remove the slow-answer notice" in caplog.text

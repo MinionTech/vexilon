@@ -2573,7 +2573,10 @@ async def slow_answer_notice() -> AsyncIterator[Callable[[], Awaitable[None]]]:
         nonlocal notice
         await asyncio.sleep(SLOW_ANSWER_SECONDS)
         notice = cl.Message(content=SLOW_ANSWER_MESSAGE, author="System")
-        await notice.send()
+        try:
+            await notice.send()
+        except Exception as exc:
+            logger.warning(f"[chat] Failed to show the slow-answer notice: {exc}")
 
     task = asyncio.create_task(show()) if FULL_AGREEMENT_ENABLED and has_chainlit_context() else None
 
