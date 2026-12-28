@@ -220,6 +220,7 @@ def test_citation_and_marker_rules_are_repeated_after_the_documents(monkeypatch,
     )
     after = system.split("statute excerpt")[1]
     assert (llm_service.WHOLE_DOCUMENTS_REMINDER in after) == enabled
+    assert ("also say that it should be confirmed with a staff representative" in after) == enabled
     assert (llm_service.SCOPE_MARKER_REMINDER in after) == (enabled and marker)
 
 
