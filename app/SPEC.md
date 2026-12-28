@@ -21,7 +21,7 @@ To reduce the "Information Gap" for union stewards by providing a mobile-first, 
 |---|---|---|
 | **Interface** | Chainlit 2.11 | Rapid, high-performance web UI with native streaming support. |
 | **Logic** | Python 3.14 | Standard for LLM orchestration and RAG pipelines. |
-| **LLM (PROD)** | Hugging Face Router | Access to google/gemma-4-31B-it via high-speed "fastest" API. |
+| **LLM (PROD)** | Hugging Face Router | Access to google/gemma-4-31B-it through one fixed provider, set in `.github/space.toml`. |
 | **LLM (DEV)** | Ollama | Local execution of tinyllama for zero-config, containerized development. |
 | **Embeddings** | `BAAI/bge-small-en-v1.5` | State-of-the-art local CPU embeddings; avoids 3GB CUDA dependencies. |
 | **Vector Store** | FAISS | Ultra-fast, in-memory CPU vector index; requires no database server. |
@@ -75,9 +75,9 @@ Agreement Navigator moves beyond messy PDF-to-text extraction by using a special
 
 | Component | Rate | Estimated Monthly (moderate use) |
 |---|---|---|
-| **Hugging Face Router** | google/gemma-4-31B-it (Fastest) | ~$5–10 CAD |
+| **Hugging Face Router** | google/gemma-4-31B-it, whole documents sent with each question | About US$12–23 per 1,000 questions |
 | **Embeddings** | `bge-small-en-v1.5` | $0 (Runs locally on CPU) |
-| **Total** | | **~$5–15 CAD/month** |
+| **Total** | | **About US$12–23 per 1,000 questions** |
 
 ---
 
