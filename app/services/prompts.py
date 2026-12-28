@@ -53,9 +53,14 @@ UNION_MANDATORY_RULES = """--- MANDATORY OPERATIONAL RULES (UNION) ---
    - [Grievance - C - Steward Case](/public/docs/forms/Grievance_-_C_-_Steward_Case.pdf)
 """
 
-def get_persona_prompt(persona_key: str, *, grieve_draft: bool = False) -> str:
+def get_persona_prompt(persona_key: str, *, grieve_draft: bool = False, whole_documents: bool = False) -> str:
     """Return the combined mandatory rules and persona guidelines."""
     rules = UNION_MANDATORY_RULES
+    if whole_documents:
+        rules = rules.replace(
+            "ANSWER FROM EXCERPTS ONLY: Base your answer strictly on the provided excerpts.",
+            "ANSWER FROM THE SOURCES ONLY: Base your answer strictly on the provided documents and excerpts.",
+        )
     if persona_key == "Grieve":
         if grieve_draft:
             builder = get_case_builder_instructions()
@@ -132,7 +137,28 @@ _NAMED_ITEM_NOT_SHOWN_RULE = (
 )
 
 
-def get_system_prompt(developer_mode: bool = False, *, include_scope_marker: bool = True) -> str:
+# The two rules above, for when whole documents are sent as well (#994). A whole document's silence
+# means something, but the model can overlook a clause, so a member is still told to confirm.
+_WHOLE_DOCUMENTS_RULE = (
+    "The context holds complete documents, each marked COMPLETE DOCUMENT, followed by search excerpts from other "
+    "documents. Look for the answer throughout the complete documents, not only where the excerpts point. Refer to a "
+    "document by its name, and never call a complete document an excerpt. When the question asks whether a specific "
+    "rule, limit, right, or obligation exists (including one someone else has claimed) and the complete documents do "
+    "not contain it, name the documents that do not contain it. If it could be in a document you have only excerpts "
+    "from, such as a component agreement, a statute, or a benefits guide, say that the excerpts do not show it and that "
+    "this does not establish whether that document contains it. In both cases say that it should be confirmed with a "
+    "staff representative. Say this first, before any related provisions."
+)
+_NAMED_ITEM_NOT_IN_SOURCES_RULE = _NAMED_ITEM_NOT_SHOWN_RULE.replace("excerpt", "source")
+VERIFY_WHOLE_DOCUMENTS_RULE = (
+    "The complete documents below are sources too. Check them, as well as the excerpts under CONTEXT, before calling a "
+    "quote, clause, or citation missing or unsupported."
+)
+
+
+def get_system_prompt(
+    developer_mode: bool = False, *, include_scope_marker: bool = True, whole_documents: bool = False
+) -> str:
     now = datetime.datetime.now().strftime("%Y-%m-%d")
     header = f"--- {AGNAV_APP_NAME.upper()} SYSTEM STATE ---\nDATE: {now}\nVERSION: {AGNAV_VERSION}\n----------------------------\n\n"
     scope_definitions = (
@@ -154,8 +180,8 @@ def get_system_prompt(developer_mode: bool = False, *, include_scope_marker: boo
         "ALWAYS cite your sources using the [Document Name, Header/Article] format provided in the context. "
         f"{_CITATION_PARTS_RULE} "
         'When abstaining on an out-of-scope or missing topic, state what is missing without claiming or enumerating "the provided text only covers ..." across retrieved excerpts (on partial answers, still answer the supported parts normally).\n\n'
-        f"{_SILENCE_IS_NOT_ABSENCE_RULE}\n\n"
-        f"{_NAMED_ITEM_NOT_SHOWN_RULE}\n\n"
+        f"{_WHOLE_DOCUMENTS_RULE if whole_documents else _SILENCE_IS_NOT_ABSENCE_RULE}\n\n"
+        f"{_NAMED_ITEM_NOT_IN_SOURCES_RULE if whole_documents else _NAMED_ITEM_NOT_SHOWN_RULE}\n\n"
     )
     if include_scope_marker:
         content += f"{scope_instructions}\n\n"

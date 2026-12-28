@@ -60,6 +60,7 @@ from indexing import (
 
 from services.prompts import (
     VERIFY_SYSTEM_PROMPT,
+    VERIFY_WHOLE_DOCUMENTS_RULE,
     _RESTATE_PROMPT,
     excerpt_headings,
     format_full_document,
@@ -502,11 +503,15 @@ async def verify_response(assistant_response: str, context: str) -> str:
     if not effective_verify_enabled:
         return ""
     try:
-        agreement, context = split_full_agreement(context)
+        documents, context = split_full_documents(context)
         raw_verification = await unified_chat_create(
             model=effective_verify_model,
             max_tokens=512,
-            system=f"{VERIFY_SYSTEM_PROMPT}\n\n{agreement}" if agreement else VERIFY_SYSTEM_PROMPT,
+            system=(
+                f"{VERIFY_SYSTEM_PROMPT}\n\n{VERIFY_WHOLE_DOCUMENTS_RULE}\n\n{documents}"
+                if documents
+                else VERIFY_SYSTEM_PROMPT
+            ),
             messages=[{"role": "user", "content": f"RESPONSE:\n{assistant_response}\n\nCONTEXT:\n{context}"}],
         )
         if not raw_verification:
@@ -879,9 +884,9 @@ def _extract_provision_identifiers(text: str) -> set[str]:
     return identifiers
 
 
-# A heading that opens a clause, article, appendix or memorandum of the Main Agreement.
+# Where a whole document starts, or a clause, article, appendix or memorandum of the Main Agreement.
 _AGREEMENT_SECTION_RE = re.compile(
-    r"(?m)^(?=#{1,6}[ \t]+(?:\d+\.\d|ARTICLE\b|APPENDIX\b|MEMORANDUM\b|INFORMATION\b|LETTER\b))"
+    r"(?m)^(?=<<< SOURCE:|#{1,6}[ \t]+(?:\d+\.\d|ARTICLE\b|APPENDIX\b|MEMORANDUM\b|INFORMATION\b|LETTER\b))"
 )
 _CLAUSE_HEADING_RE = re.compile(r"#{1,6}[ \t]+(\d+(?:\.\d+)+)")
 
@@ -890,12 +895,12 @@ def _parse_context_excerpts(context: str) -> list[tuple[str, set[str]]]:
     """Split retrieved context into (normalized_text, provision_identifiers) excerpts."""
     # One entry per clause: as a single excerpt the whole agreement holds every clause number,
     # so a quote would pass with any citation.
-    agreement, raw = split_full_agreement(context or "")
-    parts = _AGREEMENT_SECTION_RE.split(agreement)
+    documents, raw = split_full_documents(context or "")
+    parts = _AGREEMENT_SECTION_RE.split(documents)
     found = re.split(r"(?=<<<\s*SOURCE:[^>]*>>>)", raw.strip(), flags=re.IGNORECASE)
-    if agreement:
-        # Already covered clause by clause above; an excerpt can span several clauses.
-        found = [part for part in found if not _AGREEMENT_EXCERPT_RE.match(part)]
+    if documents:
+        # Already covered above, clause by clause for the agreement; an excerpt can span several clauses.
+        found = [part for part in found if not _FULL_DOCUMENT_EXCERPT_RE.match(part)]
     clause_count = len(parts)
     parts += found
     excerpts: list[tuple[str, set[str]]] = []
@@ -2921,46 +2926,50 @@ def assemble_rag_snippets(
     return unique_snippets
 
 
-# Trial (#994), off by default: send the whole Main Agreement as well as search excerpts.
+# Trial (#994), off by default: send these documents whole as well as search excerpts.
 FULL_AGREEMENT_ENABLED = os.getenv("AGNAV_FULL_AGREEMENT", "false").strip().lower() == "true"
 FULL_AGREEMENT_SOURCE = "BCGEU 20th Main Agreement"
-_AGREEMENT_EXCERPT_RE = re.compile(rf"<<<\s*SOURCE:\s*{re.escape(FULL_AGREEMENT_SOURCE)}\s*(?:\||>>>)")
+FULL_DOCUMENT_SOURCES = (FULL_AGREEMENT_SOURCE, "Gov BC Standards of Conduct")
+_FULL_DOCUMENT_EXCERPT_RE = re.compile(
+    rf"<<<\s*SOURCE:\s*(?:{'|'.join(map(re.escape, FULL_DOCUMENT_SOURCES))})\s*(?:\||>>>)"
+)
 
 
-@functools.lru_cache(maxsize=1)
-def _read_full_agreement(path: Path) -> str:
+@functools.lru_cache
+def _read_full_document(source: str, path: Path) -> str:
     """Read once: the file ships in the image, and each question needs it several times."""
-    return format_full_document(FULL_AGREEMENT_SOURCE, path.read_text(encoding="utf-8")) + "\n\n"
+    return format_full_document(source, path.read_text(encoding="utf-8")) + "\n\n"
 
 
-def _full_agreement_block() -> str:
-    path = getattr(_get_active_main(), "_source_path_map", _source_path_map).get(FULL_AGREEMENT_SOURCE)
-    if path is None:
-        raise RuntimeError(f"AGNAV_FULL_AGREEMENT is on but {FULL_AGREEMENT_SOURCE!r} is not in the knowledge base")
-    return _read_full_agreement(path)
+def _full_documents_block() -> str:
+    paths = getattr(_get_active_main(), "_source_path_map", _source_path_map)
+    missing = [source for source in FULL_DOCUMENT_SOURCES if source not in paths]
+    if missing:
+        raise RuntimeError(f"AGNAV_FULL_AGREEMENT is on but {missing} not in the knowledge base")
+    return "".join(_read_full_document(source, paths[source]) for source in FULL_DOCUMENT_SOURCES)
 
 
 def build_answer_context(snippets: list[dict]) -> str:
-    """The context block for the answer model: excerpts, after the whole agreement when that is on.
+    """The context block for the answer model: excerpts, after the whole documents when that is on.
 
-    The agreement's own excerpts stay in as pointers. Given only the whole text, the model
+    Excerpts of those documents stay in as pointers. Given only the whole text, the model
     sometimes missed a clause that search had found.
     """
     if not FULL_AGREEMENT_ENABLED:
         return format_rag_context(snippets)
     logger.info(f"[full-agreement] excerpts={len(snippets)}")
-    return _full_agreement_block() + format_rag_context(snippets)
+    return _full_documents_block() + format_rag_context(snippets)
 
 
-def split_full_agreement(context: str) -> tuple[str, str]:
-    """Split a context into the agreement block and the excerpts after it.
+def split_full_documents(context: str) -> tuple[str, str]:
+    """Split a context into the whole documents and the excerpts after them.
 
     Providers cache a prompt by its opening text. The fact-check uses this to put the
-    agreement ahead of the answer it checks, which is different every time.
+    documents ahead of the answer it checks, which is different every time.
     """
     if not FULL_AGREEMENT_ENABLED:
         return "", context
-    block = _full_agreement_block()
+    block = _full_documents_block()
     if not context.startswith(block):
         return "", context
     return block, context[len(block):]
@@ -3012,9 +3021,10 @@ async def get_rag_context(message: str, history: list[dict]) -> tuple[list[str],
         step.output = f"Retrieved {len(unique_snippets)} matching excerpts from {len(sources_found)} reference documents."
 
     context = build_answer_context(unique_snippets)
-    if FULL_AGREEMENT_ENABLED and all(c.get("source") != FULL_AGREEMENT_SOURCE for c in unique_snippets):
+    if FULL_AGREEMENT_ENABLED:
         # Reference links and citation checks read the sources from here.
-        unique_snippets.append({"source": FULL_AGREEMENT_SOURCE, "text": ""})
+        found = {c.get("source") for c in unique_snippets}
+        unique_snippets.extend({"source": s, "text": ""} for s in FULL_DOCUMENT_SOURCES if s not in found)
     return queries, context, unique_snippets
 
 def format_rag_error_message(exc: Exception) -> str:
@@ -3033,7 +3043,8 @@ async def rag_stream(message: str, history: list[dict]) -> AsyncIterator[tuple[s
         main_mod = _get_active_main()
         ctx_fn = getattr(main_mod, "get_rag_context", get_rag_context)
         queries, context, snippets = await ctx_fn(message, history)
-        system = get_system_prompt().format(manifest="", verify_message="") + f"\n\nContext:\n{context}"
+        rules = get_system_prompt(whole_documents=FULL_AGREEMENT_ENABLED).format(manifest="", verify_message="")
+        system = f"{rules}\n\nContext:\n{context}"
 
         capped = []
         for h in history[-2:]:
@@ -3070,7 +3081,9 @@ def _build_rag_prompt_and_messages(
     include_scope_marker: bool = True,
 ) -> tuple[str, list[dict]]:
     """Build system prompt and capped 2-turn message list for RAG responses."""
-    base_persona = get_persona_prompt(persona_mode, grieve_draft=grieve_draft)
+    base_persona = get_persona_prompt(
+        persona_mode, grieve_draft=grieve_draft, whole_documents=FULL_AGREEMENT_ENABLED
+    )
     audit_rules = ""
     if grieve_draft:
         draft_guidance = build_grieve_draft_prompt_guidance(message, wizard_facts=wizard_facts)
@@ -3082,7 +3095,9 @@ def _build_rag_prompt_and_messages(
         audit_rules += f"This case involves potential issues related to {test.name}. You MUST follow the EXPLAIN/QUESTION/APPLY/CITE pattern (Explain the principle, ask the relevant Question, Apply it to the facts, and Cite the source).\n"
         audit_rules += f"Criteria:\n{test.content}\n"
 
-    master_rules = get_system_prompt(include_scope_marker=include_scope_marker).format(manifest="", verify_message="")
+    master_rules = get_system_prompt(
+        include_scope_marker=include_scope_marker, whole_documents=FULL_AGREEMENT_ENABLED
+    ).format(manifest="", verify_message="")
     extra_block = f"\n\n{extra_rules}" if extra_rules else ""
     if FULL_AGREEMENT_ENABLED:
         # The rules added for some questions go last: ahead of the agreement they would stop
@@ -3362,7 +3377,7 @@ def startup(force_rebuild: bool = False):
         main_mod.INTEGRITY_WARNING = INTEGRITY_WARNING
 
     if FULL_AGREEMENT_ENABLED:
-        _full_agreement_block()  # if the agreement is missing, fail when a chat opens
+        _full_documents_block()  # if one is missing, fail when a chat opens
 
     get_download_files_fn = getattr(main_mod, "_get_download_source_files", _get_download_source_files)
     doc_list = get_download_files_fn()
