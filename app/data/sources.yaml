@@ -522,12 +522,6 @@ sources:
   category: resources
   content_hash: 1cfa6ddaf724d7364196e41b2d8c71fd53e21b96b5b1c3923d5ca150b6e693f6
   last_synced: '2026-11-20'
-- path: app/data/03_resources/BC_Social_Media_Guidance_for_Public_Service_Employees.md
-  url: https://www.canada.ca/en/treasury-board-secretariat/services/values-ethics/code/guidance-social-media.html
-  type: manual
-  category: resources
-  content_hash: afeb8c8ac48157b250b424e7bde02c23896d448f8f62bf14f45dad6e2a3bce47
-  last_synced: '2026-11-20'
 - path: app/data/04_jurisprudence/Nexus_Test_and_Off-Duty_Conduct.md
   type: manual
   category: resources

@@ -25,7 +25,6 @@ For more information about our zero-storage model, see our [Privacy Policy](http
 * [Gov BC Standards of Conduct](/public/docs/Gov_BC_Standards_of_Conduct.pdf) — Ingested: 2026-11-20 | Upstream last-modified: unknown
 * [BC Criminal Notification Procedures](/public/docs/BC_Criminal_Notification_Procedures.md) — Ingested: 2026-11-20 | Upstream last-modified: unknown
 * [Gov BC Social Media Guidelines for Personal Use](/public/docs/Gov_BC_Social_Media_Guidelines_for_Personal_Use.md) — Ingested: 2026-11-20 | Upstream last-modified: unknown
-* [BC Social Media Guidance for Public Service Employees](/public/docs/BC_Social_Media_Guidance_for_Public_Service_Employees.pdf) — Ingested: 2026-11-20 | Upstream last-modified: unknown
 * [Nexus Test and Off-Duty Conduct](/public/docs/Nexus_Test_and_Off-Duty_Conduct.pdf) — Ingested: 2026-11-20 | Upstream last-modified: unknown
 * [BCGEU Steward Resources](/public/docs/BCGEU_Steward_Resources.pdf) — Ingested: 2026-11-20 | Upstream last-modified: unknown
 * [BC Bargaining Unit Benefits Glossary](/public/docs/BC_Bargaining_Unit_Benefits_Glossary.md) — Ingested: 2026-11-25 | Upstream last-modified: unknown
