@@ -915,7 +915,13 @@ def _parse_context_excerpts(context: str) -> list[tuple[str, set[str]]]:
             continue
         # A numbered clause answers only to its own number, not to clauses its text refers to.
         heading = _CLAUSE_HEADING_RE.match(chunk) if position < clause_count else None
-        identifiers = {heading.group(1)} if heading else _extract_provision_identifiers(chunk)
+        if heading:
+            identifiers = {heading.group(1)}
+        elif position < clause_count and chunk.startswith(f"<<< SOURCE: {FULL_CONDUCT_SOURCE} |"):
+            # It has no numbered clauses; the numbers in its text are the agreement's.
+            identifiers = set()
+        else:
+            identifiers = _extract_provision_identifiers(chunk)
         excerpts.append((norm_text, identifiers))
     return excerpts
 
@@ -2931,7 +2937,8 @@ def assemble_rag_snippets(
 # Trial (#994), off by default: send these documents whole as well as search excerpts.
 FULL_AGREEMENT_ENABLED = os.getenv("AGNAV_FULL_AGREEMENT", "false").strip().lower() == "true"
 FULL_AGREEMENT_SOURCE = "BCGEU 20th Main Agreement"
-FULL_DOCUMENT_SOURCES = (FULL_AGREEMENT_SOURCE, "Gov BC Standards of Conduct")
+FULL_CONDUCT_SOURCE = "Gov BC Standards of Conduct"
+FULL_DOCUMENT_SOURCES = (FULL_AGREEMENT_SOURCE, FULL_CONDUCT_SOURCE)
 _FULL_DOCUMENT_EXCERPT_RE = re.compile(
     rf"<<<\s*SOURCE:\s*(?:{'|'.join(map(re.escape, FULL_DOCUMENT_SOURCES))})\s*(?:\||>>>)"
 )

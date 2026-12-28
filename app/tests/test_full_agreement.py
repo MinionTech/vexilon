@@ -195,7 +195,9 @@ def test_prompt_wording_matches_what_is_sent(monkeypatch, enabled):
     )
     for text in (
         "The context holds complete documents, each marked COMPLETE DOCUMENT",
-        "say only that the sources do not show that item",
+        "say only that the sources do not show that item, as the question names it, and that it should be confirmed "
+        "with a staff representative.",
+        "In both cases say that it should be confirmed with a staff representative.",
         "strictly on the provided documents and excerpts",
     ):
         assert (text in system) == enabled
@@ -225,10 +227,31 @@ def test_conduct_quotes_do_not_pass_as_an_agreement_clause(monkeypatch):
     """The documents are joined, so the second must not be read as part of the first one's last section."""
     monkeypatch.setattr(llm_service, "FULL_AGREEMENT_ENABLED", True)
     monkeypatch.setattr(app, "_source_path_map", PATHS, raising=False)
-    excerpts = llm_service._parse_context_excerpts(llm_service.build_answer_context([]))
+    # A search excerpt of it must not bring its clause references back.
+    found = {"source": CONDUCT, "text": "must contribute to a positive work environment, see Clause 32.13"}
+    excerpts = llm_service._parse_context_excerpts(llm_service.build_answer_context([found]))
     quote = llm_service._normalize_for_quote_match("must contribute to a positive work environment")
     holders = [text for text, _ in excerpts if quote in text]
     assert len(holders) == 1
     assert holders[0].startswith("# standards of conduct")
-    claim = 'Conduct "must contribute to a positive work environment" [Article 8.5].'
-    assert llm_service._evaluate_claim_grounding(claim, "", excerpts) is not None
+    # The document itself refers to 32.13, 33.2 and 36.12.
+    for clause in ("8.5", "32", "32.13", "33.2", "36.12"):
+        claim = f'Conduct "must contribute to a positive work environment" [Article {clause}].'
+        assert llm_service._evaluate_claim_grounding(claim, "", excerpts) is not None, clause
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("enabled", [True, False])
+async def test_legacy_stream_uses_the_matching_rules(monkeypatch, enabled):
+    systems = []
+
+    async def stream(**kwargs):
+        systems.append(kwargs["system"])
+        yield "hi"
+
+    monkeypatch.setattr(llm_service, "FULL_AGREEMENT_ENABLED", enabled)
+    monkeypatch.setattr(app, "_index", MagicMock())
+    monkeypatch.setattr(app, "get_rag_context", AsyncMock(return_value=([], "context", [])))
+    monkeypatch.setattr(app, "unified_chat_stream", stream)
+    assert [chunk async for chunk, _ in llm_service.rag_stream("Overtime?", [])]
+    assert ("The context holds complete documents" in systems[0]) == enabled

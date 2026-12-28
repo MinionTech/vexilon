@@ -140,20 +140,23 @@ _NAMED_ITEM_NOT_SHOWN_RULE = (
 # The two rules above, for when whole documents are sent as well (#994). A whole document's silence
 # means something, but the model can overlook a clause, so a member is still told to confirm.
 _WHOLE_DOCUMENTS_RULE = (
-    "The context holds complete documents, each marked COMPLETE DOCUMENT, followed by search excerpts from other "
-    "documents. Look for the answer throughout the complete documents, not only where the excerpts point. Refer to a "
+    "The context holds complete documents, each marked COMPLETE DOCUMENT, followed by search excerpts. "
+    "Look for the answer throughout the complete documents, not only where the excerpts point. Refer to a "
     "document by the name after \"SOURCE:\", and never call a complete document an excerpt. When the question asks "
-    "whether a specific rule, limit, right, or obligation exists (including one someone else has claimed) and the complete documents do "
-    "not contain it, name the documents that do not contain it. If it could be in a document you have only excerpts "
+    "whether a specific rule, limit, right, or obligation exists (including one someone else has claimed) and the "
+    "complete documents do not contain it, name the documents that do not contain it. If it could be in a document you have only excerpts "
     "from, such as a component agreement, a statute, or a benefits guide, say that the excerpts do not show it and that "
     "this does not establish whether that document contains it. In both cases say that it should be confirmed with a "
     "staff representative. Say this first, before any related provisions."
 )
-_NAMED_ITEM_NOT_IN_SOURCES_RULE = _NAMED_ITEM_NOT_SHOWN_RULE.replace("excerpt", "source")
+_NAMED_ITEM_NOT_IN_SOURCES_RULE = _NAMED_ITEM_NOT_SHOWN_RULE.replace("excerpt", "source").replace(
+    "as the question names it.", "as the question names it, and that it should be confirmed with a staff representative."
+)
 # Repeated after the documents: the model lost track of these rules over 160,000 tokens.
 WHOLE_DOCUMENTS_REMINDER = (
     "Reminder: in every citation, give the document name exactly as it appears after \"SOURCE:\", not the title printed "
-    "inside the document."
+    "inside the document. Whenever you say that the sources do not show something, also say that it should be confirmed "
+    "with a staff representative."
 )
 SCOPE_MARKER_REMINDER = "End the response, however short, with its [[scope:...]] marker on its own final line."
 VERIFY_WHOLE_DOCUMENTS_RULE = (
