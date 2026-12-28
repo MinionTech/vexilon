@@ -257,7 +257,7 @@ COMMON_DOCUMENT_ALIASES = (
 
 DEFAULT_MAIN_AGREEMENT_ARTICLES = frozenset(range(1, 38))
 FAILURE_EXCERPT_CHARS = 1200
-FAILURE_RAW_RESPONSE_CHARS = 12000
+MAX_RAW_RESPONSE_CHARS = 12000
 
 
 @dataclass(frozen=True)
@@ -1125,7 +1125,7 @@ def evaluate_response(
             answer_preview=preview,
             answer_excerpt=excerpt,
             extracted_citations=[],
-            raw_response=(raw_response or "")[:FAILURE_RAW_RESPONSE_CHARS],
+            raw_response=(raw_response or "")[:MAX_RAW_RESPONSE_CHARS],
         )
 
     for banner in ERROR_BANNER_SUBSTRINGS:
@@ -1344,7 +1344,7 @@ def evaluate_response(
         answer_preview=preview,
         answer_excerpt=excerpt,
         extracted_citations=[[doc, loc] for doc, loc in citations],
-        raw_response="" if passed else (raw_response or "")[:FAILURE_RAW_RESPONSE_CHARS],
+        raw_response=(raw_response or "")[:MAX_RAW_RESPONSE_CHARS],
         scope=norm_scope,
         confidence=prov_confidence,
     )

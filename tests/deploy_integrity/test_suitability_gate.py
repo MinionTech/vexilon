@@ -529,15 +529,19 @@ def test_failure_diagnostics_include_citations_excerpt_and_raw_response():
     assert not res.passed
     assert res.extracted_citations == [["Fabricated Collective Agreement", "Article 8.3"]]
     assert 180 < len(res.answer_excerpt) <= gate.FAILURE_EXCERPT_CHARS
-    assert res.raw_response == raw[: gate.FAILURE_RAW_RESPONSE_CHARS]
+    assert res.raw_response == raw[: gate.MAX_RAW_RESPONSE_CHARS]
     disputed_failures = [f for f in res.failures if f.startswith("verification_note_disputed:")]
     assert len(disputed_failures) == 1
     assert "DISPUTED: Claimed 90-day extension" in disputed_failures[0]
 
     passing = gate.build_synthetic_passing_responses()["s01_article_8_3_grievance_timelimit"]
-    pass_res = gate.evaluate_response(spec, passing, corpus=corpus)
+    answer, references = passing.split("\n\n", 1)
+    long_passing = "\n\n".join([answer] * 8 + [references])
+    assert len(long_passing) > gate.FAILURE_EXCERPT_CHARS
+    pass_res = gate.evaluate_response(spec, long_passing, corpus=corpus)
     assert pass_res.passed
-    assert pass_res.raw_response == ""
+    # Kept whole, so a saved report can be read or rescored later.
+    assert pass_res.raw_response == long_passing
 
 
 @pytest.mark.parametrize(
