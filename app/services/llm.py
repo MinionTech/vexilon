@@ -634,7 +634,8 @@ _ARTICLE_OR_SECTION_RE = re.compile(
 )
 # The Standards of Conduct has no clause numbers, so a quote from it is cited by the document's name.
 _CONDUCT_TARGET = "standards of conduct"
-_CITATION_RE = re.compile(rf"\b{_CONDUCT_TARGET}\b|{_ARTICLE_OR_SECTION_RE.pattern}", re.IGNORECASE)
+_CONDUCT_NAME_RE = re.compile(rf"\b{_CONDUCT_TARGET}\b(?! for political staff)", re.IGNORECASE)
+_CITATION_RE = re.compile(rf"{_CONDUCT_NAME_RE.pattern}|{_ARTICLE_OR_SECTION_RE.pattern}", re.IGNORECASE)
 _SOURCE_HEADER_RE = re.compile(r"<<<\s*SOURCE:[^>]*>>>", re.IGNORECASE)
 _INLINE_QUOTE_RE = re.compile(r'"([^"\n]{8,})"')
 _ABBREV_END_RE = re.compile(r"\b(?:art|sec|no|p|pp|s|ss|v|e\.g|i\.e|etc|mr|ms|dr|wm|co|ltd)\.$", re.IGNORECASE)
@@ -1005,11 +1006,11 @@ def _extract_last_citation_before(
         if last_start > 0:
             masked_clause = masked_clause[last_start:]
 
-    # Prefer a numbered provision: naming the Standards of Conduct in passing must not replace it.
-    matches = list(_ARTICLE_OR_SECTION_RE.finditer(masked_clause)) or list(_CITATION_RE.finditer(masked_clause))
-    if not matches:
-        return None
-    return _extract_single_citation_target(matches[-1].group(0))
+    matches = list(_ARTICLE_OR_SECTION_RE.finditer(masked_clause))
+    target = _extract_single_citation_target(matches[-1].group(0)) if matches else None
+    if target is None and _CONDUCT_NAME_RE.search(masked_clause):
+        return _CONDUCT_TARGET
+    return target
 
 
 def _extract_trailing_citation_targets(text: str, pos: int) -> tuple[list[str], int]:
@@ -1033,6 +1034,8 @@ def _merge_bound_targets(
     """Check agreement between primary and secondary citation targets without unioning conflicting ones."""
     if primary_targets and secondary_target == _CONDUCT_TARGET:
         return primary_targets, False  # named in the sentence, but the quote has its own citation
+    if secondary_target and primary_targets == [_CONDUCT_TARGET]:
+        return [_CONDUCT_TARGET, secondary_target], False  # either may be the quote's source
     if secondary_target and primary_targets:
         conflict = secondary_target not in primary_targets and not any(
             pt.startswith(f"{secondary_target}.") or secondary_target.startswith(f"{pt}.")
@@ -1152,10 +1155,11 @@ def _extract_quotes_with_local_citations(
                 if multi_on_line and line_targets:
                     combined_attr = line_targets
                     secondary = claim_last_target if single_group else None
-                    attr_conflict = bool(group_attr_targets) and not any(
+                    numbered_attr = [gt for gt in group_attr_targets if gt != _CONDUCT_TARGET]
+                    attr_conflict = bool(numbered_attr) and not any(
                         gt in line_targets
                         or any(lt.startswith(f"{gt}.") or gt.startswith(f"{lt}.") for lt in line_targets)
-                        for gt in group_attr_targets
+                        for gt in numbered_attr
                     )
                 else:
                     combined_attr = list(dict.fromkeys([*line_targets, *group_attr_targets]))
@@ -1479,6 +1483,13 @@ def _evaluate_claim_grounding(
             return "quoted text not found verbatim in retrieved context"
         if not local_targets:
             return "missing article/section citation alongside quote"
+        if _CONDUCT_TARGET in local_targets:
+            from_conduct = [(norm_text, ids) for norm_text, ids in matching_excerpts if _CONDUCT_TARGET in ids]
+            if from_conduct:
+                matched_quotes_and_excerpts.append((quote, from_conduct))
+                continue
+            # Not from there, so any numbered citation beside the name must hold on its own.
+            local_targets = [t for t in local_targets if t != _CONDUCT_TARGET]
         if has_conflict or len(local_targets) > 1 and not all(
             any(_citation_matches_excerpt([t], ids) for _, ids in matching_excerpts)
             for t in local_targets

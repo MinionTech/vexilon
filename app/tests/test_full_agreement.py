@@ -278,6 +278,17 @@ NO_MATCH = "quoted text does not match the cited article/section in retrieved co
     # Naming the document in passing must not displace the clause an agreement quote cites.
     (f"Contrary to the Standards of Conduct, the Employer {AGREEMENT_QUOTE} [Article 8.5].", "", None),
     (f"Under Article 8.5 and the Standards of Conduct, the Employer {AGREEMENT_QUOTE}.", "", None),
+    (f"Under Article 8.5 the Employer {AGREEMENT_QUOTE} (see also the Standards of Conduct).", "", None),
+    (f"The Employer {AGREEMENT_QUOTE} [Article 8.5; Gov BC Standards of Conduct].", "", None),
+    ("The reply was late.", f"> {AGREEMENT_QUOTE}\n— Article 8.5, read with the Standards of Conduct", None),
+    (f"The Employer {AGREEMENT_QUOTE} [Article 10.2; Gov BC Standards of Conduct].", "", NO_MATCH),
+    # A grievance usually names the breached clause in the same sentence.
+    (f"The Employer breached Article 32.1 because conduct {CONDUCT_QUOTE} [Gov BC Standards of Conduct].", "", None),
+    ("This breached Article 32.1.", f"> {CONDUCT_QUOTE}\n— Gov BC Standards of Conduct", None),
+    (f"The Workplace behaviour section of the Standards of Conduct states that conduct {CONDUCT_QUOTE}.", "", None),
+    (f"Under the Standards of Conduct, conduct {CONDUCT_QUOTE} [Article 32.13].", "", NO_MATCH),
+    (f"Conduct {CONDUCT_QUOTE} [Standards of Conduct for Political Staff].", "",
+     "missing article/section citation alongside quote"),
 ])
 def test_a_conduct_quote_is_cited_by_the_documents_name(monkeypatch, enabled, claim, support, reason):
     monkeypatch.setattr(llm_service, "FULL_AGREEMENT_ENABLED", enabled)
