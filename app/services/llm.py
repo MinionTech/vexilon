@@ -2479,7 +2479,7 @@ class TestDoctrine:
 
 @functools.lru_cache(maxsize=256)
 def _compile_doctrine_keyword(keyword: str) -> re.Pattern[str]:
-    """Match a doctrine keyword on whole-word boundaries, allowing regular English plurals."""
+    """Match a doctrine keyword on whole-word boundaries, allowing -s/-es plurals."""
     kw = keyword.strip().lower()
     if not kw or not kw[-1].isalpha():
         suffix = ""
@@ -2530,7 +2530,7 @@ class TestRegistry:
                 test
                 for test in self.tests
                 if any(
-                    (kw := k.strip()) and _compile_doctrine_keyword(kw).search(q_lower)
+                    (kw := k.strip().lower()) and _compile_doctrine_keyword(kw).search(q_lower)
                     for k in test.keywords
                 )
             ]

@@ -120,11 +120,22 @@ def test_existing_suitability_and_golden_question_matches_preserved():
         if isinstance(golden, dict)
         else golden
     )
-    assert "kvp_test_challenging_rules" in _matched_stems(
-        registry,
-        next(q["query"] for q in golden_items if q["id"] == "q24"),
-    )
-    assert "kvp_test_challenging_rules" in _matched_stems(
-        registry,
-        next(q["query"] for q in golden_items if q["id"] == "q27"),
-    )
+    expected_golden = {
+        "q01": {"wca_claims_referral"},
+        "q02": {"wca_claims_referral"},
+        "q03": {"ohs_safety_referral"},
+        "q10": {"millhaven_nexus_audit"},
+        "q11": {"just_cause_william_scott"},
+        "q13": {"just_cause_william_scott"},
+        "q15": {"just_cause_william_scott"},
+        "q22": {"ohs_safety_referral"},
+        "q23": {"wca_claims_referral"},
+        "q24": {"ohs_safety_referral", "kvp_test_challenging_rules"},
+        "q27": {"millhaven_nexus_audit", "kvp_test_challenging_rules"},
+    }
+    actual_golden = {
+        q["id"]: _matched_stems(registry, q["query"])
+        for q in golden_items
+    }
+    actual_golden = {k: v for k, v in actual_golden.items() if v}
+    assert actual_golden == expected_golden
