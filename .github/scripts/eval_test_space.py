@@ -215,6 +215,10 @@ LOCATOR_INDICATOR_RE = re.compile(
 )
 DASH_SEPARATOR_RE = re.compile(r"\s+[-–—]\s+")
 PART_COMPONENT_RE = re.compile(r"(?:^|[\s,\-–—])Part\s+\d+\b", re.IGNORECASE)
+# "Appendix 4, Part 1" is a place in the Main Agreement, not a document stored as its own part.
+MAIN_AGREEMENT_APPENDIX_PART_RE = re.compile(
+    r"^((?:BCGEU\s+)?(?:20th\s+)?Main\s+Agreement\s*[,\-–—]\s*Appendix\s+\d+)\s*[,\-–—]?\s*Part\s+\d+\b", re.IGNORECASE
+)
 SPACE_LOCATOR_SPLIT_RE = re.compile(
     rf"(?:\s+[-–—]\s+|\s+)(?=(?:Article|Section|Clause|Page|Schedule|Appendix|s\.|p\.|pp\.)\b|\d+\.\d+\b|{SUBSECTION_LOCATOR_PATTERN})",
     re.IGNORECASE,
@@ -716,6 +720,7 @@ def _extract_bracketed_citations(
         for piece in _split_joined_citations(match.group(1).strip(), all_valid)
     ]
     for inner in pieces:
+        inner = MAIN_AGREEMENT_APPENDIX_PART_RE.sub(r"\1", inner)
         # A citation inside another bracket is checked in its own right, not hidden in the outer locator.
         nested = _extract_bracketed_citations(inner, known_names, prompt_aliases)
         citations.extend(nested)
