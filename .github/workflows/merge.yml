@@ -54,7 +54,7 @@ jobs:
       - name: Resolve image
         id: resolve
         if: ${{ !inputs.image_tag }}
-        uses: bcgov/actions/image-tracker@4e1b94f9b87caa951ea18ff325024fd144b97c12 # v1.0.0
+        uses: bcgov/actions/image-tracker@0517d370207236f6552f6967916985c9c8f3b30d # v1.1.0
         with:
           packages: agnav
           revision: ${{ github.sha }}
@@ -102,7 +102,7 @@ jobs:
 
       - name: Notify Owners on Failure
         if: failure()
-        uses: bcgov/actions/workflow-notifier@4e1b94f9b87caa951ea18ff325024fd144b97c12 # v1.0.0
+        uses: bcgov/actions/workflow-notifier@0517d370207236f6552f6967916985c9c8f3b30d # v1.1.0
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           title: "TEST Deployment Failure: Vexilon"
@@ -155,7 +155,7 @@ jobs:
 
       - name: Notify Owners on Failure
         if: failure()
-        uses: bcgov/actions/workflow-notifier@4e1b94f9b87caa951ea18ff325024fd144b97c12 # v1.0.0
+        uses: bcgov/actions/workflow-notifier@0517d370207236f6552f6967916985c9c8f3b30d # v1.1.0
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           title: "TEST Suitability Gate Failure: Agreement Navigator (AgNav)"
@@ -226,7 +226,7 @@ jobs:
 
       - name: Notify Owners on Failure
         if: failure()
-        uses: bcgov/actions/workflow-notifier@4e1b94f9b87caa951ea18ff325024fd144b97c12 # v1.0.0
+        uses: bcgov/actions/workflow-notifier@0517d370207236f6552f6967916985c9c8f3b30d # v1.1.0
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           title: "PROD Deployment Failure: Agreement Navigator (AgNav)"
@@ -271,7 +271,7 @@ jobs:
 
       - name: Notify Owners on Failure
         if: failure()
-        uses: bcgov/actions/workflow-notifier@4e1b94f9b87caa951ea18ff325024fd144b97c12 # v1.0.0
+        uses: bcgov/actions/workflow-notifier@0517d370207236f6552f6967916985c9c8f3b30d # v1.1.0
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           title: "PROD Image Tag Failure: Agreement Navigator (AgNav)"
@@ -323,7 +323,7 @@ jobs:
 
       - name: Notify Owners on Failure
         if: failure()
-        uses: bcgov/actions/workflow-notifier@4e1b94f9b87caa951ea18ff325024fd144b97c12 # v1.0.0
+        uses: bcgov/actions/workflow-notifier@0517d370207236f6552f6967916985c9c8f3b30d # v1.1.0
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           title: "PROD Post-Deploy Smoke Check Failure: Agreement Navigator (AgNav)"
@@ -343,7 +343,7 @@ jobs:
           persist-credentials: false
 
       - name: Notify on timeout or cancellation
-        uses: bcgov/actions/workflow-notifier@4e1b94f9b87caa951ea18ff325024fd144b97c12 # v1.0.0
+        uses: bcgov/actions/workflow-notifier@0517d370207236f6552f6967916985c9c8f3b30d # v1.1.0
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           title: "${{ (needs.deploy-test.result == 'cancelled' || needs.eval-test.result == 'cancelled') && 'TEST' || 'PROD' }} Deployment Timed Out or Cancelled: Agreement Navigator (AgNav)"
