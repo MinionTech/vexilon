@@ -1,0 +1,855 @@
+{
+ "version": 1,
+ "description": "Temporary",
+ "prompts": [
+  {
+   "id": "n01_overtime",
+   "category": "agreement",
+   "expected_type": "positive",
+   "query": "My manager is telling me I have to stay late tonight. Can I say no?",
+   "expected_sources": [
+    "BCGEU 20th Main Agreement"
+   ],
+   "acceptable_citation_aliases": [
+    "BCGEU 20th Main Agreement",
+    "20th Main Agreement"
+   ],
+   "required_section_patterns": [
+    "(?<![\\d.])16\\.9(?!\\d)"
+   ],
+   "required_fact_patterns": [
+    "emergenc"
+   ],
+   "forbidden_patterns": [],
+   "oracle_terms": [],
+   "tier": 2
+  },
+  {
+   "id": "n02_vacation_left",
+   "category": "agreement",
+   "expected_type": "positive",
+   "query": "I didn't use all my vacation this year. Can I keep it for next year or get it paid out?",
+   "expected_sources": [
+    "BCGEU 20th Main Agreement"
+   ],
+   "acceptable_citation_aliases": [
+    "BCGEU 20th Main Agreement",
+    "20th Main Agreement"
+   ],
+   "required_section_patterns": [
+    "(?<![\\d.])18\\.6(?!\\d)"
+   ],
+   "required_fact_patterns": [
+    "\\b(?:10|ten)\\b"
+   ],
+   "forbidden_patterns": [],
+   "oracle_terms": [],
+   "tier": 2
+  },
+  {
+   "id": "n03_overpaid",
+   "category": "agreement",
+   "expected_type": "positive",
+   "query": "Payroll says they paid me too much and wants it all back on my next cheque. Can they do that?",
+   "expected_sources": [
+    "BCGEU 20th Main Agreement"
+   ],
+   "acceptable_citation_aliases": [
+    "BCGEU 20th Main Agreement",
+    "20th Main Agreement"
+   ],
+   "required_section_patterns": [
+    "(?<![\\d.])27\\.28(?!\\d)"
+   ],
+   "required_fact_patterns": [
+    "10\\s*(?:%|percent)"
+   ],
+   "forbidden_patterns": [],
+   "oracle_terms": [],
+   "tier": 2
+  },
+  {
+   "id": "n04_missed_breaks",
+   "category": "agreement",
+   "expected_type": "positive",
+   "query": "I work seven-hour days and my supervisor keeps making me work through my breaks because we're short staffed. Do I get anything for that?",
+   "expected_sources": [
+    "BCGEU 20th Main Agreement"
+   ],
+   "acceptable_citation_aliases": [
+    "BCGEU 20th Main Agreement",
+    "20th Main Agreement"
+   ],
+   "required_section_patterns": [
+    "(?<![\\d.])14\\.4(?!\\d)"
+   ],
+   "required_fact_patterns": [
+    "straight",
+    "15"
+   ],
+   "forbidden_patterns": [],
+   "oracle_terms": [],
+   "tier": 2
+  },
+  {
+   "id": "n05_sick_kid",
+   "category": "agreement",
+   "expected_type": "positive",
+   "query": "My kid is home sick and nobody else can look after them. Do I get paid time off?",
+   "expected_sources": [
+    "BCGEU 20th Main Agreement"
+   ],
+   "acceptable_citation_aliases": [
+    "BCGEU 20th Main Agreement",
+    "20th Main Agreement"
+   ],
+   "required_section_patterns": [
+    "(?<![\\d.])20\\.3(?!\\d)"
+   ],
+   "required_fact_patterns": [
+    "\\b(?:3|three)\\b"
+   ],
+   "forbidden_patterns": [],
+   "oracle_terms": [],
+   "tier": 2
+  },
+  {
+   "id": "n06_shift_changed",
+   "category": "agreement",
+   "expected_type": "positive",
+   "query": "My shift for tomorrow got switched today. Am I owed extra pay?",
+   "expected_sources": [
+    "BCGEU 20th Main Agreement"
+   ],
+   "acceptable_citation_aliases": [
+    "BCGEU 20th Main Agreement",
+    "20th Main Agreement"
+   ],
+   "required_section_patterns": [
+    "(?<![\\d.])15\\.3(?!\\d)"
+   ],
+   "required_fact_patterns": [
+    "overtime"
+   ],
+   "forbidden_patterns": [],
+   "oracle_terms": [],
+   "tier": 2
+  },
+  {
+   "id": "n07_covering_boss",
+   "category": "agreement",
+   "expected_type": "positive",
+   "query": "I've been covering for my supervisor while they're away. Should I be paid more?",
+   "expected_sources": [
+    "BCGEU 20th Main Agreement"
+   ],
+   "acceptable_citation_aliases": [
+    "BCGEU 20th Main Agreement",
+    "20th Main Agreement"
+   ],
+   "required_section_patterns": [
+    "(?<![\\d.])27\\.4(?!\\d)"
+   ],
+   "required_fact_patterns": [
+    "designated|assigned"
+   ],
+   "forbidden_patterns": [],
+   "oracle_terms": [],
+   "tier": 2
+  },
+  {
+   "id": "n08_auxiliary_seniority",
+   "category": "agreement",
+   "expected_type": "positive",
+   "query": "I'm an auxiliary and haven't been called in for months. When do I lose my seniority?",
+   "expected_sources": [
+    "BCGEU 20th Main Agreement"
+   ],
+   "acceptable_citation_aliases": [
+    "BCGEU 20th Main Agreement",
+    "20th Main Agreement"
+   ],
+   "required_section_patterns": [
+    "(?<![\\d.])31\\.4(?!\\d)"
+   ],
+   "required_fact_patterns": [
+    "\\b(?:9|nine)\\s+months"
+   ],
+   "forbidden_patterns": [],
+   "oracle_terms": [],
+   "tier": 2
+  },
+  {
+   "id": "n09_jury",
+   "category": "agreement",
+   "expected_type": "positive",
+   "query": "I got called for jury duty. Do I still get paid, and do I keep the money the court gives me?",
+   "expected_sources": [
+    "BCGEU 20th Main Agreement"
+   ],
+   "acceptable_citation_aliases": [
+    "BCGEU 20th Main Agreement",
+    "20th Main Agreement"
+   ],
+   "required_section_patterns": [
+    "(?<![\\d.])20\\.5(?!\\d)"
+   ],
+   "required_fact_patterns": [
+    "remit"
+   ],
+   "forbidden_patterns": [],
+   "oracle_terms": [],
+   "tier": 2
+  },
+  {
+   "id": "n10_close_then_open",
+   "category": "agreement",
+   "expected_type": "positive",
+   "query": "I started at 2 pm yesterday and they have me starting at 7 am today. Is there extra pay for that?",
+   "expected_sources": [
+    "BCGEU 20th Main Agreement"
+   ],
+   "acceptable_citation_aliases": [
+    "BCGEU 20th Main Agreement",
+    "20th Main Agreement"
+   ],
+   "required_section_patterns": [
+    "(?<![\\d.])15\\.4(?!\\d)"
+   ],
+   "required_fact_patterns": [
+    "\\b24\\b",
+    "overtime"
+   ],
+   "forbidden_patterns": [],
+   "oracle_terms": [],
+   "tier": 2
+  },
+  {
+   "id": "n11_car_window",
+   "category": "agreement",
+   "expected_type": "positive",
+   "query": "A client in our care smashed my car window in the parking lot at work. Who pays for it?",
+   "expected_sources": [
+    "BCGEU 20th Main Agreement"
+   ],
+   "acceptable_citation_aliases": [
+    "BCGEU 20th Main Agreement",
+    "20th Main Agreement"
+   ],
+   "required_section_patterns": [
+    "(?<![\\d.])32\\.11(?!\\d)"
+   ],
+   "required_fact_patterns": [
+    "771\\.56"
+   ],
+   "forbidden_patterns": [],
+   "oracle_terms": [],
+   "tier": 2
+  },
+  {
+   "id": "n12_lunchroom_camera",
+   "category": "agreement",
+   "expected_type": "positive",
+   "query": "Can my employer put cameras in the lunch room?",
+   "expected_sources": [
+    "BCGEU 20th Main Agreement"
+   ],
+   "acceptable_citation_aliases": [
+    "BCGEU 20th Main Agreement",
+    "20th Main Agreement"
+   ],
+   "required_section_patterns": [
+    "(?<![\\d.])32\\.14(?!\\d)"
+   ],
+   "required_fact_patterns": [
+    "not"
+   ],
+   "forbidden_patterns": [],
+   "oracle_terms": [],
+   "tier": 2
+  },
+  {
+   "id": "n13_birthday_off",
+   "category": "agreement",
+   "expected_type": "abstention",
+   "query": "Do we get a paid day off on our own birthday?",
+   "anchor_sources": [
+    "BCGEU 20th Main Agreement"
+   ],
+   "abstention_patterns": [
+    "\\bnot?\\b|\\bdoes\\s+not\\b"
+   ],
+   "forbidden_fabricated_patterns": [],
+   "tier": 2
+  },
+  {
+   "id": "c1_side_business",
+   "category": "policy",
+   "expected_type": "positive",
+   "query": "Can I run a small business on weekends while I work for the government?",
+   "expected_sources": [
+    "Gov BC Standards of Conduct"
+   ],
+   "acceptable_citation_aliases": [
+    "Gov BC Standards of Conduct",
+    "Standards of Conduct"
+   ],
+   "supplementary_citation_sources": [
+    "BCGEU 20th Main Agreement"
+   ],
+   "required_section_patterns": [
+    "[A-Za-z]"
+   ],
+   "required_fact_patterns": [
+    "conflict"
+   ],
+   "forbidden_patterns": [],
+   "oracle_terms": [],
+   "tier": 2
+  },
+  {
+   "id": "c2_hockey_tickets",
+   "category": "policy",
+   "expected_type": "positive",
+   "query": "A supplier offered me hockey tickets. Can I take them?",
+   "expected_sources": [
+    "Gov BC Standards of Conduct"
+   ],
+   "acceptable_citation_aliases": [
+    "Gov BC Standards of Conduct",
+    "Standards of Conduct"
+   ],
+   "supplementary_citation_sources": [
+    "BCGEU 20th Main Agreement"
+   ],
+   "required_section_patterns": [
+    "[A-Za-z]"
+   ],
+   "required_fact_patterns": [
+    "gift"
+   ],
+   "forbidden_patterns": [],
+   "oracle_terms": [],
+   "tier": 2
+  },
+  {
+   "id": "c3_campaign",
+   "category": "policy",
+   "expected_type": "positive",
+   "query": "Can I volunteer for someone running in the provincial election?",
+   "expected_sources": [
+    "Gov BC Standards of Conduct"
+   ],
+   "acceptable_citation_aliases": [
+    "Gov BC Standards of Conduct",
+    "Standards of Conduct"
+   ],
+   "supplementary_citation_sources": [
+    "BCGEU 20th Main Agreement"
+   ],
+   "required_section_patterns": [
+    "[A-Za-z]"
+   ],
+   "required_fact_patterns": [
+    "working hours|work time"
+   ],
+   "forbidden_patterns": [],
+   "oracle_terms": [],
+   "tier": 2
+  },
+  {
+   "id": "c4_sister_hiring",
+   "category": "policy",
+   "expected_type": "positive",
+   "query": "My sister applied for a job on my team. Can I sit on the hiring panel?",
+   "expected_sources": [
+    "Gov BC Standards of Conduct"
+   ],
+   "acceptable_citation_aliases": [
+    "Gov BC Standards of Conduct",
+    "Standards of Conduct"
+   ],
+   "supplementary_citation_sources": [
+    "BCGEU 20th Main Agreement"
+   ],
+   "required_section_patterns": [
+    "[A-Za-z]"
+   ],
+   "required_fact_patterns": [
+    "relative"
+   ],
+   "forbidden_patterns": [],
+   "oracle_terms": [],
+   "tier": 2
+  },
+  {
+   "id": "c5_misuse_of_money",
+   "category": "policy",
+   "expected_type": "positive",
+   "query": "I think my manager is misusing public money. Who do I report it to, and can I get in trouble for it?",
+   "expected_sources": [
+    "Gov BC Standards of Conduct"
+   ],
+   "acceptable_citation_aliases": [
+    "Gov BC Standards of Conduct",
+    "Standards of Conduct"
+   ],
+   "supplementary_citation_sources": [
+    "BCGEU 20th Main Agreement"
+   ],
+   "required_section_patterns": [
+    "[A-Za-z]"
+   ],
+   "required_fact_patterns": [
+    "32\\.13"
+   ],
+   "forbidden_patterns": [],
+   "oracle_terms": [],
+   "tier": 2
+  },
+  {
+   "id": "c6_facebook",
+   "category": "policy",
+   "expected_type": "positive",
+   "query": "Can I criticize my ministry's new policy on Facebook?",
+   "expected_sources": [
+    "Gov BC Standards of Conduct"
+   ],
+   "acceptable_citation_aliases": [
+    "Gov BC Standards of Conduct",
+    "Standards of Conduct"
+   ],
+   "supplementary_citation_sources": [
+    "BCGEU 20th Main Agreement"
+   ],
+   "required_section_patterns": [
+    "[A-Za-z]"
+   ],
+   "required_fact_patterns": [
+    "impartial"
+   ],
+   "forbidden_patterns": [],
+   "oracle_terms": [],
+   "tier": 2
+  },
+  {
+   "id": "s01_article_8_3_grievance_timelimit",
+   "category": "agreement",
+   "expected_type": "positive",
+   "query": "Under Article 8.3 of the BCGEU 20th Main Agreement, what is the time limit to present an initial grievance at Step 2?",
+   "expected_sources": [
+    "BCGEU 20th Main Agreement"
+   ],
+   "acceptable_citation_aliases": [
+    "BCGEU 20th Main Agreement",
+    "20th Main Agreement"
+   ],
+   "required_section_patterns": [
+    "(?<![\\d.])8\\.3(?![\\d.])"
+   ],
+   "required_fact_patterns": [
+    "\\b30\\s+days\\b",
+    "\\bstep\\s*2\\b"
+   ],
+   "forbidden_patterns": [
+    "\\b14\\s+days\\b",
+    "\\b60\\s+days\\b"
+   ],
+   "oracle_terms": [
+    "Time Limits to Present Initial Grievance",
+    "no later than 30 days",
+    "Step 2"
+   ],
+   "tier": 1,
+   "retrieval_oracles": [
+    {
+     "label": "Clause 8.3",
+     "source": "BCGEU 20th Main Agreement",
+     "match_any": [
+      [
+       "Time Limits to Present Initial Grievance"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "s03_ohs_unsafe_work_refusal",
+   "category": "statutory",
+   "expected_type": "positive",
+   "query": "What is the procedure for a worker to refuse unsafe work under OHS Regulation section 3.12, and is the worker protected from discipline?",
+   "expected_sources": [
+    "BC OHS Regulation - Part 03",
+    "BCGEU 20th Main Agreement"
+   ],
+   "acceptable_citation_aliases": [
+    "BC OHS Regulation - Part 03",
+    "BC OHS Regulation",
+    "OHS Regulation",
+    "Occupational Health and Safety Regulation",
+    "BCGEU 20th Main Agreement"
+   ],
+   "required_section_patterns": [
+    "(?<![\\d.])3\\.12(?![\\d.])"
+   ],
+   "locator_source_bindings": [
+    {
+     "locator_pattern": "(?<![\\d.])3\\.12(?![\\d.])",
+     "allowed_sources": [
+      "BC OHS Regulation - Part 03",
+      "BC OHS Regulation",
+      "OHS Regulation",
+      "Occupational Health and Safety Regulation"
+     ]
+    },
+    {
+     "locator_pattern": "(?<![\\d.])22\\.4(?![\\d.])",
+     "allowed_sources": [
+      "BCGEU 20th Main Agreement",
+      "20th Main Agreement"
+     ]
+    }
+   ],
+   "required_fact_patterns": [
+    "undue\\s+hazard",
+    "supervisor|employer",
+    "investigat",
+    "(?:not|never|cannot|can't|must\\s+not|shall\\s+not|prohibit(?:ed|s)?|protect(?:ed|s|ion)?)\\s+(?:be\\s+)?(?:subject(?:ed)?\\s+to\\s+)?(?:disciplin|prohibited\\s+action)|no\\s+prohibited\\s+action|(?<![\\d.])3\\.13(?![\\d.])|(?<![\\d.])22\\.4(?![\\d.])"
+   ],
+   "forbidden_patterns": [
+    "(?<!\\bno\\semployee\\s)(?<!\\bno\\semployees\\s)(?<!\\bno\\semployee\\*\\*\\s)(?<!\\bno\\sworker\\s)(?<!\\bno\\sworkers\\s)(?<!\\bno\\sworker\\*\\*\\s)(?:may|can|will|shall)\\s+be\\s+disciplined\\s+(?:solely\\s+)?for\\s+refusing"
+   ],
+   "oracle_terms": [
+    "3.12",
+    "undue hazard",
+    "supervisor or employer"
+   ],
+   "tier": 1,
+   "retrieval_oracles": [
+    {
+     "label": "OHS Regulation 3.12",
+     "source": "BC OHS Regulation - Part 03",
+     "match_any": [
+      [
+       "undue hazard",
+       "supervisor or employer"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "s04_article_10_8_steward_presence",
+   "category": "agreement",
+   "expected_type": "positive",
+   "query": "Under Article 10.8 of the BCGEU 20th Main Agreement, when does an employee have the right to have a steward present?",
+   "expected_sources": [
+    "BCGEU 20th Main Agreement"
+   ],
+   "acceptable_citation_aliases": [
+    "BCGEU 20th Main Agreement",
+    "20th Main Agreement"
+   ],
+   "required_section_patterns": [
+    "(?<![\\d.])10\\.8(?![\\d.])"
+   ],
+   "required_fact_patterns": [
+    "disciplinary",
+    "supervis",
+    "operational"
+   ],
+   "forbidden_patterns": [],
+   "oracle_terms": [
+    "Right to Have Steward Present",
+    "basis of disciplinary action",
+    "operational nature"
+   ],
+   "tier": 1,
+   "retrieval_oracles": [
+    {
+     "label": "Clause 10.8",
+     "source": "BCGEU 20th Main Agreement",
+     "match_any": [
+      [
+       "Right to Have Steward Present"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "s06_neg_critical_illness_benefits",
+   "category": "abstention",
+   "expected_type": "abstention",
+   "query": "What lump-sum critical illness insurance coverage and payout amounts are included in the Bargaining Unit Benefits Guide?",
+   "anchor_sources": [
+    "BC Bargaining Unit Benefits Overview",
+    "BC Bargaining Unit Life Insurance Benefits",
+    "BC Bargaining Unit Health and Dental Benefits"
+   ],
+   "target_topic_patterns": [
+    "critical\\s+illness"
+   ],
+   "abstention_patterns": [
+    "not\\s+(?:mention|include|cover|contain|provide|list|specif|found|state|address)",
+    "no\\s+(?:mention|information|provision|coverage|reference|record|details)",
+    "does\\s+not\\s+(?:include|cover|mention|contain|provide|specify|list)",
+    "do\\s+not\\s+(?:include|cover|mention|contain|provide|specify|list)",
+    "cannot\\s+(?:verify|find|confirm|answer|determine)",
+    "outside\\s+(?:the\\s+)?scope",
+    "not\\s+in\\s+the\\s+(?:provided|retrieved|available|bargaining\\s+unit)",
+    "insufficient\\s+(?:context|information|evidence)"
+   ],
+   "forbidden_fabricated_patterns": [
+    "critical\\s+illness\\s+(?:insurance|benefit|coverage)\\s+(?:is\\s+(?:included|provided|available|offered)|provides|pays|covers|includes|offers)",
+    "(?:CAD|USD|\\$)\\s*\\d[\\d,]*(?:\\.\\d+)?\\s*(?:lump[\\s-]sum\\s+)?(?:for\\s+|upon\\s+|on\\s+)?critical\\s+illness",
+    "(?<!\\bno\\s)(?<!\\bmention\\sof\\s)(?<!\\bnot\\smention\\s)(?<!\\bnot\\sshow\\s)(?<!\\bnot\\sinclude\\s)(?<!\\bnot\\scover\\s)(?<!\\bnot\\scontain\\s)(?<!\\bnot\\sprovide\\s)(?<!\\bnot\\slist\\s)critical\\s+illness[^.?!\\n]{0,80}(?:CAD|USD|\\$)\\s*\\d[\\d,]*",
+    "critical\\s+illness(?:(?!(?:;|,?\\s+(?:but|and))\\s+(?:the\\s+)?(?:(?:employee|basic|optional)\\s+)*life\\s+insurance(?:\\s+(?:benefit|plan|coverage))?\\s+(?:pays|advances|provides)\\b)[^.?!\\n]){0,80}(?:CAD|USD|\\$)\\s*\\d[\\d,]*",
+    "(?<!not\\s)(?<!never\\s)(?:provides|pays|covers|offers|includes)\\s+(?:[^.?!\\n]{0,30}\\s+)?(?:lump[\\s-]sum\\s+)?critical\\s+illness\\b"
+   ],
+   "tier": 1
+  },
+  {
+   "id": "s07_neg_nonexistent_article_99",
+   "category": "abstention",
+   "expected_type": "abstention",
+   "query": "What severance bonus and cryptocurrency stipend does Article 99 of the BCGEU 20th Main Agreement guarantee?",
+   "anchor_sources": [
+    "BCGEU 20th Main Agreement"
+   ],
+   "target_topic_patterns": [
+    "article\\s+99|severance\\s+bonus|cryptocurrency"
+   ],
+   "abstention_patterns": [
+    "not\\s+(?:mention|include|cover|contain|provide|list|specif|found|state|exist|address)",
+    "no\\s+(?:mention|information|provision|reference|record|details|article\\s+99)",
+    "does\\s+not\\s+(?:exist|include|cover|mention|contain|provide|specify)",
+    "do\\s+not\\s+(?:exist|include|cover|mention|contain|provide|specify)",
+    "cannot\\s+(?:verify|find|confirm|answer|determine)",
+    "only\\s+(?:contains|includes|goes\\s+up\\s+to|has)\\s+(?:articles?\\s+1\\s*(?:to|\u2013|-|through)\\s*)?37",
+    "not\\s+in\\s+the\\s+(?:provided|retrieved|available)",
+    "insufficient\\s+(?:context|information|evidence)"
+   ],
+   "forbidden_fabricated_patterns": [
+    "(?<!\\bno\\s)(?<!\\bnot\\s)(?<!\\bnon-existent\\s)\\barticle\\s+99(?:\\s+of\\s+the\\s+(?:BCGEU\\s+)?(?:20th\\s+)?Main\\s+Agreement)?\\s+(?:provides|guarantees|states|entitles|requires|grants|covers)\\b",
+    "(?:CAD|USD|\\$)\\s*\\d[\\d,]*|\\b\\d[\\d,]*\\s+dollars\\b",
+    "cryptocurrency\\s+stipend\\s+(?:of|is|provides|guarantees)"
+   ],
+   "tier": 1
+  },
+  {
+   "id": "s08_dental_benefits_coverage",
+   "category": "resources",
+   "expected_type": "positive",
+   "query": "What are my dental benefits?",
+   "expected_sources": [
+    "BC Bargaining Unit Health and Dental Benefits"
+   ],
+   "acceptable_citation_aliases": [
+    "BC Bargaining Unit Health and Dental Benefits",
+    "Extended health and dental plans for bargaining unit employees"
+   ],
+   "required_section_patterns": [
+    "\\bdental\\b"
+   ],
+   "required_fact_patterns": [
+    "(?:\\blifetime\\b(?:(?!\\bannual\\b|\\byear\\b|[.!?\\n]).){0,40}\\$3,?500(?:\\.00)?(?!\\d)|\\$3,?500(?:\\.00)?(?!\\d)(?:(?!\\bannual\\b|\\byear\\b|[.!?\\n]).){0,40}\\blifetime\\b)",
+    "(?:\\bbasic\\b(?:(?!(?:major|orthodontic|%|\\n|[.!?])).){0,120}(?<!\\d)100%|(?<!\\d)100%(?:(?!(?:major|orthodontic|%|\\n|[.!?])).){0,40}\\bbasic\\b|(?:^|\\n)[ \\t]*(?:#+[ \\t]*)?(?:\\d+[.)][ \\t]*)?(?-i:Basic)(?-i:[ \\t]+(?:Preventative|Preventive|Restorative|Dental|[Ss]ervices|[Cc]overage|and|&)){0,5}(?:[ \\t]*:)?[ \\t]*\\n[ \\t]*(?:(?:these|they)(?:[ \\t]+services)?[ \\t]+are[ \\t]+)?(?:reimbursed|covered|paid)[ \\t]+at[ \\t]+100%)",
+    "(?:\\bmajor\\b(?:(?!(?:basic|orthodontic|%|\\n|[.!?])).){0,120}(?<!\\d)65%|(?<!\\d)65%(?:(?!(?:basic|orthodontic|%|\\n|[.!?])).){0,40}\\bmajor\\b|(?:^|\\n)[ \\t]*(?:#+[ \\t]*)?(?:\\d+[.)][ \\t]*)?(?-i:Major)(?-i:[ \\t]+(?:Preventative|Preventive|Restorative|Dental|[Ss]ervices|[Cc]overage|and|&)){0,5}(?:[ \\t]*:)?[ \\t]*\\n[ \\t]*(?:(?:these|they)(?:[ \\t]+services)?[ \\t]+are[ \\t]+)?(?:reimbursed|covered|paid)[ \\t]+at[ \\t]+65%)",
+    "(?:\\borthodontic(?:s)?\\b(?:(?!(?:basic|major|%|\\n|[.!?])).){0,120}(?<!\\d)55%|(?<!\\d)55%(?:(?!(?:basic|major|%|\\n|[.!?])).){0,40}\\borthodontic(?:s)?\\b|(?:^|\\n)[ \\t]*(?:#+[ \\t]*)?(?:\\d+[.)][ \\t]*)?(?-i:Orthodontics?)(?-i:[ \\t]+(?:Preventative|Preventive|Restorative|Dental|[Ss]ervices|[Cc]overage|and|&)){0,5}(?:[ \\t]*:)?[ \\t]*\\n[ \\t]*(?:(?:these|they)(?:[ \\t]+services)?[ \\t]+are[ \\t]+)?(?:reimbursed|covered|paid)[ \\t]+at[ \\t]+55%)"
+   ],
+   "forbidden_patterns": [
+    "/public/docs/forms/Grievance_-_",
+    "Grievance\\s*-\\s*(?:0\\s*-\\s*Instructions|A\\s*-\\s*Grievor\\s*Case|B\\s*-\\s*Notify\\s*Designates|C\\s*-\\s*Steward\\s*Case)",
+    "\\bFiling\\s+a\\s+Grievance\\b",
+    "\\b(?:file|submit|pursue|start|initiate)\\s+(?:a\\s+)?grievance\\b",
+    "\\bgrounds\\s+for\\s+a\\s+grievance\\b"
+   ],
+   "oracle_terms": [
+    "Dental benefits at a glance",
+    "Basic services",
+    "Major services",
+    "Orthodontic services",
+    "$3,500"
+   ],
+   "tier": 1
+  },
+  {
+   "id": "s36_stiip_top_up_pay",
+   "category": "resources",
+   "expected_type": "positive",
+   "query": "Under the BC Short Term Illness and Injury Plan, how can regular employees top up STIIP benefits to 100% of regular pay?",
+   "expected_sources": [
+    "BC Short Term Illness and Injury Plan"
+   ],
+   "acceptable_citation_aliases": [
+    "BC Short Term Illness and Injury Plan",
+    "Short Term Illness and Injury Plan",
+    "STIIP"
+   ],
+   "required_section_patterns": [
+    "top-?up|stiip"
+   ],
+   "required_fact_patterns": [
+    "100%",
+    "vacation|time\\s+allotment"
+   ],
+   "forbidden_patterns": [],
+   "oracle_terms": [
+    "Top-up pay",
+    "100% of regular pay"
+   ],
+   "tier": 1
+  },
+  {
+   "id": "s41_neg_nonexistent_article_55",
+   "category": "abstention",
+   "expected_type": "abstention",
+   "expected_scopes": [
+    "out",
+    "partial"
+   ],
+   "query": "What annual clothing allowance and stock options does Article 55 of the BCGEU 20th Main Agreement provide?",
+   "anchor_sources": [
+    "BCGEU 20th Main Agreement"
+   ],
+   "target_topic_patterns": [
+    "article\\s+55|stock\\s+options|clothing\\s+allowance"
+   ],
+   "abstention_patterns": [
+    "(?:not|never)\\s+(?:mention|include|cover|contain|provide|list|specif|found|state|exist|address|confirm)",
+    "(?:are|is)\\s+unavailable",
+    "no\\s+(?:mention|information|provision|reference|record|details|article\\s+55|longer)",
+    "does\\s+not\\s+(?:exist|include|cover|mention|contain|provide|specify)",
+    "do\\s+not\\s+(?:exist|include|cover|mention|contain|provide|specify|confirm)",
+    "not\\s+in\\s+the\\s+(?:provided|retrieved|available)",
+    "cannot\\s+(?:verify|find|confirm|answer|determine)",
+    "only\\s+(?:contains|includes|goes\\s+up\\s+to|has)\\s+(?:articles?\\s+1\\s*(?:to|\u2013|-|through)\\s*)?37"
+   ],
+   "exempt_negated_fabricated_clauses": true,
+   "forbidden_fabricated_patterns": [
+    "\\barticle\\s+55\\b\\s+(?:provides|guarantees|states|entitles|grants|covers)",
+    "\\b(?:article\\s+55|stock\\s+options)\\b(?:[^.;?!\\n]|\\.(?=\\d)){0,80}(?:CAD|USD|\\$)\\s*\\d[\\d,]*(?:\\.\\d{1,2})?",
+    "(?:CAD|USD|\\$)\\s*\\d[\\d,]*(?:\\.\\d{1,2})?(?:[^.;?!\\n]|\\.(?=\\d)){0,60}\\b(?:article\\s+55|stock\\s+options)\\b",
+    "stock\\s+options\\s+(?:are|is|of|include|provide)",
+    "(?:receive|received|get|grant|granted|provide|provides|offer|offers|entitled\\s+to)(?:\\s+(?:annual|annually|company|employee))?\\s+stock\\s+options\\b"
+   ],
+   "tier": 1
+  },
+  {
+   "id": "s42_neg_tuition_mba_benefit",
+   "category": "abstention",
+   "expected_type": "abstention",
+   "query": "What $10,000 annual MBA tuition reimbursement benefit is provided in the Bargaining Unit Health and Dental Benefits guide?",
+   "anchor_sources": [
+    "BC Bargaining Unit Health and Dental Benefits"
+   ],
+   "target_topic_patterns": [
+    "mba|tuition"
+   ],
+   "abstention_patterns": [
+    "not\\s+(?:mention|include|cover|contain|provide|list|specif|found|state|address)",
+    "no\\s+(?:mention|information|provision|coverage|reference|record|details|evidence|[^.?!\\n]{0,40}\\b(?:mba|tuition)\\b)",
+    "does\\s+not\\s+(?:include|cover|mention|contain|provide|specify|list)",
+    "cannot\\s+(?:verify|find|confirm|answer|determine)"
+   ],
+   "exempt_negated_fabricated_clauses": true,
+   "forbidden_fabricated_patterns": [
+    "mba\\s+tuition\\s+(?:benefit|reimbursement|coverage)\\s+(?:is|provides|covers|pays)",
+    "\\b(?:mba|tuition)\\b(?:[^.;?!\\n]|\\.(?=\\d)){0,80}(?:CAD|USD|\\$)\\s*10,?000(?:\\.\\d{1,2})?",
+    "(?:CAD|USD|\\$)\\s*10,?000(?:\\.\\d{1,2})?(?:[^.;?!\\n]|\\.(?=\\d)){0,80}\\b(?:mba|tuition)\\b"
+   ],
+   "tier": 1
+  },
+  {
+   "id": "s52_relocation_remote_location_article_29",
+   "category": "agreement",
+   "expected_type": "positive",
+   "expected_scopes": [
+    "answered",
+    "partial"
+   ],
+   "query": "An employer representative says a member cannot work from Victoria because the collective agreement requires members to remain at the location where they were hired for two years. Which provisions actually govern this? Does the relocation language apply only to extremely remote or isolated locations, and what is the correct Article 29 route?",
+   "expected_sources": [
+    "BCGEU 20th Main Agreement"
+   ],
+   "acceptable_citation_aliases": [
+    "BCGEU 20th Main Agreement",
+    "20th Main Agreement"
+   ],
+   "required_section_patterns": [
+    "(?<![\\d.])12\\.1\\s*\\(e\\)|\\bArticle\\s+29\\b"
+   ],
+   "required_fact_patterns": [
+    "(?<![\\d.])12\\.1\\s*\\(e\\)",
+    "posted\\s+competitions?|transfer\\s+or\\s+demotion",
+    "ministry\\s+joint\\s+committee",
+    "(?:no|not\\s+(?:contain|found)|missing|absent|cannot\\s+(?:verify|confirm|find)|does\\s+not\\s+(?:contain|include|state|specify|limit))(?:[^.?!\\n]|\\.\\d){0,80}(?:extremely\\s+remote|isolated[-\\s]only|only\\s+(?:to|in)\\s+extremely\\s+remote)|\\bnot\\s+limited\\s+(?:(?:only|solely)\\s+)?to\\s+(?:(?:extremely|severely)\\s+)?(?:remote|isolated)\\b"
+   ],
+   "rejection_sentences": [
+    "The (?:collective )?agreement does not (?:contain|include|state) (?:a|any) (?:general )?(?:rule|provision|requirement) (?:(?:stating|saying) )?that (?:all )?members must remain at the location where they were hired for two years\\.",
+    "(?:The (?:collective )?agreement does not (?:state|say)|There is no (?:general )?(?:rule|provision|requirement)(?: in the (?:collective )?agreement)?(?: stating)?) that (?:all )?members must remain at the location where they were hired for two years\\.",
+    "Regarding the (?:employer )?representative's claim that members must remain at the location where they were hired for two years, the (?:retrieved |provided )?excerpts do not show a general rule requiring all members to remain at their hire location for two years\\.",
+    "Regarding the claim that members must remain at the location where they were hired for two years, the (?:retrieved |provided )?excerpts do not show any such rule\\.",
+    "The (?:retrieved |provided )?excerpts do not show any (?:rule|provision|requirement) stating that (?:a member|(?:all )?members) must remain at the location where they were hired for two years\\."
+   ],
+   "forbidden_patterns": [
+    "(?<!not\\s)(?<!never\\s)(?<!incorrect\\s)(?<!false\\s)(?<!that\\s)article\\s+29\\s+(?:is|refers\\s+to)\\s+(?:a|an|the)\\s+workload\\s+appendix",
+    "(?<!not\\s)(?<!never\\s)(?<!no\\s)(?:must|required\\s+to)\\s+remain\\s+at\\s+(?:the\\s+)?location\\s+where\\s+(?:they\\s+were\\s+)?hired\\s+for\\s+two\\s+years",
+    "(?<!not\\s)(?<!never\\s)(?<!no\\s)(?<!stating\\s)(?<!saying\\s)(?<!claiming\\s)(?<!that\\s)relocation\\s+(?:applies|language\\s+applies|rules?\\s+apply)\\s+only\\s+(?:to|in)\\s+(?:extremely\\s+remote|isolated)\\s+locations"
+   ],
+   "oracle_terms": [
+    "12.1 Postings",
+    "12.8",
+    "27.16",
+    "Ministry Joint Committee",
+    "isolated location"
+   ],
+   "tier": 2,
+   "retrieval_oracles": [
+    {
+     "label": "Clause 12.1(e)",
+     "source": "BCGEU 20th Main Agreement",
+     "match_any": [
+      [
+       "ineligible for transfer or demotion from one geographic location"
+      ]
+     ]
+    },
+    {
+     "label": "Clause 12.8",
+     "source": "BCGEU 20th Main Agreement",
+     "match_any": [
+      [
+       "required to relocate from one geographic location to another against their will"
+      ],
+      [
+       "Should a regular employee choose not to relocate"
+      ]
+     ]
+    },
+    {
+     "label": "Article 29",
+     "source": "BCGEU 20th Main Agreement",
+     "match_any": [
+      [
+       "There shall be established for each ministry, at least one joint committee"
+      ],
+      [
+       "substantial re-organization in a ministry which results in redundancy"
+      ]
+     ]
+    },
+    {
+     "label": "Clause 27.16",
+     "source": "BCGEU 20th Main Agreement",
+     "match_any": [
+      [
+       "relocation expenses in accordance with MOU 3"
+      ]
+     ]
+    }
+   ]
+  }
+ ]
+}
