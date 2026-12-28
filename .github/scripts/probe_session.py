@@ -8,7 +8,7 @@ import uuid
 import main as app  # noqa: F401
 from services import llm
 
-LIMIT_USD, READ_USD = 1.20, 0.0186
+LIMIT_USD, READ_USD = 0.90, 0.0186
 PRICE = {"in": 0.113, "hit": 0.056, "out": 0.189}
 spent = reserved = 0.0
 MODEL = f"{llm.DEFAULT_HF_MODEL_ID}:{os.environ['AGNAV_HF_PROVIDER']}"
@@ -52,7 +52,8 @@ async def pair(client, start, gap, session, rep):
     nonce = uuid.uuid4().hex
     key = f"agnav-{nonce}" if session else None
     label = {"session": session, "gap_s": gap, "rep": rep}
-    await call(client, prompt(nonce, "How much notice is needed for a layoff?"), key, {**label, "step": "load"}, READ_USD)
+    await call(client, prompt(nonce, "How much notice is needed for a layoff?"), key, {**label, "step": "load 1"}, READ_USD)
+    await call(client, prompt(nonce, "Who pays for my uniform?"), key, {**label, "step": "load 2"}, READ_USD)
     await asyncio.sleep(gap)
     await call(client, prompt(nonce, "Can my shift be changed without notice?"), key, {**label, "step": "question"}, READ_USD)
 
@@ -62,8 +63,9 @@ async def main():
     client = llm.get_llm_client("huggingface").with_options(max_retries=0)
     if await call(client, [{"role": "user", "content": "Say hi."}], "agnav-check", {"step": "accepts session id"}, 0.0001):
         raise SystemExit("PROBE the router refused the session id")
-    plan = [(gap, session, rep) for rep in range(4) for gap in (900, 300, 5) for session in (True, False)]
-    await asyncio.gather(*(pair(client, i * 12, *p) for i, p in enumerate(plan)))
+    plan = [(gap, False, rep) for rep in range(2) for gap in (1500, 900, 300, 5)]
+    plan += [(gap, True, rep) for rep in range(2) for gap in (900, 5)]
+    await asyncio.gather(*(pair(client, i * 30, *p) for i, p in enumerate(plan)))
     print(f"PROBE done spent={spent:.3f}", flush=True)
 
 

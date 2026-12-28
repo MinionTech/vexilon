@@ -445,7 +445,7 @@ jobs:
     permissions:
       contents: read
       packages: read
-    timeout-minutes: 35
+    timeout-minutes: 45
     env:
       OUT: .tmp/eval-prompts
     steps:
