@@ -36,7 +36,7 @@ jobs:
         with:
           lfs: true
       - id: diff
-        uses: bcgov/actions/diff-triggers@4e1b94f9b87caa951ea18ff325024fd144b97c12 # v1.0.0
+        uses: bcgov/actions/diff-triggers@0517d370207236f6552f6967916985c9c8f3b30d # v1.1.0
         with:
           filters: |
             workflows:
@@ -90,7 +90,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Validate PR & Lint Workflows
-        uses: bcgov/actions/pr-validate@4e1b94f9b87caa951ea18ff325024fd144b97c12 # v1.0.0
+        uses: bcgov/actions/pr-validate@0517d370207236f6552f6967916985c9c8f3b30d # v1.1.0
 
   prepare-tests:
     name: Prepare Test Cache
@@ -389,7 +389,7 @@ jobs:
     steps:
       - name: Build and Push
         id: builder
-        uses: bcgov/actions/builder@4e1b94f9b87caa951ea18ff325024fd144b97c12 # v1.0.0
+        uses: bcgov/actions/builder@0517d370207236f6552f6967916985c9c8f3b30d # v1.1.0
         with:
           package: agnav
           context: app
@@ -545,6 +545,6 @@ jobs:
     runs-on: ubuntu-slim
     timeout-minutes: 1
     steps:
-      - uses: bcgov/actions/workflow-results@4e1b94f9b87caa951ea18ff325024fd144b97c12 # v1.0.0
+      - uses: bcgov/actions/workflow-results@0517d370207236f6552f6967916985c9c8f3b30d # v1.1.0
         with:
           needs: ${{ toJson(needs) }}
