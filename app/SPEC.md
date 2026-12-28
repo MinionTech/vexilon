@@ -73,7 +73,7 @@ Agreement Navigator moves beyond messy PDF-to-text extraction by using a special
 
 ## 7. Cost Estimate
 
-| Component | Rate | Estimated Monthly (moderate use) |
+| Component | Rate | Estimated cost (lowest when the provider reuses its cached documents) |
 |---|---|---|
 | **Hugging Face Router** | google/gemma-4-31B-it, whole documents sent with each question | About US$12–23 per 1,000 questions |
 | **Embeddings** | `bge-small-en-v1.5` | $0 (Runs locally on CPU) |
