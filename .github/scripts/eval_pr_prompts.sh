@@ -40,9 +40,16 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# TEMPORARY (#1070, never merged): TEST's whole-document settings on inworld, 52 questions once.
+if [ "${GITHUB_JOB:-}" = eval-prompts ]; then
+    PROVIDER=inworld FULL=true
+else
+    PROVIDER=deepinfra FULL=false
+fi
+
 # SPACE_ID puts the app in production mode; one provider keeps routing out of the result.
 docker run -d --name "$NAME" -p "127.0.0.1:$PORT:7860" \
-    -e SPACE_ID=eval-prompts -e AGNAV_HF_PROVIDER=deepinfra -e HF_TOKEN \
+    -e SPACE_ID=eval-prompts -e AGNAV_HF_PROVIDER="$PROVIDER" -e AGNAV_FULL_AGREEMENT="$FULL" -e HF_TOKEN \
     -e RATE_LIMIT_PER_MINUTE=999999 -e RATE_LIMIT_PER_HOUR=999999 "$IMAGE" > /dev/null
 
 deadline=$((SECONDS + ${READY_SECONDS:-300}))
@@ -51,6 +58,12 @@ until curl -fsS --max-time 10 "http://127.0.0.1:$PORT/api/health" > /dev/null 2>
     [ "$SECONDS" -lt "$deadline" ] || die "the app did not answer /api/health in time"
     sleep "${POLL_SECONDS:-5}"
 done
+
+if [ "${GITHUB_JOB:-}" = eval-prompts ]; then
+    python .github/scripts/eval_capped.py "$NAME" "http://127.0.0.1:$PORT" "$OUT"
+    docker logs "$NAME" > "$OUT/app.log" 2>&1
+    exit 0
+fi
 
 reports=()
 for run in $(seq 1 "$RUNS"); do
