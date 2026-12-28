@@ -96,6 +96,12 @@ def test_sources_yaml_exists_and_valid():
     assert seen_statutes == set(statute_selectors)
 
 
+def test_no_federal_government_sources():
+    """A federal guide filed as a BC one told BC members to follow federal rules on running for office."""
+    federal = [entry.path for entry in load_registry(SOURCES_YAML) if "canada.ca" in (entry.url or "")]
+    assert federal == []
+
+
 def test_all_corpus_markdown_files_registered_in_sources_yaml():
     """Ensure every committed knowledge-base document under app/data/ has an entry in sources.yaml."""
     entries = load_registry(SOURCES_YAML)
