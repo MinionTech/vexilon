@@ -7,8 +7,8 @@ sleep_seconds = 172800
 # App settings for each Space. The Space keeps a variable that is deleted here, so to turn
 # a setting off, change its value instead of removing the line.
 [spaces."bcgeu/navigator-test".variables]
-AGNAV_FULL_AGREEMENT = "true"          # trial (#994)
-AGNAV_HF_PROVIDER = "primeintellect"   # one fixed provider, so it can reuse the cached agreement
+AGNAV_FULL_AGREEMENT = "false"
+AGNAV_HF_PROVIDER = "fastest"
 GOATCOUNTER_CODE = "_off"              # not a valid site code, so test traffic is not counted
 
 [spaces."bcgeu/navigator".variables]
