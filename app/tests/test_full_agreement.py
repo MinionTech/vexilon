@@ -1,4 +1,4 @@
-"""Whole Main Agreement and Standards of Conduct in the context (#994 trial)."""
+"""Whole Main Agreement and Standards of Conduct in the context (#994)."""
 
 from pathlib import Path
 from types import SimpleNamespace
