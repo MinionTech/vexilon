@@ -2583,18 +2583,6 @@ def _strip_condense_doc_link_match(match: re.Match[str]) -> str:
     return f"{match.group(1)}{match.group(2)}"
 
 
-def _format_history(history: list[dict]) -> str:
-    """Format conversation history list into a standardized string for LLM prompts."""
-    history_text = ""
-    for turn in history[-5:]:
-        role = (turn["role"] if isinstance(turn, dict) else turn.role).capitalize()
-        content = turn["content"] if isinstance(turn, dict) else turn.content
-        if isinstance(content, list):
-            content = "".join([p.get("text", "") if isinstance(p, dict) else str(p) for p in content])
-        history_text += f"{role}: {content}\n"
-    return history_text
-
-
 def _format_history_for_condense(history: list[dict]) -> str:
     """Format recent turns for query condensation, stripping citations and Reference Documents."""
     lines: list[str] = []

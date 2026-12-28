@@ -11,7 +11,6 @@ from pydantic import BaseModel, Field, ValidationError, field_validator, model_v
 
 logger = logging.getLogger(__name__)
 
-VALID_SCOPES = ("answered", "partial", "out", "refer")
 VALID_CONFIDENCE_LEVELS = ("high", "medium", "low")
 
 _THINK_BLOCK_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)

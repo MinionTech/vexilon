@@ -21,13 +21,10 @@ from services.llm import *  # noqa: F401, F403
 from services.prompts import get_case_builder_instructions  # noqa: F401
 from services.persistence import *  # noqa: F401, F403
 from services.grievance_forms import (  # noqa: F401
-    DRAFT_FORM_NOTICE,
-    build_filled_grievance_downloads,
     build_filled_grievance_downloads_with_notice,
 )
 from services.grievance_builder import (  # noqa: F401
     WIZARD_SESSION_KEY,
-    WIZARD_STEPS,
     build_draft_query,
     default_wizard_state,
     process_wizard_message,
@@ -56,12 +53,6 @@ from indexing import (  # noqa: F401
     CHUNK_SIZE,
     CHUNK_OVERLAP,
 )
-from core.config import (  # noqa: F401
-    _SIMPLE_KEYWORDS,
-    _JOKE_KEYWORDS,
-    _ALL_SIMPLE_KEYWORDS,
-    _get_default_model,
-)
 from starters import apply_starter_persona, chainlit_starters
 from core.security import (  # noqa: F401
     _rate_limiter,
@@ -73,13 +64,7 @@ from services.llm import (  # noqa: F401
     _chunks,
     INTEGRITY_WARNING,
     _test_registry,
-    _startup_done,
-    _startup_lock,
     _ensure_startup,
-    _huggingface_client,
-    _ollama_client,
-    _build_messages,
-    _format_history,
     _get_download_source_files,
 )
 
@@ -123,11 +108,6 @@ async def on_window_message(data):
     client_uuid = _parse_client_uuid(data.get("clientId"))
     if client_uuid:
         cl.user_session.set("client_uuid", client_uuid)
-
-async def on_persona_action(action: cl.Action):
-    persona = action.payload.get("value")
-    if persona:
-        cl.user_session.set("persona", persona)
 
 @cl.action_callback("starter_query")
 async def on_action(action: cl.Action):
