@@ -51,9 +51,6 @@ def _get_active_main():
 AGNAV_VERSION = os.getenv("AGNAV_VERSION", "Dev mode")
 IS_DEV = not (os.getenv("SPACE_ID") or os.getenv("HF_SPACE_ID"))
 AGNAV_REPO_URL = os.getenv("AGNAV_REPO_URL", "https://github.com/MinionTech/vexilon")
-GITHUB_DATA_URL = os.getenv(
-    "AGNAV_KNOWLEDGE_URL", f"{AGNAV_REPO_URL}/tree/main/app/data"
-)
 
 # Optional GoatCounter site code (subdomain). Unset or invalid means analytics is off.
 _GOATCOUNTER_CODE_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
@@ -135,9 +132,5 @@ TESTS_DIR = DATA_DIR / "test_fixtures"
 PUBLIC_DOCS_DIR = Path(__file__).resolve().parent.parent / "public" / "docs"
 
 # ─── RAG Pipeline Constants ─────────────────────────────────────────────────
-_SIMPLE_KEYWORDS = {"phone", "number", "address", "email", "contact", "list", "who", "are", "you", "hello", "hi"}
-_JOKE_KEYWORDS = {"joke", "funny", "nose", "pick", "mad", "angry", "boss", "dumb", "stupid"}
-_ALL_SIMPLE_KEYWORDS = _SIMPLE_KEYWORDS | _JOKE_KEYWORDS
-
 HIGH_TRAFFIC_MESSAGE = "⏳ The AI service is currently experiencing high traffic. Please wait a moment and try again."
 GENERIC_ERROR_MESSAGE = "⚠️ An unexpected error occurred while processing your request. Please try again."

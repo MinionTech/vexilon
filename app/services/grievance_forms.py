@@ -733,6 +733,3 @@ def build_filled_grievance_downloads(
     """
     downloads, _ = build_filled_grievance_downloads_with_notice(facts, rag_analysis=rag_analysis)
     return downloads
-
-
-DRAFT_FORM_NOTICE = build_draft_form_notice({})

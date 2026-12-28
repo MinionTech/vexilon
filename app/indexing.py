@@ -1208,10 +1208,6 @@ def _cache_identity(rel_key: str, content_hash: str) -> str:
     return _digest_cache_payload(_cache_identity_payload(rel_key, content_hash))
 
 
-def _cache_header(rel_key: str, content_hash: str) -> dict[str, Any]:
-    return _cache_identity_payload(rel_key, content_hash)
-
-
 def _embedding_cache_file(identity: str) -> Path:
     return CACHE_DIR / "embeddings" / f"{identity}.npy"
 
