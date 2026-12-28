@@ -2477,6 +2477,19 @@ class TestDoctrine:
         self.content = content
         self.file_path = file_path
 
+@functools.lru_cache(maxsize=256)
+def _compile_doctrine_keyword(keyword: str) -> re.Pattern[str]:
+    """Match a doctrine keyword on whole-word boundaries, allowing regular English plurals."""
+    kw = keyword.strip().lower()
+    if not kw or not kw[-1].isalpha():
+        suffix = ""
+    elif kw.endswith(("s", "x", "z", "ch", "sh")):
+        suffix = r"(?:es)?"
+    else:
+        suffix = r"s?"
+    return re.compile(rf"(?<!\w){re.escape(kw)}{suffix}(?!\w)")
+
+
 class TestRegistry:
     def __init__(self):
         self.tests: list[TestDoctrine] = []
@@ -2513,7 +2526,14 @@ class TestRegistry:
     def find_matches(self, query: str) -> list[TestDoctrine]:
         q_lower = query.lower()
         with self._lock:
-            return [test for test in self.tests if any(k in q_lower for k in test.keywords)]
+            return [
+                test
+                for test in self.tests
+                if any(
+                    (kw := k.strip()) and _compile_doctrine_keyword(kw).search(q_lower)
+                    for k in test.keywords
+                )
+            ]
 
 _test_registry = TestRegistry()
 
