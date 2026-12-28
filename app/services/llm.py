@@ -23,6 +23,7 @@ from brand import AGNAV_APP_NAME, AGNAV_APP_DESCRIPTION
 from core.config import (
     AGNAV_VERSION,
     IS_DEV,
+    DEFAULT_PERSONA,
     HF_PROVIDER,
     DEFAULT_HF_MODEL_ID,
     CURRENT_MODEL_ID,
@@ -3141,6 +3142,32 @@ def _build_rag_prompt_and_messages(
         capped.append({"role": h["role"], "content": c[:300] + "..." if len(c) > 300 else c})
     messages = capped + [{"role": "user", "content": message}]
     return system, messages
+
+
+# Shorter than the provider keeps its copy, so a chat opened inside it still finds one.
+DOCUMENT_CACHE_SECONDS = 240
+_documents_loaded_at = float("-inf")
+
+
+async def load_document_cache() -> None:
+    """Send the whole documents ahead of the first question, so the provider has already read them.
+
+    Unread, they delay the start of an answer. All visitors share one copy, so this runs at most
+    once every DOCUMENT_CACHE_SECONDS however many chats open.
+    """
+    global _documents_loaded_at
+    now = time.monotonic()
+    if not FULL_AGREEMENT_ENABLED or now - _documents_loaded_at < DOCUMENT_CACHE_SECONDS:
+        return
+    _documents_loaded_at = now
+    try:
+        # Built like a question's prompt: the provider reuses its copy only if the opening text is the same.
+        system, messages = _build_rag_prompt_and_messages(
+            "Hello", [], persona_mode=DEFAULT_PERSONA, context=build_answer_context([]), queries=[]
+        )
+        await unified_chat_create(model=REVIEWER_MODEL, max_tokens=1, system=system, messages=messages)
+    except Exception as exc:
+        logger.warning(f"[full-agreement] loading the documents ahead failed; the first answer may start slowly: {exc}")
 
 
 async def rag_review_stream(

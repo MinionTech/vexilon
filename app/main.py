@@ -76,6 +76,7 @@ from services.llm import (  # noqa: F401
     _startup_done,
     _startup_lock,
     _ensure_startup,
+    load_document_cache,
     _huggingface_client,
     _ollama_client,
     _build_messages,
@@ -115,6 +116,10 @@ async def on_chat_start():
 
     if INTEGRITY_WARNING:
         await cl.Message(content=INTEGRITY_WARNING, author="system").send()
+
+    task = asyncio.create_task(load_document_cache())
+    _background_tasks.add(task)
+    task.add_done_callback(_background_tasks.discard)
 
 @cl.on_window_message
 async def on_window_message(data):

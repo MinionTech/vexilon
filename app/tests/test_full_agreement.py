@@ -1,5 +1,6 @@
 """Whole Main Agreement and Standards of Conduct in the context (#994)."""
 
+import asyncio
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
@@ -322,3 +323,57 @@ def test_a_grievance_draft_keeps_a_correct_conduct_quote_unflagged():
     good, bad = [line for line in audited.splitlines() if line.startswith(("Conduct", "Staff"))]
     assert llm_service.UNGROUNDED_CLAIM_FLAG not in good
     assert llm_service.UNGROUNDED_CLAIM_FLAG in bad
+
+
+@pytest.mark.asyncio
+async def test_documents_are_loaded_ahead_with_the_same_opening_text_as_a_question(monkeypatch):
+    monkeypatch.setattr(llm_service, "FULL_AGREEMENT_ENABLED", True)
+    monkeypatch.setattr(app, "_source_path_map", PATHS, raising=False)
+    monkeypatch.setattr(llm_service, "_documents_loaded_at", float("-inf"))
+    create = AsyncMock(return_value="")
+    monkeypatch.setattr(llm_service, "unified_chat_create", create)
+
+    await llm_service.load_document_cache()
+    await llm_service.load_document_cache()  # a second visitor soon after shares the first one's copy
+
+    create.assert_awaited_once()
+    sent = create.await_args.kwargs
+    assert sent["max_tokens"] == 1
+    question, _ = llm_service._build_rag_prompt_and_messages(
+        "Can I be fired?", [], persona_mode=app.DEFAULT_PERSONA,
+        context=llm_service.build_answer_context(SNIPPETS), queries=["Can I be fired?"],
+    )
+    documents_end = question.index(llm_service._full_documents_block()) + len(llm_service._full_documents_block())
+    assert sent["system"][:documents_end - 2] == question[:documents_end - 2]
+
+
+@pytest.mark.asyncio
+async def test_documents_are_loaded_again_once_the_copy_is_old_and_a_failure_is_not_raised(monkeypatch):
+    monkeypatch.setattr(llm_service, "FULL_AGREEMENT_ENABLED", True)
+    monkeypatch.setattr(app, "_source_path_map", PATHS, raising=False)
+    old = llm_service.time.monotonic() - llm_service.DOCUMENT_CACHE_SECONDS - 1
+    monkeypatch.setattr(llm_service, "_documents_loaded_at", old)
+    create = AsyncMock(side_effect=RuntimeError("provider is down"))
+    monkeypatch.setattr(llm_service, "unified_chat_create", create)
+    await llm_service.load_document_cache()
+    create.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_nothing_is_loaded_ahead_in_search_mode(monkeypatch):
+    create = AsyncMock()
+    monkeypatch.setattr(llm_service, "unified_chat_create", create)
+    await llm_service.load_document_cache()
+    create.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_opening_a_chat_loads_the_documents(monkeypatch):
+    monkeypatch.setattr(app, "_ensure_startup", AsyncMock())
+    monkeypatch.setattr(app, "INTEGRITY_WARNING", None)
+    monkeypatch.setattr(app.cl, "user_session", MagicMock())
+    load = AsyncMock()
+    monkeypatch.setattr(app, "load_document_cache", load)
+    await app.on_chat_start()
+    await asyncio.gather(*app._background_tasks)
+    load.assert_awaited_once()
