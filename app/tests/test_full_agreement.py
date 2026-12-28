@@ -256,3 +256,48 @@ async def test_legacy_stream_uses_the_matching_rules(monkeypatch, enabled):
     monkeypatch.setattr(app, "unified_chat_stream", stream)
     assert [chunk async for chunk, _ in llm_service.rag_stream("Overtime?", [])]
     assert ("The context holds complete documents" in systems[0]) == enabled
+
+
+CONDUCT_QUOTE = '"must contribute to a positive work environment"'
+AGREEMENT_QUOTE = '"shall reply in writing to an employee\'s grievance within 30 days"'
+NO_MATCH = "quoted text does not match the cited article/section in retrieved context"
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+@pytest.mark.parametrize("claim, support, reason", [
+    # The document has no clause numbers, so every correct quote from it used to be flagged.
+    (f"Conduct {CONDUCT_QUOTE} [Gov BC Standards of Conduct, Workplace behaviour].", "", None),
+    (f"The Standards of Conduct say that conduct {CONDUCT_QUOTE}.", "", None),
+    ("Conduct must be positive.", f"> {CONDUCT_QUOTE}\n— Gov BC Standards of Conduct, Workplace behaviour", None),
+    ("Conduct must be positive.", f"> {CONDUCT_QUOTE.strip(chr(34))} [Gov BC Standards of Conduct]", None),
+    ('Staff "must always smile at the supervisor" [Gov BC Standards of Conduct].', "",
+     "quoted text not found verbatim in retrieved context"),
+    (f"Conduct {CONDUCT_QUOTE}.", "", "missing article/section citation alongside quote"),
+    (f"Conduct {CONDUCT_QUOTE} [Article 32.13].", "", NO_MATCH),
+    (f"The Employer {AGREEMENT_QUOTE} [Gov BC Standards of Conduct].", "", NO_MATCH),
+    # Naming the document in passing must not displace the clause an agreement quote cites.
+    (f"Contrary to the Standards of Conduct, the Employer {AGREEMENT_QUOTE} [Article 8.5].", "", None),
+    (f"Under Article 8.5 and the Standards of Conduct, the Employer {AGREEMENT_QUOTE}.", "", None),
+])
+def test_a_conduct_quote_is_cited_by_the_documents_name(monkeypatch, enabled, claim, support, reason):
+    monkeypatch.setattr(llm_service, "FULL_AGREEMENT_ENABLED", enabled)
+    monkeypatch.setattr(app, "_source_path_map", PATHS, raising=False)
+    snippets = [
+        {"source": CONDUCT, "header": "WORKPLACE BEHAVIOUR", "text": f"Conduct {CONDUCT_QUOTE[1:-1]}. See Clause 32.13."},
+        {"source": MAIN, "text": f"## 8.5 Time Limit\n\nThe Employer {AGREEMENT_QUOTE[1:-1]}."},
+    ]
+    excerpts = llm_service._parse_context_excerpts(llm_service.build_answer_context(snippets))
+    assert llm_service._evaluate_claim_grounding(claim, support, excerpts) == reason
+
+
+def test_a_grievance_draft_keeps_a_correct_conduct_quote_unflagged():
+    context = llm_service.format_rag_context([{"source": CONDUCT, "text": f"Conduct {CONDUCT_QUOTE[1:-1]}."}])
+    draft = (
+        "### Draft Statement\n"
+        f"Conduct {CONDUCT_QUOTE} [Gov BC Standards of Conduct, Workplace behaviour].\n"
+        'Staff "must always smile at the supervisor" [Gov BC Standards of Conduct].\n'
+    )
+    audited = llm_service.audit_and_annotate_grieve_draft(draft, context)
+    good, bad = [line for line in audited.splitlines() if line.startswith(("Conduct", "Staff"))]
+    assert llm_service.UNGROUNDED_CLAIM_FLAG not in good
+    assert llm_service.UNGROUNDED_CLAIM_FLAG in bad
