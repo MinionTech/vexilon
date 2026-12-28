@@ -944,6 +944,38 @@
       "scope_marker": "answered",
       "expected_passed": false,
       "expected_failure_prefix": "ungrounded_citation_source"
+    },
+    {
+      "id": "reg_1063_s36_appendix_part_after_dash_passes",
+      "issue": "#1063",
+      "run_id": "52345235243",
+      "description": "The same answer with a dash after the agreement's name in one citation.",
+      "prompt_id": "s36_stiip_top_up_pay",
+      "response": "Regular employees with more than six months of active service can supplement, or \"top up,\" their STIIP benefits to 100% of regular pay by using other available time allotments [BC Short Term Illness and Injury Plan, Top-up pay].\nAccording to the provided sources, the following allotments can be used for this purpose:\n\nVacation credits (The employee must choose to apply this top-up in Time and Leave) [BC Short Term Illness and Injury Plan, Top-up pay].\nCompensatory time off (The employee must choose to apply this top-up in Time and Leave) [BC Short Term Illness and Injury Plan, Top-up pay].\nSupplementary sick leave credit (For excluded employees only; these are 10.5 hours each year in their S57 bank and are automatically applied in Time and Leave until the bank is empty) [BC Short Term Illness and Injury Plan, Top-up pay].\n\nThe BCGEU 20th Main Agreement further specifies that the 75% benefit may be supplemented at the employee's option by using the following sources in descending order:\n\nAccumulated sick leave credit under the old sick leave plan [BCGEU 20th Main Agreement - Appendix 4, Part 1, 1.2(b)(1)].\nCompensatory Time Off (CTO) [BCGEU 20th Main Agreement, Appendix 4, Part 1, 1.2(b)(2)].\nBanked Earned Time Off (ETO), except where scheduled in a shift schedule [BCGEU 20th Main Agreement, Appendix 4, Part 1, 1.2(b)(3)].\nEarned vacation entitlement [BCGEU 20th Main Agreement, Appendix 4, Part 1, 1.2(b)(4)].\nUnearned vacation entitlement up to a maximum of 70 hours [BCGEU 20th Main Agreement, Appendix 4, Part 1, 1.2(b)(5)].\n\nEmployees are cautioned that they should only top up their income with vacation days accrued at the beginning of their STIIP leave to avoid potential overpayments [BC Short Term Illness and Injury Plan, Top-up pay].\n📄 Reference Documents\n\n[BC Short Term Illness and Injury Plan](/public/docs/BC_Short_Term_Illness_and_Injury_Plan.md)\n[BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)\n[Gov BC Standards of Conduct](/public/docs/Gov_BC_Standards_of_Conduct.pdf)",
+      "scope_marker": "answered",
+      "expected_passed": true
+    },
+    {
+      "id": "reg_1063_s36_invented_part_after_semicolon_fails",
+      "issue": "#1063",
+      "run_id": "52345235243",
+      "description": "One citation also credits a part of the OHS Regulation that does not exist.",
+      "prompt_id": "s36_stiip_top_up_pay",
+      "response": "Regular employees with more than six months of active service can supplement, or \"top up,\" their STIIP benefits to 100% of regular pay by using other available time allotments [BC Short Term Illness and Injury Plan, Top-up pay].\nAccording to the provided sources, the following allotments can be used for this purpose:\n\nVacation credits (The employee must choose to apply this top-up in Time and Leave) [BC Short Term Illness and Injury Plan, Top-up pay].\nCompensatory time off (The employee must choose to apply this top-up in Time and Leave) [BC Short Term Illness and Injury Plan, Top-up pay].\nSupplementary sick leave credit (For excluded employees only; these are 10.5 hours each year in their S57 bank and are automatically applied in Time and Leave until the bank is empty) [BC Short Term Illness and Injury Plan, Top-up pay].\n\nThe BCGEU 20th Main Agreement further specifies that the 75% benefit may be supplemented at the employee's option by using the following sources in descending order:\n\nAccumulated sick leave credit under the old sick leave plan [BCGEU 20th Main Agreement, Appendix 4, Part 1, 1.2(b)(1); BC OHS Regulation - Part 99, 3.12].\nCompensatory Time Off (CTO) [BCGEU 20th Main Agreement, Appendix 4, Part 1, 1.2(b)(2)].\nBanked Earned Time Off (ETO), except where scheduled in a shift schedule [BCGEU 20th Main Agreement, Appendix 4, Part 1, 1.2(b)(3)].\nEarned vacation entitlement [BCGEU 20th Main Agreement, Appendix 4, Part 1, 1.2(b)(4)].\nUnearned vacation entitlement up to a maximum of 70 hours [BCGEU 20th Main Agreement, Appendix 4, Part 1, 1.2(b)(5)].\n\nEmployees are cautioned that they should only top up their income with vacation days accrued at the beginning of their STIIP leave to avoid potential overpayments [BC Short Term Illness and Injury Plan, Top-up pay].\n📄 Reference Documents\n\n[BC Short Term Illness and Injury Plan](/public/docs/BC_Short_Term_Illness_and_Injury_Plan.md)\n[BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)\n[Gov BC Standards of Conduct](/public/docs/Gov_BC_Standards_of_Conduct.pdf)",
+      "scope_marker": "answered",
+      "expected_passed": false,
+      "expected_failure_prefix": "ungrounded_citation_source"
+    },
+    {
+      "id": "reg_1063_s36_agreement_part_without_appendix_fails",
+      "issue": "#1063",
+      "run_id": "52345235243",
+      "description": "One citation credits a part of the Main Agreement without its appendix.",
+      "prompt_id": "s36_stiip_top_up_pay",
+      "response": "Regular employees with more than six months of active service can supplement, or \"top up,\" their STIIP benefits to 100% of regular pay by using other available time allotments [BC Short Term Illness and Injury Plan, Top-up pay].\nAccording to the provided sources, the following allotments can be used for this purpose:\n\nVacation credits (The employee must choose to apply this top-up in Time and Leave) [BC Short Term Illness and Injury Plan, Top-up pay].\nCompensatory time off (The employee must choose to apply this top-up in Time and Leave) [BC Short Term Illness and Injury Plan, Top-up pay].\nSupplementary sick leave credit (For excluded employees only; these are 10.5 hours each year in their S57 bank and are automatically applied in Time and Leave until the bank is empty) [BC Short Term Illness and Injury Plan, Top-up pay].\n\nThe BCGEU 20th Main Agreement further specifies that the 75% benefit may be supplemented at the employee's option by using the following sources in descending order:\n\nAccumulated sick leave credit under the old sick leave plan [BCGEU 20th Main Agreement, Part 99].\nCompensatory Time Off (CTO) [BCGEU 20th Main Agreement, Appendix 4, Part 1, 1.2(b)(2)].\nBanked Earned Time Off (ETO), except where scheduled in a shift schedule [BCGEU 20th Main Agreement, Appendix 4, Part 1, 1.2(b)(3)].\nEarned vacation entitlement [BCGEU 20th Main Agreement, Appendix 4, Part 1, 1.2(b)(4)].\nUnearned vacation entitlement up to a maximum of 70 hours [BCGEU 20th Main Agreement, Appendix 4, Part 1, 1.2(b)(5)].\n\nEmployees are cautioned that they should only top up their income with vacation days accrued at the beginning of their STIIP leave to avoid potential overpayments [BC Short Term Illness and Injury Plan, Top-up pay].\n📄 Reference Documents\n\n[BC Short Term Illness and Injury Plan](/public/docs/BC_Short_Term_Illness_and_Injury_Plan.md)\n[BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)\n[Gov BC Standards of Conduct](/public/docs/Gov_BC_Standards_of_Conduct.pdf)",
+      "scope_marker": "answered",
+      "expected_passed": false,
+      "expected_failure_prefix": "ungrounded_citation_source"
     }
   ]
 }

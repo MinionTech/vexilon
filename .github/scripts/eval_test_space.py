@@ -215,6 +215,10 @@ LOCATOR_INDICATOR_RE = re.compile(
 )
 DASH_SEPARATOR_RE = re.compile(r"\s+[-–—]\s+")
 PART_COMPONENT_RE = re.compile(r"(?:^|[\s,\-–—])Part\s+\d+\b", re.IGNORECASE)
+# "Appendix 4, Part 1" is a place in the Main Agreement, not a document stored as its own part.
+MAIN_AGREEMENT_APPENDIX_PART_RE = re.compile(
+    r"^((?:BCGEU\s+)?(?:20th\s+)?Main\s+Agreement\s*[,\-–—]\s*Appendix\s+\d+)\s*[,\-–—]?\s*Part\s+\d+\b", re.IGNORECASE
+)
 SPACE_LOCATOR_SPLIT_RE = re.compile(
     rf"(?:\s+[-–—]\s+|\s+)(?=(?:Article|Section|Clause|Page|Schedule|Appendix|s\.|p\.|pp\.)\b|\d+\.\d+\b|{SUBSECTION_LOCATOR_PATTERN})",
     re.IGNORECASE,
@@ -637,13 +641,9 @@ def split_chainlit_response(raw_text: str) -> tuple[str, str, str]:
     return cleaned, reference_section, verification_note
 
 
-def _part_names_a_source(doc: str, locator: str) -> bool:
-    """Return True when the locator holds a 'Part NN' that could belong to the source's own name.
-
-    Some statutes are stored one document per part, so a made-up part is a made-up source. The Main
-    Agreement is one document: "Appendix 4, Part 1" is a place in it.
-    """
-    return bool(PART_COMPONENT_RE.search(locator)) and not MAIN_AGREEMENT_RE.search(doc)
+def _has_part_component(text: str) -> bool:
+    """Return True when text contains a source-identifying 'Part NN' component."""
+    return bool(PART_COMPONENT_RE.search(text))
 
 
 def _split_source_header(
@@ -662,7 +662,7 @@ def _split_source_header(
         prefix = cleaned[: match.start()].strip()
         suffix = cleaned[match.end() :].strip()
         # Never strip any source-identifying 'Part NN' suffix component onto a shorter alias.
-        if prefix and suffix and not _part_names_a_source(prefix, suffix) and _normalize_text(prefix) in all_valid:
+        if prefix and suffix and not _has_part_component(suffix) and _normalize_text(prefix) in all_valid:
             best = (prefix, suffix)
     return best
 
@@ -674,7 +674,7 @@ def _resolve_with_locator(
     all_valid: set[str],
 ) -> tuple[str, str]:
     """Resolve raw_doc + raw_loc while refusing to strip 'Part NN' from locator text."""
-    if _part_names_a_source(raw_doc, raw_loc):
+    if _has_part_component(raw_loc):
         return inner, ""
     resolved = _split_source_header(raw_doc, all_valid)
     if resolved is None:
@@ -720,6 +720,7 @@ def _extract_bracketed_citations(
         for piece in _split_joined_citations(match.group(1).strip(), all_valid)
     ]
     for inner in pieces:
+        inner = MAIN_AGREEMENT_APPENDIX_PART_RE.sub(r"\1", inner)
         # A citation inside another bracket is checked in its own right, not hidden in the outer locator.
         nested = _extract_bracketed_citations(inner, known_names, prompt_aliases)
         citations.extend(nested)
