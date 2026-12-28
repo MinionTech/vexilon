@@ -278,6 +278,10 @@ NO_MATCH = "quoted text does not match the cited article/section in retrieved co
     # Naming the document in passing must not displace the clause an agreement quote cites.
     (f"Contrary to the Standards of Conduct, the Employer {AGREEMENT_QUOTE} [Article 8.5].", "", None),
     (f"Under Article 8.5 and the Standards of Conduct, the Employer {AGREEMENT_QUOTE}.", "", None),
+    # These words are in both documents, but only the clause has the time limit.
+    ('Despite the Standards of Conduct, Article 8.5 requires a reply "in writing" within 30 days.', "", None),
+    ('Despite the Standards of Conduct, Article 8.5 requires a reply "in writing" within 10 days.', "",
+     "quoted text does not support the claim's stated requirement or obligation"),
     (f"Under Article 8.5 the Employer {AGREEMENT_QUOTE} (see also the Standards of Conduct).", "", None),
     (f"The Employer {AGREEMENT_QUOTE} [Article 8.5; Gov BC Standards of Conduct].", "", None),
     ("The reply was late.", f"> {AGREEMENT_QUOTE}\n— Article 8.5, read with the Standards of Conduct", None),
@@ -300,7 +304,7 @@ def test_a_conduct_quote_is_cited_by_the_documents_name(monkeypatch, enabled, cl
     monkeypatch.setattr(llm_service, "FULL_AGREEMENT_ENABLED", enabled)
     monkeypatch.setattr(app, "_source_path_map", PATHS, raising=False)
     snippets = [
-        {"source": CONDUCT, "header": "WORKPLACE BEHAVIOUR", "text": f"Conduct {CONDUCT_QUOTE[1:-1]}. See Clause 32.13."},
+        {"source": CONDUCT, "header": "WORKPLACE BEHAVIOUR", "text": f"Conduct {CONDUCT_QUOTE[1:-1]}. See Clause 32.13. Report in writing."},
         {"source": MAIN, "text": f"## 8.5 Time Limit\n\nThe Employer {AGREEMENT_QUOTE[1:-1]}."},
     ]
     excerpts = llm_service._parse_context_excerpts(llm_service.build_answer_context(snippets))

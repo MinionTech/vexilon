@@ -1481,9 +1481,9 @@ def _evaluate_claim_grounding(
         if not local_targets:
             return "missing article/section citation alongside quote"
         if _CONDUCT_TARGET in local_targets:
-            from_conduct = [(norm_text, ids) for norm_text, ids in matching_excerpts if _CONDUCT_TARGET in ids]
-            if from_conduct:
-                matched_quotes_and_excerpts.append((quote, from_conduct))
+            if any(_CONDUCT_TARGET in ids for _, ids in matching_excerpts):
+                cited = [(text, ids) for text, ids in matching_excerpts if _citation_matches_excerpt(local_targets, ids)]
+                matched_quotes_and_excerpts.append((quote, cited))
                 continue
             # Not from there, so any numbered citation beside the name must hold on its own.
             local_targets = [t for t in local_targets if t != _CONDUCT_TARGET]
