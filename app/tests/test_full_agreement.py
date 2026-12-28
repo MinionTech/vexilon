@@ -281,9 +281,15 @@ NO_MATCH = "quoted text does not match the cited article/section in retrieved co
     (f"Under Article 8.5 the Employer {AGREEMENT_QUOTE} (see also the Standards of Conduct).", "", None),
     (f"The Employer {AGREEMENT_QUOTE} [Article 8.5; Gov BC Standards of Conduct].", "", None),
     ("The reply was late.", f"> {AGREEMENT_QUOTE}\n— Article 8.5, read with the Standards of Conduct", None),
+    # Two quotes on one blockquote line, with the clause or the document's name on the line below.
+    ("The reply was late.",
+     f"> {AGREEMENT_QUOTE} and {AGREEMENT_QUOTE} (see also the Standards of Conduct)\n— Article 8.5", None),
+    ("The reply was late.",
+     f"> {AGREEMENT_QUOTE} [Article 8.5] and {AGREEMENT_QUOTE} [Article 8.5]\n— Standards of Conduct", None),
     (f"The Employer {AGREEMENT_QUOTE} [Article 10.2; Gov BC Standards of Conduct].", "", NO_MATCH),
     # A grievance usually names the breached clause in the same sentence.
     (f"The Employer breached Article 32.1 because conduct {CONDUCT_QUOTE} [Gov BC Standards of Conduct].", "", None),
+    (f"Under Article 8.5, the Standards of Conduct require that conduct {CONDUCT_QUOTE}.", "", None),
     ("This breached Article 32.1.", f"> {CONDUCT_QUOTE}\n— Gov BC Standards of Conduct", None),
     (f"The Workplace behaviour section of the Standards of Conduct states that conduct {CONDUCT_QUOTE}.", "", None),
     (f"Under the Standards of Conduct, conduct {CONDUCT_QUOTE} [Article 32.13].", "", NO_MATCH),

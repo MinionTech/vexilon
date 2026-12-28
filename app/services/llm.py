@@ -982,13 +982,13 @@ def _extract_single_citation_target(citation_text: str) -> str | None:
     return num_match.group(1) if num_match else None
 
 
-def _extract_last_citation_before(
+def _extract_citations_before(
     raw_text: str,
     masked_text: str,
     pos: int,
     min_start: int,
-) -> str | None:
-    """Return closest preceding citation identifier within the current sentence/clause before pos."""
+) -> list[str]:
+    """Return the closest numbered citation before pos in the current sentence/clause, and the Standards of Conduct if named."""
     raw_window = raw_text[min_start:pos]
     masked_window = masked_text[min_start:pos]
 
@@ -1008,9 +1008,10 @@ def _extract_last_citation_before(
 
     matches = list(_ARTICLE_OR_SECTION_RE.finditer(masked_clause))
     target = _extract_single_citation_target(matches[-1].group(0)) if matches else None
-    if target is None and _CONDUCT_NAME_RE.search(masked_clause):
-        return _CONDUCT_TARGET
-    return target
+    targets = [target] if target else []
+    if _CONDUCT_NAME_RE.search(masked_clause):
+        targets.append(_CONDUCT_TARGET)
+    return targets
 
 
 def _extract_trailing_citation_targets(text: str, pos: int) -> tuple[list[str], int]:
@@ -1029,24 +1030,20 @@ def _extract_trailing_citation_targets(text: str, pos: int) -> tuple[list[str], 
 
 def _merge_bound_targets(
     primary_targets: list[str],
-    secondary_target: str | None,
+    secondary_targets: list[str],
 ) -> tuple[list[str], bool]:
     """Check agreement between primary and secondary citation targets without unioning conflicting ones."""
-    if primary_targets and secondary_target == _CONDUCT_TARGET:
-        return primary_targets, False  # named in the sentence, but the quote has its own citation
-    if secondary_target and primary_targets == [_CONDUCT_TARGET]:
-        return [_CONDUCT_TARGET, secondary_target], False  # either may be the quote's source
-    if secondary_target and primary_targets:
-        conflict = secondary_target not in primary_targets and not any(
-            pt.startswith(f"{secondary_target}.") or secondary_target.startswith(f"{pt}.")
-            for pt in primary_targets
-        )
-        return primary_targets, conflict
-    if primary_targets:
-        return primary_targets, False
-    if secondary_target:
-        return [secondary_target], False
-    return [], False
+    if not primary_targets:
+        return secondary_targets, False
+    numbered = [t for t in secondary_targets if t != _CONDUCT_TARGET]
+    if primary_targets == [_CONDUCT_TARGET]:
+        return primary_targets + numbered, False  # the quote may come from either
+    conflict = any(
+        t not in primary_targets
+        and not any(pt.startswith(f"{t}.") or t.startswith(f"{pt}.") for pt in primary_targets)
+        for t in numbered
+    )
+    return primary_targets, conflict
 
 
 def _extract_blockquote_quote_and_targets(body: str) -> list[tuple[str, list[str], bool]]:
@@ -1058,10 +1055,10 @@ def _extract_blockquote_quote_and_targets(body: str) -> list[tuple[str, list[str
         extracted: list[tuple[str, list[str], bool]] = []
         for match in inline_matches:
             quote_text = match.group(1).strip()
-            pre_target = _extract_last_citation_before(body, masked_body, match.start(), prev_quote_end)
+            pre_targets = _extract_citations_before(body, masked_body, match.start(), prev_quote_end)
             post_targets, post_consumed = _extract_trailing_citation_targets(body, match.end())
             prev_quote_end = match.end() + post_consumed
-            line_targets, line_conflict = _merge_bound_targets(post_targets, pre_target)
+            line_targets, line_conflict = _merge_bound_targets(post_targets, pre_targets)
             extracted.append((quote_text, line_targets, line_conflict))
         return extracted
 
@@ -1136,14 +1133,14 @@ def _extract_quotes_with_local_citations(
 
     for match in _INLINE_QUOTE_RE.finditer(norm_claim):
         quote = match.group(1).strip()
-        pre_target = _extract_last_citation_before(norm_claim, masked_claim, match.start(), prev_quote_end)
+        pre_targets = _extract_citations_before(norm_claim, masked_claim, match.start(), prev_quote_end)
         post_targets, post_consumed = _extract_trailing_citation_targets(norm_claim, match.end())
         prev_quote_end = match.end() + post_consumed
-        bound, has_conflict = _merge_bound_targets(post_targets, pre_target)
+        bound, has_conflict = _merge_bound_targets(post_targets, pre_targets)
         results.append((quote, bound, has_conflict))
 
     bq_groups = _group_support_blockquotes(norm_support.splitlines())
-    claim_last_target = _extract_last_citation_before(norm_claim, masked_claim, len(norm_claim), 0)
+    claim_targets = _extract_citations_before(norm_claim, masked_claim, len(norm_claim), 0)
     single_group = len(bq_groups) == 1
     for bq_lines, group_attr_targets in bq_groups:
         for body in bq_lines:
@@ -1152,9 +1149,9 @@ def _extract_quotes_with_local_citations(
             for quote_text, line_targets, line_conflict in bq_items:
                 if len(quote_text) < 8:
                     continue
-                if multi_on_line and line_targets:
+                if multi_on_line and any(t != _CONDUCT_TARGET for t in line_targets):
                     combined_attr = line_targets
-                    secondary = claim_last_target if single_group else None
+                    secondary = claim_targets if single_group else []
                     numbered_attr = [gt for gt in group_attr_targets if gt != _CONDUCT_TARGET]
                     attr_conflict = bool(numbered_attr) and not any(
                         gt in line_targets
@@ -1163,7 +1160,7 @@ def _extract_quotes_with_local_citations(
                     )
                 else:
                     combined_attr = list(dict.fromkeys([*line_targets, *group_attr_targets]))
-                    secondary = claim_last_target if (single_group or not combined_attr) else None
+                    secondary = claim_targets if (single_group or not combined_attr) else []
                     attr_conflict = False
                 bound, has_conflict = _merge_bound_targets(combined_attr, secondary)
                 results.append((quote_text, bound, has_conflict or line_conflict or attr_conflict))
