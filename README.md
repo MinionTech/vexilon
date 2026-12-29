@@ -45,7 +45,7 @@ deployments.
 ### Prerequisites
 - **Podman** (or Docker)
 - **Podman Compose** (or Docker Compose)
-- **Python 3.12+** (for local script execution)
+- **Python 3.14+** (targeting 3.15; for local script execution)
 
 ### Container Orchestration
 
