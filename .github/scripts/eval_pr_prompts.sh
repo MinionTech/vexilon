@@ -40,6 +40,25 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# TEMPORARY (#1070, never merged): rewordings, base questions, follow-ups and drafts, on TEST's settings.
+if [ "${GITHUB_JOB:-}" = eval-prompts ]; then
+    settings=(-e SPACE_ID=eval-prompts -e AGNAV_HF_PROVIDER=primeintellect -e AGNAV_FULL_AGREEMENT=true
+        -e AGNAV_SELECTED_ARTICLES=true -e HF_TOKEN -e RATE_LIMIT_PER_MINUTE=999999 -e RATE_LIMIT_PER_HOUR=999999)
+    docker run -d --name "$NAME" -p "127.0.0.1:$PORT:7860" "${settings[@]}" "$IMAGE" > /dev/null
+    deadline=$((SECONDS + 300))
+    until curl -fsS --max-time 10 "http://127.0.0.1:$PORT/api/health" > /dev/null 2>&1; do
+        [ "$SECONDS" -lt "$deadline" ] || die "the app did not answer /api/health in time"
+        sleep 5
+    done
+    code=0
+    python .github/scripts/eval_capped.py "$NAME" "http://127.0.0.1:$PORT" "$OUT" 0.78 0.0150 0.113 0.056 0.189 || code=$?
+    docker logs "$NAME" > "$OUT/app.log" 2>&1
+    docker run --rm "${settings[@]}" -e PYTHONPATH=/app -w /app -v "$PWD/.github/scripts/probe_chats.py:/probe.py:ro" \
+        "$IMAGE" python /probe.py > "$OUT/chats.log" 2>&1 || code=$?
+    grep -c "^CHAT" "$OUT/chats.log" || true
+    exit "$code"
+fi
+
 # SPACE_ID puts the app in production mode; one provider keeps routing out of the result.
 docker run -d --name "$NAME" -p "127.0.0.1:$PORT:7860" \
     -e SPACE_ID=eval-prompts -e AGNAV_HF_PROVIDER=deepinfra -e HF_TOKEN \
