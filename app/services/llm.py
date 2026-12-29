@@ -2,6 +2,7 @@ import functools
 import json
 import os
 import re
+import textwrap
 import time
 import random
 import email.utils
@@ -66,6 +67,8 @@ from services.prompts import (
     _RESTATE_PROMPT,
     excerpt_headings,
     format_full_document,
+    format_selected_articles,
+    ARTICLE_TITLES_END,
     format_rag_context,
     get_persona_prompt,
     get_system_prompt,
@@ -1036,6 +1039,9 @@ def _parse_context_excerpts(context: str) -> list[tuple[str, set[str]]]:
     # One entry per clause: as a single excerpt the whole agreement holds every clause number,
     # so a quote would pass with any citation.
     documents, raw = split_full_documents(context or "")
+    if SELECTED_ARTICLES_ENABLED:
+        # The list of titles names every article, so a quote found there would pass with any citation.
+        documents = documents.split(ARTICLE_TITLES_END, 1)[-1]
     parts = _AGREEMENT_SECTION_RE.split(documents)
     found = re.split(r"(?=<<<\s*SOURCE:[^>]*>>>)", raw.strip(), flags=re.IGNORECASE)
     if documents:
@@ -2725,6 +2731,8 @@ async def clear_active_status_steps() -> None:
 # take 11 to 43 (#1070). Nothing tells us in advance which it will be, so wait and see.
 SLOW_ANSWER_SECONDS = 3.0
 SLOW_ANSWER_MESSAGE = "⏳ Reading the full agreement before answering. This can take up to 45 seconds."
+# With selected articles, 173 of 177 test answers started within 8 seconds and the slowest took 14.
+SLOW_ANSWER_MESSAGE_ARTICLES = "⏳ Reading the relevant articles before answering. This can take up to 20 seconds."
 
 
 @contextlib.asynccontextmanager
@@ -2739,7 +2747,8 @@ async def slow_answer_notice() -> AsyncIterator[Callable[[], Awaitable[None]]]:
     async def show() -> None:
         nonlocal notice
         await asyncio.sleep(SLOW_ANSWER_SECONDS)
-        notice = cl.Message(content=SLOW_ANSWER_MESSAGE, author="System")
+        content = SLOW_ANSWER_MESSAGE_ARTICLES if SELECTED_ARTICLES_ENABLED else SLOW_ANSWER_MESSAGE
+        notice = cl.Message(content=content, author="System")
         try:
             await notice.send()
         except Exception as exc:
@@ -3155,6 +3164,16 @@ def assemble_rag_snippets(
 
 # On for TEST and PROD in .github/space.toml, off by default: send these documents whole as well as search excerpts.
 FULL_AGREEMENT_ENABLED = os.getenv("AGNAV_FULL_AGREEMENT", "false").strip().lower() == "true"
+# Narrows the setting above: of the Main Agreement, send only the articles search points to, each whole (#1070).
+SELECTED_ARTICLES_ENABLED = os.getenv("AGNAV_SELECTED_ARTICLES", "false").strip().lower() == "true"
+if SELECTED_ARTICLES_ENABLED and not FULL_AGREEMENT_ENABLED:
+    raise ValueError("AGNAV_SELECTED_ARTICLES needs AGNAV_FULL_AGREEMENT to be true as well")
+# How many search results choose the articles (a few more for a question with several parts).
+SELECTED_ARTICLES_TOP_K = 40
+_DOCUMENTS_END = "<<< END OF ARTICLES AND DOCUMENTS >>>\n\n"
+# Only these start a part. The file also has headings like "## Appendix 4, Section 1.4." in the middle
+# of a sentence.
+_AGREEMENT_PART_RE = re.compile(r"(?m)^(?=# DEFINITIONS\b|# ARTICLE \d|## (?:INFORMATION )?APPENDIX\b|## MEMORANDUM\b)")
 FULL_AGREEMENT_SOURCE = "BCGEU 20th Main Agreement"
 FULL_CONDUCT_SOURCE = "Gov BC Standards of Conduct"
 FULL_DOCUMENT_SOURCES = (FULL_AGREEMENT_SOURCE, FULL_CONDUCT_SOURCE)
@@ -3178,15 +3197,88 @@ def _full_documents_block() -> str:
     return "".join(_read_full_document(source, paths[source]) for source in FULL_DOCUMENT_SOURCES)
 
 
-def build_answer_context(snippets: list[dict]) -> str:
+@functools.lru_cache
+def _agreement_parts(path: Path) -> tuple[tuple[str, str], ...]:
+    """The definitions, then every article, appendix and memorandum, as (text, text for matching)."""
+    cover, *pieces = _AGREEMENT_PART_RE.split(path.read_text(encoding="utf-8"))
+    parts: list[str] = []
+    in_memorandums = False
+    for piece in pieces:
+        in_memorandums = in_memorandums or piece.startswith("## MEMORANDUM")
+        same_heading = bool(parts) and piece.splitlines()[0] == parts[-1].splitlines()[0]  # Appendix 3D, charts 1 and 2
+        # A memorandum's own appendices and definitions belong to it.
+        if same_heading or (in_memorandums and not piece.startswith("## MEMORANDUM")):
+            parts[-1] += piece
+        else:
+            parts.append(piece)
+    # The cover pages hold no rules: only names, dates and union office addresses.
+    logger.info(f"[selected-articles] {len(parts)} parts; {len(cover)} characters of cover pages left out")
+    return tuple((part.strip(), " ".join(part.split())) for part in parts)
+
+
+def _part_title(text: str) -> str:
+    """The heading; an appendix or memorandum is headed only by a number, so add the line below it."""
+    lines = [line.strip("# ").strip() for line in text.splitlines() if line.strip()]
+    if lines[0].startswith(("APPENDIX", "INFORMATION", "MEMORANDUM")) and len(lines) > 1:
+        return f"{lines[0]}: {textwrap.shorten(lines[1], 80, placeholder='...')}"
+    return lines[0]
+
+
+# What indexing puts before an excerpt's own text: "[DRAFT ...] [document - heading] ".
+_EXCERPT_LABEL_RE = re.compile(r"^(?:\[[^\]]*\]\s*){1,2}")
+_SAMPLE_CHARS = 40
+
+
+@functools.lru_cache(maxsize=2048)
+def _parts_in_excerpt(excerpt: str, path: Path) -> frozenset[int]:
+    """Every part an excerpt has text from: one excerpt can span several short memorandums."""
+    text = " ".join(_EXCERPT_LABEL_RE.sub("", excerpt).split())
+    if not text:
+        return frozenset()
+    starts = [*range(0, len(text) - _SAMPLE_CHARS, _SAMPLE_CHARS), max(0, len(text) - _SAMPLE_CHARS)]
+    found = [
+        [number for number, (_, flat) in enumerate(_agreement_parts(path)) if text[at:at + _SAMPLE_CHARS] in flat]
+        for at in starts
+    ]
+    # Some wording repeats across parts, so it counts only when nothing in the excerpt is unique.
+    unique = frozenset(numbers[0] for numbers in found if len(numbers) == 1)
+    return unique or frozenset(numbers[0] for numbers in found if numbers)
+
+
+def _selected_articles_block(found: list[dict]) -> str:
+    """The agreement's parts that search results came from, each whole, then the Standards of Conduct."""
+    paths = getattr(_get_active_main(), "_source_path_map", _source_path_map)
+    path = paths[FULL_AGREEMENT_SOURCE]
+    parts = _agreement_parts(path)
+    picked = {0}  # always the definitions: other articles rely on them without saying so
+    for chunk in found:
+        if chunk.get("source") != FULL_AGREEMENT_SOURCE:
+            continue
+        numbers = _parts_in_excerpt(chunk["text"], path)
+        if not numbers:
+            logger.warning("[selected-articles] an agreement excerpt matches no article; only the excerpt is sent")
+        picked |= numbers
+    logger.info(f"[selected-articles] sending {len(picked)} of {len(parts)} parts of the agreement")
+    agreement = format_selected_articles(
+        FULL_AGREEMENT_SOURCE,
+        [_part_title(text) for text, _ in parts],
+        [parts[number][0] for number in sorted(picked)],
+    )
+    return f"{agreement}\n\n{_read_full_document(FULL_CONDUCT_SOURCE, paths[FULL_CONDUCT_SOURCE])}{_DOCUMENTS_END}"
+
+
+def build_answer_context(snippets: list[dict], article_snippets: list[dict] | None = None) -> str:
     """The context block for the answer model: excerpts, after the whole documents when that is on.
 
     Excerpts of those documents stay in as pointers. Given only the whole text, the model
-    sometimes missed a clause that search had found.
+    sometimes missed a clause that search had found. With selected articles, article_snippets
+    are further search results: they choose articles but are not sent themselves.
     """
     if not FULL_AGREEMENT_ENABLED:
         return format_rag_context(snippets)
     logger.info(f"[full-agreement] excerpts={len(snippets)}")
+    if SELECTED_ARTICLES_ENABLED:
+        return _selected_articles_block([*snippets, *(article_snippets or [])]) + format_rag_context(snippets)
     return _full_documents_block() + format_rag_context(snippets)
 
 
@@ -3198,6 +3290,9 @@ def split_full_documents(context: str) -> tuple[str, str]:
     """
     if not FULL_AGREEMENT_ENABLED:
         return "", context
+    if SELECTED_ARTICLES_ENABLED:
+        documents, end, excerpts = context.partition(_DOCUMENTS_END)
+        return (documents + end, excerpts) if end else ("", context)
     block = _full_documents_block()
     if not context.startswith(block):
         return "", context
@@ -3249,7 +3344,13 @@ async def get_rag_context(message: str, history: list[dict]) -> tuple[list[str],
         sources_found = set(c.get("source", "Unknown") for c in unique_snippets)
         step.output = f"Retrieved {len(unique_snippets)} matching excerpts from {len(sources_found)} reference documents."
 
-    context = build_answer_context(unique_snippets)
+    article_snippets = None
+    if SELECTED_ARTICLES_ENABLED:
+        article_snippets = await asyncio.to_thread(
+            assemble_rag_snippets, queries, curr_index, curr_chunks, search_fn, SELECTED_ARTICLES_TOP_K
+        )
+    # In a thread: matching excerpts to articles takes a few tenths of a second the first time.
+    context = await asyncio.to_thread(build_answer_context, unique_snippets, article_snippets)
     if FULL_AGREEMENT_ENABLED:
         # Reference links and citation checks read the sources from here.
         found = {c.get("source") for c in unique_snippets}
@@ -3272,7 +3373,9 @@ async def rag_stream(message: str, history: list[dict]) -> AsyncIterator[tuple[s
         main_mod = _get_active_main()
         ctx_fn = getattr(main_mod, "get_rag_context", get_rag_context)
         queries, context, snippets = await ctx_fn(message, history)
-        rules = get_system_prompt(whole_documents=FULL_AGREEMENT_ENABLED).format(manifest="", verify_message="")
+        rules = get_system_prompt(
+            whole_documents=FULL_AGREEMENT_ENABLED, selected_articles=SELECTED_ARTICLES_ENABLED
+        ).format(manifest="", verify_message="")
         system = f"{rules}\n\nContext:\n{context}"
 
         capped = []
@@ -3325,7 +3428,9 @@ def _build_rag_prompt_and_messages(
         audit_rules += f"Criteria:\n{test.content}\n"
 
     master_rules = get_system_prompt(
-        include_scope_marker=include_scope_marker, whole_documents=FULL_AGREEMENT_ENABLED
+        include_scope_marker=include_scope_marker,
+        whole_documents=FULL_AGREEMENT_ENABLED,
+        selected_articles=SELECTED_ARTICLES_ENABLED,
     ).format(manifest="", verify_message="")
     extra_block = f"\n\n{extra_rules}" if extra_rules else ""
     if FULL_AGREEMENT_ENABLED:

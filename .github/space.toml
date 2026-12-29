@@ -8,10 +8,12 @@ sleep_seconds = 172800
 # a setting off, change its value instead of removing the line.
 [spaces."bcgeu/navigator-test".variables]
 AGNAV_FULL_AGREEMENT = "true"          # send whole documents, not just search excerpts (#994)
+AGNAV_SELECTED_ARTICLES = "true"       # of the agreement, send only the articles search points to (#1070)
 AGNAV_HF_PROVIDER = "primeintellect"   # one fixed provider, so it can reuse the cached documents
 GOATCOUNTER_CODE = "_off"              # not a valid site code, so test traffic is not counted
 
 [spaces."bcgeu/navigator".variables]
 AGNAV_FULL_AGREEMENT = "true"
+AGNAV_SELECTED_ARTICLES = "true"
 AGNAV_HF_PROVIDER = "primeintellect"
 GOATCOUNTER_CODE = "vexilon"           # GoatCounter site (subdomain) for analytics

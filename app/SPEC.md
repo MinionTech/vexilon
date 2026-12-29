@@ -119,7 +119,8 @@ Agreement Navigator includes an automated "Adversarial Reviewer" that double-che
 | `SIMILARITY_TOP_K` | `40` | Number of chunks retrieved |
 | `AGNAV_TOP_K` | `5` (`3` in local dev) | Excerpts per sub-query sent to the answer model. Integer 1-50; anything else fails at startup |
 | `AGNAV_RRF_K` | `3` | Reciprocal-rank-fusion constant for combining dense and BM25 rankings. Integer 1-1000; anything else fails at startup |
-| `AGNAV_FULL_AGREEMENT` | `false` | On for TEST and PROD: send the whole Main Agreement and Standards of Conduct (about 160,000 tokens) ahead of the search excerpts. Set `AGNAV_HF_PROVIDER` to one provider that caches prompts, or most answers take 12 seconds or more to start. An answer silent for 3 seconds shows a "reading the full agreement" notice until it starts |
+| `AGNAV_FULL_AGREEMENT` | `false` | On for TEST and PROD: send the whole Main Agreement and Standards of Conduct (about 160,000 tokens) ahead of the search excerpts, unless `AGNAV_SELECTED_ARTICLES` narrows it. Set `AGNAV_HF_PROVIDER` to one provider that caches prompts, or most answers take 12 seconds or more to start. An answer silent for 3 seconds shows a notice until it starts |
+| `AGNAV_SELECTED_ARTICLES` | `false` | On for TEST and PROD; needs `AGNAV_FULL_AGREEMENT`. Of the Main Agreement, send only the articles, appendices and memorandums that the top 40 search results come from, each whole, with the definitions and a list of all the titles. The Standards of Conduct is still sent whole. In tests, a typical prompt was about 37,000 tokens |
 | `VERIFY_ENABLED` | `true` | Enable the verification bot |
 | `RATE_LIMIT_PER_HOUR` | `100` | Max requests per hour per client IP |
 
@@ -140,7 +141,7 @@ The Agreement Navigator is successful when:
 1. **Multi-Agreement Support:** Allow stewards to select their specific Component agreement.
 2. **Arbitration Awards:** Indexing a library of BC labour arbitration awards for jurisprudence context.
 3. **Member-Only Auth:** Integration with union member portals for secure access.
-*(Grievance Builder wizard — formerly roadmap item — is delivered via **Grieve** persona mode. Incremental indexing, conditional fetches and PDF source monitoring are delivered; see Section 6.)*
+*(Grievance Builder wizard — formerly roadmap item — is delivered as an in-chat workflow alongside **Lookup** mode. Incremental indexing, conditional fetches and PDF source monitoring are delivered; see Section 6.)*
 
 
 ---

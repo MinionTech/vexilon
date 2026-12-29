@@ -123,6 +123,9 @@ def test_committed_space_variables_are_consistent():
         assert variables["AGNAV_FULL_AGREEMENT"] in ("true", "false")
         if variables["AGNAV_FULL_AGREEMENT"] == "true":
             assert variables["AGNAV_HF_PROVIDER"] != "fastest", "without one fixed provider, most answers start slowly"
+        assert variables["AGNAV_SELECTED_ARTICLES"] in ("true", "false")
+        if variables["AGNAV_SELECTED_ARTICLES"] == "true":
+            assert variables["AGNAV_FULL_AGREEMENT"] == "true", "the app refuses to start with only this one on"
 
 
 def test_committed_variables_reach_only_their_own_space():

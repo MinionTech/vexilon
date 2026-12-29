@@ -149,6 +149,20 @@ _WHOLE_DOCUMENTS_RULE = (
     "this does not establish whether that document contains it. In both cases say that it should be confirmed with a "
     "staff representative. Say this first, before any related provisions."
 )
+# For selected articles (#1070): a missing article was not chosen, which says nothing about the agreement.
+_SELECTED_ARTICLES_RULE = (
+    "The context holds the definitions and some articles of the Main Agreement, chosen by search and each complete, "
+    "then one complete document, "
+    "then search excerpts. A list names every article, appendix and memorandum in the Main Agreement; the text of "
+    "those not chosen is not shown. Look for the answer throughout the articles and documents, not only where the "
+    "excerpts point. Refer to a document by the name after \"SOURCE:\". When the question asks whether a specific rule, "
+    "limit, right, or obligation exists (including one someone else has claimed) and no source states it, say that the "
+    "sources do not show it, that this does not establish whether the agreement or law contains it, and that it should "
+    "be confirmed against the full document or with a staff representative. Say this first, before any related "
+    "provisions. Never conclude that a document has no such rule because the sources are silent, and do not write "
+    "\"there is no provision\", \"no such rule\", or similar for it; state that a provision does not exist only when a "
+    "source says so or the question names an article or section number that the document does not have."
+)
 _NAMED_ITEM_NOT_IN_SOURCES_RULE = _NAMED_ITEM_NOT_SHOWN_RULE.replace("excerpt", "source").replace(
     "as the question names it.", "as the question names it, and that it should be confirmed with a staff representative."
 )
@@ -166,8 +180,14 @@ VERIFY_WHOLE_DOCUMENTS_RULE = (
 
 
 def get_system_prompt(
-    developer_mode: bool = False, *, include_scope_marker: bool = True, whole_documents: bool = False
+    developer_mode: bool = False,
+    *,
+    include_scope_marker: bool = True,
+    whole_documents: bool = False,
+    selected_articles: bool = False,
 ) -> str:
+    """selected_articles narrows whole_documents: only some of the agreement's articles are sent."""
+    documents_rule = _SELECTED_ARTICLES_RULE if selected_articles else _WHOLE_DOCUMENTS_RULE
     now = datetime.datetime.now().strftime("%Y-%m-%d")
     header = f"--- {AGNAV_APP_NAME.upper()} SYSTEM STATE ---\nDATE: {now}\nVERSION: {AGNAV_VERSION}\n----------------------------\n\n"
     scope_definitions = (
@@ -189,7 +209,7 @@ def get_system_prompt(
         "ALWAYS cite your sources using the [Document Name, Header/Article] format provided in the context. "
         f"{_CITATION_PARTS_RULE} "
         'When abstaining on an out-of-scope or missing topic, state what is missing without claiming or enumerating "the provided text only covers ..." across retrieved excerpts (on partial answers, still answer the supported parts normally).\n\n'
-        f"{_WHOLE_DOCUMENTS_RULE if whole_documents else _SILENCE_IS_NOT_ABSENCE_RULE}\n\n"
+        f"{documents_rule if whole_documents else _SILENCE_IS_NOT_ABSENCE_RULE}\n\n"
         f"{_NAMED_ITEM_NOT_IN_SOURCES_RULE if whole_documents else _NAMED_ITEM_NOT_SHOWN_RULE}\n\n"
     )
     if include_scope_marker:
@@ -249,6 +269,18 @@ def _format_context_part(chunk: dict) -> str:
 def format_rag_context(snippets: list[dict]) -> str:
     """Render retrieved chunks as the source-tagged context block sent to the model."""
     return "\n\n".join(_format_context_part(c) for c in snippets)
+
+
+ARTICLE_TITLES_END = "<<< END OF TITLES >>>"
+
+
+def format_selected_articles(source: str, titles: list[str], articles: list[str]) -> str:
+    """Whole articles of a document as one context block, with the titles of all of them."""
+    return "\n\n".join([
+        f"<<< SOURCE: {source} | SELECTED ARTICLES, each complete; the other articles are not shown >>>\n"
+        f"Every article, appendix and memorandum in this agreement: {'; '.join(titles)}\n{ARTICLE_TITLES_END}",
+        *articles,
+    ])
 
 
 def format_full_document(source: str, text: str) -> str:
