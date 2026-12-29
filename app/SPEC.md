@@ -140,7 +140,7 @@ The Agreement Navigator is successful when:
 1. **Multi-Agreement Support:** Allow stewards to select their specific Component agreement.
 2. **Arbitration Awards:** Indexing a library of BC labour arbitration awards for jurisprudence context.
 3. **Member-Only Auth:** Integration with union member portals for secure access.
-*(Grievance Builder wizard — formerly roadmap item — is delivered via **Grieve** persona mode. Incremental indexing, conditional fetches and PDF source monitoring are delivered; see Section 6.)*
+*(Grievance Builder wizard — formerly roadmap item — is delivered as an in-chat workflow alongside **Lookup** mode. Incremental indexing, conditional fetches and PDF source monitoring are delivered; see Section 6.)*
 
 
 ---
