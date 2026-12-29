@@ -2184,10 +2184,15 @@ def test_s08_heading_layout_rejects_wrong_or_unrelated_percentages(basic_section
 
 
 @pytest.mark.parametrize("limit", ["", " to plan limits", " up to plan limits", " (up to plan limits)", ", up to the plan limits"])
-def test_s08_accepts_plan_limits_after_each_rate(limit):
+@pytest.mark.parametrize(
+    "line",
+    ["Services\nRoutine care.\nReimbursement: {rate}", "dentistry" + " and the routine care it includes" * 4 + ", reimbursed at {rate}"],
+    ids=["own-line", "same-sentence"],
+)
+def test_s08_accepts_plan_limits_after_each_rate(line, limit):
     """#1090: 'up to plan limits' says the same as the guide's 'to plan limits'."""
     answer = "Lifetime maximum: $3,500 [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].\n\n" + "\n\n".join(
-        f"{name} Services\nRoutine care.\nReimbursement: {rate}{limit} [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance]."
+        f"{name} {line.format(rate=rate)}{limit} [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance]."
         for name, rate in (("Basic", "100%"), ("Major", "65%"), ("Orthodontic", "55%"))
     )
     assert _failures("s08_dental_benefits_coverage", answer, "answered") == []
