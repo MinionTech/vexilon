@@ -2168,6 +2168,9 @@ def test_s41_stock_options_denied_or_invented(sentence, passes):
         "Basic Services\nRoutine care.\nCrowns, bridges and dentures\nReimbursement: 100%",
         "Basic Services\nRoutine care.\nReimbursement: 100% of the first $200, then half",
         "Basic Services\nRoutine care.\nReimbursement: 100% does not apply",
+        "Basic Services\nRoutine care.\nReimbursement: 100% up to $200",
+        "Basic Services\nRoutine care.\nReimbursement: 100% up to plan limits, then half",
+        "Basic Services\nRoutine care.\nReimbursement: 100% (up to plan limits) does not apply",
         "Basic dentistry includes routine services necessary to restore teeth to natural or normal function, as set out in the guide for members, and these are never reimbursed at 100%",
         "Basic dentistry includes routine services necessary to restore teeth to natural or normal function, as set out in the guide for members, and these cannot be reimbursed at 100%",
         "Basic dentistry includes routine services necessary to restore teeth to natural or normal function, as set out in the guide for members, and only cleanings are reimbursed at 100%",
@@ -2178,6 +2181,16 @@ def test_s08_heading_layout_rejects_wrong_or_unrelated_percentages(basic_section
     rest = _DENTAL_HEADINGS.split("\n\n", 1)[1].format(major="65%", ortho="55%")
     failures = _failures("s08_dental_benefits_coverage", f"{basic_section}\n\n{rest}", "answered")
     assert len(failures) == 1 and "bbasic" in failures[0], failures
+
+
+@pytest.mark.parametrize("limit", ["", " to plan limits", " up to plan limits", " (up to plan limits)", ", up to the plan limits"])
+def test_s08_accepts_plan_limits_after_each_rate(limit):
+    """#1090: 'up to plan limits' says the same as the guide's 'to plan limits'."""
+    answer = "Lifetime maximum: $3,500 [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].\n\n" + "\n\n".join(
+        f"{name} Services\nRoutine care.\nReimbursement: {rate}{limit} [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance]."
+        for name, rate in (("Basic", "100%"), ("Major", "65%"), ("Orthodontic", "55%"))
+    )
+    assert _failures("s08_dental_benefits_coverage", answer, "answered") == []
 
 
 def _s41_failures(answer: str) -> list[str]:
