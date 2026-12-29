@@ -2202,6 +2202,28 @@ def test_s08_rejects_a_rate_denied_after_its_citation(line, limit, denial):
     assert len(failures) == 3 and all(f.startswith("missing_factual_anchor") for f in failures), failures
 
 
+@pytest.mark.parametrize("denial", ["does not apply", "doesn't apply", "is no longer paid"])
+@pytest.mark.parametrize("limit", ["", " up to plan limits"])
+@pytest.mark.parametrize(
+    "line",
+    ["Services\nThese services are reimbursed at {rate}", "services are reimbursed at {rate}", "services: {rate}"],
+    ids=["under-heading", "sentence", "label"],
+)
+def test_s08_rejects_a_rate_denied_right_after_it(line, limit, denial):
+    source = "[BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance]"
+    rates = (("Basic", "100%"), ("Major", "65%"), ("Orthodontic", "55%"))
+    for cite in (f" {source}", ""):
+        answer = f"Lifetime maximum: $3,500 {source}.\n\n" + "\n\n".join(
+            f"{name} {line.format(rate=rate)}{limit}{cite} {denial}." for name, rate in rates
+        )
+        failures = _failures("s08_dental_benefits_coverage", answer, "answered")
+        assert len(failures) == 3, failures
+    allowed = f"Lifetime maximum: $3,500 {source}.\n\n" + "\n\n".join(
+        f"{name} {line.format(rate=rate)}{limit} {source} and include services not listed here." for name, rate in rates
+    )
+    assert _failures("s08_dental_benefits_coverage", allowed, "answered") == []
+
+
 @pytest.mark.parametrize("limit", ["", " to plan limits", " up to plan limits", " (up to plan limits)", ", up to the plan limits"])
 @pytest.mark.parametrize("line", _RATE_LINES, ids=["own-line", "same-sentence"])
 def test_s08_accepts_plan_limits_after_each_rate(line, limit):
