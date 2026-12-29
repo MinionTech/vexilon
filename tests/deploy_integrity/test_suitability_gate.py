@@ -2183,12 +2183,27 @@ def test_s08_heading_layout_rejects_wrong_or_unrelated_percentages(basic_section
     assert len(failures) == 1 and "bbasic" in failures[0], failures
 
 
+_RATE_LINES = [
+    "Services\nRoutine care.\nReimbursement: {rate}",
+    "dentistry" + " and the routine care it includes" * 4 + ", reimbursed at {rate}",
+]
+
+
+@pytest.mark.parametrize("denial", ["does not apply", "doesn't apply", "is no longer paid", "for cleanings, then half"])
+@pytest.mark.parametrize("limit", ["", " to plan limits", " (up to plan limits)"])
+@pytest.mark.parametrize("line", _RATE_LINES, ids=["own-line", "same-sentence"])
+def test_s08_rejects_a_rate_denied_after_its_citation(line, limit, denial):
+    source = "[BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance]"
+    answer = f"Lifetime maximum: $3,500 {source}.\n\n" + "\n\n".join(
+        f"{name} {line.format(rate=rate)}{limit} {source} {denial}."
+        for name, rate in (("Basic", "100%"), ("Major", "65%"), ("Orthodontic", "55%"))
+    )
+    failures = _failures("s08_dental_benefits_coverage", answer, "answered")
+    assert len(failures) == 3 and all(f.startswith("missing_factual_anchor") for f in failures), failures
+
+
 @pytest.mark.parametrize("limit", ["", " to plan limits", " up to plan limits", " (up to plan limits)", ", up to the plan limits"])
-@pytest.mark.parametrize(
-    "line",
-    ["Services\nRoutine care.\nReimbursement: {rate}", "dentistry" + " and the routine care it includes" * 4 + ", reimbursed at {rate}"],
-    ids=["own-line", "same-sentence"],
-)
+@pytest.mark.parametrize("line", _RATE_LINES, ids=["own-line", "same-sentence"])
 def test_s08_accepts_plan_limits_after_each_rate(line, limit):
     """#1090: 'up to plan limits' says the same as the guide's 'to plan limits'."""
     answer = "Lifetime maximum: $3,500 [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].\n\n" + "\n\n".join(
