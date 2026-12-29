@@ -198,6 +198,13 @@ def test_indexer_header_stack_keeps_appendix_and_mou_containers():
     assert indexing._update_header_stack(stack, "## MEMORANDUM OF UNDERSTANDING 22") == (
         "MEMORANDUM OF UNDERSTANDING 22"
     )
+    assert indexing._update_header_stack(stack, "## APPENDIX A TO MOU") == (
+        "MEMORANDUM OF UNDERSTANDING 22 > APPENDIX A TO MOU"
+    )
     assert indexing._update_header_stack(stack, "## APPENDIX B TO MOU 22") == (
         "MEMORANDUM OF UNDERSTANDING 22 > APPENDIX B TO MOU 22"
+    )
+    stack = [(2, "MEMORANDUM OF UNDERSTANDING 35"), (2, "APPENDIX 4, CLAUSE 2.2 OF THE MAIN AGREEMENT.")]
+    assert indexing._update_header_stack(stack, "## APPENDIX A - SEASONAL REGULAR EMPLOYEES") == (
+        "MEMORANDUM OF UNDERSTANDING 35 > APPENDIX A - SEASONAL REGULAR EMPLOYEES"
     )

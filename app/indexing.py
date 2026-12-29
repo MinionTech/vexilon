@@ -644,8 +644,12 @@ def _update_header_stack(stack: list[tuple[int, str]], stripped_line: str) -> st
     if parsed is None:
         return " > ".join(title for _, title in stack)
     level, title = parsed
-    if _INDEX_SECTION_RESET_RE.match(title) and not _INDEX_MOU_SUB_APPENDIX_RE.match(title):
-        stack.clear()
+    if _INDEX_SECTION_RESET_RE.match(title):
+        if _INDEX_MOU_SUB_APPENDIX_RE.match(title):
+            # Keep only enclosing MOU headers so sibling or stale appendix entries do not leak through.
+            stack[:] = [entry for entry in stack if entry[1].startswith("MEMORANDUM OF UNDERSTANDING")]
+        else:
+            stack.clear()
     else:
         kept: list[tuple[int, str]] = []
         while stack and stack[-1][0] >= level:
