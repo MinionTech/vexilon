@@ -113,3 +113,43 @@ def test_full_agreement_mode_scopes_mou_and_appendix_clauses(monkeypatch):
     q_mou1 = _first_quote(MOU_1)
     assert llm_service._evaluate_claim_grounding(f'It states "{q_mou1}" [MOU 1].', "", excerpts) is None
     assert llm_service._evaluate_claim_grounding(f'It states "{q_mou1}" [Article 13.2].', "", excerpts) is not None
+
+
+def test_prose_lead_in_keeps_container_scope_without_false_conflict():
+    quote = _first_quote(MOU_3_CLAUSE_1_1)
+    context = _make_raw_context("MEMORANDUM OF UNDERSTANDING 3 > 1.1", MOU_3_CLAUSE_1_1)
+    excerpts = llm_service._parse_context_excerpts(context)
+    claim = f'Under MOU 3, Clause 1.1, "{quote}" [MOU 3, Clause 1.1].'
+    assert llm_service._evaluate_claim_grounding(claim, "", excerpts) is None
+
+
+def test_extract_citation_targets_does_not_merge_unrelated_article_or_arbitrary_words():
+    assert llm_service._extract_citation_targets("MOU 37; Article 12.1") == ["mou 37", "12.1"]
+    assert llm_service._extract_citation_targets("MOU 37, Article 12.1") == ["mou 37", "12.1"]
+    assert llm_service._extract_citation_targets("MOU 3, Clause 1.1") == ["mou 3 1.1"]
+    assert llm_service._extract_citation_targets("Appendix 4, Section 1.4") == ["appendix 4 1.4"]
+    assert llm_service._extract_citation_targets("memorandum dated January 1") == []
+    assert llm_service._extract_citation_targets("Memorandum of Agreement") == []
+
+
+def test_raw_excerpt_ignores_lowercase_cross_refs_and_tracks_multiple_containers():
+    prose_chunk = (
+        f"[DRAFT] [{MAIN} - ARTICLE 25 > 25.1] ## 25.1 General\n\n"
+        "## Appendix 4, Section 1.4.\n\nSee the clause above."
+    )
+    ids = llm_service._extract_raw_excerpt_identifiers(prose_chunk)
+    assert "25.1" in ids
+    assert "appendix 4" not in ids
+
+    multi_chunk = (
+        f"[DRAFT] [{MAIN} - MEMORANDUM OF UNDERSTANDING 1] ## MEMORANDUM OF UNDERSTANDING 1\n\n"
+        "Refers to Clause 13.2.\n\n"
+        "## MEMORANDUM OF UNDERSTANDING 3\n\n"
+        "## 1.1 Definitions\n\nLocal definition."
+    )
+    multi_ids = llm_service._extract_raw_excerpt_identifiers(multi_chunk)
+    assert "mou 1" in multi_ids
+    assert "mou 3" in multi_ids
+    assert "mou 3 1.1" in multi_ids
+    assert "mou 1 1.1" not in multi_ids
+    assert "13.2" not in multi_ids
