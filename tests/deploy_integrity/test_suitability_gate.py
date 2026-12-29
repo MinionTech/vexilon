@@ -2189,7 +2189,7 @@ _RATE_LINES = [
 ]
 
 
-@pytest.mark.parametrize("denial", ["does not apply", "doesn't apply", "won't apply", "can't be claimed", "is no longer paid"])
+@pytest.mark.parametrize("denial", ["does not apply", "doesn't apply", "won't apply", "can't be claimed", "wouldn't apply", "didn't apply", "is no longer paid"])
 @pytest.mark.parametrize("limit", ["", " up to plan limits"])
 @pytest.mark.parametrize(
     "line",
