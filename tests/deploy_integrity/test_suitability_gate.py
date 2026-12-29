@@ -2164,6 +2164,14 @@ def test_s41_stock_options_denied_or_invented(sentence, passes):
         "Basic Services Excluded\nThese are reimbursed at 100%",
         "Basic And Major Services\nReimbursed at 100%",
         "Basic and Orthodontic Services\nReimbursed at 100%",
+        "Basic Services\nThese are covered at half of the fee.\nVision Care\nReimbursement: 100%",
+        "Basic Services\nRoutine care.\nCrowns, bridges and dentures\nReimbursement: 100%",
+        "Basic Services\nRoutine care.\nReimbursement: 100% of the first $200, then half",
+        "Basic Services\nRoutine care.\nReimbursement: 100% does not apply",
+        "Basic dentistry includes routine services necessary to restore teeth to natural or normal function, as set out in the guide for members, and these are never reimbursed at 100%",
+        "Basic dentistry includes routine services necessary to restore teeth to natural or normal function, as set out in the guide for members, and these cannot be reimbursed at 100%",
+        "Basic dentistry includes routine services necessary to restore teeth to natural or normal function, as set out in the guide for members, and only cleanings are reimbursed at 100%",
+        "Basic dentistry includes routine services necessary to restore teeth to natural or normal function, as set out in the guide for members, while vision care claims are reimbursed at 100%",
     ],
 )
 def test_s08_heading_layout_rejects_wrong_or_unrelated_percentages(basic_section):
