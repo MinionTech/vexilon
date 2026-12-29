@@ -153,3 +153,40 @@ def test_raw_excerpt_ignores_lowercase_cross_refs_and_tracks_multiple_containers
     assert "mou 3 1.1" in multi_ids
     assert "mou 1 1.1" not in multi_ids
     assert "13.2" not in multi_ids
+
+
+def test_subclause_s_dot_and_nearest_target_and_more_specific_merge():
+    assert llm_service._extract_citation_targets("Appendix 4, s. 1.4") == ["appendix 4 1.4"]
+    raw = 'Article 1.1 differs from Article 2.1, but Article 1.1 states "x"'
+    masked = llm_service._mask_quoted_spans(raw)
+    assert llm_service._extract_citations_before(raw, masked, raw.index('"'), 0) == ["1.1"]
+    assert llm_service._merge_bound_targets(["mou 3"], ["mou 3 1.2"]) == (["mou 3 1.2"], False)
+
+
+def test_body_bracket_does_not_hijack_chunk_container_label():
+    chunk = f"[DRAFT] [{MAIN} - ARTICLE 25 > 25.1] See [Appendix 4] for details.\n\n## 25.1 General\n\nBody text."
+    ids = llm_service._extract_raw_excerpt_identifiers(chunk)
+    assert "25.1" in ids
+    assert "appendix 4" not in ids
+
+
+def test_indexer_header_stack_keeps_appendix_and_mou_containers():
+    import indexing
+
+    stack: list[tuple[int, str]] = []
+    assert indexing._update_header_stack(stack, "## APPENDIX 4") == "APPENDIX 4"
+    assert indexing._update_header_stack(stack, "## 1.4 ELIGIBILITY AND ENTITLEMENT") == (
+        "APPENDIX 4 > 1.4 ELIGIBILITY AND ENTITLEMENT"
+    )
+    assert indexing._update_header_stack(stack, "## MEMORANDUM OF UNDERSTANDING 3") == (
+        "MEMORANDUM OF UNDERSTANDING 3"
+    )
+    assert indexing._update_header_stack(stack, "# DEFINITIONS") == (
+        "MEMORANDUM OF UNDERSTANDING 3 > DEFINITIONS"
+    )
+    assert indexing._update_header_stack(stack, "## 1.1 BOARD AND LODGING") == (
+        "MEMORANDUM OF UNDERSTANDING 3 > DEFINITIONS > 1.1 BOARD AND LODGING"
+    )
+    assert indexing._update_header_stack(stack, "## MEMORANDUM OF UNDERSTANDING 4") == (
+        "MEMORANDUM OF UNDERSTANDING 4"
+    )

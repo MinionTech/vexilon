@@ -652,7 +652,7 @@ _CONTAINER_HEADING_RE = re.compile(
     r"^#{1,6}[ \t]+(?:(MEMORANDUM\s+OF\s+UNDERSTANDING|MEMORANDUM|MOU)|(INFORMATION\s+APPENDIX)|(APPENDIX))[ \t]+([A-Z0-9]+(?:\.[A-Z0-9]+)*)\b"
 )
 _ARTICLE_HEADING_RE = re.compile(r"^#{1,6}[ \t]+ARTICLE\b")
-_SUBCLAUSE_KEYWORD_RE = re.compile(r"^\s*(?:clause|clauses|section|sections|sec\.?|part|ss?\.)\b", re.IGNORECASE)
+_SUBCLAUSE_KEYWORD_RE = re.compile(r"^\s*(?:(?:clause|clauses|section|sections|sec\.?|part)\b|ss?\.)", re.IGNORECASE)
 # The Standards of Conduct has no clause numbers, so a quote from it is cited by the document's name.
 _CONDUCT_TARGET = "standards of conduct"
 _CONDUCT_NAME_RE = re.compile(rf"\b{_CONDUCT_TARGET}\b(?! for political staff)", re.IGNORECASE)
@@ -920,7 +920,12 @@ def _is_same_or_child_target(target: str, other: str) -> bool:
     )
 
 
-def _extract_citation_targets(text: str, *, include_conduct: bool = True) -> list[str]:
+def _extract_citation_targets(
+    text: str,
+    *,
+    include_conduct: bool = True,
+    dedupe: bool = True,
+) -> list[str]:
     """Extract ordered normalized citation targets, scoping MOU/Appendix + sub-clause references."""
     pattern = _CITATION_RE if include_conduct else _ARTICLE_OR_SECTION_RE
     matches = list(pattern.finditer(text or ""))
@@ -945,11 +950,11 @@ def _extract_citation_targets(text: str, *, include_conduct: bool = True) -> lis
                 and len(between) <= 6
             ):
                 scoped = f"{cur} {nxt}"
-                if scoped not in targets:
+                if not dedupe or scoped not in targets:
                     targets.append(scoped)
                 idx += 2
                 continue
-        if cur not in targets:
+        if not dedupe or cur not in targets:
             targets.append(cur)
         idx += 1
     return targets
@@ -967,22 +972,31 @@ def _extract_provision_identifiers(text: str) -> set[str]:
     return identifiers
 
 
+_LEADING_LABELS_RE = re.compile(r"^(?:<<<[^>]*>>>\s*)*(?:\[[^\]]*\]\s*)+")
+_BREADCRUMB_CONTAINER_RE = re.compile(
+    r"\b(?:(MEMORANDUM\s+OF\s+UNDERSTANDING|MOU)|(INFORMATION\s+APPENDIX)|(APPENDIX))\s+([A-Z0-9]+(?:\.[A-Z0-9]+)*)\b"
+)
+
+
+def _leading_container_id(chunk: str) -> str | None:
+    """Read an enclosing MOU/Appendix ID only from the leading chunk prefix labels."""
+    prefix_m = _LEADING_LABELS_RE.match(chunk or "")
+    if not prefix_m:
+        return None
+    header_match = _BREADCRUMB_CONTAINER_RE.search(prefix_m.group(0))
+    if not header_match:
+        return None
+    num = header_match.group(4).lower()
+    if header_match.group(1):
+        return f"mou {num}"
+    if header_match.group(2):
+        return f"information appendix {num}"
+    return f"appendix {num}"
+
+
 def _extract_raw_excerpt_identifiers(chunk: str) -> set[str]:
     """Extract identifiers for a chunked search excerpt, tracking container headings line by line."""
-    current_container: str | None = None
-    header_match = re.search(
-        r"\[[^\]]*?\b(?:(MEMORANDUM\s+OF\s+UNDERSTANDING|MOU)|(INFORMATION\s+APPENDIX)|(APPENDIX))\s+([A-Z0-9]+(?:\.[A-Z0-9]+)*)\b[^\]]*\]",
-        chunk[:300],
-    )
-    if header_match:
-        num = header_match.group(4).lower()
-        if header_match.group(1):
-            current_container = f"mou {num}"
-        elif header_match.group(2):
-            current_container = f"information appendix {num}"
-        else:
-            current_container = f"appendix {num}"
-
+    current_container = _leading_container_id(chunk)
     ids: set[str] = set()
     saw_container = current_container is not None
     saw_clause = False
@@ -1157,7 +1171,7 @@ def _extract_citations_before(
         if last_start > 0:
             masked_clause = masked_clause[last_start:]
 
-    numbered = _extract_citation_targets(masked_clause, include_conduct=False)
+    numbered = _extract_citation_targets(masked_clause, include_conduct=False, dedupe=False)
     targets = [numbered[-1]] if numbered else []
     if _CONDUCT_NAME_RE.search(masked_clause):
         targets.append(_CONDUCT_TARGET)
@@ -1177,7 +1191,7 @@ def _merge_bound_targets(
     primary_targets: list[str],
     secondary_targets: list[str],
 ) -> tuple[list[str], bool]:
-    """Check agreement between primary and secondary citation targets without unioning conflicting ones."""
+    """Check agreement between primary and secondary citation targets, keeping the most specific compatible one."""
     if not primary_targets:
         return secondary_targets, False
     numbered = [t for t in secondary_targets if t != _CONDUCT_TARGET]
@@ -1187,7 +1201,21 @@ def _merge_bound_targets(
         not any(_is_same_or_child_target(t, pt) for pt in primary_targets)
         for t in numbered
     )
-    return primary_targets, conflict
+    if conflict or not numbered:
+        return primary_targets, conflict
+    # If secondary is strictly more specific than a compatible primary (e.g. "mou 3 1.2" vs "mou 3"), keep it.
+    merged: list[str] = []
+    for pt in primary_targets:
+        more_specific = [
+            st for st in numbered if st.startswith(f"{pt}.") or st.startswith(f"{pt} ")
+        ]
+        if more_specific:
+            for st in more_specific:
+                if st not in merged:
+                    merged.append(st)
+        elif pt not in merged:
+            merged.append(pt)
+    return merged, False
 
 
 def _extract_blockquote_quote_and_targets(body: str) -> list[tuple[str, list[str], bool]]:

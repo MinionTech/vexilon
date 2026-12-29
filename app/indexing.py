@@ -629,14 +629,29 @@ def _parse_atx_heading(stripped_line: str) -> tuple[int, str] | None:
     return level, title
 
 
+_INDEX_CONTAINER_RE = re.compile(
+    r"^(?:MEMORANDUM OF UNDERSTANDING|INFORMATION APPENDIX|APPENDIX)\s+[A-Z0-9]+(?:\.[A-Z0-9]+)*\b"
+)
+_INDEX_SECTION_RESET_RE = re.compile(
+    r"^(?:ARTICLE|APPENDIX\s+\d|INFORMATION APPENDIX|MEMORANDUM OF UNDERSTANDING)\b"
+)
+
+
 def _update_header_stack(stack: list[tuple[int, str]], stripped_line: str) -> str:
     """Update a Markdown heading hierarchy stack and return the joined breadcrumb."""
     parsed = _parse_atx_heading(stripped_line)
     if parsed is None:
         return " > ".join(title for _, title in stack)
     level, title = parsed
-    while stack and stack[-1][0] >= level:
-        stack.pop()
+    if _INDEX_SECTION_RESET_RE.match(title):
+        stack.clear()
+    else:
+        kept: list[tuple[int, str]] = []
+        while stack and stack[-1][0] >= level:
+            entry = stack.pop()
+            if _INDEX_CONTAINER_RE.match(entry[1]):
+                kept.append(entry)
+        stack.extend(reversed(kept))
     if title:
         stack.append((level, title))
     return " > ".join(t for _, t in stack)
