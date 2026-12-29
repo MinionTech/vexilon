@@ -907,7 +907,7 @@ def _parse_context_excerpts(context: str) -> list[tuple[str, set[str]]]:
     documents, raw = split_full_documents(context or "")
     if SELECTED_ARTICLES_ENABLED:
         # The list of titles names every article, so a quote found there would pass with any citation.
-        documents = documents.partition(ARTICLE_TITLES_END)[2]
+        documents = documents.split(ARTICLE_TITLES_END, 1)[-1]
     parts = _AGREEMENT_SECTION_RE.split(documents)
     found = re.split(r"(?=<<<\s*SOURCE:[^>]*>>>)", raw.strip(), flags=re.IGNORECASE)
     if documents:
@@ -2564,7 +2564,7 @@ async def clear_active_status_steps() -> None:
 # take 11 to 43 (#1070). Nothing tells us in advance which it will be, so wait and see.
 SLOW_ANSWER_SECONDS = 3.0
 SLOW_ANSWER_MESSAGE = "⏳ Reading the full agreement before answering. This can take up to 45 seconds."
-# With selected articles, 101 of 104 test answers started within 8 seconds and the slowest took 14.
+# With selected articles, 173 of 177 test answers started within 8 seconds and the slowest took 14.
 SLOW_ANSWER_MESSAGE_ARTICLES = "⏳ Reading the relevant articles before answering. This can take up to 20 seconds."
 
 
@@ -3038,8 +3038,9 @@ def _agreement_parts(path: Path) -> tuple[tuple[str, str], ...]:
     in_memorandums = False
     for piece in pieces:
         in_memorandums = in_memorandums or piece.startswith("## MEMORANDUM")
+        same_heading = bool(parts) and piece.splitlines()[0] == parts[-1].splitlines()[0]  # Appendix 3D, charts 1 and 2
         # A memorandum's own appendices and definitions belong to it.
-        if in_memorandums and not piece.startswith("## MEMORANDUM"):
+        if same_heading or (in_memorandums and not piece.startswith("## MEMORANDUM")):
             parts[-1] += piece
         else:
             parts.append(piece)

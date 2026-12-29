@@ -48,6 +48,8 @@ def test_every_title_is_listed_even_when_no_article_is_chosen():
     # Mid-sentence lines formatted as headings must not cut an article short.
     ("# ARTICLE 25 - ", "# ARTICLE 26 - ", "## 25.8 Legislative Changes"),
     ("# ARTICLE 27 - ", "# ARTICLE 28 - ", "## 27.24 Child Care Expenses"),
+    # Its two charts are under the same heading, printed twice.
+    ("## APPENDIX 3D\n", "## APPENDIX 3E\n", "Chart 2"),
     # A memorandum's own definitions and appendices belong to it.
     ("## MEMORANDUM OF UNDERSTANDING 22\n", "## MEMORANDUM OF UNDERSTANDING 25\n", "## APPENDIX B TO MOU 22"),
     ("## MEMORANDUM OF UNDERSTANDING 35\n", "## MEMORANDUM OF UNDERSTANDING 36\n", "## APPENDIX A - SEASONAL"),
