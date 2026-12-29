@@ -120,6 +120,7 @@ Agreement Navigator includes an automated "Adversarial Reviewer" that double-che
 | `AGNAV_TOP_K` | `5` (`3` in local dev) | Excerpts per sub-query sent to the answer model. Integer 1-50; anything else fails at startup |
 | `AGNAV_RRF_K` | `3` | Reciprocal-rank-fusion constant for combining dense and BM25 rankings. Integer 1-1000; anything else fails at startup |
 | `AGNAV_FULL_AGREEMENT` | `false` | On for TEST and PROD: send the whole Main Agreement and Standards of Conduct (about 160,000 tokens) ahead of the search excerpts. Set `AGNAV_HF_PROVIDER` to one provider that caches prompts, or most answers take 12 seconds or more to start. An answer silent for 3 seconds shows a "reading the full agreement" notice until it starts |
+| `AGNAV_SELECTED_ARTICLES` | `false` | On for TEST; needs `AGNAV_FULL_AGREEMENT`. Of the Main Agreement, send only the articles, appendices and memorandums that the top 40 search results come from, each whole, with a list of all their titles. The Standards of Conduct is still sent whole. In tests, a typical prompt was about 31,000 tokens |
 | `VERIFY_ENABLED` | `true` | Enable the verification bot |
 | `RATE_LIMIT_PER_HOUR` | `100` | Max requests per hour per client IP |
 
