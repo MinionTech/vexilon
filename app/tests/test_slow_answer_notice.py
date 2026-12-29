@@ -9,13 +9,19 @@ import main as app
 from services import llm as llm_service
 
 
+shown: list[str] = []
+
+
 @pytest.fixture
 def events(monkeypatch):
     """What the member sees, in order. The notice is due after 0.05 s."""
     seen: list[str] = []
+    shown.clear()
 
     def message(content="", **_):
-        notice = content == llm_service.SLOW_ANSWER_MESSAGE
+        notice = content in (llm_service.SLOW_ANSWER_MESSAGE, llm_service.SLOW_ANSWER_MESSAGE_ARTICLES)
+        if notice:
+            shown.append(content)
         return MagicMock(
             content=content,
             actions=[],
@@ -164,3 +170,11 @@ async def test_structured_mode_shows_the_notice_and_removes_it_before_the_report
     monkeypatch.setattr(app, "rag_structured_response", structured)
     await ask(answer_after(0))
     assert events[:3] == ["notice", "removed", "Report"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("selected, text", [(False, "full agreement"), (True, "relevant articles")])
+async def test_the_notice_says_what_is_being_read(ask, monkeypatch, selected, text):
+    monkeypatch.setattr(llm_service, "SELECTED_ARTICLES_ENABLED", selected)
+    await ask(answer_after(0.2))
+    assert len(shown) == 1 and text in shown[0]
