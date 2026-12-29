@@ -68,6 +68,7 @@ from services.prompts import (
     excerpt_headings,
     format_full_document,
     format_selected_articles,
+    ARTICLE_TITLES_END,
     format_rag_context,
     get_persona_prompt,
     get_system_prompt,
@@ -904,6 +905,9 @@ def _parse_context_excerpts(context: str) -> list[tuple[str, set[str]]]:
     # One entry per clause: as a single excerpt the whole agreement holds every clause number,
     # so a quote would pass with any citation.
     documents, raw = split_full_documents(context or "")
+    if SELECTED_ARTICLES_ENABLED:
+        # The list of titles names every article, so a quote found there would pass with any citation.
+        documents = documents.partition(ARTICLE_TITLES_END)[2]
     parts = _AGREEMENT_SECTION_RE.split(documents)
     found = re.split(r"(?=<<<\s*SOURCE:[^>]*>>>)", raw.strip(), flags=re.IGNORECASE)
     if documents:
@@ -2997,12 +3001,12 @@ FULL_AGREEMENT_ENABLED = os.getenv("AGNAV_FULL_AGREEMENT", "false").strip().lowe
 SELECTED_ARTICLES_ENABLED = os.getenv("AGNAV_SELECTED_ARTICLES", "false").strip().lower() == "true"
 if SELECTED_ARTICLES_ENABLED and not FULL_AGREEMENT_ENABLED:
     raise ValueError("AGNAV_SELECTED_ARTICLES needs AGNAV_FULL_AGREEMENT to be true as well")
-# How many search results per sub-query choose the articles.
+# How many search results choose the articles (a few more for a question with several parts).
 SELECTED_ARTICLES_TOP_K = 40
 _DOCUMENTS_END = "<<< END OF ARTICLES AND DOCUMENTS >>>\n\n"
 # Only these start a part. The file also has headings like "## Appendix 4, Section 1.4." in the middle
-# of a sentence, and a second "# DEFINITIONS" that belongs to MOU 3.
-_AGREEMENT_PART_RE = re.compile(r"(?m)^(?=# ARTICLE \d|## (?:INFORMATION )?APPENDIX\b|## MEMORANDUM\b)")
+# of a sentence.
+_AGREEMENT_PART_RE = re.compile(r"(?m)^(?=# DEFINITIONS\b|# ARTICLE \d|## (?:INFORMATION )?APPENDIX\b|## MEMORANDUM\b)")
 FULL_AGREEMENT_SOURCE = "BCGEU 20th Main Agreement"
 FULL_CONDUCT_SOURCE = "Gov BC Standards of Conduct"
 FULL_DOCUMENT_SOURCES = (FULL_AGREEMENT_SOURCE, FULL_CONDUCT_SOURCE)
@@ -3028,9 +3032,20 @@ def _full_documents_block() -> str:
 
 @functools.lru_cache
 def _agreement_parts(path: Path) -> tuple[tuple[str, str], ...]:
-    """Every article, appendix and memorandum as (text, text for matching), in document order."""
-    parts = _AGREEMENT_PART_RE.split(path.read_text(encoding="utf-8"))
-    return tuple((part.strip(), " ".join(part.split())) for part in parts if part.strip())
+    """The definitions, then every article, appendix and memorandum, as (text, text for matching)."""
+    cover, *pieces = _AGREEMENT_PART_RE.split(path.read_text(encoding="utf-8"))
+    parts: list[str] = []
+    in_memorandums = False
+    for piece in pieces:
+        in_memorandums = in_memorandums or piece.startswith("## MEMORANDUM")
+        # A memorandum's own appendices and definitions belong to it.
+        if in_memorandums and not piece.startswith("## MEMORANDUM"):
+            parts[-1] += piece
+        else:
+            parts.append(piece)
+    # The cover pages hold no rules: only names, dates and union office addresses.
+    logger.info(f"[selected-articles] {len(parts)} parts; {len(cover)} characters of cover pages left out")
+    return tuple((part.strip(), " ".join(part.split())) for part in parts)
 
 
 def _part_title(text: str) -> str:
@@ -3041,27 +3056,40 @@ def _part_title(text: str) -> str:
     return lines[0]
 
 
-def _part_holding(excerpt: str, parts: tuple[tuple[str, str], ...]) -> int | None:
-    """The part an excerpt came from. Three samples vote, because some wording repeats across parts."""
-    text = " ".join(excerpt.split())
-    samples = [s for s in (text[at:at + 70] for at in (0, len(text) // 3, len(text) // 2)) if s]
-    votes = [sum(sample in flat for sample in samples) for _, flat in parts]
-    return votes.index(max(votes)) if any(votes) else None
+# What indexing puts before an excerpt's own text: "[DRAFT ...] [document - heading] ".
+_EXCERPT_LABEL_RE = re.compile(r"^(?:\[[^\]]*\]\s*){1,2}")
+_SAMPLE_CHARS = 40
+
+
+@functools.lru_cache(maxsize=2048)
+def _parts_in_excerpt(excerpt: str, path: Path) -> frozenset[int]:
+    """Every part an excerpt has text from: one excerpt can span several short memorandums."""
+    text = " ".join(_EXCERPT_LABEL_RE.sub("", excerpt).split())
+    if not text:
+        return frozenset()
+    starts = [*range(0, len(text) - _SAMPLE_CHARS, _SAMPLE_CHARS), max(0, len(text) - _SAMPLE_CHARS)]
+    found = [
+        [number for number, (_, flat) in enumerate(_agreement_parts(path)) if text[at:at + _SAMPLE_CHARS] in flat]
+        for at in starts
+    ]
+    # Some wording repeats across parts, so it counts only when nothing in the excerpt is unique.
+    unique = frozenset(numbers[0] for numbers in found if len(numbers) == 1)
+    return unique or frozenset(numbers[0] for numbers in found if numbers)
 
 
 def _selected_articles_block(found: list[dict]) -> str:
     """The agreement's parts that search results came from, each whole, then the Standards of Conduct."""
     paths = getattr(_get_active_main(), "_source_path_map", _source_path_map)
-    parts = _agreement_parts(paths[FULL_AGREEMENT_SOURCE])
-    picked: set[int] = set()
+    path = paths[FULL_AGREEMENT_SOURCE]
+    parts = _agreement_parts(path)
+    picked = {0}  # always the definitions: other articles rely on them without saying so
     for chunk in found:
         if chunk.get("source") != FULL_AGREEMENT_SOURCE:
             continue
-        number = _part_holding(chunk["text"], parts)
-        if number is None:
+        numbers = _parts_in_excerpt(chunk["text"], path)
+        if not numbers:
             logger.warning("[selected-articles] an agreement excerpt matches no article; only the excerpt is sent")
-        else:
-            picked.add(number)
+        picked |= numbers
     logger.info(f"[selected-articles] sending {len(picked)} of {len(parts)} parts of the agreement")
     agreement = format_selected_articles(
         FULL_AGREEMENT_SOURCE,
@@ -3153,7 +3181,8 @@ async def get_rag_context(message: str, history: list[dict]) -> tuple[list[str],
         article_snippets = await asyncio.to_thread(
             assemble_rag_snippets, queries, curr_index, curr_chunks, search_fn, SELECTED_ARTICLES_TOP_K
         )
-    context = build_answer_context(unique_snippets, article_snippets)
+    # In a thread: matching excerpts to articles takes a few tenths of a second the first time.
+    context = await asyncio.to_thread(build_answer_context, unique_snippets, article_snippets)
     if FULL_AGREEMENT_ENABLED:
         # Reference links and citation checks read the sources from here.
         found = {c.get("source") for c in unique_snippets}

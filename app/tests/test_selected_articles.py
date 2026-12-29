@@ -6,6 +6,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+import indexing
 import main as app
 from services import llm as llm_service
 from test_full_agreement import AGREEMENT, AGREEMENT_QUOTE, CONDUCT, CONDUCT_QUOTE, MAIN, NO_MATCH, PATHS, STANDARDS
@@ -39,13 +40,17 @@ def test_every_title_is_listed_even_when_no_article_is_chosen():
     assert "MEMORANDUM OF UNDERSTANDING 3: Re: Board and Lodging and Relocation Expenses" in titles
     assert "the other articles are not shown" in titles
     assert "\n# ARTICLE" not in context
+    # Always sent: other articles rely on the definitions without saying so.
+    assert '"day of rest"' in context and "DEFINITIONS; ARTICLE 1 - " in titles
 
 
 @pytest.mark.parametrize("start, end, inside", [
     # Mid-sentence lines formatted as headings must not cut an article short.
     ("# ARTICLE 25 - ", "# ARTICLE 26 - ", "## 25.8 Legislative Changes"),
     ("# ARTICLE 27 - ", "# ARTICLE 28 - ", "## 27.24 Child Care Expenses"),
-    # MOU 3 has its own DEFINITIONS heading.
+    # A memorandum's own definitions and appendices belong to it.
+    ("## MEMORANDUM OF UNDERSTANDING 22\n", "## MEMORANDUM OF UNDERSTANDING 25\n", "## APPENDIX B TO MOU 22"),
+    ("## MEMORANDUM OF UNDERSTANDING 35\n", "## MEMORANDUM OF UNDERSTANDING 36\n", "## APPENDIX A - SEASONAL"),
     ("## MEMORANDUM OF UNDERSTANDING 3\n", "## MEMORANDUM OF UNDERSTANDING 4\n", '"stationary employees" are employees'),
 ])
 def test_parts_are_complete(start, end, inside):
@@ -55,9 +60,22 @@ def test_parts_are_complete(start, end, inside):
     assert part in [part_text for part_text, _ in llm_service._agreement_parts(AGREEMENT)]
 
 
-def test_parts_together_are_the_whole_agreement():
+def test_parts_together_are_the_whole_agreement_after_the_cover_pages():
     joined = " ".join(flat for _, flat in llm_service._agreement_parts(AGREEMENT))
-    assert joined == " ".join(AGREEMENT.read_text(encoding="utf-8").split())
+    text = AGREEMENT.read_text(encoding="utf-8")
+    assert joined == " ".join(text[text.index("# DEFINITIONS") :].split())
+
+
+def test_search_can_choose_every_part():
+    """Short memorandums share a search excerpt; picking one part per excerpt made seven unreachable."""
+    chunks = indexing.load_md_chunks(AGREEMENT)
+    chosen = [llm_service._parts_in_excerpt(chunk["text"], AGREEMENT) for chunk in chunks]
+    parts = llm_service._agreement_parts(AGREEMENT)
+    assert [parts[n][0][:60] for n in range(len(parts)) if not any(n in numbers for numbers in chosen)] == []
+    definitions = AGREEMENT.read_text(encoding="utf-8").index("# DEFINITIONS")
+    cover = " ".join(AGREEMENT.read_text(encoding="utf-8")[:definitions].split())
+    unmatched = [chunk["text"] for chunk, numbers in zip(chunks, chosen) if not numbers]
+    assert [text for text in unmatched if " ".join(text.split())[-40:] not in cover] == []
 
 
 @pytest.mark.asyncio
@@ -102,6 +120,10 @@ def test_the_model_is_told_that_silence_proves_nothing():
     (f"The Employer {AGREEMENT_QUOTE} [Article 8.5].", None),
     (f"The Employer {AGREEMENT_QUOTE} [Article 10.2].", NO_MATCH),
     (f"Conduct {CONDUCT_QUOTE} [Gov BC Standards of Conduct].", None),
+    # The definitions and the list of titles must not vouch for an article number.
+    ('It "means a day other than a holiday on which an employee is not ordinarily required to perform the duties of '
+     'their position" [Article 14.2].', NO_MATCH),
+    ('It covers "HOLIDAYS; ARTICLE 18 - ANNUAL VACATIONS" [Article 8.5].', "quoted text not found verbatim in retrieved context"),
 ])
 def test_grievance_draft_quotes_are_checked_against_the_articles_sent(claim, reason):
     excerpts = llm_service._parse_context_excerpts(llm_service.build_answer_context([CLAUSE_8_5]))
