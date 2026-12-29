@@ -1,0 +1,115 @@
+"""Grievance draft quote check must accept valid MOU/Appendix citations and reject mis-scoped ones (#1047)."""
+
+from pathlib import Path
+
+import pytest
+
+import main as app
+from services import llm as llm_service
+from services.prompts import format_rag_context
+
+MAIN = "BCGEU 20th Main Agreement"
+AGREEMENT = Path(__file__).parents[1] / "data" / "01_primary" / "BCGEU_20th_Main_Agreement.md"
+AGREEMENT_TEXT = AGREEMENT.read_text(encoding="utf-8")
+
+
+def _extract_section(start_marker: str, end_marker: str | None = None) -> str:
+    start = AGREEMENT_TEXT.index(start_marker)
+    end = AGREEMENT_TEXT.index(end_marker, start + len(start_marker)) if end_marker else len(AGREEMENT_TEXT)
+    return AGREEMENT_TEXT[start:end].strip()
+
+
+def _first_quote(section_text: str, min_len: int = 35) -> str:
+    for line in section_text.splitlines():
+        clean = line.strip()
+        if not clean or clean.startswith("#") or clean.startswith("|") or clean.startswith("---"):
+            continue
+        words = clean.split()
+        if len(" ".join(words)) >= min_len:
+            return " ".join(words[:10]).strip('",;:()')
+    raise AssertionError(f"No suitable quote found in:\n{section_text[:200]}")
+
+
+MOU_37 = _extract_section("## MEMORANDUM OF UNDERSTANDING 37", "## MEMORANDUM OF UNDERSTANDING 38")
+MOU_3_FULL = _extract_section("## MEMORANDUM OF UNDERSTANDING 3", "## MEMORANDUM OF UNDERSTANDING 4")
+MOU_3_CLAUSE_1_1 = MOU_3_FULL[MOU_3_FULL.index("## 1.1") : MOU_3_FULL.index("## 1.2")].strip()
+MOU_1 = _extract_section("## MEMORANDUM OF UNDERSTANDING 1", "## MEMORANDUM OF UNDERSTANDING 2")
+APPENDIX_4 = _extract_section("## APPENDIX 4", "## APPENDIX 6")
+APPENDIX_4_CLAUSE_1_1 = APPENDIX_4[APPENDIX_4.index("## 1.1") : APPENDIX_4.index("## 1.2")].strip()
+APPENDIX_4_CLAUSE_1_4 = APPENDIX_4[APPENDIX_4.index("## 1.4") : APPENDIX_4.index("## 1.5")].strip()
+
+
+def _make_raw_context(header_label: str, body: str) -> str:
+    return format_rag_context([{"source": MAIN, "text": f"[DRAFT] [{MAIN} - {header_label}] {body}"}])
+
+
+@pytest.mark.parametrize(
+    "citation",
+    [
+        "MOU 37",
+        "Memorandum of Understanding 37",
+    ],
+)
+def test_raw_mou_quote_passes_short_and_spelled_out(citation):
+    quote = _first_quote(MOU_37)
+    context = _make_raw_context("MEMORANDUM OF UNDERSTANDING 37", MOU_37)
+    excerpts = llm_service._parse_context_excerpts(context)
+    assert llm_service._evaluate_claim_grounding(f'It states "{quote}" [{citation}].', "", excerpts) is None
+
+
+def test_raw_mou_clause_quote_passes_and_rejects_article_citation():
+    quote = _first_quote(MOU_3_CLAUSE_1_1)
+    context = _make_raw_context("MEMORANDUM OF UNDERSTANDING 3 > 1.1", MOU_3_CLAUSE_1_1)
+    excerpts = llm_service._parse_context_excerpts(context)
+    assert llm_service._evaluate_claim_grounding(f'It states "{quote}" [MOU 3, Clause 1.1].', "", excerpts) is None
+    assert llm_service._evaluate_claim_grounding(f'It states "{quote}" [MOU 3].', "", excerpts) is None
+    assert llm_service._evaluate_claim_grounding(f'It states "{quote}" [Article 1.1].', "", excerpts) is not None
+
+
+def test_raw_appendix_quote_passes_and_rejects_article_citation():
+    quote_1_4 = _first_quote(APPENDIX_4_CLAUSE_1_4)
+    context_1_4 = _make_raw_context("APPENDIX 4 > 1.4", APPENDIX_4_CLAUSE_1_4)
+    excerpts_1_4 = llm_service._parse_context_excerpts(context_1_4)
+    assert llm_service._evaluate_claim_grounding(f'It states "{quote_1_4}" [Appendix 4, Clause 1.4].', "", excerpts_1_4) is None
+    assert llm_service._evaluate_claim_grounding(f'It states "{quote_1_4}" [Appendix 4].', "", excerpts_1_4) is None
+
+    quote_1_1 = _first_quote(APPENDIX_4_CLAUSE_1_1)
+    context_1_1 = _make_raw_context("APPENDIX 4 > 1.1", APPENDIX_4_CLAUSE_1_1)
+    excerpts_1_1 = llm_service._parse_context_excerpts(context_1_1)
+    assert llm_service._evaluate_claim_grounding(f'It states "{quote_1_1}" [Article 1.1].', "", excerpts_1_1) is not None
+
+
+def test_raw_mou_1_text_mentioning_clause_13_2_rejects_article_13_2():
+    assert "13.2" in MOU_1
+    quote = _first_quote(MOU_1)
+    context = _make_raw_context("MEMORANDUM OF UNDERSTANDING 1", MOU_1)
+    excerpts = llm_service._parse_context_excerpts(context)
+    assert llm_service._evaluate_claim_grounding(f'It states "{quote}" [MOU 1].', "", excerpts) is None
+    assert llm_service._evaluate_claim_grounding(f'It states "{quote}" [Article 13.2].', "", excerpts) is not None
+
+
+def test_full_agreement_mode_scopes_mou_and_appendix_clauses(monkeypatch):
+    from test_full_agreement import PATHS
+
+    monkeypatch.setattr(llm_service, "FULL_AGREEMENT_ENABLED", True)
+    monkeypatch.setattr(app, "_source_path_map", PATHS, raising=False)
+    excerpts = llm_service._parse_context_excerpts(llm_service.build_answer_context([]))
+
+    q_mou37 = _first_quote(MOU_37)
+    assert llm_service._evaluate_claim_grounding(f'It states "{q_mou37}" [MOU 37].', "", excerpts) is None
+    assert llm_service._evaluate_claim_grounding(f'It states "{q_mou37}" [Memorandum of Understanding 37].', "", excerpts) is None
+
+    q_mou3 = _first_quote(MOU_3_CLAUSE_1_1)
+    assert llm_service._evaluate_claim_grounding(f'It states "{q_mou3}" [MOU 3, Clause 1.1].', "", excerpts) is None
+    assert llm_service._evaluate_claim_grounding(f'It states "{q_mou3}" [Article 1.1].', "", excerpts) is not None
+
+    q_app4_1_1 = _first_quote(APPENDIX_4_CLAUSE_1_1)
+    assert llm_service._evaluate_claim_grounding(f'It states "{q_app4_1_1}" [Appendix 4].', "", excerpts) is None
+    assert llm_service._evaluate_claim_grounding(f'It states "{q_app4_1_1}" [Article 1.1].', "", excerpts) is not None
+
+    q_app4_1_4 = _first_quote(APPENDIX_4_CLAUSE_1_4)
+    assert llm_service._evaluate_claim_grounding(f'It states "{q_app4_1_4}" [Appendix 4, Clause 1.4].', "", excerpts) is None
+
+    q_mou1 = _first_quote(MOU_1)
+    assert llm_service._evaluate_claim_grounding(f'It states "{q_mou1}" [MOU 1].', "", excerpts) is None
+    assert llm_service._evaluate_claim_grounding(f'It states "{q_mou1}" [Article 13.2].', "", excerpts) is not None
