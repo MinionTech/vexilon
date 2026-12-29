@@ -190,3 +190,14 @@ def test_indexer_header_stack_keeps_appendix_and_mou_containers():
     assert indexing._update_header_stack(stack, "## MEMORANDUM OF UNDERSTANDING 4") == (
         "MEMORANDUM OF UNDERSTANDING 4"
     )
+    assert indexing._update_header_stack(stack, "## APPENDIX 3C") == "APPENDIX 3C"
+    assert indexing._update_header_stack(stack, "## APPENDIX 3D") == "APPENDIX 3D"
+    assert indexing._update_header_stack(stack, "## Appendix L, MOU re: PSJEP.") == (
+        "APPENDIX L, MOU RE: PSJEP."
+    )
+    assert indexing._update_header_stack(stack, "## MEMORANDUM OF UNDERSTANDING 22") == (
+        "MEMORANDUM OF UNDERSTANDING 22"
+    )
+    assert indexing._update_header_stack(stack, "## APPENDIX B TO MOU 22") == (
+        "MEMORANDUM OF UNDERSTANDING 22 > APPENDIX B TO MOU 22"
+    )

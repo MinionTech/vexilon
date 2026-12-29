@@ -633,8 +633,9 @@ _INDEX_CONTAINER_RE = re.compile(
     r"^(?:MEMORANDUM OF UNDERSTANDING|INFORMATION APPENDIX|APPENDIX)\s+[A-Z0-9]+(?:\.[A-Z0-9]+)*\b"
 )
 _INDEX_SECTION_RESET_RE = re.compile(
-    r"^(?:ARTICLE|APPENDIX\s+\d|INFORMATION APPENDIX|MEMORANDUM OF UNDERSTANDING)\b"
+    r"^(?:ARTICLE\b|INFORMATION\s+APPENDIX\b|APPENDIX\s+(?:\d+[A-Z]?|[A-Z](?![A-Z]))\b|MEMORANDUM\s+OF\s+UNDERSTANDING\b)"
 )
+_INDEX_MOU_SUB_APPENDIX_RE = re.compile(r"^APPENDIX\s+[A-Z]\b.*\b(?:TO\s+MOU\b|SEASONAL\b)")
 
 
 def _update_header_stack(stack: list[tuple[int, str]], stripped_line: str) -> str:
@@ -643,7 +644,7 @@ def _update_header_stack(stack: list[tuple[int, str]], stripped_line: str) -> st
     if parsed is None:
         return " > ".join(title for _, title in stack)
     level, title = parsed
-    if _INDEX_SECTION_RESET_RE.match(title):
+    if _INDEX_SECTION_RESET_RE.match(title) and not _INDEX_MOU_SUB_APPENDIX_RE.match(title):
         stack.clear()
     else:
         kept: list[tuple[int, str]] = []
