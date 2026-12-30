@@ -1,5 +1,5 @@
 # Just Cause and the William Scott Test
-**Keywords:** just cause, discipline, discharge, dismissal, termination, william scott, burden of proof, onus, three questions, mitigating factors, excessive
+**Keywords:** just cause, discipline, disciplined, discharge, discharged, dismissal, termination, william scott, burden of proof, onus, three questions, mitigating factors, excessive
 
 ## Overview
 The William Scott decision is the leading case for discipline and discharge in British Columbia. It establishes a three-question framework that arbitrators use to determine if discipline is justified and if the penalty is appropriate.

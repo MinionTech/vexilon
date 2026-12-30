@@ -1,6 +1,8 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from core.config import TESTS_DIR
 from services import llm as llm_service
 
@@ -139,3 +141,31 @@ def test_existing_suitability_and_golden_question_matches_preserved():
     }
     actual_golden = {k: v for k, v in actual_golden.items() if v}
     assert actual_golden == expected_golden
+
+
+@pytest.mark.parametrize(
+    ("query", "stem"),
+    [
+        ("Can I be disciplined for this?", "just_cause_william_scott"),
+        ("I was discharged yesterday", "just_cause_william_scott"),
+        ("Is my workplace hazardous?", "ohs_safety_referral"),
+        ("Who cleans up a biohazard?", "ohs_safety_referral"),
+        ("We have unsafe working conditions", "ohs_safety_referral"),
+        ("I reported an unsafe workplace", "ohs_safety_referral"),
+        ("Should I tell the JOHS committee?", "ohs_safety_referral"),
+        ("Should I tell the JOHSC?", "ohs_safety_referral"),
+        ("I was arrested on the weekend", "millhaven_nexus_audit"),
+        ("Am I entitled to vocational rehabilitation?", "wca_claims_referral"),
+        ("A co-worker is cyberbullying me", "harassment_threshold"),
+    ],
+)
+def test_word_forms_members_use_still_match(query, stem):
+    assert stem in _matched_stems(_load_real_registry(), query)
+
+
+@pytest.mark.parametrize(
+    "query",
+    ["How is a classification determination made?", "Who arranges pest extermination?"],
+)
+def test_words_that_only_contain_termination_do_not_match(query):
+    assert "just_cause_william_scott" not in _matched_stems(_load_real_registry(), query)
