@@ -983,47 +983,62 @@ _BREADCRUMB_CONTAINER_RE = re.compile(
 )
 
 
-def _leading_container_id(chunk: str) -> str | None:
-    """Read an enclosing MOU/Appendix ID only from the leading chunk prefix labels."""
+_BREADCRUMB_CLAUSE_RE = re.compile(r" > (\d+(?:\.\d+)+)\b[^>\]]*\]")
+_MOU_SUB_APPENDIX_HEADING_RE = re.compile(r"^#{1,6}[ \t]+APPENDIX[ \t]+[A-Z]\b.*\b(?:TO[ \t]+MOU|SEASONAL)\b")
+
+
+def _leading_scope(chunk: str) -> tuple[list[str], str | None]:
+    """Read the enclosing MOU/Appendix IDs, outermost first, and clause number from the chunk prefix labels."""
     prefix_m = _LEADING_LABELS_RE.match(chunk or "")
     if not prefix_m:
-        return None
-    header_match = _BREADCRUMB_CONTAINER_RE.search(prefix_m.group(0))
-    if not header_match:
-        return None
-    num = header_match.group(4).lower()
-    if header_match.group(1):
-        return f"mou {num}"
-    if header_match.group(2):
-        return f"information appendix {num}"
-    return f"appendix {num}"
+        return [], None
+    prefix = prefix_m.group(0)
+    containers: list[str] = []
+    for match in _BREADCRUMB_CONTAINER_RE.finditer(prefix):
+        kind = "mou" if match.group(1) else "information appendix" if match.group(2) else "appendix"
+        containers.append(f"{kind} {match.group(4).lower()}")
+    clause = _BREADCRUMB_CLAUSE_RE.search(prefix)
+    return containers, clause.group(1) if clause else None
+
+
+def _enter_container(containers: list[str], heading: str, container_id: str) -> list[str]:
+    """Return the enclosing IDs after a container heading; an appendix to a memorandum stays inside it."""
+    if _MOU_SUB_APPENDIX_HEADING_RE.match(heading):
+        return [c for c in containers if c.startswith("mou ")] + [container_id]
+    return [container_id]
+
+
+def _scoped_clause_ids(containers: list[str], num: str) -> set[str]:
+    """Scope a clause number to its innermost container, and keep the outer ones."""
+    return {*containers[:-1], f"{containers[-1]} {num}"} if containers else {num}
 
 
 def _extract_raw_excerpt_identifiers(chunk: str) -> set[str]:
     """Extract identifiers for a chunked search excerpt, tracking container headings line by line."""
-    current_container = _leading_container_id(chunk)
-    ids: set[str] = set()
-    saw_container = current_container is not None
+    containers, label_clause = _leading_scope(chunk)
+    ids: set[str] = set(containers)
+    saw_container = bool(containers)
     saw_clause = False
-    if current_container:
-        ids.add(current_container)
+    if containers and label_clause:
+        # A later window of a long clause has the clause number only in its label.
+        ids |= _scoped_clause_ids(containers, label_clause)
     for line in chunk.splitlines():
         stripped = re.sub(r"^(?:\[[^\]]*\]\s*)+", "", line.strip())
         cid = _extract_container_id(stripped)
         if cid:
-            current_container = cid
+            containers = _enter_container(containers, stripped, cid)
             saw_container = True
-            ids.add(cid)
+            ids.update(containers)
             continue
         if _ARTICLE_HEADING_RE.match(stripped):
-            current_container = None
+            containers = []
             ids.update(_extract_provision_identifiers(stripped))
             continue
         clause_m = _CLAUSE_HEADING_RE.match(stripped)
         if clause_m:
             saw_clause = True
             num = clause_m.group(1).lower()
-            ids.add(f"{current_container} {num}" if current_container else num)
+            ids |= _scoped_clause_ids(containers, num)
     if saw_container or saw_clause:
         return ids
     return _extract_provision_identifiers(chunk)
@@ -1052,7 +1067,7 @@ def _parse_context_excerpts(context: str) -> list[tuple[str, set[str]]]:
     clause_count = len(parts)
     parts += found
     excerpts: list[tuple[str, set[str]]] = []
-    current_container: str | None = None
+    containers: list[str] = []
     for position, part in enumerate(parts):
         chunk = part.strip()
         if not chunk:
@@ -1064,20 +1079,20 @@ def _parse_context_excerpts(context: str) -> list[tuple[str, set[str]]]:
             container_id = _extract_container_id(chunk)
             heading = _CLAUSE_HEADING_RE.match(chunk)
             if container_id:
-                current_container = container_id
-                identifiers = {container_id}
+                containers = _enter_container(containers, chunk, container_id)
+                identifiers = set(containers)
             elif _ARTICLE_HEADING_RE.match(chunk):
-                current_container = None
+                containers = []
                 identifiers = _extract_provision_identifiers(chunk.splitlines()[0])
             elif heading:
                 num = heading.group(1).lower()
-                identifiers = {f"{current_container} {num}"} if current_container else {num}
+                identifiers = _scoped_clause_ids(containers, num)
             elif _CONDUCT_SOURCE_RE.match(chunk):
-                current_container = None
+                containers = []
                 # It has no numbered clauses; the numbers in its text are the agreement's.
                 identifiers = {_CONDUCT_TARGET}
-            elif current_container:
-                identifiers = {current_container}
+            elif containers:
+                identifiers = set(containers)
             else:
                 identifiers = _extract_provision_identifiers(chunk)
         elif _CONDUCT_SOURCE_RE.match(chunk):
@@ -1326,13 +1341,13 @@ def _extract_quotes_with_local_citations(
                 if len(quote_text) < 8:
                     continue
                 if multi_on_line and any(t != _CONDUCT_TARGET for t in line_targets):
-                    combined_attr = line_targets
                     secondary = claim_targets if single_group else []
                     numbered_attr = [gt for gt in group_attr_targets if gt != _CONDUCT_TARGET]
-                    attr_conflict = bool(numbered_attr) and not any(
-                        any(_is_same_or_child_target(lt, gt) for lt in line_targets)
-                        for gt in numbered_attr
-                    )
+                    compatible_attr = [
+                        gt for gt in numbered_attr if any(_is_same_or_child_target(lt, gt) for lt in line_targets)
+                    ]
+                    attr_conflict = bool(numbered_attr) and not compatible_attr
+                    combined_attr, _ = _merge_bound_targets(line_targets, compatible_attr)
                 else:
                     combined_attr = list(dict.fromkeys([*line_targets, *group_attr_targets]))
                     secondary = claim_targets if (single_group or not combined_attr) else []

@@ -269,3 +269,49 @@ def test_memorandum_named_inside_a_heading_does_not_scope_the_excerpt():
     excerpts = llm_service._parse_context_excerpts(_make_raw_context(crumb, body))
     quote = _first_quote(body)
     assert llm_service._evaluate_claim_grounding(f'It states "{quote}" [Article 28].', "", excerpts) is None
+
+
+def _raw_verdict(crumb: str, body: str, citation: str) -> str | None:
+    excerpts = llm_service._parse_context_excerpts(_make_raw_context(crumb, body))
+    return llm_service._evaluate_claim_grounding(f'It states "{body}" [{citation}].', "", excerpts)
+
+
+def test_continuation_window_takes_its_clause_from_the_label():
+    crumb, body = "MEMORANDUM OF UNDERSTANDING 3 > DEFINITIONS > 1.1 BOARD", "The allowance is paid for each day worked away"
+    assert _raw_verdict(crumb, body, "MOU 3, Clause 1.1") is None
+    assert _raw_verdict(crumb, body, "MOU 3") is None
+    assert _raw_verdict(crumb, body, "MOU 3, Clause 1.2") is not None
+    assert _raw_verdict(crumb, body, "Article 1.1") is not None
+
+
+@pytest.mark.parametrize("citation", ["MOU 22", "Appendix B"])
+def test_continuation_window_of_a_memorandum_appendix_accepts_both_names(citation):
+    crumb, body = "MEMORANDUM OF UNDERSTANDING 22 > APPENDIX B TO MOU 22", "The allowance is paid for each day worked away"
+    assert _raw_verdict(crumb, body, citation) is None
+    assert _raw_verdict(crumb, body, "MOU 3") is not None
+
+
+def test_full_agreement_mode_keeps_a_memorandum_appendix_inside_its_memorandum(monkeypatch):
+    from test_full_agreement import PATHS
+
+    monkeypatch.setattr(llm_service, "FULL_AGREEMENT_ENABLED", True)
+    monkeypatch.setattr(app, "_source_path_map", PATHS, raising=False)
+    excerpts = llm_service._parse_context_excerpts(llm_service.build_answer_context([]))
+    for start, end, valid, wrong in [
+        ("## APPENDIX B TO MOU 22", "## MEMORANDUM OF UNDERSTANDING 25", ["MOU 22", "Appendix B"], "MOU 25"),
+        ("## APPENDIX A - SEASONAL", "## MEMORANDUM OF UNDERSTANDING 36", ["MOU 35", "Appendix A"], "MOU 36"),
+    ]:
+        quote = _first_quote(_extract_section(start, end))
+        for citation in valid:
+            assert llm_service._evaluate_claim_grounding(f'It states "{quote}" [{citation}].', "", excerpts) is None
+        assert llm_service._evaluate_claim_grounding(f'It states "{quote}" [{wrong}].', "", excerpts) is not None
+
+
+@pytest.mark.parametrize(("clause", "grounded"), [("1.1", True), ("1.2", False)])
+def test_blockquote_attribution_narrows_quotes_that_share_a_line(clause, grounded):
+    first, second = "The employer will pay the full allowance", "for each day worked away from home base"
+    context = _make_raw_context("MEMORANDUM OF UNDERSTANDING 3 > 1.1 BOARD", f"## 1.1 Board\n\n{first} {second}.")
+    support = f'> "{first}" [MOU 3] "{second}" [MOU 3]\n— MOU 3, Clause {clause}'
+    excerpts = llm_service._parse_context_excerpts(context)
+    verdict = llm_service._evaluate_claim_grounding("Allowances are paid.", support, excerpts)
+    assert (verdict is None) is grounded
