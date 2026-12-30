@@ -1,5 +1,5 @@
 # Millhaven Nexus Audit (Off-Duty Conduct)
-**Keywords:** off-duty, personal conduct, nexus, social media, facebook, reddit, outside of work, arrest, charged, personal life, instagram, twitter, tiktok, personal blog, off-site
+**Keywords:** off-duty, personal conduct, nexus, social media, facebook, reddit, outside of work, arrest, arrested, charged, personal life, instagram, twitter, tiktok, personal blog, off-site
 
 ## Overview
 The "Nexus Test" (from the Millhaven Fibres Ltd. case) is the primary legal standard for determining if an employer can discipline or discharge an employee for conduct occurring off-duty. Management must prove a "real and material connection" between the conduct and the employment relationship.

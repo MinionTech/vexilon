@@ -1,5 +1,5 @@
 # OHS Quick-Check & Referral
-**Keywords:** unsafe work, refusal to work, safety hazard, ohs, wcb, worksafebc, dangerous work, safety violation, injury, hazard, dangerous, refuse work
+**Keywords:** unsafe work, unsafe working, unsafe workplace, refusal to work, safety hazard, ohs, johs, johsc, wcb, worksafebc, dangerous work, safety violation, injury, hazard, hazardous, biohazard, dangerous, refuse work
 
 ## Overview
 Occupational Health & Safety (OHS) issues involve the physical safety of members and are often governed by provincial legislation (e.g., the Workers Compensation Act and OHS Regulation) in addition to the collective agreement (e.g., Article 22).
