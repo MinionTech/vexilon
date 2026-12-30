@@ -192,9 +192,8 @@ def test_indexer_header_stack_keeps_appendix_and_mou_containers():
     )
     assert indexing._update_header_stack(stack, "## APPENDIX 3C") == "APPENDIX 3C"
     assert indexing._update_header_stack(stack, "## APPENDIX 3D") == "APPENDIX 3D"
-    assert indexing._update_header_stack(stack, "## Appendix L, MOU re: PSJEP.") == (
-        "APPENDIX L, MOU RE: PSJEP."
-    )
+    # The end of a sentence in Appendix 3, not a heading.
+    assert indexing._update_header_stack(stack, "## Appendix L, MOU re: PSJEP.") == "APPENDIX 3D"
     assert indexing._update_header_stack(stack, "## MEMORANDUM OF UNDERSTANDING 22") == (
         "MEMORANDUM OF UNDERSTANDING 22"
     )
@@ -208,3 +207,54 @@ def test_indexer_header_stack_keeps_appendix_and_mou_containers():
     assert indexing._update_header_stack(stack, "## APPENDIX A - SEASONAL REGULAR EMPLOYEES") == (
         "MEMORANDUM OF UNDERSTANDING 35 > APPENDIX A - SEASONAL REGULAR EMPLOYEES"
     )
+
+
+def _agreement_breadcrumbs() -> list[tuple[str, str]]:
+    import indexing
+
+    stack: list[tuple[int, str]] = []
+    return [
+        (line.strip(), indexing._update_header_stack(stack, line.strip()))
+        for line in AGREEMENT_TEXT.splitlines()
+        if indexing._parse_atx_heading(line.strip()) is not None
+    ]
+
+
+@pytest.mark.parametrize(
+    "clause",
+    [
+        "11.2", "11.3", "11.4", "11.5",
+        "25.8", "25.9", "25.10", "25.11",
+        "27.24", "27.25", "27.26", "27.27", "27.28", "27.29",
+    ],
+)
+def test_clause_after_a_prose_appendix_reference_stays_in_its_article(clause):
+    crumbs = [crumb for line, crumb in _agreement_breadcrumbs() if line.startswith(f"## {clause} ")]
+    assert crumbs
+    for crumb in crumbs:
+        assert crumb.startswith(f"ARTICLE {clause.split('.')[0]} "), crumb
+
+
+def test_prose_references_never_become_headings():
+    crumbs = dict(_agreement_breadcrumbs())
+    prose = [line for line in crumbs if line.startswith(("## Appendix ", "## Memorandum of Understanding "))]
+    assert len(prose) >= 9
+    for line in prose:
+        assert line.lstrip("# ").upper() not in crumbs[line]
+
+
+@pytest.mark.parametrize("heading", ["## Appendix A", "## Appendix A: Forms", "## Appendix 2 - Pay Grids"])
+def test_title_case_appendix_heading_is_still_a_heading(heading):
+    import indexing
+
+    assert indexing._update_header_stack([], heading) == heading.lstrip("# ").upper()
+
+
+@pytest.mark.parametrize("clause", ["11.2", "25.8", "25.10", "27.24", "27.28"])
+def test_search_excerpt_of_a_clause_after_a_prose_reference_accepts_its_citation(clause):
+    heading, crumb = next((ln, c) for ln, c in _agreement_breadcrumbs() if ln.startswith(f"## {clause} "))
+    start = AGREEMENT_TEXT.index(heading)
+    body = AGREEMENT_TEXT[start : AGREEMENT_TEXT.index("\n## ", start + 1)].strip()
+    quote = _first_quote(body)
+    excerpts = llm_service._parse_context_excerpts(_make_raw_context(crumb, body))
+    assert llm_service._evaluate_claim_grounding(f'It states "{quote}" [Article {clause}].', "", excerpts) is None
