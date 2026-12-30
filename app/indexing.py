@@ -638,7 +638,7 @@ _INDEX_SECTION_RESET_RE = re.compile(
 # Prose the PDF conversion turned into a heading, e.g. "## Appendix 4, Section 1.4." or
 # "## Memorandum of Understanding 6 and Privatization initiatives". The agreement's real ones are in capitals.
 _INDEX_PROSE_REFERENCE_RE = re.compile(
-    r"^#{1,6}\s+(?:Appendix|Memorandum of Understanding)\s+[A-Z0-9]+\b(?:[.,]|\s+[a-z]|.*[.,;]$)"
+    r"^#{1,6}\s+(?:Appendix|Memorandum of Understanding)\s+[A-Z0-9]+\b(?:[.,]|\s+[a-z]|.*[.,;]$)|^#{1,6}\s+appendix$"
 )
 _INDEX_MOU_SUB_APPENDIX_RE = re.compile(r"^APPENDIX\s+[A-Z]\b.*\b(?:TO\s+MOU\b|SEASONAL\b)")
 

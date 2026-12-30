@@ -241,6 +241,7 @@ def test_prose_references_never_become_headings():
     assert len(prose) >= 9
     for line in prose:
         assert line.lstrip("# ").upper() not in crumbs[line]
+    assert crumbs["## appendix"] == "APPENDIX 1"
 
 
 @pytest.mark.parametrize("heading", ["## Appendix A", "## Appendix A: Forms", "## Appendix 2 - Pay Grids"])
@@ -258,3 +259,13 @@ def test_search_excerpt_of_a_clause_after_a_prose_reference_accepts_its_citation
     quote = _first_quote(body)
     excerpts = llm_service._parse_context_excerpts(_make_raw_context(crumb, body))
     assert llm_service._evaluate_claim_grounding(f'It states "{quote}" [Article {clause}].', "", excerpts) is None
+
+
+def test_memorandum_named_inside_a_heading_does_not_scope_the_excerpt():
+    heading, crumb = next((ln, c) for ln, c in _agreement_breadcrumbs() if ln.startswith("### Pursuant to Memorandum"))
+    assert crumb.startswith("ARTICLE 28 ")
+    start = AGREEMENT_TEXT.index(heading)
+    body = AGREEMENT_TEXT[start : AGREEMENT_TEXT.index("# ARTICLE 29", start)].strip()
+    excerpts = llm_service._parse_context_excerpts(_make_raw_context(crumb, body))
+    quote = _first_quote(body)
+    assert llm_service._evaluate_claim_grounding(f'It states "{quote}" [Article 28].', "", excerpts) is None

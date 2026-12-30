@@ -976,8 +976,10 @@ def _extract_provision_identifiers(text: str) -> set[str]:
 
 
 _LEADING_LABELS_RE = re.compile(r"^(?:<<<[^>]*>>>\s*)*(?:\[[^\]]*\]\s*)+")
+# Only at the start of a breadcrumb part: "ARTICLE 28 > PURSUANT TO MEMORANDUM OF UNDERSTANDING 43"
+# is in Article 28.
 _BREADCRUMB_CONTAINER_RE = re.compile(
-    r"\b(?:(MEMORANDUM\s+OF\s+UNDERSTANDING|MOU)|(INFORMATION\s+APPENDIX)|(APPENDIX))\s+([A-Z0-9]+(?:\.[A-Z0-9]+)*)\b"
+    r"(?: - | > )(?:(MEMORANDUM\s+OF\s+UNDERSTANDING|MOU)|(INFORMATION\s+APPENDIX)|(APPENDIX))\s+([A-Z0-9]+(?:\.[A-Z0-9]+)*)\b"
 )
 
 
