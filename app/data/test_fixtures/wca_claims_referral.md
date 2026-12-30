@@ -1,5 +1,5 @@
 # WCA Claims & Benefits Referral
-**Keywords:** WCA, Workers Compensation, injury at work, disability, vocational rehab, WCB claim, worksafe claim, back injury, repetitive strain, carpal tunnel, mental disorder, chronic stress, medical review, adjudication
+**Keywords:** WCA, Workers Compensation, injury at work, disability, vocational rehab, vocational rehabilitation, WCB claim, worksafe claim, back injury, repetitive strain, carpal tunnel, mental disorder, chronic stress, medical review, adjudication
 
 ## Overview
 Workers Compensation Act (WCA) matters involve claims for compensation, healthcare, and rehabilitation following a work-related injury or occupational disease. These are handled by WorkSafeBC (the Board) and are subject to specific statutory timelines and evidence requirements under Parts 4, 5, and 6 of the Act.
