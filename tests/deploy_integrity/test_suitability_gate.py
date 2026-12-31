@@ -920,6 +920,8 @@ def test_a_wrong_document_in_either_half_still_fails(citation):
         ("BC Labour Relations Code, Part 2, OHS Reg, 3.12", False),
         ("BC Labour Relations Code, Part 2, 12(1) of the Code", True),
         ("BC Labour Relations Code, Part 8, Arbitration Procedures, Sections 84 and 85", True),
+        ("BC Labour Relations Code, Part 8 \u2014 Arbitration Procedures 84", True),
+        ("BC Labour Relations Code, Part 8 \u2014 Fake Procedures 84", False),
         # This code has no parts.
         ("BC Human Rights Code, Part 2, 13", False),
         # A file for each part: the part is in the document's name.
@@ -936,6 +938,7 @@ def test_a_wrong_document_in_either_half_still_fails(citation):
         ("MOU 3, Part 2, 2.1(a)", True),
         ("MOU 999, Part 2, 2.1(a)", False),
         (f"{_MAIN}, 25.3; Appendix 4, Part 1 of the Fake Act, 3", False),
+        (f"{_MAIN}, 25.3; Appendix 4, Part 4.1 of the Fake Act", False),
         (f"{_MAIN}, 25.3, OHS Regulation, Appendix 4, Part 99", False),
         (f"{_MAIN}, Part 99", False),
         # After a semicolon: another place in the same document, or another known document.

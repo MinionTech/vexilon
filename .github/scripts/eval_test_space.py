@@ -228,7 +228,7 @@ MAIN_AGREEMENT_START_RE = re.compile(
 )
 APPENDIX_PART_RE = re.compile(
     r"((?:^|Agreement\s*[,\-–—]|;)\s*(?:Appendix\s+\d+[A-Z]?|(?:MOU|Memorandum\s+of\s+Understanding)\s+\d+))"
-    r"\s*[,\-–—]?\s*Part\s+\d+\b(?!\s+of\b)",
+    r"\s*[,\-–—]?\s*Part\s+\d+\b(?!\.\d|\s+of\b)",
     re.IGNORECASE,
 )
 # The start of a part in an Act kept in one file: "Part 8 — Arbitration Procedures". A cross-reference
@@ -835,7 +835,13 @@ def _is_heading(piece: str, headings: dict[str, frozenset[str]]) -> bool:
 
 def _is_place(text: str, headings: dict[str, frozenset[str]]) -> bool:
     """Return True when the text is only locator syntax and headings, with no word left that could be a name."""
-    return not LOCATOR_SYNTAX_RE.sub(" ", text).strip() or _is_heading(LEADING_LOCATOR_RE.sub("", text).strip("() "), headings)
+    heading = LEADING_LOCATOR_RE.sub("", text).strip("() ")
+    without_number = re.sub(r"\s+\d[\d.]*(?:\([a-z0-9]+\))*$", "", heading)
+    return (
+        not LOCATOR_SYNTAX_RE.sub(" ", text).strip()
+        or _is_heading(heading, headings)
+        or _is_heading(without_number, headings)
+    )
 
 
 def _split_joined_citations(inner: str, all_valid: set[str], corpus: CorpusMetadata | None = None) -> list[str]:
