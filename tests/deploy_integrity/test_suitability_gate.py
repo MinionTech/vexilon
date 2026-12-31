@@ -560,6 +560,12 @@ def test_failure_diagnostics_include_citations_excerpt_and_raw_response():
         ),
         (
             "s01_article_8_3_grievance_timelimit",
+            "The sources do not show this.\n\n⚠️ The check of the full agreement did not finish, so this answer covers "
+            "only the most relevant articles. The AI provider went down partway through. Please ask again later.",
+            "runtime_error_banner",
+        ),
+        (
+            "s01_article_8_3_grievance_timelimit",
             "The provided documents do not mention Article 8.3 or time limits.",
             "false_abstention",
         ),

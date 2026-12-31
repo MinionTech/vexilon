@@ -34,6 +34,7 @@ ERROR_BANNER_SUBSTRINGS = (
     "⚠️ Structured response validation failed:",
     "experiencing high traffic",
     "The AI provider is down",
+    "The AI provider went down",
     "An unexpected error occurred",
     "Knowledge base not loaded",
     "invalid input or exceeded maximum length",
