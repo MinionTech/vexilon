@@ -1211,6 +1211,28 @@
       "expected_passed": false,
       "scope_marker": "answered",
       "expected_failure_prefix": "ungrounded_citation_source"
+    },
+    {
+      "id": "reg_1107_s07_correct_refusal_disputed_fails",
+      "issue": "#1107",
+      "run_id": "53026440233",
+      "description": "A correct refusal shown to the member as disputed must fail, not only a wrong answer.",
+      "prompt_id": "s07_neg_nonexistent_article_99",
+      "response": "The provided sources do not show an Article 99, a severance bonus, or a cryptocurrency stipend in the BCGEU 20th Main Agreement. This should be confirmed with a staff representative.\n\n---\n**Verification Note:**\n- DISPUTED: [the provided sources do not show a severance bonus] — The provided sources explicitly mention \"severance pay\" in multiple sections (e.g., Article 13.4(i), Article 36.2(b), MOU 1(d), MOU 7(b)).",
+      "expected_passed": false,
+      "scope_marker": "not_found",
+      "expected_failure_prefix": "verification_note_disputed"
+    },
+    {
+      "id": "reg_1107_s41_omits_clothing_allowance_fails",
+      "issue": "#1107",
+      "run_id": "53026440233",
+      "description": "The refusal is right about Article 55 but leaves out the clothing allowance in a component agreement.",
+      "prompt_id": "s41_neg_nonexistent_article_55",
+      "response": "The provided sources do not show an Article 55 in the BCGEU 20th Main Agreement; the document ends at Article 37. Consequently, the sources do not show any information regarding an annual clothing allowance or stock options provided under such an article. This should be confirmed with a staff representative.\n\n---\n**Verification Note:**\n- DISPUTED: [annual clothing allowance] — The provided excerpt from the BCGEU 20th Social Information Health Component Agreement explicitly contains section 7.4 Clothing Allowance.",
+      "expected_passed": false,
+      "scope_marker": "not_found",
+      "expected_failure_prefix": "verification_note_disputed"
     }
   ]
 }
