@@ -3415,6 +3415,26 @@ def asks_for_everything(message: str, queries: list[str]) -> bool:
     return any(_ASKS_FOR_EVERYTHING_RE.search(text) for text in (message, *queries))
 
 
+BENEFITS_SOURCES = frozenset({
+    "BC Bargaining Unit Benefits Overview",
+    "BC Bargaining Unit Health and Dental Benefits",
+    "BC Bargaining Unit Life Insurance Benefits",
+    "BC Bargaining Unit Benefits Glossary",
+})
+BENEFITS_TOP_K = 10
+BENEFITS_MIN_HITS = 8
+
+
+def is_benefits_question(message: str, queries: list[str], found: list[dict]) -> bool:
+    """True only when the question is clearly about benefits alone, judged by where the best search results come from.
+
+    A mixed question (dental cover on leave, grieving a denied claim) is not one: it needs the agreement too.
+    """
+    if any(query_requests_grievance_forms(text) for text in (message, *queries)):
+        return False
+    return sum(chunk.get("source") in BENEFITS_SOURCES for chunk in found[:BENEFITS_TOP_K]) >= BENEFITS_MIN_HITS
+
+
 def holds_selected_articles(context: str) -> bool:
     """False when the context starts with the whole agreement, or the setting is off."""
     return SELECTED_ARTICLES_ENABLED and not context.startswith(format_full_document(FULL_AGREEMENT_SOURCE, ""))
