@@ -181,6 +181,8 @@ async def _check_whole_agreement(
         logger.error(f"[full-agreement] second answer failed: {exc}", exc_info=True)
         answer = ""
     if is_error_assistant_response(answer):
+        if PROVIDER_DOWN_MESSAGE in answer:
+            fallback += FULL_CHECK_PROVIDER_DOWN_NOTE
         await out.stream_token(fallback, is_sequence=True)
         return fallback, "not_found", context
     return answer, scope_filter.scope, whole
@@ -432,7 +434,12 @@ async def on_message(message: cl.Message) -> None:
                 accumulated = cleaned_accumulated
                 out.content = accumulated
 
-            if detected_scope == "not_found" and not grieve_draft and holds_selected_articles(effective_context):
+            if (
+                detected_scope == "not_found"
+                and not grieve_draft
+                and holds_selected_articles(effective_context)
+                and not is_error_assistant_response(accumulated)
+            ):
                 accumulated, detected_scope, effective_context = await _check_whole_agreement(
                     out, accumulated, sanitized, history, persona, effective_context, effective_queries
                 )
@@ -443,7 +450,7 @@ async def on_message(message: cl.Message) -> None:
             await out.stream_token(ref_section)
     except Exception as exc:
         logger.error(f"[chat] Unexpected error: {exc}", exc_info=True)
-        accumulated = f"⚠️ API error: {exc}"
+        accumulated = format_rag_error_message(exc)
         out.content = accumulated
         detected_scope = scope_filter.scope if "scope_filter" in locals() else None
 
