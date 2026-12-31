@@ -55,7 +55,7 @@ async def test_on_message_lookup_has_no_freshness_or_disclaimer_footer(
     monkeypatch.setattr(app, "clear_active_status_steps", AsyncMock())
     monkeypatch.setattr(app, "has_chainlit_context", lambda: False)
 
-    session_store = {"persona": "Lookup", "history": []}
+    session_store = {"history": []}
     monkeypatch.setattr("chainlit.user_session.set", lambda k, v: session_store.__setitem__(k, v))
     monkeypatch.setattr("chainlit.user_session.get", lambda k, default=None: session_store.get(k, default))
 

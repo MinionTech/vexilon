@@ -68,7 +68,7 @@ async def test_only_fixed_text_comes_before_the_agreement(monkeypatch):
     for question, snippets in (("Dental?", SNIPPETS), ("Bereavement leave?", SNIPPETS[:1]), ("Is this relocation allowed?", SNIPPETS)):
         context = llm_service.build_answer_context(snippets)
         system, _ = llm_service._build_rag_prompt_and_messages(
-            question, [], persona_mode="Lookup", context=context, queries=[question]
+            question, [], context=context, queries=[question]
         )
         assert system.count(block) == 1
         openings.add(system.split(block)[0])
@@ -205,7 +205,7 @@ def test_prompt_wording_matches_what_is_sent(monkeypatch, enabled):
     monkeypatch.setattr(llm_service, "FULL_AGREEMENT_ENABLED", enabled)
     monkeypatch.setattr(app, "_source_path_map", PATHS, raising=False)
     system, _ = llm_service._build_rag_prompt_and_messages(
-        "Overtime?", [], persona_mode="Lookup", context=llm_service.build_answer_context(SNIPPETS), queries=[]
+        "Overtime?", [], context=llm_service.build_answer_context(SNIPPETS), queries=[]
     )
     for text in (
         "The context holds complete documents, each marked COMPLETE DOCUMENT",
@@ -229,7 +229,7 @@ def test_citation_and_marker_rules_are_repeated_after_the_documents(monkeypatch,
     monkeypatch.setattr(llm_service, "FULL_AGREEMENT_ENABLED", enabled)
     monkeypatch.setattr(app, "_source_path_map", PATHS, raising=False)
     system, _ = llm_service._build_rag_prompt_and_messages(
-        "Overtime?", [], persona_mode="Lookup", context=llm_service.build_answer_context(SNIPPETS), queries=[],
+        "Overtime?", [], context=llm_service.build_answer_context(SNIPPETS), queries=[],
         include_scope_marker=marker,
     )
     after = system.split("statute excerpt")[1]

@@ -78,12 +78,10 @@ def test_services_persistence_isolated():
         {"role": "user", "content": "Hello steward"},
         {"role": "assistant", "content": "Hello member"},
     ]
-    serialized = serialize_conversation(history, persona="Lookup")
+    serialized = serialize_conversation(history)
     assert "Conversation Export" in serialized
-    assert "persona: Lookup" in serialized
 
-    deserialized_history, persona, saved_at, warnings = deserialize_conversation(serialized)
-    assert persona == "Lookup"
+    deserialized_history, saved_at, warnings = deserialize_conversation(serialized)
     assert len(deserialized_history) == 2
     assert deserialized_history[0]["content"] == "Hello steward"
     assert deserialized_history[1]["content"] == "Hello member"

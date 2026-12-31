@@ -1,4 +1,4 @@
-"""Welcome-screen starter chips: mode how-tos and high-traffic Lookup topics."""
+"""Welcome-screen starter chips: the Grievance Builder and common questions."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 import chainlit as cl
 
-from core.config import EXAMPLES, PERSONAS
+from core.config import EXAMPLES
 
 logger = logging.getLogger(__name__)
 
@@ -16,7 +16,6 @@ logger = logging.getLogger(__name__)
 class StarterSpec:
     label: str
     message: str
-    target_persona: str
     informational: bool = False
     assistant_reply: str | None = None
     starts_wizard: bool = False
@@ -41,17 +40,14 @@ STARTER_SPECS: tuple[StarterSpec, ...] = (
     StarterSpec(
         label="Discipline Just Cause",
         message=EXAMPLES[0],
-        target_persona="Lookup",
     ),
     StarterSpec(
         label="Steward Rights",
         message=EXAMPLES[1],
-        target_persona="Lookup",
     ),
     StarterSpec(
         label="Grievance Builder",
         message=GRIEVANCE_BUILDER_MESSAGE,
-        target_persona="Lookup",
         informational=True,
         assistant_reply=GRIEVANCE_BUILDER_GUIDE,
         starts_wizard=True,
@@ -59,10 +55,6 @@ STARTER_SPECS: tuple[StarterSpec, ...] = (
 )
 
 for _spec in STARTER_SPECS:
-    if _spec.target_persona not in PERSONAS:
-        raise ValueError(
-            f"Starter '{_spec.label}' has invalid target_persona '{_spec.target_persona}'"
-        )
     if _spec.informational and not (_spec.assistant_reply or "").strip():
         raise ValueError(f"Informational starter '{_spec.label}' requires assistant_reply")
     if _spec.starts_wizard and not _spec.informational:
@@ -78,9 +70,5 @@ def chainlit_starters() -> list[cl.Starter]:
 
 
 def resolve_starter(message: str) -> StarterSpec | None:
+    """Return the starter whose message this is, or None for a typed question."""
     return STARTER_BY_MESSAGE.get(message)
-
-
-async def apply_starter_persona(message: str) -> StarterSpec | None:
-    """If message matches a starter chip, return its StarterSpec."""
-    return resolve_starter(message)

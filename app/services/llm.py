@@ -73,7 +73,7 @@ from services.prompts import (
     format_selected_articles,
     ARTICLE_TITLES_END,
     format_rag_context,
-    get_persona_prompt,
+    get_role_prompt,
     get_system_prompt,
 )
 from services.structured_response import (
@@ -3603,7 +3603,6 @@ def _build_rag_prompt_and_messages(
     message: str,
     history: list[dict],
     *,
-    persona_mode: str,
     context: str,
     queries: list[str],
     grieve_draft: bool = False,
@@ -3612,9 +3611,7 @@ def _build_rag_prompt_and_messages(
     include_scope_marker: bool = True,
 ) -> tuple[str, list[dict]]:
     """Build system prompt and capped 2-turn message list for RAG responses."""
-    base_persona = get_persona_prompt(
-        persona_mode, grieve_draft=grieve_draft, whole_documents=FULL_AGREEMENT_ENABLED
-    )
+    role_prompt = get_role_prompt(grieve_draft=grieve_draft, whole_documents=FULL_AGREEMENT_ENABLED)
     audit_rules = ""
     if grieve_draft:
         draft_guidance = build_grieve_draft_prompt_guidance(message, wizard_facts=wizard_facts)
@@ -3638,7 +3635,7 @@ def _build_rag_prompt_and_messages(
         reminder = f"{WHOLE_DOCUMENTS_REMINDER} {SCOPE_MARKER_REMINDER if include_scope_marker else ''}".rstrip()
         context, audit_rules = f"{context}\n\n{audit_rules}".rstrip() + f"\n\n{reminder}", ""
     system = (
-        f"{master_rules}\n\n{base_persona}\n\n{audit_rules}{extra_block}\n\n"
+        f"{master_rules}\n\n{role_prompt}\n\n{audit_rules}{extra_block}\n\n"
         f"--- KNOWLEDGE BASE CONTEXT ---\n{context}"
     )
 
@@ -3653,7 +3650,7 @@ def _build_rag_prompt_and_messages(
 async def rag_review_stream(
     message: str,
     history: list[dict],
-    persona_mode: str = "Lookup",
+    *,
     context: str | None = None,
     queries: list[str] | None = None,
     grieve_draft: bool = False,
@@ -3673,7 +3670,6 @@ async def rag_review_stream(
         system, messages = _build_rag_prompt_and_messages(
             message,
             history,
-            persona_mode=persona_mode,
             context=context,
             queries=queries,
             grieve_draft=grieve_draft,
@@ -3698,7 +3694,7 @@ async def rag_review_stream(
 async def rag_structured_response(
     message: str,
     history: list[dict],
-    persona_mode: str = "Lookup",
+    *,
     context: str | None = None,
     queries: list[str] | None = None,
     snippets: list[dict] | None = None,
@@ -3723,7 +3719,6 @@ async def rag_structured_response(
     system, messages = _build_rag_prompt_and_messages(
         message,
         history,
-        persona_mode=persona_mode,
         context=context,
         queries=queries,
         extra_rules=report_standard,

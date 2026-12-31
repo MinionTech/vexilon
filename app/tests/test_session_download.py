@@ -45,7 +45,7 @@ def _wire_chainlit(monkeypatch, session_store: dict, *, allowed: tuple[bool, str
 
 @pytest.mark.asyncio
 async def test_trigger_session_save_empty_history_attaches_no_file(monkeypatch):
-    sent = _wire_chainlit(monkeypatch, {"history": [], "persona": "Lookup"})
+    sent = _wire_chainlit(monkeypatch, {"history": []})
 
     await persistence.trigger_session_save("client-1")
 
@@ -60,7 +60,7 @@ async def test_trigger_session_save_rate_limited_short_circuits(monkeypatch):
     history = [{"role": "user", "content": "Hello"}]
     sent = _wire_chainlit(
         monkeypatch,
-        {"history": history, "persona": "Lookup"},
+        {"history": history},
         allowed=(False, "Slow down."),
     )
     monkeypatch.setattr(
@@ -83,7 +83,7 @@ async def test_trigger_session_save_attaches_round_trippable_markdown_file(monke
         {"role": "user", "content": "What is my overtime rate?"},
         {"role": "assistant", "content": "Double time after two hours."},
     ]
-    sent = _wire_chainlit(monkeypatch, {"history": history, "persona": "Grieve"})
+    sent = _wire_chainlit(monkeypatch, {"history": history})
 
     await persistence.trigger_session_save("client-1")
 
@@ -95,9 +95,8 @@ async def test_trigger_session_save_attaches_round_trippable_markdown_file(monke
     assert export_file.display == "inline"
     assert export_file.mime == "text/markdown"
 
-    parsed_history, persona, saved_at, warnings = persistence.deserialize_conversation(export_file.content)
+    parsed_history, saved_at, warnings = persistence.deserialize_conversation(export_file.content)
     assert parsed_history == history
-    assert persona == "Grieve"
     assert datetime.datetime.fromisoformat(saved_at).tzinfo is not None
     assert warnings == []
 
@@ -105,9 +104,9 @@ async def test_trigger_session_save_attaches_round_trippable_markdown_file(monke
 @pytest.mark.asyncio
 async def test_trigger_session_save_handles_serialization_error(monkeypatch, caplog):
     history = [{"role": "user", "content": "Hello"}]
-    sent = _wire_chainlit(monkeypatch, {"history": history, "persona": "Lookup"})
+    sent = _wire_chainlit(monkeypatch, {"history": history})
 
-    def boom(_history, _persona):
+    def boom(_history):
         raise RuntimeError("disk full")
 
     monkeypatch.setattr(persistence, "serialize_conversation", boom)

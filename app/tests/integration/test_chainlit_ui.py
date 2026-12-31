@@ -3,7 +3,7 @@ tests/integration/test_chainlit_ui.py — Integration: Chainlit handler wiring
 
 Verifies that importing main registers the Chainlit lifecycle hooks
 (on_chat_start, on_message) and exposes the expected configuration
-(personas, examples). Does not boot the Chainlit server.
+(example questions). Does not boot the Chainlit server.
 """
 
 from unittest.mock import AsyncMock, MagicMock
@@ -28,10 +28,8 @@ def test_main_registers_required_handlers(monkeypatch, mock_llm_client):
         "main.set_starters must be defined and decorated with @cl.set_starters"
 
 
-def test_personas_and_examples_exposed():
-    """The persona list and example questions must remain available."""
-    assert app.PERSONAS == ["Lookup"]
-    assert app.DEFAULT_PERSONA == "Lookup"
+def test_examples_exposed():
+    """The example questions must remain available."""
     assert len(app.EXAMPLES) >= 1
     assert all(isinstance(q, str) and q for q in app.EXAMPLES)
 
@@ -61,7 +59,7 @@ async def test_on_message_informational_starter_skips_rag(monkeypatch, mock_llm_
     monkeypatch.setattr(app, "_ensure_startup", AsyncMock())
     monkeypatch.setattr(app, "_rate_limiter", type("RL", (), {"is_allowed": lambda self, _: (True, None)})())
 
-    store: dict = {"persona": "Lookup", "history": []}
+    store: dict = {"history": []}
     user_session = MagicMock()
     user_session.get = lambda key, default=None: store.get(key, default)
     user_session.set = lambda key, value: store.__setitem__(key, value)
@@ -101,7 +99,6 @@ async def test_on_message_informational_starter_skips_rag(monkeypatch, mock_llm_
     assert store[app.WIZARD_SESSION_KEY]["active"] is True
     assert store[app.WIZARD_SESSION_KEY]["step"] == 0
     assert sent_messages[0].content == app.wizard_intro_message()
-    assert store["persona"] == "Lookup"
     assert len(store["history"]) == 2
 
 
@@ -114,7 +111,7 @@ async def test_on_message_grievance_builder_chip_preserves_active_wizard(monkeyp
     monkeypatch.setattr(app, "_rate_limiter", type("RL", (), {"is_allowed": lambda self, _: (True, None)})())
 
     in_progress = {"active": True, "step": 3, "facts": {"issue_summary": "written warning"}, "pending_draft": False}
-    store: dict = {"persona": "Grieve", "history": [], app.WIZARD_SESSION_KEY: dict(in_progress)}
+    store: dict = {"history": [], app.WIZARD_SESSION_KEY: dict(in_progress)}
     user_session = MagicMock()
     user_session.get = lambda key, default=None: store.get(key, default)
     user_session.set = lambda key, value: store.__setitem__(key, value)

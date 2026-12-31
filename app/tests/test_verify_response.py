@@ -1351,7 +1351,6 @@ async def test_on_message_keeps_grieve_audit_context_rag_only_while_augmenting_v
     from services.grievance_builder import WIZARD_SESSION_KEY, WIZARD_STEPS
 
     session_store = {
-        "persona": "Lookup",
         "history": [],
         WIZARD_SESSION_KEY: {
             "active": True,
@@ -1478,7 +1477,6 @@ async def test_on_message_grieve_confirm_uses_draft_query_for_verification_conte
     from services.grievance_builder import WIZARD_SESSION_KEY, WIZARD_STEPS
 
     session_store = {
-        "persona": "Lookup",
         "history": [],
         WIZARD_SESSION_KEY: {
             "active": True,

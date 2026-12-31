@@ -21,8 +21,10 @@ TEST_ENDPOINT = f"https://{TEST_CODE}.goatcounter.com/count"
 
 ALLOWED_EVENT_PATHS = {
     "event/chat-submit",
-    "event/persona-lookup",
-    "event/persona-grieve",
+    "event/starter-discipline-just-cause",
+    "event/starter-steward-rights",
+    "event/starter-grievance-builder",
+    "event/start-grievance",
     "event/knowledge-base-open",
     "event/session-save",
     "event/error-ui",
@@ -163,8 +165,8 @@ def test_goatcounter_script_present_when_set(page: Page, app_url: str):
     assert all(_is_goatcounter_request(url) for url in blocked)
 
 
-def test_goatcounter_feature_events_knowledge_base_and_personas(page: Page, app_url: str):
-    """Knowledge Base open and persona switches emit allowlisted PIPA-safe events."""
+def test_goatcounter_feature_event_knowledge_base(page: Page, app_url: str):
+    """Knowledge Base open emits an allowlisted PIPA-safe event."""
     blocked = _block_goatcounter_hits(page)
     _stub_goatcounter_config(page, TEST_CODE)
     _install_goatcounter_spy(page)
@@ -215,7 +217,6 @@ def test_goatcounter_chat_submit_and_session_save_events(page: Page, app_url: st
     submit_chat_with_enter(page, textarea)
 
     _wait_for_event_path(page, "event/chat-submit")
-    _wait_for_event_path(page, "event/persona-lookup")
 
     save_btn = page.get_by_role("button", name="⬇️ Download Session")
     save_btn.wait_for(state="visible", timeout=120000)
@@ -225,7 +226,6 @@ def test_goatcounter_chat_submit_and_session_save_events(page: Page, app_url: st
     events = _recorded_events(page)
     paths = [ev["path"] for ev in events]
     assert "event/chat-submit" in paths
-    assert "event/persona-lookup" in paths
     assert "event/session-save" in paths
     _assert_pipa_safe_events(
         events,
@@ -235,7 +235,7 @@ def test_goatcounter_chat_submit_and_session_save_events(page: Page, app_url: st
 
 
 def test_goatcounter_starter_and_error_toast_events(page: Page, app_url: str):
-    """Mode-changing starter updates active persona; error toast emits new event/error-ui without text."""
+    """A starter counts as itself, a typed question only as a submit; error toast emits new event/error-ui without text."""
     blocked = _block_goatcounter_hits(page)
     _stub_goatcounter_config(page, TEST_CODE)
     _install_goatcounter_spy(page)
@@ -244,14 +244,13 @@ def test_goatcounter_starter_and_error_toast_events(page: Page, app_url: str):
     _wait_for_goatcounter_state(page, "on")
     wait_for_custom_js(page)
 
-    # Grievance Builder starter runs inside Lookup mode.
     starter = page.locator("#starter-grievance-builder")
     starter.wait_for(state="visible", timeout=15000)
     starter.click()
-    _wait_for_event_path(page, "event/chat-submit")
-    _wait_for_event_path(page, "event/persona-lookup")
+    _wait_for_event_path(page, "event/starter-grievance-builder")
+    assert [ev["path"] for ev in _recorded_events(page)] == ["event/chat-submit", "event/starter-grievance-builder"]
 
-    # Wait for informational reply, then verify a normal submit stays in Lookup.
+    # Wait for informational reply, then check a typed follow-up.
     page.get_by_text("Grievance Builder", exact=False).first.wait_for(state="visible", timeout=15000)
     page.locator("textarea").wait_for(state="visible", timeout=15000)
     page.evaluate("() => { window.__gcEvents = []; }")
@@ -260,7 +259,6 @@ def test_goatcounter_starter_and_error_toast_events(page: Page, app_url: str):
     page.wait_for_selector("#chat-submit:not([disabled])", timeout=15000)
     submit_chat_with_enter(page, textarea)
     _wait_for_event_path(page, "event/chat-submit")
-    _wait_for_event_path(page, "event/persona-lookup")
 
     stop_button = page.locator("#stop-button")
     try:
@@ -271,10 +269,7 @@ def test_goatcounter_starter_and_error_toast_events(page: Page, app_url: str):
         pass
 
     followup_events = _recorded_events(page)
-    assert [ev["path"] for ev in followup_events] == [
-        "event/chat-submit",
-        "event/persona-lookup",
-    ]
+    assert [ev["path"] for ev in followup_events] == ["event/chat-submit"]
 
     # Require a strictly new error-ui event after injecting the sensitive toast.
     before_error_count = sum(1 for ev in followup_events if ev["path"] == "event/error-ui")

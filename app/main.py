@@ -53,7 +53,7 @@ from indexing import (  # noqa: F401
     CHUNK_SIZE,
     CHUNK_OVERLAP,
 )
-from starters import GRIEVANCE_BUILDER_MESSAGE, apply_starter_persona, chainlit_starters
+from starters import GRIEVANCE_BUILDER_MESSAGE, chainlit_starters, resolve_starter
 from core.security import (  # noqa: F401
     _rate_limiter,
     _parse_client_uuid,
@@ -95,7 +95,6 @@ async def on_chat_start():
     await _ensure_startup()
 
     cl.user_session.set("history", [])
-    cl.user_session.set("persona", DEFAULT_PERSONA)
     cl.user_session.set("selected_model", get_default_model_setting())
 
     if INTEGRITY_WARNING:
@@ -153,7 +152,6 @@ async def _check_whole_agreement(
     first_answer: str,
     message: str,
     history: list[dict],
-    persona: str,
     context: str,
     queries: list[str],
 ) -> tuple[str, str | None, str]:
@@ -180,7 +178,7 @@ async def _check_whole_agreement(
     try:
         await out.stream_token(FULL_CHECK_MESSAGE, is_sequence=True)
         whole = await asyncio.to_thread(with_whole_agreement, context)
-        async for chunk in rag_review_stream(message, history, persona, context=whole, queries=queries):
+        async for chunk in rag_review_stream(message, history, context=whole, queries=queries):
             await show(scope_filter.process(chunk))
         await show(scope_filter.flush())
     except asyncio.CancelledError:
@@ -242,13 +240,9 @@ async def on_message(message: cl.Message) -> None:
         except Exception:
             pass
 
-    starter_spec = await apply_starter_persona(msg_str)
+    starter_spec = resolve_starter(msg_str)
     if starter_spec:
-        logger.info(
-            "[chat] Starter '%s' activated persona: %s",
-            starter_spec.label,
-            cl.user_session.get("persona"),
-        )
+        logger.info("[chat] Starter '%s' selected", starter_spec.label)
         if starter_spec.informational and starter_spec.assistant_reply:
             allowed, rate_msg = _rate_limiter.is_allowed(_client_id())
             if not allowed:
@@ -287,7 +281,6 @@ async def on_message(message: cl.Message) -> None:
         await cl.Message(content="⚠️ Your request contained invalid input or exceeded maximum length.").send()
         return
 
-    persona = cl.user_session.get("persona") or cl.user_session.get("chat_profile") or DEFAULT_PERSONA
     history: list[dict] = cl.user_session.get("history") or []
     grieve_draft = False
     draft_wizard_snapshot: dict | None = None
@@ -330,7 +323,7 @@ async def on_message(message: cl.Message) -> None:
             if not turn.generate_draft:
                 return
             sanitized = turn.draft_query
-    elif should_activate_wizard(persona, sanitized, wizard):
+    elif should_activate_wizard(sanitized, wizard):
         fresh = default_wizard_state()
         new_state, turn = process_wizard_message(sanitized, fresh)
         cl.user_session.set(WIZARD_SESSION_KEY, new_state)
@@ -355,16 +348,12 @@ async def on_message(message: cl.Message) -> None:
     provisional_banner_sent = False
     word_count = len(sanitized.split())
     char_count = len(sanitized)
-    logger.info(f"[chat] Starting stream for {persona} mode (Words: {word_count}, Chars: {char_count})")
+    logger.info(f"[chat] Starting stream (Grievance draft: {grieve_draft}, Words: {word_count}, Chars: {char_count})")
     try:
         queries, context, snippets = await get_rag_context(sanitized, history)
         effective_context = context if context is not None else ""
         effective_queries = queries if queries is not None else []
-        include_grievance_forms = (
-            persona == "Grieve"
-            or grieve_draft
-            or query_requests_grievance_forms(sanitized)
-        )
+        include_grievance_forms = grieve_draft or query_requests_grievance_forms(sanitized)
         out.elements = []
 
         first_token_received = False
@@ -377,7 +366,6 @@ async def on_message(message: cl.Message) -> None:
                     structured_resp, rendered_report = await rag_structured_response(
                         sanitized,
                         history,
-                        persona,
                         context=effective_context,
                         queries=effective_queries,
                         snippets=snippets,
@@ -409,7 +397,6 @@ async def on_message(message: cl.Message) -> None:
                 async for chunk in rag_review_stream(
                     sanitized,
                     history,
-                    "Grieve" if grieve_draft else persona,
                     **stream_kwargs,
                 ):
                     if not chunk:
@@ -458,7 +445,7 @@ async def on_message(message: cl.Message) -> None:
                 and not is_error_assistant_response(accumulated)
             ):
                 accumulated, detected_scope, effective_context = await _check_whole_agreement(
-                    out, accumulated, sanitized, history, persona, effective_context, effective_queries
+                    out, accumulated, sanitized, history, effective_context, effective_queries
                 )
 
         ref_links = (

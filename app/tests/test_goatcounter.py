@@ -1,6 +1,5 @@
 """Unit tests for optional GoatCounter config, starter sync, and /api/goatcounter."""
 
-import json
 import re
 from pathlib import Path
 
@@ -69,17 +68,9 @@ def test_route_endpoint_set(monkeypatch):
     assert get_goatcounter_config() == {"goatcounter_code": "vexilon-ci"}
 
 
-def test_starter_persona_map_matches_starters_py():
-    index_js = (Path(__file__).resolve().parents[1] / "public" / "index.js").read_text(
-        encoding="utf-8"
-    )
-    match = re.search(r"const STARTER_PERSONAS\s*=\s*(\{[^}]+\})", index_js)
-    assert match is not None
-    # Convert trailing comma before closing brace to parse cleanly as JSON.
-    raw_obj = re.sub(r",\s*\}", "}", match.group(1))
-    js_map = json.loads(raw_obj)
-    expected = {
-        f"starter-{spec.label.strip().lower().replace(' ', '-')}": spec.target_persona.lower()
-        for spec in STARTER_SPECS
+def test_every_welcome_screen_button_has_its_own_event():
+    index_js = (Path(__file__).resolve().parents[1] / "public" / "index.js").read_text(encoding="utf-8")
+    counted = dict(re.findall(r'"(event/starter-[^"]+)": "([^"]+)"', index_js))
+    assert counted == {
+        f"event/starter-{spec.label.lower().replace(' ', '-')}": f"Starter: {spec.label}" for spec in STARTER_SPECS
     }
-    assert js_map == expected

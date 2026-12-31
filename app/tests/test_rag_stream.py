@@ -290,15 +290,15 @@ def test_compute_retry_delay(monkeypatch):
     assert 0.0 < d0 <= app.LLM_RETRY_MAX_DELAY
 
 
-def test_lookup_persona_suppresses_unsolicited_grievance_forms():
-    """Lookup and Grieve prompts must align request categories without conflicting with Grieve mode."""
-    from services.llm import get_persona_prompt
+def test_answer_prompt_suppresses_unsolicited_grievance_forms():
+    """The answer prompt offers grievance forms only when the user asks about them."""
+    from services.llm import get_role_prompt
 
     expected_clause = (
         "ONLY when the user explicitly asks about filing a grievance, grievance forms, "
         "or challenging an employer denial or contract violation"
     )
-    lookup_prompt = get_persona_prompt("Lookup")
+    lookup_prompt = get_role_prompt()
     assert "Facilitate the filing process" not in lookup_prompt
     assert "grievance documentation" not in lookup_prompt
     assert "In Lookup mode, do NOT suggest filing a grievance" in lookup_prompt
@@ -310,10 +310,6 @@ def test_lookup_persona_suppresses_unsolicited_grievance_forms():
         "/public/docs/forms/Grievance_-_C_-_Steward_Case.pdf",
     ):
         assert form_name in lookup_prompt
-
-    grieve_prompt = get_persona_prompt("Grieve")
-    assert "suggest a strategic grievance path" in grieve_prompt
-    assert "In Lookup mode, do NOT suggest filing a grievance" in grieve_prompt
 
 
 def test_query_requests_grievance_forms_and_reference_link_filtering(monkeypatch, tmp_path):
@@ -427,17 +423,16 @@ def test_find_cited_sources(answer, expected):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("persona", "query", "expect_form_ref"),
+    ("query", "expect_form_ref"),
     [
-        ("Lookup", "What are my dental benefits?", False),
-        ("Lookup", "How do I file a grievance?", True),
-        ("Grieve", "What are my dental benefits?", True),
+        ("What are my dental benefits?", False),
+        ("How do I file a grievance?", True),
     ],
 )
-async def test_on_message_filters_form_reference_links_by_mode_and_intent(
-    monkeypatch, tmp_path, persona, query, expect_form_ref
+async def test_on_message_filters_form_reference_links_by_intent(
+    monkeypatch, tmp_path, query, expect_form_ref
 ):
-    """on_message omits forms/ Reference Documents for general Lookup queries while keeping them for grievance/Grieve mode."""
+    """on_message omits forms/ Reference Documents for general questions and keeps them for grievance questions."""
     import services.llm as llm_service
 
     benefits_md = tmp_path / "data" / "03_resources" / "BC_Bargaining_Unit_Health_and_Dental_Benefits.md"
@@ -493,7 +488,7 @@ async def test_on_message_filters_form_reference_links_by_mode_and_intent(
     monkeypatch.setattr(app, "clear_active_status_steps", AsyncMock())
     monkeypatch.setattr(app, "has_chainlit_context", lambda: False)
 
-    session_store = {"persona": persona, "history": []}
+    session_store = {"history": []}
     monkeypatch.setattr("chainlit.user_session.set", lambda k, v: session_store.__setitem__(k, v))
     monkeypatch.setattr("chainlit.user_session.get", lambda k, default=None: session_store.get(k, default))
 
