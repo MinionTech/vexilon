@@ -584,3 +584,20 @@ def test_prod_smoke_prompts_and_merge_job():
     assert "--prompts app/tests/integration/prod_smoke_prompts.json" in merge_yml
 
 
+def test_pr_workflow_propagates_compose_test_exit_codes():
+    """Every docker compose test job in pr.yml must propagate the test container exit code."""
+    content = (REPO_ROOT / ".github" / "workflows" / "pr.yml").read_text()
+    compose_lines = [
+        line.strip()
+        for line in content.splitlines()
+        if "docker compose up" in line
+    ]
+    assert len(compose_lines) == 4, f"Expected 4 docker compose up commands, got: {compose_lines}"
+    for line in compose_lines:
+        match = re.search(
+            r"docker compose up\s+--abort-on-container-exit\s+--exit-code-from\s+(?P<svc>[\w-]+)\s+(?P=svc)\b",
+            line,
+        )
+        assert match, f"Missing --abort-on-container-exit --exit-code-from <service>: {line}"
+
+

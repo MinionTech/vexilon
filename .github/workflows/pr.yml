@@ -242,7 +242,7 @@ jobs:
             *.cache-from=type=registry,ref=ghcr.io/miniontech/vexilon/agnav:buildcache
 
       - name: Validate Cache Manifest
-        run: docker compose up test-cache
+        run: docker compose up --abort-on-container-exit --exit-code-from test-cache test-cache
 
   test-integration-model:
     name: Integration Tests (Model)
@@ -276,7 +276,7 @@ jobs:
             *.cache-from=type=registry,ref=ghcr.io/miniontech/vexilon/agnav:buildcache
 
       - name: Run Integration Tests
-        run: docker compose up test-integration-model
+        run: docker compose up --abort-on-container-exit --exit-code-from test-integration-model test-integration-model
 
       - name: Dump Logs on Failure
         if: failure()
@@ -312,7 +312,7 @@ jobs:
             *.cache-from=type=registry,ref=ghcr.io/miniontech/vexilon/agnav:buildcache
 
       - name: Run Integration Tests (App)
-        run: docker compose up test-integration-app
+        run: docker compose up --abort-on-container-exit --exit-code-from test-integration-app test-integration-app
 
       - name: Dump Logs on Failure
         if: failure()
