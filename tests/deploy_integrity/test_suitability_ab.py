@@ -8,6 +8,7 @@ import os
 import re
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -403,7 +404,13 @@ def test_eval_prompts_scores_wrong_answers_without_failing(tmp_path):
     assert calls.count("eval_test_space.py") == 2
     assert "SPACE_ID=eval-prompts" in calls and "docker rm -f eval-prompts" in calls
     assert "secret" not in calls  # passed by name, never on a command line
-    assert "-p 127.0.0.1:7861:7860" in calls and "AGNAV_HF_PROVIDER=deepinfra" in calls
+    assert "-p 127.0.0.1:7861:7860" in calls
+    # The app must run as TEST does: without these it answers from excerpts, not whole articles.
+    spaces = tomllib.loads((REPO_ROOT / ".github" / "space.toml").read_text())["spaces"]
+    variables = spaces["bcgeu/navigator-test"]["variables"]
+    assert variables["AGNAV_SELECTED_ARTICLES"] == "true"
+    for name, value in variables.items():
+        assert f"-e {name}={value} " in calls
     assert "--max-error-rate 0.1" in calls
     asked = re.findall(r"--only (.*?) --json-report", calls)  # without it, a run asks all 72
     assert [len(ids.split()) for ids in asked] == [12, 12]

@@ -46,9 +46,20 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# SPACE_ID puts the app in production mode; one provider keeps routing out of the result.
+# The settings TEST runs with. Without them the app sends short excerpts instead of whole articles, and the answers
+# are not the ones members get.
+settings=$(python -c '
+import tomllib
+spaces = tomllib.load(open(".github/space.toml", "rb"))["spaces"]
+for name, value in spaces["bcgeu/navigator-test"]["variables"].items():
+    print(f"{name}={value}")
+') || die "could not read the TEST settings from .github/space.toml"
+env_args=()
+while IFS= read -r setting; do env_args+=(-e "$setting"); done <<< "$settings"
+
+# SPACE_ID puts the app in production mode.
 docker run -d --name "$NAME" -p "127.0.0.1:$PORT:7860" \
-    -e SPACE_ID=eval-prompts -e AGNAV_HF_PROVIDER=deepinfra -e HF_TOKEN \
+    -e SPACE_ID=eval-prompts "${env_args[@]}" -e HF_TOKEN \
     -e RATE_LIMIT_PER_MINUTE=999999 -e RATE_LIMIT_PER_HOUR=999999 "$IMAGE" > /dev/null
 
 deadline=$((SECONDS + ${READY_SECONDS:-300}))
