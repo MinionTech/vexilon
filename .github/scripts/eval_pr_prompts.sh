@@ -69,6 +69,11 @@ for run in $(seq 1 "$RUNS"); do
     reports+=(--report "pr=$OUT/$run.json")
 done
 
+# The counts below do not say what went wrong, so show each failed answer and why it failed.
+echo "::group::Failed answers"
+awk 'FNR == 1 { show = 0 } /^  - / { show = /^  - FAIL / } show' "$OUT"/[0-9]*.log
+echo "::endgroup::"
+
 # Exits 3 when more than 10% of the answers are errors (bad token, no credits, outage),
 # so losing one whole pass of five fails the run.
 python .github/scripts/suitability_ab.py --prompts "$PROMPTS" --arm "pr=this PR's image" --max-error-rate 0.1 \

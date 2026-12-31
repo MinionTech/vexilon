@@ -374,6 +374,7 @@ echo "python $*" >> "$CALLS"
 [[ "$1" == *eval_test_space.py ]] || exec "$REAL_PYTHON" "$@"
 while [ "$1" != --json-report ]; do shift; done
 [ -n "${FAKE_NO_REPORT:-}" ] || printf '%s' "$FAKE_REPORT" > "$2"
+printf '%s\n' "  - PASS s06: fine" "      WARN: slow" "  - FAIL s07: bad" "      FAIL: missing_factual_anchor" "      EXCERPT: bad answer"
 exit 1
 """
 
@@ -406,6 +407,12 @@ def test_eval_prompts_scores_wrong_answers_without_failing(tmp_path):
     assert "--max-error-rate 0.1" in calls
     asked = re.findall(r"--only (.*?) --json-report", calls)  # without it, a run asks all 72
     assert [len(ids.split()) for ids in asked] == [12, 12]
+
+
+def test_eval_prompts_shows_failed_answers_and_only_those(tmp_path):
+    result, _ = _eval_prompts(tmp_path, failures=["missing_factual_anchor: x"])
+    shown = result.stdout.split("::group::Failed answers\n")[1].split("::endgroup::")[0].splitlines()
+    assert shown == ["  - FAIL s07: bad", "      FAIL: missing_factual_anchor", "      EXCERPT: bad answer"] * 2
 
 
 def test_eval_prompts_fails_when_the_answers_are_errors(tmp_path):
