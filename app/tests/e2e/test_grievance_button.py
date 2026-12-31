@@ -1,0 +1,26 @@
+"""
+tests/e2e/test_grievance_button.py — E2E: the Grievance Builder button under an answer
+"""
+
+from playwright.sync_api import Page, expect
+
+from helpers import submit_chat_with_enter, wait_for_custom_js
+
+
+def test_grievance_answer_offers_a_button_that_opens_the_builder(page: Page, app_url: str) -> None:
+    page.goto(app_url, wait_until="domcontentloaded")
+    wait_for_custom_js(page)
+
+    textarea = page.locator("textarea")
+    textarea.press_sequentially("How do I file a grievance?", delay=10)
+    page.wait_for_selector("#chat-submit:not([disabled])", timeout=15000)
+    submit_chat_with_enter(page, textarea)
+
+    button = page.get_by_role("button", name="Start a grievance")
+    button.wait_for(state="visible", timeout=180000)
+    button.click()
+
+    expect(page.get_by_text("What you'll walk through:")).to_be_visible(timeout=15000)
+    # It stays on the older answer, where it reports the intake instead of restarting it.
+    button.click()
+    expect(page.get_by_text("still in progress")).to_be_visible(timeout=15000)
