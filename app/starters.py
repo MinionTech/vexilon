@@ -49,11 +49,6 @@ STARTER_SPECS: tuple[StarterSpec, ...] = (
         target_persona="Lookup",
     ),
     StarterSpec(
-        label="Benefits",
-        message="What extended health and dental benefits are covered under my plan?",
-        target_persona="Lookup",
-    ),
-    StarterSpec(
         label="Grievance Builder",
         message=GRIEVANCE_BUILDER_MESSAGE,
         target_persona="Lookup",
