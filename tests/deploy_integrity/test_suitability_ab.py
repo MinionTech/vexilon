@@ -170,6 +170,11 @@ def test_error_prefixes_match_what_eval_test_space_emits():
     [transport] = gate.run_live_suite(suite, base_url="http://x", retries=0, query_fn=no_transport)
     assert transport.failures and all(f.startswith(ab.ERROR_PREFIXES) for f in transport.failures), transport.failures
     assert ab.is_error({"failures": transport.failures})
+    # A dead app's remaining prompts are never asked. They are errors too, not wrong answers.
+    many = {"prompts": [{"id": f"p{i}", "query": "q", "expected_type": "positive"} for i in range(5)]}
+    stopped = gate.run_live_suite(many, base_url="http://x", retries=0, query_fn=no_transport)
+    assert stopped[-1].failures[0].startswith("not_run")
+    assert all(ab.is_error({"failures": r.failures}) for r in stopped)
     assert ab.is_error({"failures": empty.failures})
     assert ab.is_error({"failures": banner.failures})
     assert ab.is_error({"failures": ["transport_error: Timeout 120000ms exceeded"]})
