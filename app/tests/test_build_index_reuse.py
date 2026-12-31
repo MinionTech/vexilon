@@ -44,7 +44,7 @@ def build(tmp_path, monkeypatch):
         indexing, "load_md_chunks", lambda path: [{"text": path.read_text(), "source": path.stem, "path": path.name}]
     )
 
-    def run(name: str, *args: str) -> list[str]:
+    def run(name: str, saved: str, *args: str) -> list[str]:
         cache = tmp_path / name
         for attribute, file in {
             "CACHE_DIR": "", "PDF_CACHE_DIR": "", "INDEX_PATH": "index.faiss", "CHUNKS_PATH": "chunks.json",
@@ -52,7 +52,7 @@ def build(tmp_path, monkeypatch):
         }.items():
             monkeypatch.setattr(indexing, attribute, cache / file)
         encoded.clear()
-        script.main(["--reuse-from", *(str(tmp_path / arg) for arg in args)])
+        script.main(["--reuse-from", str(tmp_path / saved), *args])
         assert indexing.INDEX_PATH.is_file()
         return sorted(encoded)
 
@@ -81,8 +81,14 @@ def test_a_cache_without_a_key_is_ignored(build):
     assert build("next", "previous") == ["first", "second"]
 
 
-def test_the_first_usable_cache_wins(build):
-    assert build("next", "missing", "previous") == []
+def test_a_forced_rebuild_encodes_every_document(build):
+    assert build("next", "previous", "--rebuild-index") == ["first", "second"]
+
+
+def test_a_model_that_is_not_a_folder_stops_the_build(build, monkeypatch):
+    monkeypatch.setenv("EMBED_MODEL", "BAAI/bge-small-en-v1.5")
+    with pytest.raises(SystemExit, match="EMBED_MODEL"):
+        build("next", "previous")
 
 
 def test_download_timestamps_in_the_model_folder_do_not_matter(build):

@@ -9,10 +9,11 @@ This document explains the Docker layer caching optimizations in Vexilon's `Cont
 ## Search Index Reuse
 
 Encoding every document takes 4 to 7 minutes. `scripts/build_index.py` starts from the work saved in the image PROD runs
-(or your last local build) and encodes only the documents that changed. It redoes all of them when `indexing.py`,
-`uv.lock` or the model files differ from the ones that made the saved work.
+and encodes only the documents that changed. It redoes all of them when `indexing.py`, `uv.lock` or the model files
+differ from the ones that made the saved work.
 
-A PR builds the image once ("Build & Push to GHCR"). The test jobs start from its layers.
+A PR builds the image once ("Build & Push to GHCR"). The test jobs start from its cached layers.
+When only `compose.yml` changed, that build is skipped and the test jobs build from the cached layers of an earlier PR.
 
 ## Problem Analysis
 

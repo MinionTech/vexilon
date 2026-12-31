@@ -24,6 +24,8 @@ def build_key() -> str:
     indexing.py already checks each document and the index settings.
     """
     model = Path(indexing._effective_embed_model())
+    if not model.is_dir():
+        raise SystemExit(f"[build_index] --reuse-from needs the model in a folder, but EMBED_MODEL is {model}")
     files = [APP_DIR / "indexing.py", APP_DIR / "uv.lock"]
     # .cache holds download timestamps.
     files += sorted(p for p in model.rglob("*") if p.is_file() and ".cache" not in p.relative_to(model).parts)
@@ -47,21 +49,20 @@ def discard_unusable_work(key: str) -> None:
             shutil.rmtree(indexing.CACHE_DIR / folder, ignore_errors=True)
 
 
-def reuse_saved_work(saved: Path, key: str) -> bool:
+def reuse_saved_work(saved: Path, key: str) -> None:
     """Copy the per-document work in ``saved`` if it is usable."""
     if not usable(saved, key):
         print(f"[build_index] Nothing to reuse in {saved}.")
-        return False
+        return
     for folder in FOLDERS:
         shutil.copytree(saved / folder, indexing.CACHE_DIR / folder, dirs_exist_ok=True)
     print(f"[build_index] Reusing unchanged documents from {saved}.")
-    return True
 
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rebuild-index", action="store_true", help="redo every document")
-    parser.add_argument("--reuse-from", type=Path, nargs="*", default=[], help="caches of earlier builds; the first usable one wins")
+    parser.add_argument("--reuse-from", type=Path, help="cache of an earlier build")
     args = parser.parse_args(argv)
     # Ensure logs from indexing.py are visible (Issue #196)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -70,7 +71,8 @@ def main(argv: list[str] | None = None) -> None:
     if args.reuse_from:
         key = build_key()
         discard_unusable_work(key)
-        any(reuse_saved_work(saved, key) for saved in args.reuse_from)
+        if not args.rebuild_index:
+            reuse_saved_work(args.reuse_from, key)
     indexing.build_index_from_sources(force=args.rebuild_index)
     if args.reuse_from:
         (indexing.CACHE_DIR / KEY_FILE).write_text(key)

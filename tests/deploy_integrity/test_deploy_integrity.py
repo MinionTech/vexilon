@@ -589,6 +589,8 @@ def test_prod_smoke_prompts_and_merge_job():
 def test_pr_workflow_builds_the_image_once():
     """Test jobs wait for the one build, and still run when only compose.yml changed and it is skipped."""
     jobs = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "pr.yml").read_text())["jobs"]
+    assert jobs["build"]["needs"] == "check"
+    assert jobs["build"]["if"] == "needs.check.outputs.image == 'true'"
     bakes = {name for name, job in jobs.items() if any("bake-action" in step.get("uses", "") for step in job.get("steps", []))}
     assert bakes == {"validate-cache", "test-integration-model", "test-integration-app", "test-ui-e2e"}
     for name in bakes:

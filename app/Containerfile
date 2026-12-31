@@ -73,11 +73,8 @@ COPY data/ /data/sources/
 RUN ln -s /data/sources ./data
 COPY indexing.py ./
 COPY scripts/build_index.py ./scripts/
-RUN --mount=type=cache,target=/mnt/last_build \
-    --mount=type=bind,from=previous_image,source=/data/cache,target=/mnt/previous_image \
-    TRANSFORMERS_OFFLINE=1 HF_HUB_OFFLINE=1 python scripts/build_index.py --reuse-from /mnt/last_build /mnt/previous_image && \
-    rm -rf /mnt/last_build/* && \
-    cp -r /data/cache/* /mnt/last_build/
+RUN --mount=type=bind,from=previous_image,source=/data/cache,target=/mnt/previous_image \
+    TRANSFORMERS_OFFLINE=1 HF_HUB_OFFLINE=1 python scripts/build_index.py --reuse-from /mnt/previous_image
 
 # Copy rest of the application files in optimal cache order
 COPY .chainlit/ ./.chainlit/
