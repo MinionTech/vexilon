@@ -64,6 +64,7 @@ from services.prompts import (
     CLASSIFY_SCOPE_PROMPT,
     SCOPE_MARKER_REMINDER,
     VERIFY_SYSTEM_PROMPT,
+    VERIFY_WHOLE_DOCUMENTS_REMINDER,
     VERIFY_WHOLE_DOCUMENTS_RULE,
     WHOLE_DOCUMENTS_REMINDER,
     _RESTATE_PROMPT,
@@ -589,6 +590,7 @@ async def verify_response(assistant_response: str, context: str) -> str:
         return ""
     try:
         documents, context = split_full_documents(context)
+        reminder = f"\n\n{VERIFY_WHOLE_DOCUMENTS_REMINDER}" if documents else ""
         raw_verification = await unified_chat_create(
             model=effective_verify_model,
             max_tokens=512,
@@ -597,7 +599,7 @@ async def verify_response(assistant_response: str, context: str) -> str:
                 if documents
                 else VERIFY_SYSTEM_PROMPT
             ),
-            messages=[{"role": "user", "content": f"RESPONSE:\n{assistant_response}\n\nCONTEXT:\n{context}"}],
+            messages=[{"role": "user", "content": f"RESPONSE:\n{assistant_response}\n\nCONTEXT:\n{context}{reminder}"}],
         )
         if not raw_verification:
             return "ALL_CLAIMS_VERIFIED"
@@ -3822,16 +3824,63 @@ def _is_grievance_form_source(md_path: Path, download_path: Path, rel_url: str) 
     )
 
 
+_PUBLISHER_PREFIX_RE = re.compile(r"^(?:BCGEU|Gov BC|BC) ")
+
+
+# Blockquote lines and "quoted text": a clause quoted from one document can name another.
+_QUOTED_TEXT_RE = re.compile(r'^[ \t]*>.*$|"[^"\n]*"|“[^”\n]*”', re.MULTILINE)
+
+# Web links that quoted statutes carry, such as "[Labour Relations Code](/civix/...)". Ours go to /public/docs/.
+_OUTSIDE_LINK_RE = re.compile(r"\[[^\]\n]*\]\((?!/public/docs/)(?:/|#|https?:)[^)\n]*\)")
+
+
+def _find_cited_sources(answer: str, source_names: set[str]) -> set[str]:
+    """Return the source names an answer cites, whatever their letter case.
+
+    Where a citation opens, a name counts with or without its publisher ("Standards of Conduct").
+    Elsewhere only the full name counts, and not inside quoted text.
+    """
+    full_names: dict[str, str] = {}
+    short_names: dict[str, str] = {}
+    for name in sorted(source_names):
+        full = name.replace("_", " ")
+        full_names[full.lower()] = name
+        short_names.setdefault(_PUBLISHER_PREFIX_RE.sub("", full).lower(), name)
+
+    def find(names: dict[str, str], opening: str, text: str) -> set[str]:
+        # Longest first: "BCGEU 20th Main Agreement Wage Scales" does not cite the Main Agreement.
+        options = "|".join(re.escape(name) for name in sorted(names, key=len, reverse=True))
+        found = re.findall(rf"{opening}({options})(?!\w)", text, re.IGNORECASE)
+        return {names[name.lower()] for name in found}
+
+    if not full_names:
+        return set()
+    answer = _OUTSIDE_LINK_RE.sub(" ", answer)
+    return find({**short_names, **full_names}, r"(?:(?<=[\[(])|(?<=; ))", answer) | find(
+        full_names, r"(?<!\w)", _QUOTED_TEXT_RE.sub(" ", answer)
+    )
+
+
 def build_reference_links(
     snippets: list[dict],
     source_path_map: dict[str, Path] | None = None,
     *,
+    answer: str | None = None,
     include_grievance_forms: bool = True,
 ) -> list[str]:
-    """Build clean reference document links for retrieved sources."""
+    """Build clean reference document links for retrieved sources.
+
+    Given an answer, link only the sources it cites. Some documents go to the model with every
+    question, so most answers do not use them all. Grievance forms are offered to fill in, not
+    cited, so include_grievance_forms alone decides those.
+    """
     main_mod = _get_active_main()
     active_path_map = source_path_map or getattr(main_mod, "_source_path_map", _source_path_map)
     effective_docs_dir = getattr(main_mod, "PUBLIC_DOCS_DIR", PUBLIC_DOCS_DIR)
+
+    cited = None
+    if answer is not None:
+        cited = _find_cited_sources(answer, {*active_path_map, *(s.get("source") or "" for s in snippets)} - {""})
 
     ref_links = []
     seen_sources = set()
@@ -3847,7 +3896,11 @@ def build_reference_links(
                         rel_url = f"/public/docs/{rel_path}"
                     except ValueError:
                         rel_url = f"/public/docs/{download_path.name}"
-                    if not include_grievance_forms and _is_grievance_form_source(md_path, download_path, rel_url):
+                    if _is_grievance_form_source(md_path, download_path, rel_url):
+                        wanted = include_grievance_forms
+                    else:
+                        wanted = cited is None or source_name in cited
+                    if not wanted:
                         seen_sources.add(source_name)
                         continue
                     clean_title = source_name.replace("_", " ")

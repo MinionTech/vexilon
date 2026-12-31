@@ -140,7 +140,7 @@ async def test_on_message_preserves_wizard_when_draft_is_only_reference_links(mo
     monkeypatch.setattr(app, "_rate_limiter", MagicMock(is_allowed=MagicMock(return_value=(True, ""))))
     monkeypatch.setattr(app, "sanitize_input", lambda s: (s, False))
     monkeypatch.setattr(app, "get_rag_context", AsyncMock(return_value=(["query"], "ctx", [{"source": "Doc"}])))
-    monkeypatch.setattr(app, "build_reference_links", lambda snippets: ["- [Doc](/doc)"])
+    monkeypatch.setattr(app, "build_reference_links", lambda snippets, **kwargs: ["- [Doc](/doc)"])
     monkeypatch.setattr(app, "trigger_verification_task", AsyncMock())
     monkeypatch.setattr(app, "clear_active_status_steps", AsyncMock())
     monkeypatch.setattr(app, "has_chainlit_context", lambda: False)

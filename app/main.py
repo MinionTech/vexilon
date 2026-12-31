@@ -354,11 +354,6 @@ async def on_message(message: cl.Message) -> None:
         effective_context = context if context is not None else ""
         effective_queries = queries if queries is not None else []
         include_grievance_forms = grieve_draft or query_requests_grievance_forms(sanitized)
-        ref_links = (
-            build_reference_links(snippets)
-            if include_grievance_forms
-            else build_reference_links(snippets, include_grievance_forms=False)
-        )
         out.elements = []
 
         first_token_received = False
@@ -453,7 +448,14 @@ async def on_message(message: cl.Message) -> None:
                     out, accumulated, sanitized, history, effective_context, effective_queries
                 )
 
-        if ref_links and not is_error_assistant_response(accumulated):
+        ref_links = (
+            []
+            if is_error_assistant_response(accumulated)
+            else build_reference_links(
+                snippets, answer=accumulated, include_grievance_forms=include_grievance_forms
+            )
+        )
+        if ref_links:
             ref_section = "\n\n### 📄 Reference Documents\n" + "\n".join(ref_links)
             accumulated += ref_section
             await out.stream_token(ref_section)
