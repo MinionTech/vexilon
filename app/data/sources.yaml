@@ -527,6 +527,26 @@ sources:
   category: resources
   content_hash: 4ff8d6bd9f36388a3e3ccbca95d87d2ce4ace8c243169c623f6b8a720f16743e
   last_synced: '2026-11-20'
+- path: app/public/docs/forms/Grievance_-_0_-_Instructions.pdf
+  type: manual
+  category: forms
+  content_hash: 381eeaa4b18c152777b8edee20a040eb05d6ce4f4c2b1fc1de9f825e9dcacd22
+  last_synced: '2026-05-19'
+- path: app/public/docs/forms/Grievance_-_A_-_Grievor_Case.pdf
+  type: manual
+  category: forms
+  content_hash: 21d8abf56d8b4ebbfab35033eb9d8e68a30624a2784ae2c7bdd4cb317660508a
+  last_synced: '2026-05-19'
+- path: app/public/docs/forms/Grievance_-_B_-_Notify_Designates.pdf
+  type: manual
+  category: forms
+  content_hash: d6beb10231aac7cdfb30a4e3d432585ea162b38221881bfa707e861e23cf89ff
+  last_synced: '2026-05-19'
+- path: app/public/docs/forms/Grievance_-_C_-_Steward_Case.pdf
+  type: manual
+  category: forms
+  content_hash: 166757f7bdbe344312c6713f50e83ec06bfb237d679eb59d0718e9010396a588
+  last_synced: '2026-05-19'
 - path: app/data/forms/BCGEU_Grievance_Form_Guide.md
   type: manual
   category: forms
