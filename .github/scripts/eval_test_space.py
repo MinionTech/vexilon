@@ -773,9 +773,9 @@ def _drop_appendix_parts(citation: str) -> str:
     return APPENDIX_PART_RE.sub(r"\1", citation) if MAIN_AGREEMENT_START_RE.match(citation) else citation
 
 
-def _split_part_locator(candidate: str, document_parts: dict[str, frozenset[str]]) -> tuple[str, str] | None:
+def _split_part_locator(candidate: str, all_valid: set[str], corpus: CorpusMetadata) -> tuple[str, str] | None:
     """Split "BC Labour Relations Code, Part 8, 84" into document and locator, if the document has that part."""
-    for name, parts in document_parts.items():
+    for name, parts in corpus.document_parts.items():
         # With only a space after the name, a locator must follow: "Labour Relations Code Handbook" is another name.
         end = r"(?:\s*,\s*|\s+[-–—]\s+|\s+(?=(?:Part|Section|s\.)\s*\d))"
         match = re.match(rf"({re.escape(name)}){end}", candidate, re.IGNORECASE)
@@ -784,7 +784,13 @@ def _split_part_locator(candidate: str, document_parts: dict[str, frozenset[str]
         locator = candidate[match.end() :].strip()
         cited = PART_LOCATOR_RE.findall(locator)
         all_read = len(cited) == len(PART_COMPONENT_RE.findall(locator))
-        if cited and all_read and all(number.lstrip("0") in parts for number in cited):
+        # Another document's name after the part keeps the bracket whole, so it fails.
+        other_document = any(
+            _normalize_text(place) in all_valid
+            or (DOCUMENT_WORD_RE.search(place.lower()) and not _is_heading(place, corpus.headings))
+            for place in re.split(r"\s*[,;]\s*", locator)
+        )
+        if cited and all_read and not other_document and all(number.lstrip("0") in parts for number in cited):
             return match.group(1), locator
         return None
     return None
@@ -821,12 +827,15 @@ def _split_joined_citations(inner: str, all_valid: set[str], corpus: CorpusMetad
 
     def starts_with_known_document(piece: str) -> bool:
         piece = _drop_appendix_parts(piece.strip())
-        if corpus and _split_part_locator(piece, corpus.document_parts):
+        if corpus and _split_part_locator(piece, all_valid, corpus):
             return True
         return _split_source_header(piece.split(",", 1)[0], all_valid) is not None
 
     def names_unknown_document(piece: str) -> bool:
-        if corpus is None or CONTINUED_LOCATOR_RE.match(piece):
+        if corpus is None:
+            return False
+        # "99 Fake Act, 3" starts like a clause number but names a document.
+        if CONTINUED_LOCATOR_RE.match(piece) and not DOCUMENT_WORD_RE.search(piece.lower()):
             return False
         has_locator = "," in piece or (
             re.search(r"\d", piece) and (CITATION_QUALIFIER_RE.search(piece) or LOCATOR_INDICATOR_RE.search(piece))
@@ -867,7 +876,7 @@ def _extract_bracketed_citations(
         # A citation inside another bracket is checked in its own right, not hidden in the outer locator.
         nested = _extract_bracketed_citations(inner, known_names, prompt_aliases, corpus)
         citations.extend(nested)
-        part_citation = _split_part_locator(inner, corpus.document_parts) if corpus else None
+        part_citation = _split_part_locator(inner, all_valid, corpus) if corpus else None
         if part_citation:
             citations.append(part_citation)
             continue
