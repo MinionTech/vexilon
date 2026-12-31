@@ -30,6 +30,28 @@
 #       etag: Optional HTTP ETag validator
 #       upstream_last_modified: Optional HTTP Last-Modified validator
 #       extraction_fingerprint: Optional SHA-256 fingerprint of extractor inputs
+#
+# Manual-only agreement-category constraints (verified via --shadow-verify, 2026-12-30):
+# All three `agreement` URLs return HTTP 200 application/pdf, which `type: pdf` accepts,
+# but the committed Markdown does not match any of them word for word. To move an entry
+# off `manual`:
+#   1. Change the entry to `type: pdf` in the working tree. `--sync` never fetches
+#      `manual` entries, and `--shadow-verify` drops their leading heading, so a
+#      `manual` entry can report MISMATCH even when the words match.
+#   2. Resolve the mismatch until `sync_sources.py --shadow-verify` reports PARITY.
+#   3. Run `sync_sources.py --sync --filter <name>` with HF_TOKEN set. The file and its
+#      `source_hash` baseline are written only if the converted words match the PDF.
+#   4. Commit the type change with that baseline, not before.
+# Current mismatches:
+#   - app/data/01_primary/BCGEU_20th_Main_Agreement.md
+#       MISMATCH: local 97,976 words vs upstream 48,187 words (136-page PDF at this
+#       URL is the draft memorandum of settlement, not the full consolidated agreement).
+#   - app/data/01_primary/BCGEU_20th_Main_Agreement_Wage_Scales.md
+#       MISMATCH: local 15,398 words vs upstream 103,206 words (235-page PDF at this
+#       URL is the full agreement, while the local file is Appendix 3-3G wage scales).
+#   - app/data/01_primary/BCGEU_20th_Social_Information_Health_Component_Agreement.md
+#       MISMATCH: local 12,856 words vs upstream 14,612 words (42-page PDF does not
+#       yet match the committed Markdown word for word).
 # =============================================================================
 
 sources:
