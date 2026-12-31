@@ -911,6 +911,11 @@ def test_a_wrong_document_in_either_half_still_fails(citation):
         ("BC Labour Relations Code, Part 8, OHS Regulation, 3.12", False),
         ("BC Labour Relations Code, Part 8, 84, BC Fake Benefits Act, 3", False),
         ("BC Labour Relations Code, Part 8, 84 and BC Fake Benefits Act, 3", False),
+        ("BC Labour Relations Code, Part 4.1 of the BC Fake Act, 55.1", False),
+        ("BC Labour Relations Code, Section 12 (1), Part 2", True),
+        ("BC Labour Relations Code, 84; see also Part 8", True),
+        ("BC Labour Relations Code, Part 4 - Parties bound by collective agreement, 49", True),
+        ("BC Labour Relations Code, Part 8 - BC Fake Act, 3", False),
         # This code has no parts.
         ("BC Human Rights Code, Part 2, 13", False),
         # A file for each part: the part is in the document's name.
@@ -922,6 +927,11 @@ def test_a_wrong_document_in_either_half_still_fails(citation):
         (f"{_MAIN} - Memorandum of Understanding 3 - Part 2, 4", True),
         (f"{_MAIN}, Appendix 4, Part 1, 1.2; Appendix 4, Part 2, 2.1", True),
         (f"{_MAIN}, 25.3; Appendix 4, Part 1, 1.2", True),
+        (f"{_MAIN}, 25.3; see also Appendix 4, Part 1, 1.2", True),
+        (f"{_MAIN}, 25.3; and Appendix 4, Part 1, 1.2", True),
+        ("MOU 3, Part 2, 2.1(a)", True),
+        ("MOU 999, Part 2, 2.1(a)", False),
+        (f"{_MAIN}, 25.3; Appendix 4, Part 1 of the Fake Act, 3", False),
         (f"{_MAIN}, 25.3, OHS Regulation, Appendix 4, Part 99", False),
         (f"{_MAIN}, Part 99", False),
         # After a semicolon: another place in the same document, or another known document.
@@ -948,6 +958,7 @@ def test_a_wrong_document_in_either_half_still_fails(citation):
         (f"{_MAIN}, 25.3; 26.1; 20th Fake Agreement, 3", False),
         (f"{_MAIN}, 25.3; 2024 Fake Act, 3", False),
         (f"{_MAIN}, 25.3; 99 Fake Act, 3", False),
+        (f"{_MAIN}, 25.3; Part A Benefits Guide, 7.4", False),
         (f"{_MAIN}, 25.3; Section 3 of the Agreement, (b)", True),
         (f"{_MAIN}, 25.3; Part Time Benefits Guide, 7.4", False),
         (f"{_MAIN}, 25.3; BC Labour Relations Code, Part 99", False),

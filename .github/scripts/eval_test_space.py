@@ -221,10 +221,14 @@ DASH_SEPARATOR_RE = re.compile(r"\s+[-–—]\s+")
 PART_COMPONENT_RE = re.compile(r"(?:^|[\s,\-–—])Part\s+\d+\b", re.IGNORECASE)
 # "Appendix 4, Part 1" is a place in the Main Agreement, not a document stored as its own part. The part's
 # number is not checked: the converted agreement lost some of the appendix headings.
-MAIN_AGREEMENT_START_RE = re.compile(r"(?:BCGEU\s+)?(?:20th\s+)?(?:Main|Collective)\s+Agreement\s*[,\-–—]", re.IGNORECASE)
+# "MOU 3, Part 2" can also stand without the agreement's name.
+MAIN_AGREEMENT_START_RE = re.compile(
+    r"(?:BCGEU\s+)?(?:20th\s+)?(?:Main|Collective)\s+Agreement\s*[,\-–—]|(?:MOU|Memorandum\s+of\s+Understanding)\s+\d+\b",
+    re.IGNORECASE,
+)
 APPENDIX_PART_RE = re.compile(
-    r"((?:Agreement\s*[,\-–—]|;)\s*(?:Appendix\s+\d+[A-Z]?|(?:MOU|Memorandum\s+of\s+Understanding)\s+\d+))"
-    r"\s*[,\-–—]?\s*Part\s+\d+\b",
+    r"((?:^|Agreement\s*[,\-–—]|;)\s*(?:Appendix\s+\d+[A-Z]?|(?:MOU|Memorandum\s+of\s+Understanding)\s+\d+))"
+    r"\s*[,\-–—]?\s*Part\s+\d+\b(?!\s+of\b)",
     re.IGNORECASE,
 )
 # The start of a part in an Act kept in one file: "Part 8 — Arbitration Procedures". A cross-reference
@@ -232,7 +236,7 @@ APPENDIX_PART_RE = re.compile(
 DOCUMENT_PART_RE = re.compile(r"^Part (\d+(?:\.\d+)?)(?: —|[ \t]*$)", re.MULTILINE)
 # The part comes first, after a section number or after a semicolon. Anywhere else it may belong to another document.
 PART_LOCATOR_RE = re.compile(
-    r"(?:^(?:(?:section\s+|s\.\s*)?\d[\d.]*(?:\([a-z0-9]+\))*\s*,?\s*)?|;\s*)Part\s+(\d+(?:\.\d+)?)\b(?!\s+of\b)",
+    r"(?:^(?:(?:section\s+|s\.\s*)?\d[\d.]*(?:\s*\([a-z0-9]+\))*\s*,?\s*)?|;\s*)Part\s+(\d+(?:\.\d+)?)\b(?!\.\d|\s+of\b)",
     re.IGNORECASE,
 )
 SPACE_LOCATOR_SPLIT_RE = re.compile(
@@ -253,11 +257,13 @@ CONTINUED_LOCATOR_RE = re.compile(
     r"\.?\s*(?:\d|\(|[ivxlcdm]+\b|[a-z]\b))",
     re.IGNORECASE,
 )
-CITATION_LEAD_IN_RE = re.compile(r"\s*(?:(?:and|or|also|see|the|as\s+well\s+as|including|e\.g\.,?)\s+)*", re.IGNORECASE)
+CITATION_LEAD_IN_RE = re.compile(r"\s*(?:the\s+)?", re.IGNORECASE)
 # A name with one of these words is a document's, so part of a heading is not enough to accept it.
 DOCUMENT_WORD_RE = re.compile(
     r"\b(?:acts?|codes?|regulations?|agreements?|handbooks?|guides?|guidelines?|manuals?|polic(?:y|ies)|booklets?|bulletins?|rules)\b"
 )
+# Words that join two places in one bracket. "The" stays: it can start a heading.
+JOINING_WORDS_RE = re.compile(r";\s*(?:(?:and|or|also|see|as\s+well\s+as|including|e\.g\.,?)\s+)+", re.IGNORECASE)
 HEADING_NUMBER_RE = re.compile(r"^(?:article\s+)?\d[\d.]*\s*[-–—]?\s*")
 # The last group runs to the next space or punctuation, so a stray character stays in the number
 # ("1-888-621-723\ub3c43"). The second form catches a number that lost a digit ("1-888-62-7233").
@@ -788,7 +794,7 @@ def _split_part_locator(candidate: str, all_valid: set[str], corpus: CorpusMetad
         other_document = any(
             _normalize_text(place) in all_valid
             or (DOCUMENT_WORD_RE.search(place.lower()) and not _is_heading(place, corpus.headings))
-            for place in re.split(r"\s*[,;]\s*", locator)
+            for place in re.split(r"\s*[,;]\s*|\s[-–—]\s", locator)
         )
         if cited and all_read and not other_document and all(number.lstrip("0") in parts for number in cited):
             return match.group(1), locator
@@ -869,7 +875,7 @@ def _extract_bracketed_citations(
         piece
         for match in BRACKETED_CITATION_RE.finditer(answer_body)
         if not EDITORIAL_BRACKET_RE.fullmatch(match.group(1).strip())
-        for piece in _split_joined_citations(match.group(1).strip(), all_valid, corpus)
+        for piece in _split_joined_citations(JOINING_WORDS_RE.sub("; ", match.group(1).strip()), all_valid, corpus)
     ]
     for inner in pieces:
         inner = _drop_appendix_parts(inner)
@@ -895,7 +901,11 @@ def _extract_bracketed_citations(
             else:
                 continue
 
-        if _normalize_text(doc_part) not in all_valid and (nested or "](" in inner or BARE_LOCATOR_PREFIX_RE.match(doc_part)):
+        # "Part A Benefits Guide" starts like a locator but names a document. "Section 3 of the Act" does not.
+        bare_locator = BARE_LOCATOR_PREFIX_RE.match(doc_part) and (
+            not DOCUMENT_WORD_RE.search(doc_part.lower()) or re.search(r"\bof\b|\s[-–—]\s", doc_part)
+        )
+        if _normalize_text(doc_part) not in all_valid and (nested or "](" in inner or bare_locator):
             continue
         if len(doc_part) >= 4:
             citations.append((doc_part, locator_part))
