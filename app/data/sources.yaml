@@ -35,11 +35,13 @@
 # All three `agreement` URLs return HTTP 200 application/pdf, which `type: pdf` accepts,
 # but the committed Markdown does not match any of them word for word. To move an entry
 # off `manual`:
-#   1. Resolve the mismatch until `sync_sources.py --shadow-verify` reports PARITY.
-#   2. Change the entry to `type: pdf` (`--sync` never fetches `manual` entries).
-#   3. Run `sync_sources.py --sync` with HF_TOKEN set. If the converted
-#      Markdown passes the word-integrity audit, it replaces the committed file and
-#      the `source_hash` baseline is recorded.
+#   1. Change the entry to `type: pdf` in the working tree. `--sync` never fetches
+#      `manual` entries, and `--shadow-verify` drops their leading heading, so a
+#      `manual` entry can report MISMATCH even when the words match.
+#   2. Resolve the mismatch until `sync_sources.py --shadow-verify` reports PARITY.
+#   3. Run `sync_sources.py --sync --filter <name>` with HF_TOKEN set. The file and its
+#      `source_hash` baseline are written only if the converted words match the PDF.
+#   4. Commit the type change with that baseline, not before.
 # Current mismatches:
 #   - app/data/01_primary/BCGEU_20th_Main_Agreement.md
 #       MISMATCH: local 97,976 words vs upstream 48,187 words (136-page PDF at this
