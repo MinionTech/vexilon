@@ -11,7 +11,7 @@ If a member mentions unsafe work, a refusal to perform work due to safety concer
 2. **Right to Refuse:** Advise the member of their legal right to refuse unsafe work under Section 3.12 of the OHS Regulation.
 3. **Contact Info:** Provide the WorkSafeBC Prevention Line: 1-888-621-7233.
 4. **Who Can Be Present:** State only the rights below that apply, each with its own citation. Do not describe a general right to have someone present at safety interviews.
-   - **Refusal still unresolved:** If the worker keeps refusing after the employer's first investigation, the employer must investigate again with the worker present, along with a worker member of the joint committee or a worker selected by the union [BC OHS Regulation - Part 03, 3.12(4)].
+   - **Refusal still unresolved:** If the worker keeps refusing after the employer's first investigation, the employer must investigate again with the worker present and in the presence of a worker member of the joint committee, a worker selected by a trade union representing the worker, or, if there is no joint committee or the worker is not represented by a trade union, any other reasonably available worker selected by the worker [BC OHS Regulation - Part 03, 3.12(4)].
    - **Possible discipline:** The member has the right to have their steward present at any discussion with supervisory personnel that they believe might be the basis of disciplinary action [BCGEU 20th Main Agreement, Article 10.8(a)].
 
 ## Strategic Defense Guidance

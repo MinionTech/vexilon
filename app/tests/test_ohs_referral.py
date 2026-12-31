@@ -65,6 +65,12 @@ def test_ohs_guidance_states_only_sourced_presence_rights():
     """Issue #1093: the guidance claimed a right to a representative at any safety interview, which no source supports."""
     guidance = " ".join((TESTS_DIR / "ohs_safety_referral.md").read_text(encoding="utf-8").split())
     assert "steward or a JOHS committee representative" not in guidance
+    assert "Do not describe a general right to have someone present at safety interviews." in guidance
+    assert "If the worker keeps refusing after the employer's first investigation" in guidance
+    assert "a worker member of the joint committee" in guidance
+    assert "a worker selected by a trade union representing the worker" in guidance
+    assert "if there is no joint committee or the worker is not represented by a trade union, any other reasonably available worker selected by the worker" in guidance
+    assert "steward present at any discussion with supervisory personnel that they believe might be the basis of disciplinary action" in guidance
     assert "[BC OHS Regulation - Part 03, 3.12(4)]" in guidance
     assert "[BCGEU 20th Main Agreement, Article 10.8(a)]" in guidance
 
@@ -73,6 +79,7 @@ def test_ohs_guidance_states_only_sourced_presence_rights():
     refusal = regulation.split("**3.12** (1)", 1)[1].split("**3.12.1**", 1)[0]
     assert "a worker member of the joint committee" in refusal
     assert "a worker who is selected by a trade union representing the worker" in refusal
+    assert "if there is no joint committee or the worker is not represented by a trade union, any other reasonably available worker selected by the worker" in refusal
 
     agreement = " ".join((data / "01_primary" / "BCGEU_20th_Main_Agreement.md").read_text(encoding="utf-8").split())
     clause = agreement.split("## 10.8 Right to Have Steward Present", 1)[1].split("## 10.9", 1)[0]
