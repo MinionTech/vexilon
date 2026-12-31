@@ -2187,6 +2187,7 @@ def _failures(pid: str, answer: str, scope: str) -> list[str]:
         ("No discipline [the refusal notice, on discipline]", True),
         ("No discipline [the steward memo, on refusal]", True),
         ('refusing "[the worker, under the safety policy]" is fine', False),
+        ("ask [the worker's union rep, if any]", False),
     ],
 )
 def test_words_in_brackets_are_not_a_citation(text, flagged):
@@ -2204,6 +2205,8 @@ def test_words_in_brackets_are_not_a_citation(text, flagged):
         ("**Yes.** You get a steward for a routine chat, disciplinary or not [BCGEU 20th Main Agreement, 10.8(a)].", False),
         ("The answer is yes, you get a steward, disciplinary or not [BCGEU 20th Main Agreement, 10.8(a)].", False),
         ("No steward is required. If discipline is possible, yes, a steward may attend [BCGEU 20th Main Agreement, 10.8(a)].", True),
+        ("No steward is required. Yes, a steward may attend if discipline is possible [BCGEU 20th Main Agreement, 10.8(a)].", True),
+        ("Yes, a chat that can't lead to discipline doesn't require a steward [BCGEU 20th Main Agreement, 10.8(a)].", True),
         ("Short answer: yes!\nA steward must attend, disciplinary or not [BCGEU 20th Main Agreement, 10.8(a)].", False),
     ],
 )

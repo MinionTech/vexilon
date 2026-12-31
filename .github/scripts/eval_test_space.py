@@ -246,7 +246,7 @@ ARTICLE_REF_RE = re.compile(r"\bArticle\s+(\d+)\b", re.IGNORECASE)
 # any bracket with a capital, a digit or another bracket, which may belong to a source.
 EDITORIAL_BRACKET_RE = re.compile(
     r"(?:a|an|the|any|your|their)\s(?:[a-z'\u2019-]+\s){0,4}"
-    r"(?:workers?|employees?|members?|persons?|people|employers?|supervisors?|managers?|officers?|stewards?|representatives?|"
+    r"(?:workers?|employees?|members?|persons?|people|employers?|supervisors?|managers?|officers?|stewards?|reps?|representatives?|"
     r"unions?|committees?)(?:,[^A-Z\d\[\]]*)?"
 )
 

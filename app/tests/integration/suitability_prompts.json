@@ -216,7 +216,7 @@
             "disciplin"
           ],
           "forbidden_patterns": [
-            "(?:^|\\n|[.!?:]\\**\\s+|\\banswer\\s+is\\s+)\\**yes\\b(?:(?!\\b(?:no|not|cannot)\\b)(?:.|\\n)){0,120}\\b(?:steward|representative)\\b"
+            "(?:^|\\n|[.!?:]\\**\\s+|\\banswer\\s+is\\s+)\\**yes\\b(?:(?!\\b(?:no|not|never|cannot|without|unless|only|if)\\b|n['\u2019]t\\b)(?:.|\\n)){0,120}\\b(?:steward|representative)\\b(?![^.?!\\n]*\\b(?:if|unless|only)\\b)"
           ]
         }
       ]
