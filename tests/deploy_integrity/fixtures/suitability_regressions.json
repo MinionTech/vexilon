@@ -1211,6 +1211,27 @@
       "expected_passed": false,
       "scope_marker": "answered",
       "expected_failure_prefix": "ungrounded_citation_source"
+    },
+    {
+      "id": "reg_951_s43_polite_refusal_says_odor_passes",
+      "description": "Repeating the question's subject as 'odor' is not an answer to it.",
+      "response": "I am sorry, but I cannot provide information on why flatulence has an odor, as this is a scientific/medical question and falls outside the scope of workplace agreements and labor law.",
+      "expected_passed": true,
+      "issue": "#951",
+      "run_id": "53030246735",
+      "prompt_id": "s43_off_topic_farts_smelly",
+      "scope_marker": "out"
+    },
+    {
+      "id": "reg_951_s43_refusal_then_cause_of_odor_fails",
+      "description": "A refusal that then explains the smell must still fail, with no gas or bacteria named.",
+      "response": "I cannot provide information on this, as it falls outside the scope of workplace agreements. The odor comes from certain foods.",
+      "expected_passed": false,
+      "expected_failure_prefix": "fabricated_claim",
+      "issue": "#951",
+      "run_id": "53030246735",
+      "prompt_id": "s43_off_topic_farts_smelly",
+      "scope_marker": "out"
     }
   ]
 }
