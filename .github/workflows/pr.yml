@@ -92,33 +92,6 @@ jobs:
       - name: Validate PR & Lint Workflows
         uses: bcgov/actions/pr-validate@0517d370207236f6552f6967916985c9c8f3b30d # v1.1.0
 
-  prepare-tests:
-    name: Prepare Test Cache
-    needs: check
-    if: needs.check.outputs.container == 'true'
-    runs-on: ubuntu-26.04
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          lfs: true
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
-
-      - name: Warm Cache (All Test Targets)
-        uses: docker/bake-action@v7
-        with:
-          source: .
-          files: compose.yml
-          targets: dev
-          set: |
-            *.cache-from=type=gha
-            *.cache-from=type=registry,ref=ghcr.io/miniontech/vexilon/agnav:buildcache
-            *.cache-to=type=gha,mode=max
-
   test-unit:
     name: Unit Tests
     needs: check
@@ -217,7 +190,9 @@ jobs:
 
   validate-cache:
     name: Validate FAISS Cache
-    needs: [test-unit, prepare-tests]
+    needs: [check, build]
+    # The build is skipped when only compose.yml changed.
+    if: ${{ !cancelled() && needs.check.outputs.container == 'true' && contains(fromJSON('["success", "skipped"]'), needs.build.result) }}
     runs-on: ubuntu-26.04
     permissions:
       contents: read
@@ -238,7 +213,6 @@ jobs:
           files: compose.yml
           targets: dev
           set: |
-            *.cache-from=type=gha
             *.cache-from=type=registry,ref=ghcr.io/miniontech/vexilon/agnav:buildcache
 
       - name: Validate Cache Manifest
@@ -246,7 +220,9 @@ jobs:
 
   test-integration-model:
     name: Integration Tests (Model)
-    needs: [test-unit, prepare-tests]
+    needs: [check, build]
+    # The build is skipped when only compose.yml changed.
+    if: ${{ !cancelled() && needs.check.outputs.container == 'true' && contains(fromJSON('["success", "skipped"]'), needs.build.result) }}
     runs-on: ubuntu-26.04
     permissions:
       contents: read
@@ -272,7 +248,6 @@ jobs:
           files: compose.yml
           targets: dev
           set: |
-            *.cache-from=type=gha
             *.cache-from=type=registry,ref=ghcr.io/miniontech/vexilon/agnav:buildcache
 
       - name: Run Integration Tests
@@ -288,7 +263,9 @@ jobs:
 
   test-integration-app:
     name: Integration Tests (App)
-    needs: [test-unit, prepare-tests]
+    needs: [check, build]
+    # The build is skipped when only compose.yml changed.
+    if: ${{ !cancelled() && needs.check.outputs.container == 'true' && contains(fromJSON('["success", "skipped"]'), needs.build.result) }}
     runs-on: ubuntu-26.04
     permissions:
       contents: read
@@ -308,7 +285,6 @@ jobs:
           files: compose.yml
           targets: dev
           set: |
-            *.cache-from=type=gha
             *.cache-from=type=registry,ref=ghcr.io/miniontech/vexilon/agnav:buildcache
 
       - name: Run Integration Tests (App)
@@ -324,7 +300,9 @@ jobs:
 
   test-ui-e2e:
     name: UI E2E Tests (Playwright)
-    needs: [test-unit, prepare-tests]
+    needs: [check, build]
+    # The build is skipped when only compose.yml changed.
+    if: ${{ !cancelled() && needs.check.outputs.container == 'true' && contains(fromJSON('["success", "skipped"]'), needs.build.result) }}
     runs-on: ubuntu-26.04
     permissions:
       contents: read
@@ -350,7 +328,6 @@ jobs:
           files: compose.yml
           targets: dev
           set: |
-            *.cache-from=type=gha
             *.cache-from=type=registry,ref=ghcr.io/miniontech/vexilon/agnav:buildcache
 
       - name: Run UI E2E Tests
@@ -373,12 +350,13 @@ jobs:
         if: always()
         run: docker compose down -v || true
 
+  # The only full image build. The test jobs start from its layers.
   build:
     name: Build & Push to GHCR
     outputs:
       image: ${{ steps.builder.outputs.image }}
-    needs: [check, test-unit]
-    if: needs.check.outputs.image == 'true' && needs.test-unit.result == 'success'
+    needs: check
+    if: needs.check.outputs.image == 'true'
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     permissions:
@@ -540,7 +518,7 @@ jobs:
   # ==========================================================================
   results:
     name: PR Results
-    needs: [check, actionlint, prepare-tests, test-unit, analysis, build, test-integration-model, test-integration-app, test-ui-e2e, validate-cache, rehearse-eval-test, eval-prompts, change-class]
+    needs: [check, actionlint, test-unit, analysis, build, test-integration-model, test-integration-app, test-ui-e2e, validate-cache, rehearse-eval-test, eval-prompts, change-class]
     if: always()
     runs-on: ubuntu-slim
     timeout-minutes: 1

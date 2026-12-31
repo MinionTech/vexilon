@@ -40,6 +40,10 @@ RUN --mount=type=cache,target=/root/.cache/pip \
     python -c "from huggingface_hub import snapshot_download; snapshot_download(repo_id='BAAI/bge-small-en-v1.5', local_dir='/model', ignore_patterns=['*.msgpack', '*.h5', '*.ot'])" && \
     ls -l /model/modules.json
 
+# ─── Previous Image ──────────────────────────────────────────────────────────
+# The image PROD runs. Only the index work saved in it is used, for documents that have not changed.
+FROM --platform=linux/amd64 ghcr.io/miniontech/vexilon/agnav:prod AS previous_image
+
 # ─── Stage 2: Unified Developer & Testing Builder ────────────────────────────
 # The primary local build target. Contains build headers, full dev/test environments,
 # and compiles the pre-computed FAISS RAG index.
@@ -61,18 +65,19 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 ENV PATH="/venv-dev/bin:$PATH" \
     UV_PROJECT_ENVIRONMENT=/venv-dev
 
-# Compile RAG index (Cached unless data/ or indexing logic changes)
+# Compile RAG index. Redoes only changed documents, or all of them when the indexing code,
+# packages or model change (scripts/build_index.py checks).
 COPY --from=model_fetcher /model /model
 RUN mkdir -p /data/sources /data/cache
 COPY data/ /data/sources/
 RUN ln -s /data/sources ./data
 COPY indexing.py ./
 COPY scripts/build_index.py ./scripts/
-RUN --mount=type=cache,target=/data/cache_mount \
-    mkdir -p /data/cache && \
-    cp -r /data/cache_mount/* /data/cache/ 2>/dev/null || true && \
-    TRANSFORMERS_OFFLINE=1 HF_HUB_OFFLINE=1 python scripts/build_index.py && \
-    cp -r /data/cache/* /data/cache_mount/ 2>/dev/null || true
+RUN --mount=type=cache,target=/mnt/last_build \
+    --mount=type=bind,from=previous_image,source=/data/cache,target=/mnt/previous_image \
+    TRANSFORMERS_OFFLINE=1 HF_HUB_OFFLINE=1 python scripts/build_index.py --reuse-from /mnt/last_build /mnt/previous_image && \
+    rm -rf /mnt/last_build/* && \
+    cp -r /data/cache/* /mnt/last_build/
 
 # Copy rest of the application files in optimal cache order
 COPY .chainlit/ ./.chainlit/

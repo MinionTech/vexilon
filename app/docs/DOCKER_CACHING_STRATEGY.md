@@ -6,6 +6,14 @@ This document explains the Docker layer caching optimizations in Vexilon's `Cont
 
 **Key Principle**: Docker caches layers based on the **RUN command + all preceding layers**. If any COPY or RUN invalidates the cache, all subsequent layers rebuild.
 
+## Search Index Reuse
+
+Encoding every document takes 4 to 7 minutes. `scripts/build_index.py` starts from the work saved in the image PROD runs
+(or your last local build) and encodes only the documents that changed. It redoes all of them when `indexing.py`,
+`uv.lock` or the model files differ from the ones that made the saved work.
+
+A PR builds the image once ("Build & Push to GHCR"). The test jobs start from its layers.
+
 ## Problem Analysis
 
 ### Previous Issues (Issue #505)
