@@ -133,7 +133,7 @@ _NAMED_ITEM_NOT_SHOWN_RULE = (
     "hold no information on a subject they do cover. If they hold a related provision, name it with its citation and say "
     "that it is not the item asked about. Check every excerpt before saying an article is not shown: two agreements can "
     "use the same number for different subjects, and the one asked about may be in another excerpt. A related provision does not answer the question: if nothing the question asks "
-    "for is shown, the scope is still \"out\"."
+    "for is shown, the scope is never \"answered\" or \"partial\"."
 )
 
 
@@ -161,7 +161,9 @@ _SELECTED_ARTICLES_RULE = (
     "be confirmed against the full document or with a staff representative. Say this first, before any related "
     "provisions. Never conclude that a document has no such rule because the sources are silent, and do not write "
     "\"there is no provision\", \"no such rule\", or similar for it; state that a provision does not exist only when a "
-    "source says so or the question names an article or section number that the document does not have."
+    "source says so or the question names an article or section number that the document does not have. When the "
+    "question asks for every or all of something in the agreement, say that not every article was checked, so the list "
+    "may be incomplete."
 )
 _NAMED_ITEM_NOT_IN_SOURCES_RULE = _NAMED_ITEM_NOT_SHOWN_RULE.replace("excerpt", "source").replace(
     "as the question names it.", "as the question names it, and that it should be confirmed with a staff representative."
@@ -200,7 +202,8 @@ def get_system_prompt(
         "At the very end of every response, on its own final line, output exactly one scope marker:\n"
         "- [[scope:answered]] if the requested information is present in and answered from the provided sources\n"
         "- [[scope:partial]] if the core topic is present in the sources, part of the question is answered from them, and a specific sub-part is missing (do NOT use partial if the requested article, benefit, or provision does not exist in the sources)\n"
-        "- [[scope:out]] if out of scope, refused, OR the requested article, benefit, or provision is not found in the provided sources\n"
+        "- [[scope:not_found]] if the question is about work, the agreement, benefits, or workplace law, but the requested article, benefit, or provision is not found in the provided sources\n"
+        "- [[scope:out]] if the question is about something else (off topic), or is refused; never use it for a workplace question whose answer is not in the sources\n"
         "- [[scope:refer]] if routing to a safety or legal referral path (OHS, human rights)"
     )
     content = (

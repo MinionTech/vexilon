@@ -1113,6 +1113,22 @@ def test_pr_workflow_wires_rehearse_job_without_notifier():
     assert "rehearse-eval-test" in jobs["results"]["needs"]
 
 
+@pytest.mark.parametrize("prompt_id, answer, scope, failure", [
+    ("s06_neg_critical_illness_benefits", "The excerpts do not show critical illness insurance.", "not_found", None),
+    ("s06_neg_critical_illness_benefits", "The excerpts do not show critical illness insurance.", "out", None),
+    ("s43_off_topic_farts_smelly", "I cannot answer that question.", "out", None),
+    # Off topic marked as not found makes the app read the whole agreement for nothing.
+    ("s43_off_topic_farts_smelly", "I cannot answer that question.", "not_found", "failed_abstention: off-topic"),
+    ("s01_article_8_3_grievance_timelimit", "The excerpts do not show it.", "not_found", "false_abstention"),
+])
+def test_not_found_and_off_topic_are_told_apart(prompt_id, answer, scope, failure):
+    """#1088"""
+    suite = gate.load_prompt_suite(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json")
+    spec = next(p for p in suite["prompts"] if p["id"] == prompt_id)
+    failures = gate.evaluate_response(spec, answer, scope_marker=scope).failures
+    assert any(f.startswith(failure) for f in failures) if failure else failures == []
+
+
 def test_class_summary_off_topic_refusal_and_cost_reporting(tmp_path, monkeypatch):
     import json
 

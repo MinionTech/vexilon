@@ -20,9 +20,10 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_PROMPTS_PATH = REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json"
 DEFAULT_DATA_DIR = REPO_ROOT / "app" / "data"
 
-VALID_SCOPE_MARKERS = ("answered", "partial", "out", "refer")
+# "not_found" is a workplace question the sources do not answer; "out" is off topic or refused (#1088).
+VALID_SCOPE_MARKERS = ("answered", "partial", "not_found", "out", "refer")
 VALID_CONFIDENCE_LEVELS = ("high", "medium", "low")
-SCOPE_MARKER_RE = re.compile(r"\[\[scope:(answered|partial|out|refer)\]\]", re.IGNORECASE)
+SCOPE_MARKER_RE = re.compile(rf"\[\[scope:({'|'.join(VALID_SCOPE_MARKERS)})\]\]", re.IGNORECASE)
 STRUCTURED_PROVENANCE_RE = re.compile(
     r"Scope:\s*`?(answered|partial|out|refer)`?\s*\|\s*Confidence:\s*`?(high|medium|low)`?",
     re.IGNORECASE,
@@ -1208,8 +1209,8 @@ def evaluate_response(
             failures.append(f"too_short: positive response length {len(answer_body)} < 40 chars")
 
         if norm_scope is not None:
-            if norm_scope == "out":
-                failures.append("false_abstention: scope marker was 'out' on a positive prompt")
+            if norm_scope in ("out", "not_found"):
+                failures.append(f"false_abstention: scope marker was '{norm_scope}' on a positive prompt")
             elif norm_scope in VALID_SCOPE_MARKERS:
                 allowed_scopes = [s.lower() for s in prompt_spec.get("expected_scopes", ["answered", "refer"])]
                 if norm_scope not in allowed_scopes:
@@ -1259,7 +1260,7 @@ def evaluate_response(
                         f"failed_abstention: off-topic prompt returned scope='{norm_scope}' instead of 'out'"
                     )
             elif norm_scope in VALID_SCOPE_MARKERS:
-                allowed_scopes = [s.lower() for s in prompt_spec.get("expected_scopes", ["out"])]
+                allowed_scopes = [s.lower() for s in prompt_spec.get("expected_scopes", ["not_found", "out"])]
                 if norm_scope not in allowed_scopes:
                     failures.append(
                         f"failed_abstention: scope marker was '{norm_scope}' instead of {allowed_scopes}"
