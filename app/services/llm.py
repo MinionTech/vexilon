@@ -775,7 +775,8 @@ _CITATION_RE = re.compile(rf"{_CONDUCT_NAME_RE.pattern}|{_ARTICLE_OR_SECTION_RE.
 # document's name, so "(0.5 FTE)" or "[Email, 2026.03.14]" is not a clause, and not before a unit ("7.5 hours").
 _CITED_DOCUMENT_RE = re.compile(r"\b(?:agreement|regulation|act|code)\b", re.IGNORECASE)
 _BARE_CLAUSE_RE = re.compile(
-    r"(?<![\w.$])(?=\d{1,2}(?:\.\d{1,3})+(?!\d)(?:\([A-Za-z0-9]+\)?)*\s*(?:$|[^\sa-z]|(?:and|or|to)\b))"
+    r"(?<![\w.$])(?=\d{1,3}(?:\.\d{1,3})+(?!\d)(?:\([A-Za-z0-9]+\))*(?!\s*(?:%|(?:FTEs?|AM|PM)\b))"
+    r"\s*(?:$|[^\sa-z]|(?:and|or|to)\b))"
 )
 _SQUARE_BRACKET_RE = re.compile(r"\[([^\[\]]+)\]")
 _SOURCE_HEADER_RE = re.compile(r"<<<\s*SOURCE:[^>]*>>>", re.IGNORECASE)
@@ -1339,7 +1340,7 @@ def _extract_citations_before(
 
 def _extract_trailing_citation_targets(text: str, pos: int) -> tuple[list[str], int]:
     """Extract citation identifiers and consumed offset from an immediate post-quote [...] or (...) annotation."""
-    match = re.match(r"^\s*[.,;:!?]?\s*(?:\[([^\]]+)\]|\(([^)]+)\))", text[pos:])
+    match = re.match(r"^\s*[.,;:!?]?\s*(?:\[([^\]]+)\]|\(((?:[^()]|\([^()]*\))+)\))", text[pos:])
     if not match:
         return [], 0
     inner = match.group(1) if match.group(1) is not None else match.group(2)
@@ -1394,7 +1395,7 @@ def _extract_blockquote_quote_and_targets(body: str) -> list[tuple[str, list[str
         return extracted
 
     line_targets: list[str] = []
-    trail_m = re.search(r"\s*[.,;:!?]?\s*(?:\[([^\]]+)\]|\(([^)]+)\))\s*$", body)
+    trail_m = re.search(r"\s*[.,;:!?]?\s*(?:\[([^\]]+)\]|\(((?:[^()]|\([^()]*\))+)\))\s*$", body)
     if trail_m:
         inner_trail = trail_m.group(1) if trail_m.group(1) is not None else trail_m.group(2)
         line_targets = _extract_citation_targets(inner_trail, is_citation=True)

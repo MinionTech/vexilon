@@ -352,11 +352,16 @@ STEWARD_QUOTE = '"shall have the right to have their steward present"'
     ("A steward was refused.", f"> {STEWARD_QUOTE}\n— {MAIN}, 14.2(a), p. 21", NO_MATCH),
     (f"Employees {STEWARD_QUOTE} [{MAIN}, 10.8(a) and 14.2].", "", "conflicting article/section citations bound to quote"),
     (f"Employees {STEWARD_QUOTE} [{MAIN}, 10.8(a) or 14.2 (b)].", "", "conflicting article/section citations bound to quote"),
+    (f"Employees {STEWARD_QUOTE} ({MAIN}, 10.8(a) and 14.2(a)).", "", "conflicting article/section citations bound to quote"),
+    ("A steward was refused.", f"> {STEWARD_QUOTE.strip(chr(34))} ({MAIN}, 10.8(a))", None),
     # A number that is not a citation does not become one.
     (f"Under Article 10.8, employees {STEWARD_QUOTE} (0.5 FTE).", "", None),
     (f"Under Article 10.8, employees {STEWARD_QUOTE} [Email, 2026.03.14].", "", None),
     (f"Under Article 10.8, employees {STEWARD_QUOTE} (March 14, 10.30 AM).", "", None),
     (f"Under Article 10.8, employees {STEWARD_QUOTE} (the agreement sets 10.55 hours).", "", None),
+    (f"Under Article 10.8, employees {STEWARD_QUOTE} ({MAIN}, 0.5 FTE).", "", None),
+    (f"Under Article 10.8, employees {STEWARD_QUOTE} ({MAIN}, March 14, 10.30 AM).", "", None),
+    (f"Under Article 10.8, employees {STEWARD_QUOTE} ({MAIN}, raised by 2.5%).", "", None),
     (f"Employees {STEWARD_QUOTE} [{MAIN}].", "", "missing article/section citation alongside quote"),
     (f"After 10.8 hours, employees {STEWARD_QUOTE}.", "", "missing article/section citation alongside quote"),
     (f"Under Article 10.8, employees {STEWARD_QUOTE} (14.2 hours).", "", None),
@@ -371,6 +376,10 @@ def test_a_quote_can_be_cited_by_clause_number_alone(monkeypatch, enabled, claim
     ]
     excerpts = llm_service._parse_context_excerpts(llm_service.build_answer_context(snippets))
     assert llm_service._evaluate_claim_grounding(claim, support, excerpts) == reason
+
+
+def test_a_bare_statute_section_can_have_three_digits():
+    assert llm_service._extract_citation_targets("[BC Employment Standards Act, 101.1]") == ["101.1"]
 
 
 def test_a_grievance_draft_flags_only_the_wrong_bare_clause_number():
