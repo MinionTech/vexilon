@@ -184,6 +184,12 @@ async def test_a_list_question_reads_the_whole_agreement_from_the_start(chat):
     "Tell me about every premium",
     "Does overtime come up in all the articles in the collective agreement?",
     "Show me everything the agreement says about vacation",
+    "Give me a list of all leaves",
+    "What leaves are available? List them all.",
+    "I want all the time limits",
+    "Can I get a list of every allowance?",
+    "List the deadlines in the agreement",
+    "Could you please show me every premium?",
 ])
 def test_recognizes_list_questions(question):
     assert llm_service.asks_for_everything(question, [])
@@ -196,6 +202,9 @@ def test_recognizes_list_questions(question):
     "Do I get a list of shifts each week?",
     "What notice must the employer give before a layoff?",
     "How is seniority listed for part-time staff?",
+    "My manager won't give me all my vacation",
+    "Does my employer have to give every employee a lunch break?",
+    "The supervisor did not provide every employee with notice",
 ])
 def test_ordinary_questions_are_not_list_questions(question):
     assert not llm_service.asks_for_everything(question, [])

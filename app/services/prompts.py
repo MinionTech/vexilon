@@ -162,7 +162,7 @@ _SELECTED_ARTICLES_RULE = (
     "provisions. Never conclude that a document has no such rule because the sources are silent, and do not write "
     "\"there is no provision\", \"no such rule\", or similar for it; state that a provision does not exist only when a "
     "source says so or the question names an article or section number that the document does not have. When the "
-    "question asks for every or all of something in the agreement, say that not every article was checked, so the list "
+    "question asks for a list, or for every or all of something in the agreement, say that not every article was checked, so the list "
     "may be incomplete."
 )
 _NAMED_ITEM_NOT_IN_SOURCES_RULE = _NAMED_ITEM_NOT_SHOWN_RULE.replace("excerpt", "source").replace(
