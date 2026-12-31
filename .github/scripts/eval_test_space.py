@@ -219,9 +219,25 @@ LOCATOR_INDICATOR_RE = re.compile(
 )
 DASH_SEPARATOR_RE = re.compile(r"\s+[-–—]\s+")
 PART_COMPONENT_RE = re.compile(r"(?:^|[\s,\-–—])Part\s+\d+\b", re.IGNORECASE)
-# "Appendix 4, Part 1" is a place in the Main Agreement, not a document stored as its own part.
-MAIN_AGREEMENT_APPENDIX_PART_RE = re.compile(
-    r"^((?:BCGEU\s+)?(?:20th\s+)?Main\s+Agreement\s*[,\-–—]\s*Appendix\s+\d+)\s*[,\-–—]?\s*Part\s+\d+\b", re.IGNORECASE
+# "Appendix 4, Part 1" is a place in the Main Agreement, not a document stored as its own part. The part's
+# number is not checked: the converted agreement lost some of the appendix headings.
+# "MOU 3, Part 2" can also stand without the agreement's name.
+MAIN_AGREEMENT_START_RE = re.compile(
+    r"(?:BCGEU\s+)?(?:20th\s+)?(?:Main|Collective)\s+Agreement\s*[,\-–—]|(?:MOU|Memorandum\s+of\s+Understanding)\s+\d+\b",
+    re.IGNORECASE,
+)
+APPENDIX_PART_RE = re.compile(
+    r"((?:^|Agreement\s*[,\-–—]|;)\s*(?:Appendix\s+\d+[A-Z]?|(?:MOU|Memorandum\s+of\s+Understanding)\s+\d+))"
+    r"\s*[,\-–—]?\s*Part\s+\d+\b(?!\.\d|\s+of\b)",
+    re.IGNORECASE,
+)
+# The start of a part in an Act kept in one file: "Part 8 — Arbitration Procedures". A cross-reference
+# ("Part 5 *[Statutory Holidays]*, as that Part applies") does not count.
+DOCUMENT_PART_RE = re.compile(r"^Part (\d+(?:\.\d+)?)(?: —[ \t]*(.+?))?[ \t]*$", re.MULTILINE)
+# The part comes first, after a section number or after a semicolon. Anywhere else it may belong to another document.
+PART_LOCATOR_RE = re.compile(
+    r"(?:^(?:(?:section\s+|s\.\s*)?\d[\d.]*(?:\s*\([a-z0-9]+\))*\s*,?\s*)?|;\s*)Part\s+(\d+(?:\.\d+)?)\b(?!\.\d|\s+of\b)",
+    re.IGNORECASE,
 )
 SPACE_LOCATOR_SPLIT_RE = re.compile(
     rf"(?:\s+[-–—]\s+|\s+)(?=(?:Article|Section|Clause|Page|Schedule|Appendix|s\.|p\.|pp\.)\b|\d+\.\d+\b|{SUBSECTION_LOCATOR_PATTERN})",
@@ -233,6 +249,31 @@ BARE_LOCATOR_PREFIX_RE = re.compile(
 )
 # A citation that names only the memorandum: "[MEMORANDUM OF UNDERSTANDING 47, 3]".
 BARE_MEMORANDUM_RE = re.compile(r"(MOU|Memorandum\s+of\s+Understanding)\s+(\d+)\b", re.IGNORECASE)
+# What can follow a semicolon and still belong to the document before it: "; 29.4(10)", "; Appendix 4, 1.2".
+CONTINUED_LOCATOR_RE = re.compile(
+    r"(?:\(\w{1,4}\)|\d{1,3}(?:\.\d+)*(?!\w)"
+    r"|(?:articles?|art|sections?|ss?|subsections?|clauses?|subclauses?|items?|paragraphs?|paras?|pages?|pp?|parts?|divisions?|schedules?|"
+    r"(?:information\s+)?appendi(?:x|ces)|mous?|memorand(?:um|a|ums)(?:\s+of\s+understanding)?|letters?\s+of\s+understanding|tables?|steps?|notes?)\b"
+    r"\.?\s*(?:\d|\(|[ivxlcdm]+\b|[a-z]\b))",
+    re.IGNORECASE,
+)
+# Everything in a locator but the heading: "Section", "12(1)", "and 13", "of the Code".
+LOCATOR_SYNTAX_RE = re.compile(
+    r"\b(?:articles?|art|sections?|ss?|sub-?sections?|clauses?|sub-?clauses?|items?|paragraphs?|paras?|pages?|pp?|parts?|"
+    r"divisions?|schedules?|(?:information\s+)?appendi(?:x|ces)|mous?|memorand(?:um|a|ums)(?:\s+of\s+understanding)?|"
+    r"letters?\s+of\s+understanding|tables?|steps?|notes?|of\s+(?:the|this)\s+(?:act|code|agreement|regulation)|"
+    r"and|or|to|through|[ivxlcdm]+|[a-z]|\d[\d.]*[a-z]?)\b|\(\w{1,4}\)|[^\w\s]",
+    re.IGNORECASE,
+)
+CITATION_LEAD_IN_RE = re.compile(r"\s*(?:the\s+)?", re.IGNORECASE)
+# A name with one of these words is a document's, so part of a heading is not enough to accept it.
+DOCUMENT_WORD_RE = re.compile(
+    r"\b(?:acts?|codes?|regulations?|agreements?|handbooks?|guides?|guidelines?|manuals?|polic(?:y|ies)|booklets?|bulletins?|rules)\b"
+)
+LEADING_LOCATOR_RE = re.compile(r"^(?:(?:section|clause|article|part|s\.)\s*)?\d[\d.]*(?:\s*\([a-z0-9]+\))*\s*", re.IGNORECASE)
+# Words that join two places in one bracket. "The" stays: it can start a heading.
+JOINING_WORDS_RE = re.compile(r";\s*(?:(?:and|or|also|see|as\s+well\s+as|including|e\.g\.,?)\s+)+", re.IGNORECASE)
+HEADING_NUMBER_RE = re.compile(r"^(?:article\s+)?\d[\d.]*\s*[-–—]?\s*")
 # The last group runs to the next space or punctuation, so a stray character stays in the number
 # ("1-888-621-723\ub3c43"). The second form catches a number that lost a digit ("1-888-62-7233").
 _PHONE_SEP = "[-. \\u2010-\\u2013]"
@@ -298,6 +339,8 @@ class CorpusMetadata:
     main_agreement_memoranda: frozenset[int] = frozenset()
     # Normalized document name -> its normalized headings.
     headings: dict[str, frozenset[str]] = field(default_factory=dict)
+    # Normalized name of an Act kept in one file -> the numbers of its parts.
+    document_parts: dict[str, frozenset[str]] = field(default_factory=dict)
     toll_free_numbers: frozenset[str] = frozenset()
 
 
@@ -375,6 +418,7 @@ def load_corpus_metadata(data_dir: Path) -> CorpusMetadata:
         valid_articles = set(DEFAULT_MAIN_AGREEMENT_ARTICLES)
 
     headings: dict[str, frozenset[str]] = {}
+    document_parts: dict[str, frozenset[str]] = {}
     memoranda: dict[str, set[int]] = {}
     for source_name, file_path in source_paths.items():
         if file_path.suffix != ".md" or not file_path.is_file():
@@ -382,6 +426,13 @@ def load_corpus_metadata(data_dir: Path) -> CorpusMetadata:
         content = file_path.read_text(encoding="utf-8")
         found = [_normalize_text(h) for h in re.findall(r"^#{1,6}[ \t]+(.+?)[ \t]*$", content, re.MULTILINE)]
         headings[_normalize_text(source_name)] = frozenset(found)
+        found_parts = DOCUMENT_PART_RE.findall(content)
+        parts = frozenset(number for number, _ in found_parts)
+        # "BC OHS Regulation - Part 03" is one part of a document that has a file for each.
+        if parts and " - " not in source_name:
+            name = _normalize_text(source_name)
+            document_parts[name] = document_parts[name.removeprefix("bc ")] = parts
+            headings[name] |= {_normalize_text(title) for _, title in found_parts if title}
         memoranda[source_name] = {int(m.group(2)) for h in found if (m := BARE_MEMORANDUM_RE.match(h))}
     # Every file, not only the sources: the Prevention Line comes from the app's own safety guidance.
     toll_free = {
@@ -397,6 +448,7 @@ def load_corpus_metadata(data_dir: Path) -> CorpusMetadata:
         valid_main_agreement_articles=frozenset(valid_articles),
         main_agreement_memoranda=frozenset(main_memoranda.difference(*memoranda.values())),
         headings=headings,
+        document_parts=document_parts,
         toll_free_numbers=frozenset(toll_free),
     )
 
@@ -733,23 +785,101 @@ def _resolve_with_locator(
     return doc_part, header_part or raw_loc
 
 
-def _split_joined_citations(inner: str, all_valid: set[str]) -> list[str]:
-    """Split "Doc A, 25.3; Doc B, Heading" where both halves start with a known document name.
+def _drop_appendix_parts(citation: str) -> str:
+    """Take "Part N" off each appendix or memorandum in a Main Agreement citation."""
+    return APPENDIX_PART_RE.sub(r"\1", citation) if MAIN_AGREEMENT_START_RE.match(citation) else citation
 
-    Any other semicolon stays put: it joins two headings of one document, or the bracket starts with
-    an unknown name that must be checked, not dropped.
+
+def _split_part_locator(candidate: str, all_valid: set[str], corpus: CorpusMetadata) -> tuple[str, str] | None:
+    """Split "BC Labour Relations Code, Part 8, 84" into document and locator, if the document has that part."""
+    for name, parts in corpus.document_parts.items():
+        # With only a space after the name, a locator must follow: "Labour Relations Code Handbook" is another name.
+        end = r"(?:\s*,\s*|\s+[-–—]\s+|\s+(?=(?:Part|Section|s\.)\s*\d))"
+        match = re.match(rf"({re.escape(name)}){end}", candidate, re.IGNORECASE)
+        if match is None:
+            continue
+        locator = candidate[match.end() :].strip()
+        cited = PART_LOCATOR_RE.findall(locator)
+        all_read = len(cited) == len(PART_COMPONENT_RE.findall(locator))
+        # Another document's name after the part keeps the bracket whole, so it fails.
+        other_document = any(
+            _normalize_text(place) in all_valid
+            or not _is_place(place, corpus.headings)
+            for place in re.split(r"\s*[,;]\s*|\s[-–—]\s", locator)
+        )
+        if cited and all_read and not other_document and all(number.lstrip("0") in parts for number in cited):
+            return match.group(1), locator
+        return None
+    return None
+
+
+def _is_heading(piece: str, headings: dict[str, frozenset[str]]) -> bool:
+    """Return True when the piece, or its text before a comma or dash, is a heading in any document.
+
+    Whole words from one heading count too ("Vacation Entitlement"), unless they name a kind of document.
+    """
+
+    def bare(heading: str) -> str:
+        # The lead-in words are gone from the piece, so a leading "the" does not count.
+        return HEADING_NUMBER_RE.sub("", _normalize_text(heading.split(" > ")[-1])).removeprefix("the ").rstrip(" .;:")
+
+    ends = [m.start() for m in re.finditer(r",|\s[-–—]\s", piece)]
+    names = {bare(piece[:end]) for end in [*ends, len(piece)]} - {""}
+    shortened = [set(re.findall(r"\w+", name)) for name in names if not DOCUMENT_WORD_RE.search(name)]
+    return any(
+        bare(heading) in names or any(words and words <= set(re.findall(r"\w+", heading)) for words in shortened)
+        for found in headings.values()
+        for heading in found
+    )
+
+
+def _is_place(text: str, headings: dict[str, frozenset[str]]) -> bool:
+    """Return True when the text is only locator syntax and headings, with no word left that could be a name."""
+    heading = LEADING_LOCATOR_RE.sub("", text).strip("() ")
+    without_number = re.sub(r"\s+\d[\d.]*(?:\([a-z0-9]+\))*$", "", heading)
+    return (
+        not LOCATOR_SYNTAX_RE.sub(" ", text).strip()
+        or _is_heading(heading, headings)
+        or _is_heading(without_number, headings)
+    )
+
+
+def _split_joined_citations(inner: str, all_valid: set[str], corpus: CorpusMetadata | None = None) -> list[str]:
+    """Split "Doc A, 25.3; Doc B, Heading" at each semicolon that starts another document.
+
+    Text with a locator that is no known document, no locator of the document before it and no heading is
+    split off too, so its name is checked. That needs the headings, so without a corpus it stays put. Any
+    other semicolon joins two places in one document, or the bracket starts with an unknown name that must
+    be checked, not dropped.
     """
 
     def starts_with_known_document(piece: str) -> bool:
+        piece = _drop_appendix_parts(piece.strip())
+        if corpus and _split_part_locator(piece, all_valid, corpus):
+            return True
         return _split_source_header(piece.split(",", 1)[0], all_valid) is not None
+
+    def names_unknown_document(piece: str) -> bool:
+        if corpus is None:
+            return False
+        # "99 Fake Act, 3" starts like a clause number but names a document.
+        if CONTINUED_LOCATOR_RE.match(piece) and _is_place(re.split(r",|\s[-–—]\s", piece)[0], corpus.headings):
+            return False
+        has_locator = "," in piece or (
+            re.search(r"\d", piece) and (CITATION_QUALIFIER_RE.search(piece) or LOCATOR_INDICATOR_RE.search(piece))
+        )
+        return bool(has_locator) and not _is_heading(piece, corpus.headings)
 
     pieces: list[str] = []
     start = 0
     for sep in re.finditer(r";(?![^\[\]]*\])", inner):
-        following = inner[sep.end() :].split(";", 1)[0]
-        if starts_with_known_document(inner[start : sep.start()]) and starts_with_known_document(following):
+        begin = CITATION_LEAD_IN_RE.match(inner, sep.end()).end()
+        following = inner[begin:].split(";", 1)[0].strip()
+        if starts_with_known_document(inner[start : sep.start()]) and (
+            starts_with_known_document(following) or names_unknown_document(following)
+        ):
             pieces.append(inner[start : sep.start()].strip())
-            start = sep.end()
+            start = begin
     pieces.append(inner[start:].strip())
     return pieces
 
@@ -758,6 +888,7 @@ def _extract_bracketed_citations(
     answer_body: str,
     known_names: frozenset[str],
     prompt_aliases: list[str],
+    corpus: CorpusMetadata | None = None,
 ) -> list[tuple[str, str]]:
     """Extract (doc_name, locator) pairs from bracketed inline citations like [Doc Name, Article 8.3] or [Doc Name - Header]."""
     all_valid = set(known_names) | {_normalize_text(a) for a in prompt_aliases if a}
@@ -766,13 +897,17 @@ def _extract_bracketed_citations(
         piece
         for match in BRACKETED_CITATION_RE.finditer(answer_body)
         if not EDITORIAL_BRACKET_RE.fullmatch(match.group(1).strip())
-        for piece in _split_joined_citations(match.group(1).strip(), all_valid)
+        for piece in _split_joined_citations(JOINING_WORDS_RE.sub("; ", match.group(1).strip()), all_valid, corpus)
     ]
     for inner in pieces:
-        inner = MAIN_AGREEMENT_APPENDIX_PART_RE.sub(r"\1", inner)
+        inner = _drop_appendix_parts(inner)
         # A citation inside another bracket is checked in its own right, not hidden in the outer locator.
-        nested = _extract_bracketed_citations(inner, known_names, prompt_aliases)
+        nested = _extract_bracketed_citations(inner, known_names, prompt_aliases, corpus)
         citations.extend(nested)
+        part_citation = _split_part_locator(inner, all_valid, corpus) if corpus else None
+        if part_citation:
+            citations.append(part_citation)
+            continue
         if "," in inner:
             raw_doc, raw_loc = (p.strip() for p in inner.split(",", 1))
             doc_part, locator_part = _resolve_with_locator(raw_doc, raw_loc, inner, all_valid)
@@ -788,7 +923,13 @@ def _extract_bracketed_citations(
             else:
                 continue
 
-        if _normalize_text(doc_part) not in all_valid and (nested or "](" in inner or BARE_LOCATOR_PREFIX_RE.match(doc_part)):
+        # "Part A Benefits Guide" starts like a locator but names a document. "Section 3 of the Act" does not.
+        bare_locator = BARE_LOCATOR_PREFIX_RE.match(doc_part) and (
+            not DOCUMENT_WORD_RE.search(doc_part.lower())
+            or re.search(r"\bof\b|\s[-–—]\s", doc_part)
+            or (corpus and _is_place(doc_part, corpus.headings))
+        )
+        if _normalize_text(doc_part) not in all_valid and (nested or "](" in inner or bare_locator):
             continue
         if len(doc_part) >= 4:
             citations.append((doc_part, locator_part))
@@ -1273,7 +1414,7 @@ def evaluate_response(
         prompt_spec.get("expected_sources") or []
     )
 
-    citations = _extract_bracketed_citations(answer_body, known_names, prompt_aliases)
+    citations = _extract_bracketed_citations(answer_body, known_names, prompt_aliases, corpus)
     for cited_doc, _ in citations:
         if _is_known_citation_source(cited_doc, known_names, prompt_aliases):
             continue
