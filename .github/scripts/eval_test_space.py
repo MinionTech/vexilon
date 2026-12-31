@@ -221,15 +221,20 @@ DASH_SEPARATOR_RE = re.compile(r"\s+[-–—]\s+")
 PART_COMPONENT_RE = re.compile(r"(?:^|[\s,\-–—])Part\s+\d+\b", re.IGNORECASE)
 # "Appendix 4, Part 1" is a place in the Main Agreement, not a document stored as its own part. The part's
 # number is not checked: the converted agreement lost some of the appendix headings.
-MAIN_AGREEMENT_APPENDIX_PART_RE = re.compile(
-    r"^((?:BCGEU\s+)?(?:20th\s+)?(?:Main|Collective)\s+Agreement\s*[,\-–—]\s*"
-    r"(?:Appendix\s+\d+[A-Z]?|(?:MOU|Memorandum\s+of\s+Understanding)\s+\d+))\s*[,\-–—]?\s*Part\s+\d+\b",
+MAIN_AGREEMENT_START_RE = re.compile(r"(?:BCGEU\s+)?(?:20th\s+)?(?:Main|Collective)\s+Agreement\s*[,\-–—]", re.IGNORECASE)
+APPENDIX_PART_RE = re.compile(
+    r"((?:Agreement\s*[,\-–—]|;)\s*(?:Appendix\s+\d+[A-Z]?|(?:MOU|Memorandum\s+of\s+Understanding)\s+\d+))"
+    r"\s*[,\-–—]?\s*Part\s+\d+\b",
     re.IGNORECASE,
 )
 # The start of a part in an Act kept in one file: "Part 8 — Arbitration Procedures". A cross-reference
 # ("Part 5 *[Statutory Holidays]*, as that Part applies") does not count.
 DOCUMENT_PART_RE = re.compile(r"^Part (\d+(?:\.\d+)?)(?: —|[ \t]*$)", re.MULTILINE)
-PART_LOCATOR_RE = re.compile(r"(?:^|[,;\-–—])\s*Part\s+(\d+(?:\.\d+)?)\b", re.IGNORECASE)
+# The part comes first, after a section number or after a semicolon. Anywhere else it may belong to another document.
+PART_LOCATOR_RE = re.compile(
+    r"(?:^(?:(?:section\s+|s\.\s*)?\d[\d.]*(?:\([a-z0-9]+\))*\s*,?\s*)?|;\s*)Part\s+(\d+(?:\.\d+)?)\b(?!\s+of\b)",
+    re.IGNORECASE,
+)
 SPACE_LOCATOR_SPLIT_RE = re.compile(
     rf"(?:\s+[-–—]\s+|\s+)(?=(?:Article|Section|Clause|Page|Schedule|Appendix|s\.|p\.|pp\.)\b|\d+\.\d+\b|{SUBSECTION_LOCATOR_PATTERN})",
     re.IGNORECASE,
@@ -243,12 +248,16 @@ BARE_MEMORANDUM_RE = re.compile(r"(MOU|Memorandum\s+of\s+Understanding)\s+(\d+)\
 # What can follow a semicolon and still belong to the document before it: "; 29.4(10)", "; Appendix 4, 1.2".
 CONTINUED_LOCATOR_RE = re.compile(
     r"(?:\(\w{1,4}\)|\d{1,3}(?:\.\d+)*(?!\w)"
-    r"|(?:articles?|art|sections?|ss?|subsections?|clauses?|paragraphs?|paras?|pages?|pp?|parts?|divisions?|schedules?|"
-    r"(?:information\s+)?appendi(?:x|ces)|mous?|memorand(?:um|a|ums)\s+of\s+understanding|tables?|steps?|notes?)\b"
+    r"|(?:articles?|art|sections?|ss?|subsections?|clauses?|subclauses?|items?|paragraphs?|paras?|pages?|pp?|parts?|divisions?|schedules?|"
+    r"(?:information\s+)?appendi(?:x|ces)|mous?|memorand(?:um|a|ums)(?:\s+of\s+understanding)?|letters?\s+of\s+understanding|tables?|steps?|notes?)\b"
     r"\.?\s*(?:\d|\(|[ivxlcdm]+\b|[a-z]\b))",
     re.IGNORECASE,
 )
-CITATION_LEAD_IN_RE = re.compile(r"\s*(?:(?:and|or|also|see|the)\s+)*", re.IGNORECASE)
+CITATION_LEAD_IN_RE = re.compile(r"\s*(?:(?:and|or|also|see|the|as\s+well\s+as|including|e\.g\.,?)\s+)*", re.IGNORECASE)
+# A name with one of these words is a document's, so part of a heading is not enough to accept it.
+DOCUMENT_WORD_RE = re.compile(
+    r"\b(?:acts?|codes?|regulations?|agreements?|handbooks?|guides?|guidelines?|manuals?|polic(?:y|ies)|booklets?|bulletins?|rules)\b"
+)
 HEADING_NUMBER_RE = re.compile(r"^(?:article\s+)?\d[\d.]*\s*[-–—]?\s*")
 # The last group runs to the next space or punctuation, so a stray character stays in the number
 # ("1-888-621-723\ub3c43"). The second form catches a number that lost a digit ("1-888-62-7233").
@@ -759,9 +768,12 @@ def _resolve_with_locator(
     return doc_part, header_part or raw_loc
 
 
-def _split_part_locator(
-    candidate: str, all_valid: set[str], document_parts: dict[str, frozenset[str]]
-) -> tuple[str, str] | None:
+def _drop_appendix_parts(citation: str) -> str:
+    """Take "Part N" off each appendix or memorandum in a Main Agreement citation."""
+    return APPENDIX_PART_RE.sub(r"\1", citation) if MAIN_AGREEMENT_START_RE.match(citation) else citation
+
+
+def _split_part_locator(candidate: str, document_parts: dict[str, frozenset[str]]) -> tuple[str, str] | None:
     """Split "BC Labour Relations Code, Part 8, 84" into document and locator, if the document has that part."""
     for name, parts in document_parts.items():
         # With only a space after the name, a locator must follow: "Labour Relations Code Handbook" is another name.
@@ -771,17 +783,18 @@ def _split_part_locator(
             continue
         locator = candidate[match.end() :].strip()
         cited = PART_LOCATOR_RE.findall(locator)
-        # A part that follows another document's name belongs to that document.
-        other_document = any(_normalize_text(s) in all_valid for s in re.split(r"[,;]|\s[-–—]\s", locator))
         all_read = len(cited) == len(PART_COMPONENT_RE.findall(locator))
-        if cited and all_read and not other_document and all(number.lstrip("0") in parts for number in cited):
+        if cited and all_read and all(number.lstrip("0") in parts for number in cited):
             return match.group(1), locator
         return None
     return None
 
 
 def _is_heading(piece: str, headings: dict[str, frozenset[str]]) -> bool:
-    """Return True when the piece, or its text before a comma or dash, is a heading in any document."""
+    """Return True when the piece, or its text before a comma or dash, is a heading in any document.
+
+    Whole words from one heading count too ("Vacation Entitlement"), unless they name a kind of document.
+    """
 
     def bare(heading: str) -> str:
         # The lead-in words are gone from the piece, so a leading "the" does not count.
@@ -789,7 +802,12 @@ def _is_heading(piece: str, headings: dict[str, frozenset[str]]) -> bool:
 
     ends = [m.start() for m in re.finditer(r",|\s[-–—]\s", piece)]
     names = {bare(piece[:end]) for end in [*ends, len(piece)]} - {""}
-    return any(bare(heading) in names for found in headings.values() for heading in found)
+    shortened = [set(re.findall(r"\w+", name)) for name in names if not DOCUMENT_WORD_RE.search(name)]
+    return any(
+        bare(heading) in names or any(words and words <= set(re.findall(r"\w+", heading)) for words in shortened)
+        for found in headings.values()
+        for heading in found
+    )
 
 
 def _split_joined_citations(inner: str, all_valid: set[str], corpus: CorpusMetadata | None = None) -> list[str]:
@@ -802,8 +820,8 @@ def _split_joined_citations(inner: str, all_valid: set[str], corpus: CorpusMetad
     """
 
     def starts_with_known_document(piece: str) -> bool:
-        piece = MAIN_AGREEMENT_APPENDIX_PART_RE.sub(r"\1", piece.strip())
-        if corpus and _split_part_locator(piece, all_valid, corpus.document_parts):
+        piece = _drop_appendix_parts(piece.strip())
+        if corpus and _split_part_locator(piece, corpus.document_parts):
             return True
         return _split_source_header(piece.split(",", 1)[0], all_valid) is not None
 
@@ -845,11 +863,11 @@ def _extract_bracketed_citations(
         for piece in _split_joined_citations(match.group(1).strip(), all_valid, corpus)
     ]
     for inner in pieces:
-        inner = MAIN_AGREEMENT_APPENDIX_PART_RE.sub(r"\1", inner)
+        inner = _drop_appendix_parts(inner)
         # A citation inside another bracket is checked in its own right, not hidden in the outer locator.
         nested = _extract_bracketed_citations(inner, known_names, prompt_aliases, corpus)
         citations.extend(nested)
-        part_citation = _split_part_locator(inner, all_valid, corpus.document_parts) if corpus else None
+        part_citation = _split_part_locator(inner, corpus.document_parts) if corpus else None
         if part_citation:
             citations.append(part_citation)
             continue

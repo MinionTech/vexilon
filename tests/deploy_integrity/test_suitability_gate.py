@@ -904,6 +904,10 @@ def test_a_wrong_document_in_either_half_still_fails(citation):
         ("BC Labour Relations Code Part 8, 84", True),
         ("BC Labour Relations Code Handbook, Part 2, 3", False),
         ("BC Labour Relations Code-Handbook, Part 2, 3", False),
+        ("BC Labour Relations Code, Fake Act - Part 3, 12", False),
+        ("BC Labour Relations Code, BC Fake Act, Part 8", False),
+        ("BC Labour Relations Code, Part 8 of the Fake Act, 3", False),
+        ("BC Labour Relations Code, Part 8, 84 and BC Human Rights Code, Part 2", False),
         # This code has no parts.
         ("BC Human Rights Code, Part 2, 13", False),
         # A file for each part: the part is in the document's name.
@@ -913,6 +917,9 @@ def test_a_wrong_document_in_either_half_still_fails(citation):
         (f"{_MAIN}, Appendix 3B, Part 1", True),
         (f"{_MAIN}, MOU 3, Part 2", True),
         (f"{_MAIN} - Memorandum of Understanding 3 - Part 2, 4", True),
+        (f"{_MAIN}, Appendix 4, Part 1, 1.2; Appendix 4, Part 2, 2.1", True),
+        (f"{_MAIN}, 25.3; Appendix 4, Part 1, 1.2", True),
+        (f"{_MAIN}, 25.3, OHS Regulation, Appendix 4, Part 99", False),
         (f"{_MAIN}, Part 99", False),
         # After a semicolon: another place in the same document, or another known document.
         (f"{_MAIN}, 25.3; 26.1", True),
@@ -920,12 +927,19 @@ def test_a_wrong_document_in_either_half_still_fails(citation):
         (f"{_MAIN}, 25.3; Appendix 4, 1.2", True),
         (f"{_MAIN}, 25.3; MOU 3, 4", True),
         (f"{_MAIN}, 25.3; Special Leave, 20.2", True),
+        (f"{_MAIN}, 12; Vacation Entitlement, 18.1", True),
+        (f"{_MAIN}, Overtime; Shift Premium, 15.1", True),
+        (f"{_MAIN}, 25.3; subclause (a), (b)", True),
+        (f"{_MAIN}, 25.3; as well as 26.1, 26.2", True),
         ("BCGEU Steward Resources, 1; The Duty of Fair Representation, 2", True),
         (f"{_MAIN}, 25.3; and the BC Labour Relations Code, Part 2, 12", True),
         ("BC Labour Relations Code - Part 8, 84; BC Employment Standards Act, Part 8, 63", True),
         # After a semicolon: an unknown name.
         (f"{_MAIN}, 25.3; BC Fake Benefits Act, 3", False),
         (f"{_MAIN}, 25.3; BC Fake Benefits Act, Overtime", False),
+        # Real heading words, but the name of a document.
+        (f"{_MAIN}, 25.3; Vacation Entitlement Act, 3", False),
+        (f"{_MAIN}, 25.3; Dental Plan Handbook, 3", False),
         (f"{_MAIN}, 25.3; BC Fake Benefits Act Section 3", False),
         (f"{_MAIN}, 25.3; BC Fake Benefits Act, 3; BC Labour Relations Code, 12", False),
         (f"{_MAIN}, 25.3; 26.1; 20th Fake Agreement, 3", False),
