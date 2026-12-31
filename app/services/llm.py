@@ -40,6 +40,7 @@ from core.config import (
     LLM_RETRY_BASE_DELAY,
     LLM_RETRY_MAX_DELAY,
     HIGH_TRAFFIC_MESSAGE,
+    PROVIDER_DOWN_MESSAGE,
     GENERIC_ERROR_MESSAGE,
     TESTS_DIR,
     PUBLIC_DOCS_DIR,
@@ -224,13 +225,14 @@ def get_llm_client(provider: str = None) -> AsyncOpenAI:
 
     if provider == "huggingface":
         if _huggingface_client is None:
-            token = os.environ.get("HF_TOKEN")
+            token = os.environ.get("HF_TOKEN", "").strip()
             if not token:
                 raise ValueError("Missing HF_TOKEN environment variable for Hugging Face provider.")
             _huggingface_client = AsyncOpenAI(
                 base_url="https://router.huggingface.co/v1",
                 api_key=token,
                 timeout=60.0,
+                max_retries=1,  # the default, 2, makes a hung provider take a minute longer to report
             )
         return _huggingface_client
     elif provider == "ollama":
@@ -284,6 +286,18 @@ def _build_messages(messages: list, system: str | list = None) -> list:
     return full_messages
 
 # ─── Retry & Backoff Policy ──────────────────────────────────────────────────
+_PROVIDER_FAULT_RE = re.compile(r"server|internal|overload|unavailable|bad_gateway|timeout", re.IGNORECASE)
+
+
+def _error_body_code(exc: Exception) -> int | None:
+    """The numeric status a provider puts in an error it sends inside an open stream, if any."""
+    body = getattr(exc, "body", None)
+    if isinstance(body, dict):
+        for key in ("code", "http_status_code", "status_code", "status"):
+            if re.fullmatch(r"[1-5]\d\d", str(body.get(key))):
+                return int(body[key])
+    return None
+
 def is_transient_llm_error(exc: Exception) -> bool:
     """Determine whether an exception from an LLM call is a transient rate-limit or queue issue."""
     if isinstance(exc, openai.RateLimitError):
@@ -297,12 +311,16 @@ def is_transient_llm_error(exc: Exception) -> bool:
     if response is not None and getattr(response, "status_code", None) == 429:
         return True
 
+    if _error_body_code(exc) == 429:
+        return True
+
     body = getattr(exc, "body", None)
     if isinstance(body, dict):
         if body.get("code") == "queue_exceeded" or body.get("type") == "too_many_requests_error":
             return True
 
-    err_str = str(exc).lower()
+    # The client leaves an error sent as bare text out of its own message.
+    err_str = f"{exc} {body if isinstance(body, str) else ''}".lower()
     if re.search(r"\b429\b", err_str):
         return True
 
@@ -316,6 +334,28 @@ def is_transient_llm_error(exc: Exception) -> bool:
         "over_capacity",
     )
     return any(k in err_str for k in transient_indicators)
+
+def is_provider_down_error(exc: Exception) -> bool:
+    """True when the model provider cannot be reached, times out, or fails on its side.
+
+    Other 4xx errors, such as a bad token or an unknown model, are ours and are not an outage.
+    """
+    if is_transient_llm_error(exc):
+        return False
+    # The first includes the client's own timeouts and dropped streams; the second is from _chunks_within.
+    if isinstance(exc, (openai.APIConnectionError, TimeoutError)):
+        return True
+    if isinstance(exc, openai.APIStatusError):
+        return exc.status_code >= 500
+    # A plain APIError is one the provider sent inside an open stream. Without a status code it counts
+    # as an outage only if its type says the fault is the provider's.
+    if type(exc) is not openai.APIError:
+        return False
+    code = _error_body_code(exc)
+    if code is not None:
+        return code >= 500
+    return bool(_PROVIDER_FAULT_RE.search(f"{exc.type} {exc.code}"))
+
 
 def compute_retry_delay(attempt: int, exc: Exception | None = None) -> float:
     """Calculate exponential backoff with jitter, respecting Retry-After header if present."""
@@ -410,12 +450,44 @@ async def unified_chat_create(
             else:
                 raise
 
+# The longest silence allowed, before the first words or between them. Whole-document answers have
+# taken up to 43 seconds to start (#1070). The client retries once, so a hung provider takes twice this
+# to report. Local Ollama gets longer: on a CPU it can be this slow without being down.
+LLM_STREAM_TIMEOUT_SECONDS = 60.0
+
+
+def _has_text(chunk: Any) -> bool:
+    """True when the model wrote something, whether answer or reasoning. Both are limited by max_tokens."""
+    delta = chunk.choices[0].delta if chunk.choices else None
+    texts = (getattr(delta, name, None) for name in ("content", "reasoning", "reasoning_content"))
+    return any(isinstance(text, str) and text for text in texts)
+
+
+async def _chunks_within(stream: AsyncIterator[Any], seconds: float) -> AsyncIterator[Any]:
+    """Raise TimeoutError when the model writes nothing for this long.
+
+    The client's own timeout restarts on any bytes, so a stuck provider that sends keep-alives or
+    empty chunks would never reach it.
+    """
+    chunks = aiter(stream)
+    deadline = time.monotonic() + seconds
+    while True:
+        try:
+            chunk = await asyncio.wait_for(anext(chunks), deadline - time.monotonic())
+        except StopAsyncIteration:
+            return
+        yield chunk
+        if _has_text(chunk):
+            deadline = time.monotonic() + seconds
+
+
 async def unified_chat_stream(model: str, messages: list, system: str | list = None, max_tokens: int = 2048) -> AsyncIterator[str]:
     provider, actual_model = resolve_model_and_provider(model)
     client = _resolve_llm_client()
     full_messages = _build_messages(messages, system)
 
-    kwargs = {"model": actual_model, "max_tokens": max_tokens, "messages": full_messages, "stream": True, "timeout": 300.0}
+    timeout = LLM_STREAM_TIMEOUT_SECONDS if provider == "huggingface" else 300.0
+    kwargs = {"model": actual_model, "max_tokens": max_tokens, "messages": full_messages, "stream": True, "timeout": timeout}
     if FULL_AGREEMENT_ENABLED:
         kwargs["stream_options"] = {"include_usage": True}
 
@@ -451,7 +523,7 @@ async def unified_chat_stream(model: str, messages: list, system: str | list = N
     end_tag = "</think>"
 
     first_chunk = True
-    async for chunk in stream:
+    async for chunk in _chunks_within(stream, timeout):
         if first_chunk:
             elapsed = time.perf_counter() - t0
             logger.info(f"[llm-call] First stream chunk received in {elapsed:.2f} seconds")
@@ -548,7 +620,10 @@ async def verify_response(assistant_response: str, context: str) -> str:
     except Exception as exc:
         if is_transient_llm_error(exc):
             return "⚠️ Verification unavailable due to high traffic."
-        return f"⚠️ Verification unavailable: {exc}"
+        if is_provider_down_error(exc):
+            return "⚠️ Verification unavailable because of an AI provider outage."
+        logger.error(f"[verify] Unexpected error: {exc}", exc_info=True)
+        return "⚠️ Verification unavailable because of an unexpected error."
 
 def is_error_assistant_response(accumulated: str) -> bool:
     """True when the assistant output is a user-facing error instead of a substantive answer."""
@@ -558,6 +633,7 @@ def is_error_assistant_response(accumulated: str) -> bool:
         err in accumulated
         for err in (
             HIGH_TRAFFIC_MESSAGE,
+            PROVIDER_DOWN_MESSAGE,
             GENERIC_ERROR_MESSAGE,
             "⚠️ API error:",
             STRUCTURED_ERROR_PREFIX,
@@ -2779,6 +2855,7 @@ FULL_CHECK_MESSAGE = (
 FULL_CHECK_FAILED_NOTE = (
     "\n\n⚠️ The check of the full agreement did not finish, so this answer covers only the most relevant articles."
 )
+FULL_CHECK_PROVIDER_DOWN_NOTE = " The AI provider went down partway through. Please ask again later."
 
 
 @contextlib.asynccontextmanager
@@ -2901,7 +2978,9 @@ async def condense_query(message: str, history: list[dict]) -> str:
             messages=[{"role": "user", "content": prompt}]
         )
         return resp_text.strip().strip('"')
-    except Exception:
+    except Exception as exc:
+        if is_provider_down_error(exc):
+            raise  # the answer needs the same provider, so say so now instead of after another wait
         return message
 
 def _get_active_index():
@@ -3445,6 +3524,8 @@ def format_rag_error_message(exc: Exception) -> str:
     """Map exceptions to user-facing error messages, hiding internal error details."""
     if is_transient_llm_error(exc):
         return HIGH_TRAFFIC_MESSAGE
+    if is_provider_down_error(exc):
+        return PROVIDER_DOWN_MESSAGE
     return GENERIC_ERROR_MESSAGE
 
 async def rag_stream(message: str, history: list[dict]) -> AsyncIterator[tuple[str, str]]:
@@ -3544,6 +3625,7 @@ async def rag_review_stream(
     grieve_draft: bool = False,
     wizard_facts: dict[str, str] | None = None,
 ) -> AsyncIterator[str]:
+    started = False
     try:
         main_mod = _get_active_main()
         if context is None or queries is None:
@@ -3571,10 +3653,12 @@ async def rag_review_stream(
             system=system,
             messages=messages
         ):
+            started = started or bool(text.strip())
             yield text
     except Exception as exc:
         logger.error(f"[rag] Pipeline error: {exc}", exc_info=True)
-        yield format_rag_error_message(exc)
+        # Set apart from an answer that was cut off partway.
+        yield ("\n\n" if started else "") + format_rag_error_message(exc)
 
 
 async def rag_structured_response(

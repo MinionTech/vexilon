@@ -133,4 +133,9 @@ PUBLIC_DOCS_DIR = Path(__file__).resolve().parent.parent / "public" / "docs"
 
 # ─── RAG Pipeline Constants ─────────────────────────────────────────────────
 HIGH_TRAFFIC_MESSAGE = "⏳ The AI service is currently experiencing high traffic. Please wait a moment and try again."
+PROVIDER_DOWN_MESSAGE = (
+    "⚠️ The AI provider is down, so I can't answer right now. Please try again later. "
+    "You can still read the [BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf) "
+    "and the [Standards of Conduct](/public/docs/Gov_BC_Standards_of_Conduct.pdf)."
+)
 GENERIC_ERROR_MESSAGE = "⚠️ An unexpected error occurred while processing your request. Please try again."
