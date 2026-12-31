@@ -133,6 +133,16 @@ async def on_load_conversation(action: cl.Action):
     _background_tasks.add(task)
     task.add_done_callback(_background_tasks.discard)
 
+async def _keep_stopped_turn(out: cl.Message, message: str, history: list[dict], answer: str) -> None:
+    """The handler ends when the member presses stop, so keep the turn for follow-ups and downloads."""
+    history.append({"role": "user", "content": message})
+    history.append({"role": "assistant", "content": answer})
+    cl.user_session.set("history", history)
+    cl.user_session.set("last_assistant_message", out)
+    out.content = answer
+    await out.update()
+
+
 async def _check_whole_agreement(
     out: cl.Message,
     first_answer: str,
@@ -169,13 +179,7 @@ async def _check_whole_agreement(
             await show(scope_filter.process(chunk))
         await show(scope_filter.flush())
     except asyncio.CancelledError:
-        # The handler ends here, so keep the turn for follow-ups and downloads.
-        history.append({"role": "user", "content": message})
-        history.append({"role": "assistant", "content": fallback})
-        cl.user_session.set("history", history)
-        cl.user_session.set("last_assistant_message", out)
-        out.content = fallback
-        await out.update()
+        await _keep_stopped_turn(out, message, history, fallback)
         raise
     except Exception as exc:
         logger.error(f"[full-agreement] second answer failed: {exc}", exc_info=True)
@@ -185,7 +189,14 @@ async def _check_whole_agreement(
             fallback += FULL_CHECK_PROVIDER_DOWN_NOTE
         await out.stream_token(fallback, is_sequence=True)
         return fallback, "not_found", context
-    return answer, scope_filter.scope, whole
+    scope = scope_filter.scope
+    if scope is None:
+        try:
+            scope = await classify_missing_scope(message, answer)
+        except asyncio.CancelledError:
+            await _keep_stopped_turn(out, message, history, answer)
+            raise
+    return answer, scope, whole
 
 
 @cl.on_message
@@ -433,6 +444,12 @@ async def on_message(message: cl.Message) -> None:
             if fallback_scope is not None:
                 accumulated = cleaned_accumulated
                 out.content = accumulated
+            if detected_scope is None and not grieve_draft and not is_error_assistant_response(accumulated):
+                try:
+                    detected_scope = await classify_missing_scope(sanitized, accumulated)
+                except asyncio.CancelledError:
+                    await _keep_stopped_turn(out, sanitized, history, accumulated)
+                    raise
 
             if (
                 detected_scope == "not_found"

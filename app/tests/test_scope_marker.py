@@ -70,6 +70,23 @@ def test_stream_filter_flush_discards_truncated_marker_prefix() -> None:
     assert "[[scope:" not in visible
 
 
+@pytest.mark.parametrize("scope", ["answered", "not_found"])
+@pytest.mark.parametrize("close", ["", "]", "]\n", " ]", "]\n\n"])
+def test_stream_filter_reads_a_marker_that_lost_its_closing_brackets(scope, close) -> None:
+    flt = ScopeMarkerStreamFilter()
+    visible = flt.process(f"Answer text.\n[[scope:{scope}{close}") + flt.flush()
+    assert flt.scope == scope
+    assert visible.strip() == "Answer text."
+
+
+@pytest.mark.parametrize("mode", [{}, {"whole_documents": True}, {"whole_documents": True, "selected_articles": True}])
+def test_a_narrower_rule_is_an_answer(mode) -> None:
+    """#951: "no mention of a rule", marked not_found, then the clause that sets a two-year limit."""
+    prompt = get_system_prompt(**mode)
+    assert "do not open by saying that the sources do not show it" in prompt
+    assert "This does not apply to an article, benefit, payment, or provision asked for by name." in prompt
+
+
 def test_stream_filter_preserves_normal_brackets() -> None:
     flt = ScopeMarkerStreamFilter()
     chunks = ["See [BCGEU 20th Main Agreement, 17.1].\n[[scope:answered]]"]

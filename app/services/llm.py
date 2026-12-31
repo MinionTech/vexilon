@@ -61,6 +61,7 @@ from indexing import (
 )
 
 from services.prompts import (
+    CLASSIFY_SCOPE_PROMPT,
     SCOPE_MARKER_REMINDER,
     VERIFY_SYSTEM_PROMPT,
     VERIFY_WHOLE_DOCUMENTS_RULE,
@@ -107,9 +108,12 @@ def has_chainlit_context() -> bool:
 # "not_found" is a workplace question the sources do not answer; "out" is off topic or refused (#1088).
 VALID_SCOPE_MARKERS = ("answered", "partial", "not_found", "out", "refer")
 SCOPE_MARKER_RE = re.compile(rf"\[\[scope:({'|'.join(VALID_SCOPE_MARKERS)})\]\]", re.IGNORECASE)
+# The same marker at the end of a text, short of one or both closing brackets.
+_UNCLOSED_SCOPE_MARKER_RE = re.compile(rf"\[\[scope:\s*({'|'.join(VALID_SCOPE_MARKERS)})\s*\]?\s*$", re.IGNORECASE)
 _SCOPE_PREFIX = "[[scope:"
 _MAX_SCOPE_MARKER_LEN = max(len(f"[[scope:{marker}]]") for marker in VALID_SCOPE_MARKERS)
 SCOPE_COUNTS: dict[str, int] = {k: 0 for k in (*VALID_SCOPE_MARKERS, "missing")}
+CLASSIFY_SCOPE_SECONDS = 15.0  # the answer is already on screen; do not hold up what follows it
 CONFIDENCE_COUNTS: dict[str, int] = {k: 0 for k in (*VALID_CONFIDENCE_LEVELS, "missing")}
 
 
@@ -168,7 +172,7 @@ class ScopeMarkerStreamFilter:
             dbl_idx = self._buffer.rfind("[[")
             if dbl_idx != -1:
                 tail = self._buffer[dbl_idx:]
-                if len(tail) < _MAX_SCOPE_MARKER_LEN and (
+                if len(tail.rstrip()) <= _MAX_SCOPE_MARKER_LEN and (
                     _SCOPE_PREFIX.startswith(tail.lower())
                     or tail.lower().startswith(_SCOPE_PREFIX)
                 ):
@@ -197,10 +201,13 @@ class ScopeMarkerStreamFilter:
         dbl_idx = cleaned.rfind("[[")
         if dbl_idx != -1:
             tail = cleaned[dbl_idx:]
-            if len(tail) < _MAX_SCOPE_MARKER_LEN and (
+            if len(tail.rstrip()) <= _MAX_SCOPE_MARKER_LEN and (
                 _SCOPE_PREFIX.startswith(tail.lower())
                 or tail.lower().startswith(_SCOPE_PREFIX)
             ):
+                unclosed = _UNCLOSED_SCOPE_MARKER_RE.match(tail)
+                if self.scope is None and unclosed:
+                    self.scope = unclosed.group(1).lower()
                 cleaned = cleaned[:dbl_idx].rstrip()
         self._buffer = ""
         return cleaned
@@ -624,6 +631,31 @@ async def verify_response(assistant_response: str, context: str) -> str:
             return "⚠️ Verification unavailable because of an AI provider outage."
         logger.error(f"[verify] Unexpected error: {exc}", exc_info=True)
         return "⚠️ Verification unavailable because of an unexpected error."
+
+async def classify_missing_scope(question: str, answer: str) -> str | None:
+    """Ask for the scope of an answer that came without its marker, or None if that fails too.
+
+    Without a scope, a "not found" answer reaches the member with no check of the whole agreement.
+    """
+    try:
+        reply = await asyncio.wait_for(
+            unified_chat_create(
+                model=REVIEWER_MODEL,
+                max_tokens=100,
+                system=CLASSIFY_SCOPE_PROMPT,
+                messages=[{"role": "user", "content": f"QUESTION:\n{question}\n\nANSWER:\n{answer}"}],
+            ),
+            timeout=CLASSIFY_SCOPE_SECONDS,
+        )
+    except Exception as exc:
+        logger.warning(f"[scope-telemetry] marker missing; classifying it failed: {type(exc).__name__}")
+        return None
+    scope, _ = extract_and_strip_scope_markers(reply)
+    if scope is None and (unclosed := _UNCLOSED_SCOPE_MARKER_RE.search(reply or "")):
+        scope = unclosed.group(1).lower()
+    logger.info(f"[scope-telemetry] marker missing; classified as {scope}")
+    return scope
+
 
 def is_error_assistant_response(accumulated: str) -> bool:
     """True when the assistant output is a user-facing error instead of a substantive answer."""
