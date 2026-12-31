@@ -32,7 +32,7 @@ CLASSES = ("positive", "negative", "off_topic")
 VARIANT_ID_SEPARATOR = "~v"
 # Failure prefixes that mean the app or browser broke, not that the answer was wrong
 # (eval_test_space.py; tests/deploy_integrity pins them to it).
-ERROR_PREFIXES = ("runtime_error_banner", "transport_error", "empty_response")
+ERROR_PREFIXES = ("runtime_error_banner", "transport_error", "not_run", "empty_response")
 DEFAULT_MAX_ERROR_RATE = 0.2
 
 

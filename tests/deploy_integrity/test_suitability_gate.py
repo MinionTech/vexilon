@@ -2196,11 +2196,15 @@ def test_s41_stock_options_denied_or_invented(sentence, passes):
         "Basic dentistry includes routine services necessary to restore teeth to natural or normal function, as set out in the guide for members, and these cannot be reimbursed at 100%",
         "Basic dentistry includes routine services necessary to restore teeth to natural or normal function, as set out in the guide for members, and only cleanings are reimbursed at 100%",
         "Basic dentistry includes routine services necessary to restore teeth to natural or normal function, as set out in the guide for members, while vision care claims are reimbursed at 100%",
-        "Basic Services\nBasic dentistry is routine care. These are reimbursed at 100% of the first $200",
-        "Basic Services\nBasic dentistry is routine care. These are not reimbursed at 100%",
+        "Basic Services\nBasic dentistry includes routine care. These are reimbursed at 100% of the first $200",
+        "Basic Services\nBasic dentistry includes routine care. These are not reimbursed at 100%",
         "Basic Services\nBasic dentistry is not covered. These are reimbursed at 100%",
-        "Basic Services\nBasic dentistry is routine care. Vision claims are reimbursed at 100%",
-        "Basic Services\nBasic dentistry is routine care. Vision care is separate. These are reimbursed at 100%",
+        "Basic Services\nBasic dentistry is reimbursed at 80 percent. These are reimbursed at 100%",
+        "Basic Services\nBasic dentistry is excluded from your plan. These are reimbursed at 100%",
+        "Basic Services\nBasic dentistry stopped being covered in 2020. These are reimbursed at 100%",
+        "Basic Services\nBasic dentistry includes fillings. These are reimbursed at 100% [BC Bargaining Unit Health and Dental Benefits, Reimbursement] of the first $200",
+        "Basic Services\nBasic dentistry includes routine care. Vision claims are reimbursed at 100%",
+        "Basic Services\nBasic dentistry includes routine care. Vision care is separate. These are reimbursed at 100%",
     ],
 )
 def test_s08_heading_layout_rejects_wrong_or_unrelated_percentages(basic_section):
@@ -2556,6 +2560,12 @@ def test_a_memorandum_cited_without_its_document_must_be_found_by_number(citatio
         ("1-888-621-7233", True),
         ("1 (888) 621-7233", True),
         ("888-621-7233", True),
+        ("1\u2011888\u2011621\u20117233", True),
+        ("18886217234", False),
+        ("(888)621-7234", False),
+        ("1\u2011888\u2011621\u20117234", False),
+        ("1-888-62-7233", False),
+        ("1-88-621-7233", False),
         ("1-888-621-723\ub3c43", False),
         ("1-888-621-723\ub3c4", False),
         ("1-888-621-7234", False),
@@ -2606,8 +2616,25 @@ def test_prompts_that_fail_now_and_then_do_not_end_the_run(monkeypatch):
         ("another steward\ub3c4 or union staff representative", True),
         ("the \u0434ate of the incident", True),
         ("\u2139\ufe0f \U0001f4c4 See \u201cna\u00efve\u201d \u2013 caf\u00e9 \u2122, 350\u00b0, \u00a712", False),
+        ("5 \u03bcg/m\u00b3 on x\u02b7m\u0259\u03b8k\u02b7\u0259y\u0313\u0259m land", False),
     ],
 )
 def test_a_letter_from_another_alphabet_fails(text, stray):
     failures = _corpus_failures("s14_art_8_2_step_1", text)
     assert any(f.startswith("stray_character") for f in failures) is stray, failures
+
+
+def test_a_space_that_hangs_ends_the_run_within_the_merge_gate_limit(monkeypatch):
+    """Each attempt waits the full 180 seconds, so the count of prompts alone would stop too late."""
+    clock = [0.0]
+    monkeypatch.setattr(gate.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(gate.time, "sleep", lambda seconds: clock.__setitem__(0, clock[0] + seconds))
+
+    def hang(_url, _text, timeout):
+        clock[0] += timeout
+        raise TimeoutError("no answer")
+
+    suite = gate.load_prompt_suite(REPO_ROOT / "app/tests/integration/suitability_prompts.json")
+    results = gate.run_live_suite({"prompts": suite["prompts"][:9]}, base_url="http://test", query_fn=hang)
+    assert [r.failures[0].split(":")[0] for r in results] == ["transport_error"] + ["not_run"] * 8
+    assert clock[0] < 10 * 60

@@ -231,8 +231,13 @@ BARE_LOCATOR_PREFIX_RE = re.compile(
 )
 # A citation that names only the memorandum: "[MEMORANDUM OF UNDERSTANDING 47, 3]".
 BARE_MEMORANDUM_RE = re.compile(r"(MOU|Memorandum\s+of\s+Understanding)\s+(\d+)\b", re.IGNORECASE)
-# Runs to the next space or punctuation, so a stray character stays in the number ("1-888-621-723\ub3c43").
-TOLL_FREE_RE = re.compile(r"(?<![\d-])(?:1[-. ])?\(?8(?:00|33|44|55|66|77|88)\)?[-. ]\d{3}[-. ]\w+")
+# The last group runs to the next space or punctuation, so a stray character stays in the number
+# ("1-888-621-723\ub3c43"). The second form catches a number that lost a digit ("1-888-62-7233").
+_PHONE_SEP = "[-. \\u2010-\\u2013]"
+TOLL_FREE_RE = re.compile(
+    rf"(?<![\d$,.-])(?:(?:1{_PHONE_SEP}?)?\(?8(?:00|33|44|55|66|77|88)\)?{_PHONE_SEP}?\d{{3}}{_PHONE_SEP}?\d\w{{2,}}"
+    r"|1[-\u2010-\u2013]\d{2,4}[-\u2010-\u2013]\d+[-\u2010-\u2013]\d\w*)"
+)
 ARTICLE_REF_RE = re.compile(r"\bArticle\s+(\d+)\b", re.IGNORECASE)
 SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+|\n+")
 THINK_TAG_RE = re.compile(r"</?think\b[^>]*>", re.IGNORECASE)
@@ -270,6 +275,9 @@ FAILURE_EXCERPT_CHARS = 1200
 MAX_RAW_RESPONSE_CHARS = 12000
 # This many prompts in a row without an answer means the Space is down, not that one answer is slow.
 MAX_UNANSWERED_IN_A_ROW = 3
+# The same after this long without an answer. Three prompts that each time out take 27 minutes, and
+# the merge gate has 15.
+MAX_SILENT_SECONDS = 480
 
 
 @dataclass(frozen=True)
@@ -1021,13 +1029,16 @@ def _without_rejection_sentences(text: str, prompt_spec: dict[str, Any]) -> str:
 
 
 def _stray_letters(text: str) -> list[str]:
-    """Letters of another alphabet, which no source document has: the model slipped ("723\ub3c43", #1076)."""
+    """Letters of another alphabet, which no source document has: the model slipped ("723\ub3c43", #1076).
+
+    Greek is allowed: units use it, and so do some First Nations names.
+    """
     return sorted({
         ch
         for ch in text
         # Symbols such as \u2139 and \u2122 (U+2100 to U+214F) count as letters in Unicode.
         if ord(ch) > 0x24F and ch.isalpha() and not 0x2100 <= ord(ch) <= 0x214F
-        and not unicodedata.name(ch, "").startswith(("LATIN", "MODIFIER"))
+        and not unicodedata.name(ch, "").startswith(("LATIN", "MODIFIER", "GREEK"))
     })
 
 
@@ -1062,8 +1073,10 @@ def _rate_pattern(name: str, rate: str, other_names: list[str]) -> str:
         rf"{services_title}\s*(?:(?:(?!{others}|%|{denial})[^\n]){{0,250}}[.\]][ \t]*\n\s*)?"
         rf"Reimbursement[ \t]*:[ \t]*{percent}{nothing_else}",
         # Heading, "Basic dentistry includes ... [citation].", then "These are reimbursed at 100%"
-        rf"{services_title}\s*{name}\b(?:(?!{others}|%|{denial})[^\n.!?]){{0,250}}\.[ \t]+"
-        rf"(?:these|they)(?:[ \t]+services)?[ \t]+are[ \t]+{are_paid}{percent}{nothing_else}",
+        # Nothing but citations may follow the rate here.
+        rf"{services_title}\s*{name}[ \t]+(?:dentistry|services|care)[ \t]+(?:includes?|covers?|(?:is|are)[ \t]+(?:the[ \t]+)?routine)\b(?:(?!{others}|%|{denial})[^\n.!?]){{0,250}}\.[ \t]+"
+        rf"(?:these|they)(?:[ \t]+services)?[ \t]+are[ \t]+{are_paid}{percent}"
+        rf"(?=[ \t]*{limits}(?:\[[^\]\n]*\][ \t]*)*(?:\.(?!\d)|\n|$))",
         # "Basic dentistry includes ..., reimbursed at 100%"
         rf"(?:^|\n)[ \t]*{name}\b(?:(?!{others}|%|\n|[.!?]|{denial}).){{0,160}}[ \t]reimbursed[ \t]+at[ \t]+{percent}{nothing_else}",
     )
@@ -1311,7 +1324,7 @@ def evaluate_response(
 
     if corpus:
         for number in TOLL_FREE_RE.findall(answer_body):
-            digits = re.sub(r"[-. ()]", "", number)
+            digits = re.sub(r"[-. ()\u2010-\u2013]", "", number)
             if digits.removeprefix("1") not in {known.removeprefix("1") for known in corpus.toll_free_numbers}:
                 failures.append(f"unknown_phone_number: '{number}' is not in the documents or the app's guidance")
 
@@ -2101,14 +2114,16 @@ def run_live_suite(
         effective_query_fn = lambda url, q, t: _query_chainlit_ui_with_scope(url, q, timeout_seconds=t)
     results: list[EvaluationResult] = []
     unanswered_in_a_row = 0
+    last_answer = time.monotonic()
+    stopped = False
     for prompt_spec in suite["prompts"]:
         pid = prompt_spec["id"]
-        if unanswered_in_a_row >= MAX_UNANSWERED_IN_A_ROW:
+        if stopped:
             results.append(
                 EvaluationResult(
                     prompt_id=pid,
                     passed=False,
-                    failures=[f"not_run: the Space stopped answering ({unanswered_in_a_row} prompts in a row)"],
+                    failures=[f"not_run: the Space stopped answering ({unanswered_in_a_row} unanswered in a row)"],
                 )
             )
             continue
@@ -2135,11 +2150,16 @@ def run_live_suite(
                     f"[eval-test] Transport error on '{pid}' (attempt {attempt}/{retries + 1}): {exc}",
                     file=sys.stderr,
                 )
+                if time.monotonic() - last_answer >= MAX_SILENT_SECONDS:
+                    break
                 if attempt <= retries:
                     time.sleep(5)
 
         if transport_error is not None:
             unanswered_in_a_row += 1
+            stopped = (
+                unanswered_in_a_row >= MAX_UNANSWERED_IN_A_ROW or time.monotonic() - last_answer >= MAX_SILENT_SECONDS
+            )
             results.append(
                 EvaluationResult(
                     prompt_id=pid,
@@ -2150,6 +2170,7 @@ def run_live_suite(
             continue
 
         unanswered_in_a_row = 0
+        last_answer = time.monotonic()
         results.append(
             evaluate_response(
                 prompt_spec,
