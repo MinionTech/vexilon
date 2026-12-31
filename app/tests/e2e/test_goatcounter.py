@@ -106,6 +106,17 @@ def _wait_for_event_path(page: Page, event_path: str) -> None:
     )
 
 
+def _stop_answer(page: Page) -> None:
+    """End an answer nobody needs, so the CI model does not keep writing it during the next test."""
+    stop_button = page.locator("#stop-button")
+    try:
+        stop_button.wait_for(state="visible", timeout=5000)
+        stop_button.click()
+        stop_button.wait_for(state="hidden", timeout=10000)
+    except Exception:
+        pass
+
+
 def _assert_pipa_safe_events(
     events: list[dict], forbidden_substrings: tuple[str, ...] = ()
 ) -> None:
@@ -193,8 +204,8 @@ def test_goatcounter_feature_event_knowledge_base(page: Page, app_url: str):
     assert all(_is_goatcounter_request(url) for url in blocked)
 
 
-def test_goatcounter_chat_submit_and_session_save_events(page: Page, app_url: str):
-    """Chat submit and Download Session emit allowlisted events without query text or filenames."""
+def test_goatcounter_chat_submit_event(page: Page, app_url: str):
+    """Chat submit emits an allowlisted event without query text. test_grievance_button.py covers Download Session."""
     blocked = _block_goatcounter_hits(page)
     _stub_goatcounter_config(page, TEST_CODE)
     _install_goatcounter_spy(page)
@@ -218,19 +229,10 @@ def test_goatcounter_chat_submit_and_session_save_events(page: Page, app_url: st
 
     _wait_for_event_path(page, "event/chat-submit")
 
-    save_btn = page.get_by_role("button", name="⬇️ Download Session")
-    save_btn.wait_for(state="visible", timeout=120000)
-    save_btn.click()
-    _wait_for_event_path(page, "event/session-save")
-
     events = _recorded_events(page)
-    paths = [ev["path"] for ev in events]
-    assert "event/chat-submit" in paths
-    assert "event/session-save" in paths
-    _assert_pipa_safe_events(
-        events,
-        forbidden_substrings=(secret_query, "CONFIDENTIAL", "conversation_", ".md"),
-    )
+    assert [ev["path"] for ev in events] == ["event/chat-submit"]
+    _assert_pipa_safe_events(events, forbidden_substrings=(secret_query, "CONFIDENTIAL"))
+    _stop_answer(page)
     assert all(_is_goatcounter_request(url) for url in blocked)
 
 
@@ -260,13 +262,7 @@ def test_goatcounter_starter_and_error_toast_events(page: Page, app_url: str):
     submit_chat_with_enter(page, textarea)
     _wait_for_event_path(page, "event/chat-submit")
 
-    stop_button = page.locator("#stop-button")
-    try:
-        stop_button.wait_for(state="visible", timeout=5000)
-        stop_button.click()
-        stop_button.wait_for(state="hidden", timeout=10000)
-    except Exception:
-        pass
+    _stop_answer(page)
 
     followup_events = _recorded_events(page)
     assert [ev["path"] for ev in followup_events] == ["event/chat-submit"]
