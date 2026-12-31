@@ -588,14 +588,14 @@ def test_pr_workflow_propagates_compose_test_exit_codes():
     """Every docker compose test job in pr.yml must propagate the test container exit code."""
     content = (REPO_ROOT / ".github" / "workflows" / "pr.yml").read_text()
     compose_lines = [
-        line.strip()
+        stripped
         for line in content.splitlines()
-        if "docker compose up" in line
+        if "docker compose up" in (stripped := line.strip()) and not stripped.startswith("#")
     ]
     assert len(compose_lines) == 4, f"Expected 4 docker compose up commands, got: {compose_lines}"
     for line in compose_lines:
         match = re.search(
-            r"docker compose up\s+--abort-on-container-exit\s+--exit-code-from\s+(?P<svc>[\w-]+)\s+(?P=svc)\b",
+            r"docker compose up\s+--abort-on-container-exit\s+--exit-code-from\s+(?P<svc>[\w-]+)\s+(?P=svc)\s*$",
             line,
         )
         assert match, f"Missing --abort-on-container-exit --exit-code-from <service>: {line}"
