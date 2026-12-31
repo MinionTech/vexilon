@@ -151,7 +151,7 @@ async def test_a_second_read_stopped_by_an_outage_says_the_provider_went_down(ch
 
     screen = await chat.ask("Can I be relocated?", NOT_FOUND, fail)
     assert screen.startswith("The sources do not show a relocation limit.")
-    assert screen.endswith(llm_service.FULL_CHECK_PROVIDER_DOWN_NOTE)
+    assert llm_service.FULL_CHECK_FAILED_NOTE.strip() + llm_service.FULL_CHECK_PROVIDER_DOWN_NOTE in screen
     assert chat.scopes == ["not_found"]
     assert CLAUSE_12_1 not in chat.verify.await_args.args[1]
 
