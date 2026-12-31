@@ -21,3 +21,6 @@ def test_grievance_answer_offers_a_button_that_opens_the_builder(page: Page, app
     button.click()
 
     expect(page.get_by_text("What you'll walk through:")).to_be_visible(timeout=15000)
+    # It stays on the older answer, where it reports the intake instead of restarting it.
+    button.click()
+    expect(page.get_by_text("still in progress")).to_be_visible(timeout=15000)
