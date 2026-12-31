@@ -961,6 +961,8 @@ def test_a_wrong_document_in_either_half_still_fails(citation):
         (f"{_MAIN}, 25.3; BC Fake Benefits Act, 3; BC Labour Relations Code, 12", False),
         (f"{_MAIN}, 25.3; 26.1; 20th Fake Agreement, 3", False),
         (f"{_MAIN}, 25.3; 2024 Fake Act, 3", False),
+        (f"{_MAIN}, 25.3; Section 8.11 (Policy Grievance), 2", True),
+        (f"{_MAIN}, 25.3; Section 3 (Fake Act), 2", False),
         (f"{_MAIN}, 25.3; 99 Fake Act, 3", False),
         (f"{_MAIN}, 25.3; 99 Fake Benefits Plan, 3", False),
         (f"{_MAIN}, 25.3; 20.2 Special Leave, (a)", True),
@@ -977,6 +979,13 @@ def test_part_numbers_and_names_after_a_semicolon(citation, grounded):
     """#1067"""
     failures = _corpus_failures("s36_stiip_top_up_pay", f"Claim [{citation}].")
     assert not any(f.startswith("ungrounded_citation_source") for f in failures) == grounded, failures
+
+
+def test_a_clause_heading_without_its_document_is_not_an_unknown_source():
+    """#1067: these real headings hold a word such as "policy" that can also end a document's name."""
+    for heading in ("8.11 Policy Grievance", "1.7 Human Rights Code, 3", "2.7 Bulletin Boards"):
+        failures = _corpus_failures("s36_stiip_top_up_pay", f"Claim [{heading}].")
+        assert not any(f.startswith("ungrounded_citation_source") for f in failures), (heading, failures)
 
 
 def test_pr_workflow_wires_rehearse_job_without_notifier():

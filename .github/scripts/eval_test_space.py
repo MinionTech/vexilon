@@ -835,7 +835,7 @@ def _is_heading(piece: str, headings: dict[str, frozenset[str]]) -> bool:
 
 def _is_place(text: str, headings: dict[str, frozenset[str]]) -> bool:
     """Return True when the text is only locator syntax and headings, with no word left that could be a name."""
-    return not LOCATOR_SYNTAX_RE.sub(" ", text).strip() or _is_heading(LEADING_LOCATOR_RE.sub("", text), headings)
+    return not LOCATOR_SYNTAX_RE.sub(" ", text).strip() or _is_heading(LEADING_LOCATOR_RE.sub("", text).strip("() "), headings)
 
 
 def _split_joined_citations(inner: str, all_valid: set[str], corpus: CorpusMetadata | None = None) -> list[str]:
@@ -919,7 +919,9 @@ def _extract_bracketed_citations(
 
         # "Part A Benefits Guide" starts like a locator but names a document. "Section 3 of the Act" does not.
         bare_locator = BARE_LOCATOR_PREFIX_RE.match(doc_part) and (
-            not DOCUMENT_WORD_RE.search(doc_part.lower()) or re.search(r"\bof\b|\s[-–—]\s", doc_part)
+            not DOCUMENT_WORD_RE.search(doc_part.lower())
+            or re.search(r"\bof\b|\s[-–—]\s", doc_part)
+            or (corpus and _is_place(doc_part, corpus.headings))
         )
         if _normalize_text(doc_part) not in all_valid and (nested or "](" in inner or bare_locator):
             continue
