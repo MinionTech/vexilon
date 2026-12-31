@@ -83,7 +83,7 @@ EMBED_DIM = int(os.getenv("EMBED_DIM", "384"))
 # Bump when chunking, citation prefixes, or vector normalization change.
 # Document-cache identity includes this value. A chunking change that does not
 # bump it keeps serving stale chunks.
-CACHE_PIPELINE_VERSION = "v5"
+CACHE_PIPELINE_VERSION = "v6"
 SIMILARITY_TOP_K = int(os.getenv("SIMILARITY_TOP_K", 40))
 # Document score boosting weights
 TIER1_BOOST = float(os.getenv("AGNAV_TIER1_BOOST", "1.2"))
@@ -629,14 +629,39 @@ def _parse_atx_heading(stripped_line: str) -> tuple[int, str] | None:
     return level, title
 
 
+_INDEX_CONTAINER_RE = re.compile(
+    r"^(?:MEMORANDUM OF UNDERSTANDING|INFORMATION APPENDIX|APPENDIX)\s+[A-Z0-9]+(?:\.[A-Z0-9]+)*\b"
+)
+_INDEX_SECTION_RESET_RE = re.compile(
+    r"^(?:ARTICLE\b|INFORMATION\s+APPENDIX\b|APPENDIX\s+(?:\d+[A-Z]?|[A-Z](?![A-Z]))\b|MEMORANDUM\s+OF\s+UNDERSTANDING\b)"
+)
+# Prose the PDF conversion turned into a heading, e.g. "## Appendix 4, Section 1.4." or
+# "## Memorandum of Understanding 6 and Privatization initiatives". The agreement's real ones are in capitals.
+_INDEX_PROSE_REFERENCE_RE = re.compile(
+    r"^#{1,6}\s+(?:Appendix|Memorandum of Understanding)\s+[A-Z0-9]+\b(?:[.,]|\s+[a-z]|.*[.,;]$)|^#{1,6}\s+appendix$"
+)
+_INDEX_MOU_SUB_APPENDIX_RE = re.compile(r"^APPENDIX\s+[A-Z]\b.*\b(?:TO\s+MOU\b|SEASONAL\b)")
+
+
 def _update_header_stack(stack: list[tuple[int, str]], stripped_line: str) -> str:
     """Update a Markdown heading hierarchy stack and return the joined breadcrumb."""
     parsed = _parse_atx_heading(stripped_line)
-    if parsed is None:
+    if parsed is None or _INDEX_PROSE_REFERENCE_RE.match(stripped_line):
         return " > ".join(title for _, title in stack)
     level, title = parsed
-    while stack and stack[-1][0] >= level:
-        stack.pop()
+    if _INDEX_SECTION_RESET_RE.match(title):
+        if _INDEX_MOU_SUB_APPENDIX_RE.match(title):
+            # Keep only enclosing MOU headers so sibling or stale appendix entries do not leak through.
+            stack[:] = [entry for entry in stack if entry[1].startswith("MEMORANDUM OF UNDERSTANDING")]
+        else:
+            stack.clear()
+    else:
+        kept: list[tuple[int, str]] = []
+        while stack and stack[-1][0] >= level:
+            entry = stack.pop()
+            if _INDEX_CONTAINER_RE.match(entry[1]):
+                kept.append(entry)
+        stack.extend(reversed(kept))
     if title:
         stack.append((level, title))
     return " > ".join(t for _, t in stack)

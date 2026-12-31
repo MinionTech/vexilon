@@ -631,10 +631,31 @@ def strip_grieve_review_markers(text: str) -> str:
 _EMPTY_WIZARD_VALUES = frozenset({"", "skip", "none", "n/a", "na", "not sure", "unknown"})
 _OPTIONAL_WIZARD_STEPS = frozenset({"articles", "management_response", "witnesses_evidence"})
 _ARTICLE_OR_SECTION_RE = re.compile(
-    r"\b(?:article|art\.?|clause|clauses|section|sections|sec\.?|part|appendix|mou|memorandum)\s+[A-Za-z0-9]+(?:\.[A-Za-z0-9]+)*"
+    r"\b(?:memorandum\s+of\s+understanding|memorandum|mou)\s+(?:\d+(?:\.\d+)*|[a-z](?![a-z]))\b"
+    r"|\b(?:information\s+appendix|appendix)\s+(?:[ivx]+\b|\d+[a-z]?|[a-z](?![a-z]))"
+    r"|\b(?:article|art\.?|clause|clauses|section|sections|sec\.?|part)\s+[A-Za-z0-9]+(?:\.[A-Za-z0-9]+)*"
     r"|\bss?\.\s*\d+(?:\.\d+)*\b",
     re.IGNORECASE,
 )
+_MOU_CITATION_RE = re.compile(
+    r"\b(?:memorandum\s+of\s+understanding|memorandum|mou)\s+(\d+(?:\.\d+)*|[a-z](?![a-z]))\b",
+    re.IGNORECASE,
+)
+_INFO_APPENDIX_CITATION_RE = re.compile(
+    r"\binformation\s+appendix\s+([ivx]+|\d+[a-z]?)\b",
+    re.IGNORECASE,
+)
+_APPENDIX_CITATION_RE = re.compile(
+    r"\bappendix\s+(\d+[a-z]?|[a-z](?![a-z]))\b",
+    re.IGNORECASE,
+)
+# Case-sensitive to match _AGREEMENT_SECTION_RE and ignore mid-sentence prose headings
+# like "## Appendix 4, Section 1.4." or "## Memorandum of Understanding 6 and Privatization".
+_CONTAINER_HEADING_RE = re.compile(
+    r"^#{1,6}[ \t]+(?:(MEMORANDUM\s+OF\s+UNDERSTANDING|MEMORANDUM|MOU)|(INFORMATION\s+APPENDIX)|(APPENDIX))[ \t]+([A-Z0-9]+(?:\.[A-Z0-9]+)*)\b"
+)
+_ARTICLE_HEADING_RE = re.compile(r"^#{1,6}[ \t]+ARTICLE\b")
+_SUBCLAUSE_KEYWORD_RE = re.compile(r"^\s*(?:(?:clause|clauses|section|sections|sec\.?|part)\b|ss?\.)", re.IGNORECASE)
 # The Standards of Conduct has no clause numbers, so a quote from it is cited by the document's name.
 _CONDUCT_TARGET = "standards of conduct"
 _CONDUCT_NAME_RE = re.compile(rf"\b{_CONDUCT_TARGET}\b(?! for political staff)", re.IGNORECASE)
@@ -880,17 +901,147 @@ _DOCTRINAL_EXPLICIT_NAME_PATTERNS: tuple[tuple[str, tuple[str, ...]], ...] = (
 )
 
 
+def _extract_container_id(text: str) -> str | None:
+    """Return canonical MOU/Appendix/Information Appendix ID if text opens with one."""
+    match = _CONTAINER_HEADING_RE.match(text or "")
+    if not match:
+        return None
+    if match.group(1):
+        return f"mou {match.group(4).lower()}"
+    if match.group(2):
+        return f"information appendix {match.group(4).lower()}"
+    return f"appendix {match.group(4).lower()}"
+
+
+def _is_same_or_child_target(target: str, other: str) -> bool:
+    return (
+        target == other
+        or target.startswith(f"{other}.")
+        or other.startswith(f"{target}.")
+        or target.startswith(f"{other} ")
+        or other.startswith(f"{target} ")
+    )
+
+
+def _extract_citation_targets(
+    text: str,
+    *,
+    include_conduct: bool = True,
+    dedupe: bool = True,
+) -> list[str]:
+    """Extract ordered normalized citation targets, scoping MOU/Appendix + sub-clause references."""
+    pattern = _CITATION_RE if include_conduct else _ARTICLE_OR_SECTION_RE
+    matches = list(pattern.finditer(text or ""))
+    targets: list[str] = []
+    idx = 0
+    while idx < len(matches):
+        m = matches[idx]
+        cur = _extract_single_citation_target(m.group(0))
+        if not cur:
+            idx += 1
+            continue
+        if cur.startswith(("mou ", "appendix ", "information appendix ")) and idx + 1 < len(matches):
+            nxt_m = matches[idx + 1]
+            between = (text or "")[m.end() : nxt_m.start()]
+            nxt = _extract_single_citation_target(nxt_m.group(0))
+            if (
+                nxt
+                and re.fullmatch(r"\d+(?:\.\d+)*", nxt)
+                and _SUBCLAUSE_KEYWORD_RE.match(nxt_m.group(0))
+                and ";" not in between
+                and "\n" not in between
+                and len(between) <= 6
+            ):
+                scoped = f"{cur} {nxt}"
+                if not dedupe or scoped not in targets:
+                    targets.append(scoped)
+                idx += 2
+                continue
+        if not dedupe or cur not in targets:
+            targets.append(cur)
+        idx += 1
+    return targets
+
+
 def _extract_provision_identifiers(text: str) -> set[str]:
-    """Extract normalized article/section/clause identifiers from an excerpt or claim."""
+    """Extract normalized article/section/clause/MOU/appendix identifiers from an excerpt or claim."""
     identifiers: set[str] = set()
     for match in _ARTICLE_OR_SECTION_RE.finditer(text or ""):
-        token = match.group(0).lower()
-        num_match = re.search(r"([a-z]?\d+(?:\.\d+)*)", token)
-        if num_match:
-            identifiers.add(num_match.group(1))
+        target = _extract_single_citation_target(match.group(0))
+        if target:
+            identifiers.add(target)
     for match in _PROVISION_NUMBER_RE.finditer(text or ""):
         identifiers.add(match.group(1).lower())
     return identifiers
+
+
+_LEADING_LABELS_RE = re.compile(r"^(?:<<<[^>]*>>>\s*)*(?:\[[^\]]*\]\s*)+")
+# Only at the start of a breadcrumb part: "ARTICLE 28 > PURSUANT TO MEMORANDUM OF UNDERSTANDING 43"
+# is in Article 28.
+_BREADCRUMB_CONTAINER_RE = re.compile(
+    r"(?: - | > )(?:(MEMORANDUM\s+OF\s+UNDERSTANDING|MOU)|(INFORMATION\s+APPENDIX)|(APPENDIX))\s+([A-Z0-9]+(?:\.[A-Z0-9]+)*)\b"
+)
+
+
+_BREADCRUMB_CLAUSE_RE = re.compile(r" > (\d+(?:\.\d+)+)\b[^>\]]*\]")
+_MOU_SUB_APPENDIX_HEADING_RE = re.compile(r"^#{1,6}[ \t]+APPENDIX[ \t]+[A-Z]\b.*\b(?:TO[ \t]+MOU|SEASONAL)\b")
+
+
+def _leading_scope(chunk: str) -> tuple[list[str], str | None]:
+    """Read the enclosing MOU/Appendix IDs, outermost first, and clause number from the chunk prefix labels."""
+    prefix_m = _LEADING_LABELS_RE.match(chunk or "")
+    if not prefix_m:
+        return [], None
+    prefix = prefix_m.group(0)
+    containers: list[str] = []
+    for match in _BREADCRUMB_CONTAINER_RE.finditer(prefix):
+        kind = "mou" if match.group(1) else "information appendix" if match.group(2) else "appendix"
+        containers.append(f"{kind} {match.group(4).lower()}")
+    clause = _BREADCRUMB_CLAUSE_RE.search(prefix)
+    return containers, clause.group(1) if clause else None
+
+
+def _enter_container(containers: list[str], heading: str, container_id: str) -> list[str]:
+    """Return the enclosing IDs after a container heading; an appendix to a memorandum stays inside it."""
+    if _MOU_SUB_APPENDIX_HEADING_RE.match(heading):
+        return [c for c in containers if c.startswith("mou ")] + [container_id]
+    return [container_id]
+
+
+def _scoped_clause_ids(containers: list[str], num: str) -> set[str]:
+    """Scope a clause number to its innermost container, and keep the outer ones."""
+    return {*containers[:-1], f"{containers[-1]} {num}"} if containers else {num}
+
+
+def _extract_raw_excerpt_identifiers(chunk: str) -> set[str]:
+    """Extract identifiers for a chunked search excerpt, tracking container headings line by line."""
+    containers, label_clause = _leading_scope(chunk)
+    ids: set[str] = set(containers)
+    saw_container = bool(containers)
+    saw_clause = False
+    if containers and label_clause:
+        # A later window of a long clause has the clause number only in its label.
+        ids |= _scoped_clause_ids(containers, label_clause)
+    for line in chunk.splitlines():
+        stripped = re.sub(r"^(?:\[[^\]]*\]\s*)+", "", line.strip())
+        cid = _extract_container_id(stripped)
+        if cid:
+            containers = _enter_container(containers, stripped, cid)
+            saw_container = True
+            ids.update(containers)
+            continue
+        if _ARTICLE_HEADING_RE.match(stripped):
+            containers = []
+            ids.update(_extract_provision_identifiers(stripped))
+            continue
+        clause_m = _CLAUSE_HEADING_RE.match(stripped)
+        if clause_m:
+            saw_clause = True
+            num = clause_m.group(1).lower()
+            ids |= _scoped_clause_ids(containers, num)
+    if saw_container or saw_clause:
+        return ids
+    return _extract_provision_identifiers(chunk)
 
 
 # Where a whole document starts, or a clause, article, appendix or memorandum of the Main Agreement.
@@ -916,6 +1067,7 @@ def _parse_context_excerpts(context: str) -> list[tuple[str, set[str]]]:
     clause_count = len(parts)
     parts += found
     excerpts: list[tuple[str, set[str]]] = []
+    containers: list[str] = []
     for position, part in enumerate(parts):
         chunk = part.strip()
         if not chunk:
@@ -923,15 +1075,31 @@ def _parse_context_excerpts(context: str) -> list[tuple[str, set[str]]]:
         norm_text = _normalize_for_quote_match(chunk)
         if not norm_text:
             continue
-        # A numbered clause answers only to its own number, not to clauses its text refers to.
-        heading = _CLAUSE_HEADING_RE.match(chunk) if position < clause_count else None
-        if heading:
-            identifiers = {heading.group(1)}
+        if position < clause_count:
+            container_id = _extract_container_id(chunk)
+            heading = _CLAUSE_HEADING_RE.match(chunk)
+            if container_id:
+                containers = _enter_container(containers, chunk, container_id)
+                identifiers = set(containers)
+            elif _ARTICLE_HEADING_RE.match(chunk):
+                containers = []
+                identifiers = _extract_provision_identifiers(chunk.splitlines()[0])
+            elif heading:
+                num = heading.group(1).lower()
+                identifiers = _scoped_clause_ids(containers, num)
+            elif _CONDUCT_SOURCE_RE.match(chunk):
+                containers = []
+                # It has no numbered clauses; the numbers in its text are the agreement's.
+                identifiers = {_CONDUCT_TARGET}
+            elif containers:
+                identifiers = set(containers)
+            else:
+                identifiers = _extract_provision_identifiers(chunk)
         elif _CONDUCT_SOURCE_RE.match(chunk):
             # It has no numbered clauses; the numbers in its text are the agreement's.
             identifiers = {_CONDUCT_TARGET}
         else:
-            identifiers = _extract_provision_identifiers(chunk)
+            identifiers = _extract_raw_excerpt_identifiers(chunk)
         excerpts.append((norm_text, identifiers))
     return excerpts
 
@@ -963,7 +1131,11 @@ def _citation_matches_excerpt(targets: list[str], excerpt_ids: set[str]) -> bool
     for target in targets:
         if target in excerpt_ids:
             return True
-        if "." not in target:
+        if target.startswith(("mou ", "appendix ", "information appendix ")):
+            # Container citation (e.g. "mou 3") matches any scoped clause inside it (e.g. "mou 3 1.1").
+            if any(eid.startswith(f"{target} ") for eid in excerpt_ids):
+                return True
+        elif "." not in target:
             if any(eid.startswith(f"{target}.") for eid in excerpt_ids):
                 return True
         else:
@@ -982,9 +1154,19 @@ def _mask_quoted_spans(text: str) -> str:
 
 def _extract_single_citation_target(citation_text: str) -> str | None:
     """Extract the primary normalized provision identifier from one citation match."""
-    if (citation_text or "").lower() == _CONDUCT_TARGET:
+    raw = (citation_text or "").strip().lower()
+    if raw == _CONDUCT_TARGET:
         return _CONDUCT_TARGET
-    num_match = re.search(r"([a-z]?\d+(?:\.\d+)*)", (citation_text or "").lower())
+    mou_m = _MOU_CITATION_RE.search(raw)
+    if mou_m:
+        return f"mou {mou_m.group(1)}"
+    info_m = _INFO_APPENDIX_CITATION_RE.search(raw)
+    if info_m:
+        return f"information appendix {info_m.group(1)}"
+    app_m = _APPENDIX_CITATION_RE.search(raw)
+    if app_m:
+        return f"appendix {app_m.group(1)}"
+    num_match = re.search(r"([a-z]?\d+(?:\.\d+)*)", raw)
     return num_match.group(1) if num_match else None
 
 
@@ -1012,9 +1194,8 @@ def _extract_citations_before(
         if last_start > 0:
             masked_clause = masked_clause[last_start:]
 
-    matches = list(_ARTICLE_OR_SECTION_RE.finditer(masked_clause))
-    target = _extract_single_citation_target(matches[-1].group(0)) if matches else None
-    targets = [target] if target else []
+    numbered = _extract_citation_targets(masked_clause, include_conduct=False, dedupe=False)
+    targets = [numbered[-1]] if numbered else []
     if _CONDUCT_NAME_RE.search(masked_clause):
         targets.append(_CONDUCT_TARGET)
     return targets
@@ -1026,30 +1207,38 @@ def _extract_trailing_citation_targets(text: str, pos: int) -> tuple[list[str], 
     if not match:
         return [], 0
     inner = match.group(1) if match.group(1) is not None else match.group(2)
-    targets: list[str] = []
-    for cit in _CITATION_RE.finditer(inner):
-        target = _extract_single_citation_target(cit.group(0))
-        if target and target not in targets:
-            targets.append(target)
-    return targets, match.end()
+    return _extract_citation_targets(inner), match.end()
 
 
 def _merge_bound_targets(
     primary_targets: list[str],
     secondary_targets: list[str],
 ) -> tuple[list[str], bool]:
-    """Check agreement between primary and secondary citation targets without unioning conflicting ones."""
+    """Check agreement between primary and secondary citation targets, keeping the most specific compatible one."""
     if not primary_targets:
         return secondary_targets, False
     numbered = [t for t in secondary_targets if t != _CONDUCT_TARGET]
     if primary_targets == [_CONDUCT_TARGET]:
         return primary_targets + numbered, False  # the quote may come from either
     conflict = any(
-        t not in primary_targets
-        and not any(pt.startswith(f"{t}.") or t.startswith(f"{pt}.") for pt in primary_targets)
+        not any(_is_same_or_child_target(t, pt) for pt in primary_targets)
         for t in numbered
     )
-    return primary_targets, conflict
+    if conflict or not numbered:
+        return primary_targets, conflict
+    # If secondary is strictly more specific than a compatible primary (e.g. "mou 3 1.2" vs "mou 3"), keep it.
+    merged: list[str] = []
+    for pt in primary_targets:
+        more_specific = [
+            st for st in numbered if st.startswith(f"{pt}.") or st.startswith(f"{pt} ")
+        ]
+        if more_specific:
+            for st in more_specific:
+                if st not in merged:
+                    merged.append(st)
+        elif pt not in merged:
+            merged.append(pt)
+    return merged, False
 
 
 def _extract_blockquote_quote_and_targets(body: str) -> list[tuple[str, list[str], bool]]:
@@ -1072,10 +1261,7 @@ def _extract_blockquote_quote_and_targets(body: str) -> list[tuple[str, list[str
     trail_m = re.search(r"\s*[.,;:!?]?\s*(?:\[([^\]]+)\]|\(([^)]+)\))\s*$", body)
     if trail_m:
         inner_trail = trail_m.group(1) if trail_m.group(1) is not None else trail_m.group(2)
-        for cit in _CITATION_RE.finditer(inner_trail):
-            t = _extract_single_citation_target(cit.group(0))
-            if t and t not in line_targets:
-                line_targets.append(t)
+        line_targets = _extract_citation_targets(inner_trail)
         if line_targets:
             body = body[: trail_m.start()]
     return [(body.strip().strip('"').strip(), line_targets, False)]
@@ -1098,9 +1284,8 @@ def _group_support_blockquotes(support_lines: list[str]) -> list[tuple[list[str]
         while idx < len(support_lines):
             cur = support_lines[idx].strip()
             if cur.startswith("—"):
-                for cit in _CITATION_RE.finditer(support_lines[idx]):
-                    t = _extract_single_citation_target(cit.group(0))
-                    if t and t not in attr_targets:
+                for t in _extract_citation_targets(support_lines[idx]):
+                    if t not in attr_targets:
                         attr_targets.append(t)
                 idx += 1
             elif not cur:
@@ -1156,14 +1341,13 @@ def _extract_quotes_with_local_citations(
                 if len(quote_text) < 8:
                     continue
                 if multi_on_line and any(t != _CONDUCT_TARGET for t in line_targets):
-                    combined_attr = line_targets
                     secondary = claim_targets if single_group else []
                     numbered_attr = [gt for gt in group_attr_targets if gt != _CONDUCT_TARGET]
-                    attr_conflict = bool(numbered_attr) and not any(
-                        gt in line_targets
-                        or any(lt.startswith(f"{gt}.") or gt.startswith(f"{lt}.") for lt in line_targets)
-                        for gt in numbered_attr
-                    )
+                    compatible_attr = [
+                        gt for gt in numbered_attr if any(_is_same_or_child_target(lt, gt) for lt in line_targets)
+                    ]
+                    attr_conflict = bool(numbered_attr) and not compatible_attr
+                    combined_attr, _ = _merge_bound_targets(line_targets, compatible_attr)
                 else:
                     combined_attr = list(dict.fromkeys([*line_targets, *group_attr_targets]))
                     secondary = claim_targets if (single_group or not combined_attr) else []
