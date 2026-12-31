@@ -9,6 +9,10 @@ name: Suitability Full Suite
 # merge landing during the nightly run queues behind it (up to the
 # 40-minute timeout). Accepted — the run is at 03:00 PDT, outside merge
 # hours, and concurrent TEST Space evaluations would corrupt each other.
+#
+# Every job in the group sets "queue: max". By default GitHub keeps one waiting
+# job and cancels it when another arrives, so a late nightly run cancelled a
+# merge's waiting gate and PROD was never deployed (#1101).
 
 on:
   schedule:
@@ -25,6 +29,7 @@ jobs:
     concurrency:
       group: huggingface-test-space
       cancel-in-progress: false
+      queue: max
     timeout-minutes: 40
     permissions:
       contents: read
