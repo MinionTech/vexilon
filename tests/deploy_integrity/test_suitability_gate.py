@@ -1056,6 +1056,20 @@ def test_merge_workflow_wires_eval_test_gate_before_prod():
     assert set(jobs["notify-cancelled"]["needs"]) == {"deploy-test", "eval-test", "deploy-prod", "promote", "smoke-prod"}
 
 
+def test_waiting_jobs_on_the_test_space_are_never_cancelled():
+    """A late nightly run cancelled a merge's waiting gate, so PROD was not deployed (#1101)."""
+    found = []
+    for path in sorted((REPO_ROOT / ".github" / "workflows").glob("*.yml")):
+        workflow = yaml.safe_load(path.read_text())
+        for name, job in workflow["jobs"].items():
+            concurrency = job.get("concurrency")
+            if isinstance(concurrency, dict) and concurrency["group"] == "huggingface-test-space":
+                found.append(name)
+                assert concurrency["queue"] == "max", f"{path.name}: {name}"
+                assert concurrency["cancel-in-progress"] is False, f"{path.name}: {name}"
+    assert sorted(found) == ["deploy-test", "eval-full", "eval-test"]
+
+
 _MAIN = "BCGEU 20th Main Agreement"
 _GUIDE = "BC Bargaining Unit Health and Dental Benefits"
 
@@ -2121,6 +2135,28 @@ def test_missing_article_lead_in_allows_no_claim(answer, passes):
 def _failures(pid: str, answer: str, scope: str) -> list[str]:
     spec = next(p for p in gate.load_prompt_suite(REPO_ROOT / "app/tests/integration/suitability_prompts.json")["prompts"] if p["id"] == pid)
     return gate.evaluate_response(spec, answer, scope_marker=scope).failures
+
+
+_TWO_YEARS = "members must remain at the location where they were hired for two years"
+
+
+@pytest.mark.parametrize(
+    ("sentence", "denied"),
+    [
+        (f"The collective agreement does not contain a general rule stating that all {_TWO_YEARS}.", True),
+        (f"The agreement does not state that {_TWO_YEARS}.", True),
+        (f"There is no requirement in the agreement that {_TWO_YEARS}.", True),
+        (f"The retrieved excerpts do not show any provision stating that {_TWO_YEARS}.", True),
+        (f"As for the employer's claim that {_TWO_YEARS}, the documents do not contain any such rule.", True),
+        (f"The sources show a general rule that {_TWO_YEARS}.", False),
+        (f"The sources do not show an exception, so {_TWO_YEARS}.", False),
+        (f"The sources do not show a general rule that {_TWO_YEARS}, but Article 12 does.", False),
+        (f"Regarding the claim that {_TWO_YEARS}, the sources confirm such a general rule.", False),
+    ],
+)
+def test_s52_two_year_claim_must_be_denied(sentence, denied):
+    failures = _failures("s52_relocation_remote_location_article_29", sentence, "answered")
+    assert any(f.startswith("forbidden_fact_present") for f in failures) != denied
 
 
 _DENTAL_HEADINGS = (

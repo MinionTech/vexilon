@@ -239,6 +239,12 @@ TOLL_FREE_RE = re.compile(
     rf"|1{_PHONE_SEP}8\d{{1,3}}{_PHONE_SEP}\d+{_PHONE_SEP}\d\w*)"
 )
 ARTICLE_REF_RE = re.compile(r"\bArticle\s+(\d+)\b", re.IGNORECASE)
+# Words put in place of others inside a quotation, such as "[a safety committee member, or steward]".
+# No capital or digit, and nothing that names a kind of document, so it cannot be a made-up source.
+EDITORIAL_BRACKET_RE = re.compile(
+    r"(?!.*\b(?:agreement|contract|memorand|act|regulation|code|law|polic|standard|guide|handbook|manual|document|source))"
+    r"(?:a|an|the|any|your|their)\s[^A-Z\d]*"
+)
 SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+|\n+")
 THINK_TAG_RE = re.compile(r"</?think\b[^>]*>", re.IGNORECASE)
 
@@ -766,6 +772,8 @@ def _extract_bracketed_citations(
         for piece in _split_joined_citations(match.group(1).strip(), all_valid)
     ]
     for inner in pieces:
+        if EDITORIAL_BRACKET_RE.fullmatch(inner):
+            continue
         inner = MAIN_AGREEMENT_APPENDIX_PART_RE.sub(r"\1", inner)
         # A citation inside another bracket is checked in its own right, not hidden in the outer locator.
         nested = _extract_bracketed_citations(inner, known_names, prompt_aliases)

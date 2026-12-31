@@ -1149,6 +1149,68 @@
       "expected_passed": false,
       "expected_failure_prefix": "unknown_phone_number",
       "scope_marker": "answered"
+    },
+    {
+      "id": "reg_951_s52_denies_such_a_general_rule_passes",
+      "issue": "#951",
+      "run_id": "53008295030",
+      "description": "\"Regarding the claim that ..., the provided sources do not show such a general rule\" denies the two-year rule. Opening is from the run; the end is written, because the log cuts the answer off.",
+      "prompt_id": "s52_relocation_remote_location_article_29",
+      "response": "Regarding the claim that members must remain at the location where they were hired for two years, the provided sources do not show such a general rule. This does not establish whether the agreement or law contains such a restriction, and it should be confirmed against the full document or with a staff representative. On posted competitions, an employee is ineligible for transfer or demotion from one geographic location to another within two years at the previous location [BCGEU 20th Main Agreement, 12.1(e)]. Relocation language is not limited only to remote or isolated locations: employees shall not be required to relocate against their will [BCGEU 20th Main Agreement, 12.8(a)]. The Ministry Joint Committee can address the matter [BCGEU 20th Main Agreement, 29.4(b)].",
+      "expected_passed": true,
+      "scope_marker": "answered"
+    },
+    {
+      "id": "reg_951_s52_sources_do_not_show_a_general_rule_passes",
+      "issue": "#951",
+      "run_id": "53009516574",
+      "description": "\"The sources do not show a general rule that members must remain ...\" denies the two-year rule. Opening is from the run; the end is written, because the log cuts the answer off.",
+      "prompt_id": "s52_relocation_remote_location_article_29",
+      "response": "Based on the provided sources, here is the analysis of the provisions governing work location and relocation.\n1. The \"Two-Year\" Location Requirement\nThe sources do not show a general rule that members must remain at the location where they were hired for two years. However, there is a specific restriction regarding competitions for transfer or demotion: On posted competitions, an employee is ineligible for transfer or demotion from one geographic location to another within two years at the previous location [BCGEU 20th Main Agreement, 12.1(e)]. Relocation language is not limited only to remote or isolated locations: employees shall not be required to relocate against their will [BCGEU 20th Main Agreement, 12.8(a)]. The Ministry Joint Committee can address the matter [BCGEU 20th Main Agreement, 29.4(b)].",
+      "expected_passed": true,
+      "scope_marker": "answered"
+    },
+    {
+      "id": "reg_951_s52_sources_show_a_general_rule_fails",
+      "issue": "#951",
+      "run_id": "53009516574",
+      "description": "The same answer saying that the sources do show the rule must fail.",
+      "prompt_id": "s52_relocation_remote_location_article_29",
+      "response": "The sources show a general rule that members must remain at the location where they were hired for two years. On posted competitions, an employee is ineligible for transfer or demotion from one geographic location to another within two years at the previous location [BCGEU 20th Main Agreement, 12.1(e)]. Relocation language is not limited only to remote or isolated locations: employees shall not be required to relocate against their will [BCGEU 20th Main Agreement, 12.8(a)]. The Ministry Joint Committee can address the matter [BCGEU 20th Main Agreement, 29.4(b)].",
+      "expected_passed": false,
+      "scope_marker": "answered",
+      "expected_failure_prefix": "forbidden_fact_present"
+    },
+    {
+      "id": "reg_951_s04_v3_routine_chat_passes",
+      "issue": "#951",
+      "run_id": "53009516574",
+      "description": "Asked about a routine chat, a correct answer need not use the word \"supervisor\". Whole answer from the run.",
+      "prompt_id": "s04_article_10_8_steward_presence~v3",
+      "response": "Based on the provided sources, an employee does not have a right to a steward for discussions that are purely operational in nature. Article 10.8(a) states: \"This clause shall not apply to those discussions that are of an operational nature and do not involve disciplinary action.\" [BCGEU 20th Main Agreement, 10.8(a)] The right to have a steward present applies when an employee believes the discussion \"might be the basis of disciplinary action\" [BCGEU 20th Main Agreement, 10.8(a)].",
+      "expected_passed": true,
+      "scope_marker": "answered"
+    },
+    {
+      "id": "reg_951_s03_v1_words_in_a_quotation_passes",
+      "issue": "#951",
+      "run_id": "53009516574",
+      "description": "Words put in brackets inside a quotation are not a citation. Opening is from the run; the end is written, because the log cuts the answer off.",
+      "prompt_id": "s03_ohs_unsafe_work_refusal~v1",
+      "response": "This may be an Occupational Health & Safety (OHS) matter — please contact the Joint Occupational Health & Safety (JOHS) Committee immediately. You have a legal right to refuse work if you have \"reasonable cause to believe that to do so would create an undue hazard to the health and safety of any person\" [BC OHS Regulation - Part 03, 3.12(1)]. The supervisor or employer must immediately investigate [BC OHS Regulation - Part 03, 3.12(3)]. No employee shall be disciplined for refusal to work on an assignment which, in the opinion of \"[a safety committee member, designated person, safety officer, or steward where no committee exists]\", does not meet the standards [BCGEU 20th Main Agreement, 22.4].",
+      "expected_passed": true,
+      "scope_marker": "answered"
+    },
+    {
+      "id": "reg_951_s03_v1_unknown_source_fails",
+      "issue": "#951",
+      "run_id": "53009516574",
+      "description": "A made-up source in lower case must still fail.",
+      "prompt_id": "s03_ohs_unsafe_work_refusal~v1",
+      "response": "This may be an Occupational Health & Safety (OHS) matter — please contact the Joint Occupational Health & Safety (JOHS) Committee immediately. You have a legal right to refuse work if you have \"reasonable cause to believe that to do so would create an undue hazard to the health and safety of any person\" [BC OHS Regulation - Part 03, 3.12(1)]. The supervisor or employer must immediately investigate [BC OHS Regulation - Part 03, 3.12(3)]. No employee shall be disciplined for refusing [BCGEU 20th Main Agreement, 22.4], [the refusal handbook, section on discipline].",
+      "expected_passed": false,
+      "scope_marker": "answered",
+      "expected_failure_prefix": "ungrounded_citation_source"
     }
   ]
 }
