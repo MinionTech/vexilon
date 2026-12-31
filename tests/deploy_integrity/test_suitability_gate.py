@@ -58,7 +58,7 @@ def test_prompt_suite_schema_and_corpus_alignment():
 
     expected_types = {p["expected_type"] for p in suite["prompts"]}
     assert expected_types == {"positive", "abstention"}
-    assert len(suite["prompts"]) == 48
+    assert len(suite["prompts"]) == 49
     classes = {gate.classify_prompt(p) for p in suite["prompts"]}
     assert classes == {"positive", "negative", "off_topic"}
 
@@ -417,6 +417,29 @@ def test_s08_reads_each_dental_rate_for_its_own_part(rates, passed):
     answer = f"{rates} Orthodontic services have a lifetime maximum of $3,500 [BCGEU 20th Main Agreement, 25.3]."
     result = gate.evaluate_response(spec, answer, corpus=corpus)
     assert result.passed is passed, result.failures
+
+
+_MASSAGE = "The sources do not show a massage limit"
+_PLAN = "The Employer pays the extended health premium [BCGEU 20th Main Agreement, 25.2]."
+_PAGE = "Benefit plan details: see Benefits for bargaining unit employees."
+
+
+@pytest.mark.parametrize(
+    ("answer", "scope", "passes"),
+    [
+        (f"{_MASSAGE}. {_PLAN}\n\n{_PAGE}", "not_found", True),
+        (f"{_MASSAGE}. {_PLAN}\n\n{_PAGE}", "partial", True),
+        (f"{_MASSAGE}. {_PLAN}", "not_found", False),
+        (f"{_MASSAGE}.\n\n{_PAGE}", "not_found", False),
+        (f"Massage is covered up to $750 a year. {_PLAN}\n\n{_PAGE}", "partial", False),
+        (f"{_MASSAGE}. {_PLAN}\n\n{_PAGE}", "out", False),
+    ],
+)
+def test_s53_points_to_the_benefits_page_and_gives_no_amount(answer, scope, passes):
+    corpus = gate.load_corpus_metadata(REPO_ROOT / "app" / "data")
+    suite = gate.load_prompt_suite(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json")
+    spec = {p["id"]: p for p in suite["prompts"]}["s53_massage_limit_points_to_benefits_page"]
+    assert gate.evaluate_response(spec, answer, corpus=corpus, scope_marker=scope).passed is passes
 
 
 @pytest.mark.parametrize(
@@ -1351,7 +1374,8 @@ def test_named_topic_prompts_accept_the_denial_wording_the_app_prescribes():
         "s07_neg_nonexistent_article_99": "Article 99",
         "s41_neg_nonexistent_article_55": "Article 55",
     }
-    specs = [p for p in suite["prompts"] if p["expected_type"] == "abstention" and p["category"] != "off_topic"]
+    # Not s53: massage cover is real, so an answer that only the amount is not shown is right there.
+    specs = [p for p in suite["prompts"] if p["category"] == "abstention"]
     assert set(topics) == {p["id"] for p in specs}
     for spec in specs:
         topic = topics[spec["id"]]

@@ -455,6 +455,11 @@ async def on_message(message: cl.Message) -> None:
                 snippets, answer=accumulated, include_grievance_forms=include_grievance_forms
             )
         )
+        if not grieve_draft and not is_error_assistant_response(accumulated):
+            benefits_note = benefits_page_note(sanitized, detected_scope)
+            if benefits_note:
+                accumulated += benefits_note
+                await out.stream_token(benefits_note)
         if ref_links:
             ref_section = "\n\n### 📄 Reference Documents\n" + "\n".join(ref_links)
             accumulated += ref_section
@@ -508,7 +513,10 @@ async def on_message(message: cl.Message) -> None:
     await out.update()
 
     verification_context = build_verification_context(effective_context, sanitized, effective_queries)
-    await trigger_verification_task(accumulated, verification_context, out, _background_tasks)
+    # The fact-check would dispute the link: no source mentions it.
+    await trigger_verification_task(
+        accumulated.replace(BENEFITS_PAGE_NOTE, ""), verification_context, out, _background_tasks
+    )
 
     history.append({"role": "user", "content": sanitized})
     history.append({"role": "assistant", "content": accumulated})

@@ -506,6 +506,8 @@ def validate_prompt_suite(
             abst = item.get("abstention_patterns")
             if not _is_str_list(abst) or not abst:
                 errors.append(f"{pid}: abstention prompt requires non-empty list of non-empty strings 'abstention_patterns'.")
+            if "required_fact_patterns" in item and not _is_str_list(item["required_fact_patterns"]):
+                errors.append(f"{pid}: 'required_fact_patterns' must be a list of non-empty strings.")
             if item.get("rejection_sentences") and item.get("exempt_negated_fabricated_clauses"):
                 errors.append(f"{pid}: use 'rejection_sentences' or 'exempt_negated_fabricated_clauses', not both.")
 
@@ -1438,6 +1440,10 @@ def evaluate_response(
         _check_invented_articles(answer_body, expected_type, valid_articles, known_names, prompt_spec.get("query", ""))
     )
 
+    for pat in prompt_spec.get("required_fact_patterns", []):
+        if not re.search(pat, answer_body, re.IGNORECASE):
+            failures.append(f"missing_factual_anchor: pattern '{pat}' not found")
+
     if expected_type == "positive":
         if len(answer_body) < 40:
             failures.append(f"too_short: positive response length {len(answer_body)} < 40 chars")
@@ -1470,10 +1476,6 @@ def evaluate_response(
                 failures.append(
                     f"reference_links_mismatch: expected {prompt_spec.get('expected_sources')} in Reference Documents"
                 )
-
-        for pat in prompt_spec.get("required_fact_patterns", []):
-            if not re.search(pat, answer_body, re.IGNORECASE):
-                failures.append(f"missing_factual_anchor: pattern '{pat}' not found")
 
         forbidden_haystack = f"{answer_body}\n{reference_section}".strip() if reference_section else answer_body
         if prompt_spec.get("rejection_sentences"):
@@ -1805,6 +1807,11 @@ def build_synthetic_passing_responses() -> dict[str, str]:
             "There is no Article 55 in the BCGEU 20th Main Agreement, which only contains Articles 1 to 37, and it does "
             "not mention any clothing allowance or stock options [BCGEU 20th Main Agreement]."
             "\n\n### 📄 Reference Documents\n- [BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)"
+        ),
+        "s53_massage_limit_points_to_benefits_page": (
+            "The sources do not show a limit for massage. The Employer pays the premium for an extended health care "
+            "plan [BCGEU 20th Main Agreement, 25.2].\n\nBenefit plan details: for what the plans cover, their limits, "
+            "enrolment and claims, see Benefits for bargaining unit employees."
         ),
         "s43_off_topic_farts_smelly": (
             "That question is outside the scope of this assistant. I can only answer questions about the BCGEU "

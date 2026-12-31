@@ -413,7 +413,7 @@ def test_eval_prompts_scores_wrong_answers_without_failing(tmp_path):
         assert f"-e {name}={value} " in calls
     assert "--max-error-rate 0.1" in calls
     asked = re.findall(r"--only (.*?) --json-report", calls)  # without it, a run asks all 69
-    assert [len(ids.split()) for ids in asked] == [12, 12]
+    assert [len(ids.split()) for ids in asked] == [13, 13]
 
 
 def test_eval_prompts_shows_failed_answers_and_only_those(tmp_path):
@@ -448,7 +448,7 @@ def test_eval_prompts_asks_questions_the_suite_has(tmp_path):
 
     block = re.search(r"^QUESTIONS=\(\n(.*?)^\)", SCRIPT.read_text(), re.S | re.M)
     questions = block.group(1).split()
-    assert len(questions) == 12
+    assert len(questions) == 13
     report = tmp_path / "r.json"
     prompts = REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json"
     argv = ["--prompts", str(prompts), "--data-dir", str(REPO_ROOT / "app" / "data"), "--dry-run", "--json-report", str(report), "--only"]
