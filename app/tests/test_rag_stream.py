@@ -372,10 +372,11 @@ def test_query_requests_grievance_forms_and_reference_link_filtering(monkeypatch
 
 
 _KNOWN_SOURCES = {
-    "BC Bargaining Unit Health and Dental Benefits",
+    "BC Human Rights Code",
     "BCGEU 20th Main Agreement",
     "BCGEU 20th Main Agreement Wage Scales",
     "BC Labour Relations Code",
+    "BC Short Term Illness and Injury Plan",
     "Gov BC Standards of Conduct",
 }
 
@@ -383,11 +384,10 @@ _KNOWN_SOURCES = {
 @pytest.mark.parametrize(
     ("answer", "expected"),
     [
-        # The benefits starter: the Standards of Conduct was linked although nothing cited it.
+        # The Standards of Conduct goes to the model with every question, but is not cited here.
         (
-            "Limit of $3,500 [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance; "
-            "BCGEU 20th Main Agreement, 25.3(b)].",
-            {"BC Bargaining Unit Health and Dental Benefits", "BCGEU 20th Main Agreement"},
+            "STIIP pays 75% [BC Short Term Illness and Injury Plan, Top-up pay; BCGEU 20th Main Agreement, 25.3(b)].",
+            {"BC Short Term Illness and Injury Plan", "BCGEU 20th Main Agreement"},
         ),
         ("Under the BCGEU 20th Main Agreement, Article 14 applies.", {"BCGEU 20th Main Agreement"}),
         ("Grid 9 [BCGEU 20th Main Agreement Wage Scales, Grid 9]", {"BCGEU 20th Main Agreement Wage Scales"}),
@@ -396,6 +396,20 @@ _KNOWN_SOURCES = {
             '> "as provided in the Labour Relations Code" [BCGEU 20th Main Agreement, 8.2]',
             {"BCGEU 20th Main Agreement"},
         ),
+        # Clause 1.7 of the agreement names the Human Rights Code in full.
+        (
+            '"any of the prohibited grounds contained in the BC Human Rights Code" [BCGEU 20th Main Agreement, 1.7]',
+            {"BCGEU 20th Main Agreement"},
+        ),
+        (
+            "> prohibited grounds contained in the BC Human Rights Code [BCGEU 20th Main Agreement, 1.7]",
+            {"BCGEU 20th Main Agreement"},
+        ),
+        (
+            '"undue hardship" [BC Human Rights Code, 13; BCGEU 20th Main Agreement, 1.7]',
+            {"BC Human Rights Code", "BCGEU 20th Main Agreement"},
+        ),
+        ("Step 1 is due in 30 days [bcgeu 20th main agreement, 8.3].", {"BCGEU 20th Main Agreement"}),
         ("I can only help with workplace questions.", set()),
     ],
 )

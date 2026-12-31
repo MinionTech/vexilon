@@ -3830,28 +3830,34 @@ def _is_grievance_form_source(md_path: Path, download_path: Path, rel_url: str) 
 _PUBLISHER_PREFIX_RE = re.compile(r"^(?:BCGEU|Gov BC|BC) ")
 
 
-def _find_cited_sources(answer: str, source_names: set[str]) -> set[str]:
-    """Return the source names an answer cites.
+# Blockquote lines and "quoted text": a clause quoted from one document can name another.
+_QUOTED_TEXT_RE = re.compile(r'^[ \t]*>.*$|"[^"\n]*"|“[^”\n]*”', re.MULTILINE)
 
-    The full name counts anywhere. Without its publisher ("Standards of Conduct") it counts only
-    where a citation opens, because clauses quoted in an answer mention other documents that way.
+
+def _find_cited_sources(answer: str, source_names: set[str]) -> set[str]:
+    """Return the source names an answer cites, whatever their letter case.
+
+    Where a citation opens, a name counts with or without its publisher ("Standards of Conduct").
+    Elsewhere only the full name counts, and not inside quoted text.
     """
-    aliases: dict[str, str] = {}
-    patterns: list[tuple[str, str]] = []
-    for name in source_names:
+    full_names: dict[str, str] = {}
+    short_names: dict[str, str] = {}
+    for name in sorted(source_names):
         full = name.replace("_", " ")
-        short = _PUBLISHER_PREFIX_RE.sub("", full)
-        aliases[full] = name
-        patterns.append((full, rf"(?<!\w){re.escape(full)}"))
-        if short != full:
-            aliases.setdefault(short, name)
-            patterns.append((short, rf"(?:(?<=[\[(])|(?<=; )){re.escape(short)}"))
-    if not patterns:
+        full_names[full.lower()] = name
+        short_names.setdefault(_PUBLISHER_PREFIX_RE.sub("", full).lower(), name)
+
+    def find(names: dict[str, str], opening: str, text: str) -> set[str]:
+        # Longest first: "BCGEU 20th Main Agreement Wage Scales" does not cite the Main Agreement.
+        options = "|".join(re.escape(name) for name in sorted(names, key=len, reverse=True))
+        found = re.findall(rf"{opening}({options})(?!\w)", text, re.IGNORECASE)
+        return {names[name.lower()] for name in found}
+
+    if not full_names:
         return set()
-    # Longest first: "BCGEU 20th Main Agreement Wage Scales" does not cite the Main Agreement.
-    patterns.sort(key=lambda item: -len(item[0]))
-    cited_re = re.compile(rf"(?:{'|'.join(pattern for _, pattern in patterns)})(?!\w)")
-    return {aliases[found] for found in cited_re.findall(answer)}
+    return find({**short_names, **full_names}, r"(?:(?<=[\[(])|(?<=; ))", answer) | find(
+        full_names, r"(?<!\w)", _QUOTED_TEXT_RE.sub(" ", answer)
+    )
 
 
 def build_reference_links(
