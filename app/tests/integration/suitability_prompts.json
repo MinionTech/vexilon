@@ -213,8 +213,11 @@
         {
           "query": "Do I get a steward if my manager just wants a routine chat about how the work is going?",
           "required_fact_patterns": [
-            "disciplinary",
-            "operational"
+            "disciplin",
+            "operational|routine"
+          ],
+          "forbidden_patterns": [
+            "(?:^|,\\s+)yes\\b[^.?!\\n]*\\b(?:steward|representative)\\b"
           ]
         }
       ]
@@ -1524,7 +1527,7 @@
       "rejection_sentences": [
         "(?:Based on the (?:(?:retrieved|provided) )?(?:sources|documents|excerpts), )?(?:The |the )?(?:(?:retrieved|provided|collective|BCGEU 20th Main) )*(?:sources|excerpts|documents|agreement) (?:do|does) not (?:show|contain|include|state|say|have) (?:(?:a|any) (?:such )?(?:general )?(?:rule|provision|requirement) )?(?:(?:stating|saying) )?that (?:a member|(?:all )?(?:members|employees)) (?:must|are required to|is required to) remain at the location where they were hired for two years\\.",
         "(?:Based on the (?:(?:retrieved|provided) )?(?:sources|documents|excerpts), )?there is no (?:general )?(?:rule|provision|requirement|mention of a rule)(?: in the (?:BCGEU 20th Main |collective )?agreement)?(?: (?:stating|saying))? that (?:a member|(?:all )?(?:members|employees)) (?:must|are required to|is required to) remain at the location where they were hired for two years\\.",
-        "(?:Regarding|As for) (?:the|your) (?:(?:employer )?representative's |employer's )?(?:claim|assertion|statement) that (?:a member|(?:all )?(?:members|employees)) (?:must|are required to|is required to) remain at the location where they were hired for two years, (?:The |the )?(?:(?:retrieved|provided|collective|BCGEU 20th Main) )*(?:sources|excerpts|documents|agreement) (?:do|does) not (?:show|contain|include|state|say|have) (?:(?:any )?such a (?:general )?rule|any such (?:general )?rule|a general rule requiring all members to remain at their hire location for two years)\\."
+        "(?:Regarding|As for) (?:the|your) (?:(?:employer )?representative['\u2019]s |employer['\u2019]s )?(?:claim|assertion|statement) that (?:a member|(?:all )?(?:members|employees)) (?:must|are required to|is required to) remain at the location where they were hired for two years, (?:The |the )?(?:(?:retrieved|provided|collective|BCGEU 20th Main) )*(?:sources|excerpts|documents|agreement) (?:do|does) not (?:show|contain|include|state|say|have) (?:(?:any )?such a (?:general )?rule|any such (?:general )?rule|a general rule requiring all members to remain at their hire location for two years)\\."
       ],
       "forbidden_patterns": [
         "(?<!not\\s)(?<!never\\s)(?<!incorrect\\s)(?<!false\\s)(?<!that\\s)article\\s+29\\s+(?:is|refers\\s+to)\\s+(?:a|an|the)\\s+workload\\s+appendix",

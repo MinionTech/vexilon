@@ -241,12 +241,25 @@ TOLL_FREE_RE = re.compile(
     rf"|1{_PHONE_SEP}8\d{{1,3}}{_PHONE_SEP}\d+{_PHONE_SEP}\d\w*)"
 )
 ARTICLE_REF_RE = re.compile(r"\bArticle\s+(\d+)\b", re.IGNORECASE)
-# Words put in place of others inside a quotation, such as "[a safety committee member, or steward]".
-# No capital or digit, and nothing that names a kind of document, so it cannot be a made-up source.
-EDITORIAL_BRACKET_RE = re.compile(
-    r"(?!.*\b(?:agreement|contract|memorand|act|regulation|code|law|polic|standard|guide|handbook|manual|document|source))"
-    r"(?:a|an|the|any|your|their)\s[^A-Z\d]*"
+# Words put in brackets in place of others: "in the opinion of [a safety committee member, or steward]".
+# A capital, a digit or another bracket may belong to a source, so those are still checked.
+EDITORIAL_BRACKET_RE = re.compile(r"(?:a|an|the|any|your|their)\s[^A-Z\d\[\]]*")
+# Outside a quotation, so is a bracket that names a kind of document or a place in one.
+SOURCE_WORD_RE = re.compile(
+    r"\b(?:agreements?|contracts?|memorand(?:um|a)|acts?|regulations?|codes?|laws?|polic(?:y|ies)|standards?|guides?|"
+    r"guidelines?|handbooks?|manuals?|booklets?|bulletins?|documents?|sources?|summar(?:y|ies)|checklists?|reports?|"
+    r"appendix|appendices|schedules?|procedures?|sections?|articles?|clauses?|parts?|pages?|items?|paragraphs?|chapters?)\b"
 )
+
+
+def _is_editorial_bracket(inner: str, before: str) -> bool:
+    """True for words that stand in for others, not a citation. "before" is the line up to the bracket."""
+    if not EDITORIAL_BRACKET_RE.fullmatch(inner):
+        return False
+    in_quotation = before.count('"') % 2 == 1 or before.rfind("\u201c") > before.rfind("\u201d")
+    return in_quotation or not SOURCE_WORD_RE.search(inner)
+
+
 SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+|\n+")
 THINK_TAG_RE = re.compile(r"</?think\b[^>]*>", re.IGNORECASE)
 
@@ -771,11 +784,12 @@ def _extract_bracketed_citations(
     pieces = [
         piece
         for match in BRACKETED_CITATION_RE.finditer(answer_body)
+        if not _is_editorial_bracket(
+            match.group(1).strip(), answer_body[answer_body.rfind("\n", 0, match.start()) + 1 : match.start()]
+        )
         for piece in _split_joined_citations(match.group(1).strip(), all_valid)
     ]
     for inner in pieces:
-        if EDITORIAL_BRACKET_RE.fullmatch(inner):
-            continue
         inner = MAIN_AGREEMENT_APPENDIX_PART_RE.sub(r"\1", inner)
         # A citation inside another bracket is checked in its own right, not hidden in the outer locator.
         nested = _extract_bracketed_citations(inner, known_names, prompt_aliases)

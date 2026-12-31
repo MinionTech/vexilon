@@ -2172,6 +2172,39 @@ def _failures(pid: str, answer: str, scope: str) -> list[str]:
     return gate.evaluate_response(spec, answer, scope_marker=scope).failures
 
 
+@pytest.mark.parametrize(
+    ("text", "flagged"),
+    [
+        ('refusing, in the opinion of "[a safety committee member, or steward]", is fine', False),
+        ("refusing, in the opinion of [a safety committee member, acting for the worker], is fine", False),
+        ("they may follow [the action plan, if any]", False),
+        ('refusing "[the worker, under the safety policy]" is fine', False),
+        ('"No discipline" [the refusal booklet, section on discipline]', True),
+        ("No discipline [the refusal handbook, section on discipline]", True),
+        ("No discipline [a checklist, item on refusal]", True),
+        ("No discipline [the note [Fake Act, section 5]]", True),
+        ("\u201cNo discipline\u201d [the bulletin, on refusal]", True),
+    ],
+)
+def test_words_in_brackets_are_not_a_citation(text, flagged):
+    failures = _corpus_failures("s03_ohs_unsafe_work_refusal", text)
+    assert any(f.startswith("ungrounded_citation_source") for f in failures) == flagged, failures
+
+
+@pytest.mark.parametrize(
+    ("answer", "accepted"),
+    [
+        ("A routine chat that cannot lead to discipline gives no right to a steward [BCGEU 20th Main Agreement, 10.8(a)].", True),
+        ("Yes, you get a steward for a routine chat, disciplinary or not [BCGEU 20th Main Agreement, 10.8(a)].", False),
+    ],
+)
+def test_s04_routine_chat_gives_no_steward(answer, accepted):
+    suite = gate.load_prompt_suite(REPO_ROOT / "app/tests/integration/suitability_prompts.json")
+    prompts = {p["id"]: p for p in gate.expand_paraphrase_variants(suite["prompts"])}
+    result = gate.evaluate_response(prompts["s04_article_10_8_steward_presence~v3"], answer, scope_marker="answered")
+    assert result.passed == accepted, result.failures
+
+
 _TWO_YEARS = "members must remain at the location where they were hired for two years"
 
 
@@ -2183,6 +2216,7 @@ _TWO_YEARS = "members must remain at the location where they were hired for two 
         (f"There is no requirement in the agreement that {_TWO_YEARS}.", True),
         (f"The retrieved excerpts do not show any provision stating that {_TWO_YEARS}.", True),
         (f"As for the employer's claim that {_TWO_YEARS}, the documents do not contain any such rule.", True),
+        (f"As for the employer\u2019s claim that {_TWO_YEARS}, the documents do not contain any such rule.", True),
         (f"The sources show a general rule that {_TWO_YEARS}.", False),
         (f"The sources do not show an exception, so {_TWO_YEARS}.", False),
         (f"The sources do not show a general rule that {_TWO_YEARS}, but Article 12 does.", False),
