@@ -409,6 +409,12 @@ _KNOWN_SOURCES = {
             '"undue hardship" [BC Human Rights Code, 13; BCGEU 20th Main Agreement, 1.7]',
             {"BC Human Rights Code", "BCGEU 20th Main Agreement"},
         ),
+        # Statutes link to each other, and a quote can carry the link.
+        (
+            '> "under the [Labour Relations Code](/civix/document/id/96244_01)" [BC Human Rights Code, 25]',
+            {"BC Human Rights Code"},
+        ),
+        ("See [BC Human Rights Code](/public/docs/BC_Human_Rights_Code.md).", {"BC Human Rights Code"}),
         ("Step 1 is due in 30 days [bcgeu 20th main agreement, 8.3].", {"BCGEU 20th Main Agreement"}),
         ("I can only help with workplace questions.", set()),
     ],

@@ -3833,6 +3833,9 @@ _PUBLISHER_PREFIX_RE = re.compile(r"^(?:BCGEU|Gov BC|BC) ")
 # Blockquote lines and "quoted text": a clause quoted from one document can name another.
 _QUOTED_TEXT_RE = re.compile(r'^[ \t]*>.*$|"[^"\n]*"|“[^”\n]*”', re.MULTILINE)
 
+# Web links that quoted statutes carry, such as "[Labour Relations Code](/civix/...)". Ours go to /public/docs/.
+_OUTSIDE_LINK_RE = re.compile(r"\[[^\]\n]*\]\((?!/public/docs/)(?:/|#|https?:)[^)\n]*\)")
+
 
 def _find_cited_sources(answer: str, source_names: set[str]) -> set[str]:
     """Return the source names an answer cites, whatever their letter case.
@@ -3855,6 +3858,7 @@ def _find_cited_sources(answer: str, source_names: set[str]) -> set[str]:
 
     if not full_names:
         return set()
+    answer = _OUTSIDE_LINK_RE.sub(" ", answer)
     return find({**short_names, **full_names}, r"(?:(?<=[\[(])|(?<=; ))", answer) | find(
         full_names, r"(?<!\w)", _QUOTED_TEXT_RE.sub(" ", answer)
     )
