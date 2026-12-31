@@ -22,6 +22,7 @@ class StarterSpec:
     starts_wizard: bool = False
 
 
+GRIEVANCE_BUILDER_MESSAGE = "Grievance Builder"
 GRIEVANCE_BUILDER_GUIDE = (
     "You selected **Grievance Builder**—a 6-step guided intake with a review screen:\n"
     "1. What happened *(required)*\n"
@@ -49,7 +50,7 @@ STARTER_SPECS: tuple[StarterSpec, ...] = (
     ),
     StarterSpec(
         label="Grievance Builder",
-        message="Grievance Builder",
+        message=GRIEVANCE_BUILDER_MESSAGE,
         target_persona="Lookup",
         informational=True,
         assistant_reply=GRIEVANCE_BUILDER_GUIDE,
