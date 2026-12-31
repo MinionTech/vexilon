@@ -771,6 +771,12 @@ _SUBCLAUSE_KEYWORD_RE = re.compile(r"^\s*(?:(?:clause|clauses|section|sections|s
 _CONDUCT_TARGET = "standards of conduct"
 _CONDUCT_NAME_RE = re.compile(rf"\b{_CONDUCT_TARGET}\b(?! for political staff)", re.IGNORECASE)
 _CITATION_RE = re.compile(rf"{_CONDUCT_NAME_RE.pattern}|{_ARTICLE_OR_SECTION_RE.pattern}", re.IGNORECASE)
+# "[BCGEU 20th Main Agreement, 10.8(a)]", the form the answer prompt asks for. The number must stand alone, so
+# that "(0.5 hours)" is not read as a clause.
+_BARE_CLAUSE_RE = re.compile(
+    r"(?:^|[,;]|\band\b|&)\s*(?=\d+(?:\.\d+)+(?:\([A-Za-z0-9]+\)?)*\s*(?:$|[\],;&>:–—-]|and\b|[A-Z]))"
+)
+_SQUARE_BRACKET_RE = re.compile(r"\[([^\[\]]+)\]")
 _SOURCE_HEADER_RE = re.compile(r"<<<\s*SOURCE:[^>]*>>>", re.IGNORECASE)
 _INLINE_QUOTE_RE = re.compile(r'"([^"\n]{8,})"')
 _ABBREV_END_RE = re.compile(r"\b(?:art|sec|no|p|pp|s|ss|v|e\.g|i\.e|etc|mr|ms|dr|wm|co|ltd)\.$", re.IGNORECASE)
@@ -1034,13 +1040,28 @@ def _is_same_or_child_target(target: str, other: str) -> bool:
     )
 
 
+def _name_bare_clauses(citation: str) -> str:
+    """Write "Clause" before the clause numbers of a citation that names no article, section, MOU or appendix."""
+    if _ARTICLE_OR_SECTION_RE.search(citation):
+        return citation
+    return _BARE_CLAUSE_RE.sub(lambda m: f"{m.group(0)} Clause ", citation)
+
+
 def _extract_citation_targets(
     text: str,
     *,
     include_conduct: bool = True,
     dedupe: bool = True,
+    is_citation: bool = False,
 ) -> list[str]:
-    """Extract ordered normalized citation targets, scoping MOU/Appendix + sub-clause references."""
+    """Extract ordered normalized citation targets, scoping MOU/Appendix + sub-clause references.
+
+    A bare clause number counts only in a citation: in square brackets, or anywhere if the text is_citation.
+    """
+    if is_citation:
+        text = _name_bare_clauses(text or "")
+    else:
+        text = _SQUARE_BRACKET_RE.sub(lambda m: f"[{_name_bare_clauses(m.group(1))}]", text or "")
     pattern = _CITATION_RE if include_conduct else _ARTICLE_OR_SECTION_RE
     matches = list(pattern.finditer(text or ""))
     targets: list[str] = []
@@ -1318,7 +1339,7 @@ def _extract_trailing_citation_targets(text: str, pos: int) -> tuple[list[str], 
     if not match:
         return [], 0
     inner = match.group(1) if match.group(1) is not None else match.group(2)
-    return _extract_citation_targets(inner), match.end()
+    return _extract_citation_targets(inner, is_citation=True), match.end()
 
 
 def _merge_bound_targets(
@@ -1372,7 +1393,7 @@ def _extract_blockquote_quote_and_targets(body: str) -> list[tuple[str, list[str
     trail_m = re.search(r"\s*[.,;:!?]?\s*(?:\[([^\]]+)\]|\(([^)]+)\))\s*$", body)
     if trail_m:
         inner_trail = trail_m.group(1) if trail_m.group(1) is not None else trail_m.group(2)
-        line_targets = _extract_citation_targets(inner_trail)
+        line_targets = _extract_citation_targets(inner_trail, is_citation=True)
         if line_targets:
             body = body[: trail_m.start()]
     return [(body.strip().strip('"').strip(), line_targets, False)]
@@ -1395,7 +1416,7 @@ def _group_support_blockquotes(support_lines: list[str]) -> list[tuple[list[str]
         while idx < len(support_lines):
             cur = support_lines[idx].strip()
             if cur.startswith("—"):
-                for t in _extract_citation_targets(support_lines[idx]):
+                for t in _extract_citation_targets(support_lines[idx], is_citation=True):
                     if t not in attr_targets:
                         attr_targets.append(t)
                 idx += 1
