@@ -150,9 +150,10 @@ _WHOLE_DOCUMENTS_RULE = (
     "staff representative. Say this first, before any related provisions."
 )
 # For selected articles (#1070): a missing article was not chosen, which says nothing about the agreement.
+_THEN_ONE_DOCUMENT = "then one complete document, "
 _SELECTED_ARTICLES_RULE = (
     "The context holds the definitions and some articles of the Main Agreement, chosen by search and each complete, "
-    "then one complete document, "
+    f"{_THEN_ONE_DOCUMENT}"
     "then search excerpts. A list names every article, appendix and memorandum in the Main Agreement; the text of "
     "those not chosen is not shown. Look for the answer throughout the articles and documents, not only where the "
     "excerpts point. Refer to a document by the name after \"SOURCE:\". When the question asks whether a specific rule, "
@@ -187,9 +188,15 @@ def get_system_prompt(
     include_scope_marker: bool = True,
     whole_documents: bool = False,
     selected_articles: bool = False,
+    conduct: bool = True,
 ) -> str:
-    """selected_articles narrows whole_documents: only some of the agreement's articles are sent."""
+    """selected_articles narrows whole_documents: only some of the agreement's articles are sent.
+
+    conduct is False when the one complete document, the Standards of Conduct, is left out as well.
+    """
     documents_rule = _SELECTED_ARTICLES_RULE if selected_articles else _WHOLE_DOCUMENTS_RULE
+    if selected_articles and not conduct:
+        documents_rule = documents_rule.replace(_THEN_ONE_DOCUMENT, "")
     now = datetime.datetime.now().strftime("%Y-%m-%d")
     header = f"--- {AGNAV_APP_NAME.upper()} SYSTEM STATE ---\nDATE: {now}\nVERSION: {AGNAV_VERSION}\n----------------------------\n\n"
     scope_definitions = (

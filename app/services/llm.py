@@ -3295,6 +3295,10 @@ FULL_AGREEMENT_ENABLED = os.getenv("AGNAV_FULL_AGREEMENT", "false").strip().lowe
 SELECTED_ARTICLES_ENABLED = os.getenv("AGNAV_SELECTED_ARTICLES", "false").strip().lower() == "true"
 if SELECTED_ARTICLES_ENABLED and not FULL_AGREEMENT_ENABLED:
     raise ValueError("AGNAV_SELECTED_ARTICLES needs AGNAV_FULL_AGREEMENT to be true as well")
+# Narrows it again, for questions only about benefits: fewer articles, and no Standards of Conduct.
+BENEFITS_CONTEXT_ENABLED = os.getenv("AGNAV_BENEFITS_CONTEXT", "false").strip().lower() == "true"
+if BENEFITS_CONTEXT_ENABLED and not SELECTED_ARTICLES_ENABLED:
+    raise ValueError("AGNAV_BENEFITS_CONTEXT needs AGNAV_SELECTED_ARTICLES to be true as well")
 # How many search results choose the articles (a few more for a question with several parts).
 SELECTED_ARTICLES_TOP_K = 40
 _DOCUMENTS_END = "<<< END OF ARTICLES AND DOCUMENTS >>>\n\n"
@@ -3372,12 +3376,17 @@ def _parts_in_excerpt(excerpt: str, path: Path) -> frozenset[int]:
     return unique or frozenset(numbers[0] for numbers in found if numbers)
 
 
-def _selected_articles_block(found: list[dict]) -> str:
-    """The agreement's parts that search results came from, each whole, then the Standards of Conduct."""
+def _selected_articles_block(found: list[dict], benefits_only: bool = False) -> str:
+    """The agreement's parts that search results came from, each whole, then the Standards of Conduct.
+
+    benefits_only adds the articles on who gets benefits, and leaves out the Standards of Conduct.
+    """
     paths = getattr(_get_active_main(), "_source_path_map", _source_path_map)
     path = paths[FULL_AGREEMENT_SOURCE]
     parts = _agreement_parts(path)
     picked = {0}  # always the definitions: other articles rely on them without saying so
+    if benefits_only:
+        picked |= {number for number, (text, _) in enumerate(parts) if text.startswith(BENEFITS_ARTICLES)}
     for chunk in found:
         if chunk.get("source") != FULL_AGREEMENT_SOURCE:
             continue
@@ -3391,7 +3400,8 @@ def _selected_articles_block(found: list[dict]) -> str:
         [_part_title(text) for text, _ in parts],
         [parts[number][0] for number in sorted(picked)],
     )
-    return f"{agreement}\n\n{_read_full_document(FULL_CONDUCT_SOURCE, paths[FULL_CONDUCT_SOURCE])}{_DOCUMENTS_END}"
+    conduct = "" if benefits_only else _read_full_document(FULL_CONDUCT_SOURCE, paths[FULL_CONDUCT_SOURCE])
+    return f"{agreement}\n\n{conduct}{_DOCUMENTS_END}"
 
 
 # A question for a complete list. Selected articles can leave items out without the answer
@@ -3421,6 +3431,8 @@ BENEFITS_SOURCES = frozenset({
     "BC Bargaining Unit Life Insurance Benefits",
     "BC Bargaining Unit Benefits Glossary",
 })
+# Health and welfare, and auxiliary employees: they decide who is covered.
+BENEFITS_ARTICLES = ("# ARTICLE 25 ", "# ARTICLE 31 ")
 BENEFITS_TOP_K = 10
 BENEFITS_MIN_HITS = 8
 
@@ -3440,21 +3452,31 @@ def holds_selected_articles(context: str) -> bool:
     return SELECTED_ARTICLES_ENABLED and not context.startswith(format_full_document(FULL_AGREEMENT_SOURCE, ""))
 
 
+def holds_conduct(context: str) -> bool:
+    """False for a benefits question, which is sent without the Standards of Conduct."""
+    return format_full_document(FULL_CONDUCT_SOURCE, "") in context
+
+
 def with_whole_agreement(context: str) -> str:
     """The same excerpts, after the whole documents instead of the selected articles."""
     return _full_documents_block() + _DOCUMENTS_END + split_full_documents(context)[1]
 
 
-def build_answer_context(snippets: list[dict], article_snippets: list[dict] | None = None) -> str:
+def build_answer_context(
+    snippets: list[dict], article_snippets: list[dict] | None = None, benefits_only: bool = False
+) -> str:
     """The context block for the answer model: excerpts, after the whole documents when that is on.
 
     Excerpts of those documents stay in as pointers. Given only the whole text, the model
     sometimes missed a clause that search had found. With selected articles, article_snippets
-    are further search results: they choose articles but are not sent themselves.
+    are further search results: they choose articles but are not sent themselves. With
+    benefits_only they choose nothing: the excerpts and the benefits articles do.
     """
     if not FULL_AGREEMENT_ENABLED:
         return format_rag_context(snippets)
     logger.info(f"[full-agreement] excerpts={len(snippets)}")
+    if benefits_only:
+        return _selected_articles_block(snippets, benefits_only=True) + format_rag_context(snippets)
     if SELECTED_ARTICLES_ENABLED:
         return _selected_articles_block([*snippets, *(article_snippets or [])]) + format_rag_context(snippets)
     return _full_documents_block() + format_rag_context(snippets)
@@ -3528,16 +3550,24 @@ async def get_rag_context(message: str, history: list[dict]) -> tuple[list[str],
         article_snippets = await asyncio.to_thread(
             assemble_rag_snippets, queries, curr_index, curr_chunks, search_fn, SELECTED_ARTICLES_TOP_K
         )
+    benefits_only = (
+        BENEFITS_CONTEXT_ENABLED
+        and article_snippets is not None
+        and is_benefits_question(message, queries, article_snippets)
+    )
+    if benefits_only:
+        logger.info("[benefits] the question is only about benefits; sending the lighter context")
     # In a thread: matching excerpts to articles takes a few tenths of a second the first time.
     if whole_agreement:
         logger.info("[full-agreement] the question asks for a complete list; reading the whole agreement")
         context = await asyncio.to_thread(with_whole_agreement, format_rag_context(unique_snippets))
     else:
-        context = await asyncio.to_thread(build_answer_context, unique_snippets, article_snippets)
+        context = await asyncio.to_thread(build_answer_context, unique_snippets, article_snippets, benefits_only)
     if FULL_AGREEMENT_ENABLED:
         # Reference links and citation checks read the sources from here.
         found = {c.get("source") for c in unique_snippets}
-        unique_snippets.extend({"source": s, "text": ""} for s in FULL_DOCUMENT_SOURCES if s not in found)
+        sent = FULL_DOCUMENT_SOURCES if holds_conduct(context) else (FULL_AGREEMENT_SOURCE,)
+        unique_snippets.extend({"source": s, "text": ""} for s in sent if s not in found)
     return queries, context, unique_snippets
 
 def format_rag_error_message(exc: Exception) -> str:
@@ -3559,7 +3589,9 @@ async def rag_stream(message: str, history: list[dict]) -> AsyncIterator[tuple[s
         ctx_fn = getattr(main_mod, "get_rag_context", get_rag_context)
         queries, context, snippets = await ctx_fn(message, history)
         rules = get_system_prompt(
-            whole_documents=FULL_AGREEMENT_ENABLED, selected_articles=holds_selected_articles(context)
+            whole_documents=FULL_AGREEMENT_ENABLED,
+            selected_articles=holds_selected_articles(context),
+            conduct=holds_conduct(context),
         ).format(manifest="", verify_message="")
         system = f"{rules}\n\nContext:\n{context}"
 
@@ -3616,6 +3648,7 @@ def _build_rag_prompt_and_messages(
         include_scope_marker=include_scope_marker,
         whole_documents=FULL_AGREEMENT_ENABLED,
         selected_articles=holds_selected_articles(context),
+        conduct=holds_conduct(context),
     ).format(manifest="", verify_message="")
     extra_block = f"\n\n{extra_rules}" if extra_rules else ""
     if FULL_AGREEMENT_ENABLED:
