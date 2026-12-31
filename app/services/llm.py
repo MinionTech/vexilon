@@ -3827,16 +3827,53 @@ def _is_grievance_form_source(md_path: Path, download_path: Path, rel_url: str) 
     )
 
 
+_PUBLISHER_PREFIX_RE = re.compile(r"^(?:BCGEU|Gov BC|BC) ")
+
+
+def _find_cited_sources(answer: str, source_names: set[str]) -> set[str]:
+    """Return the source names an answer cites.
+
+    The full name counts anywhere. Without its publisher ("Standards of Conduct") it counts only
+    where a citation opens, because clauses quoted in an answer mention other documents that way.
+    """
+    aliases: dict[str, str] = {}
+    patterns: list[tuple[str, str]] = []
+    for name in source_names:
+        full = name.replace("_", " ")
+        short = _PUBLISHER_PREFIX_RE.sub("", full)
+        aliases[full] = name
+        patterns.append((full, rf"(?<!\w){re.escape(full)}"))
+        if short != full:
+            aliases.setdefault(short, name)
+            patterns.append((short, rf"(?:(?<=[\[(])|(?<=; )){re.escape(short)}"))
+    if not patterns:
+        return set()
+    # Longest first: "BCGEU 20th Main Agreement Wage Scales" does not cite the Main Agreement.
+    patterns.sort(key=lambda item: -len(item[0]))
+    cited_re = re.compile(rf"(?:{'|'.join(pattern for _, pattern in patterns)})(?!\w)")
+    return {aliases[found] for found in cited_re.findall(answer)}
+
+
 def build_reference_links(
     snippets: list[dict],
     source_path_map: dict[str, Path] | None = None,
     *,
+    answer: str | None = None,
     include_grievance_forms: bool = True,
 ) -> list[str]:
-    """Build clean reference document links for retrieved sources."""
+    """Build clean reference document links for retrieved sources.
+
+    Given an answer, link only the sources it cites. Some documents go to the model with every
+    question, so most answers do not use them all. Grievance forms are offered to fill in, not
+    cited, so include_grievance_forms alone decides those.
+    """
     main_mod = _get_active_main()
     active_path_map = source_path_map or getattr(main_mod, "_source_path_map", _source_path_map)
     effective_docs_dir = getattr(main_mod, "PUBLIC_DOCS_DIR", PUBLIC_DOCS_DIR)
+
+    cited = None
+    if answer is not None:
+        cited = _find_cited_sources(answer, {*active_path_map, *(s.get("source") or "" for s in snippets)} - {""})
 
     ref_links = []
     seen_sources = set()
@@ -3852,7 +3889,11 @@ def build_reference_links(
                         rel_url = f"/public/docs/{rel_path}"
                     except ValueError:
                         rel_url = f"/public/docs/{download_path.name}"
-                    if not include_grievance_forms and _is_grievance_form_source(md_path, download_path, rel_url):
+                    if _is_grievance_form_source(md_path, download_path, rel_url):
+                        wanted = include_grievance_forms
+                    else:
+                        wanted = cited is None or source_name in cited
+                    if not wanted:
                         seen_sources.add(source_name)
                         continue
                     clean_title = source_name.replace("_", " ")
