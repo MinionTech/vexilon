@@ -44,9 +44,9 @@ For more information about our zero-storage model, see our [Privacy Policy](http
 
 ### Forms
 
-* [Grievance - 0 - Instructions](/public/docs/forms/Grievance_-_0_-_Instructions.pdf) — Ingested: unknown | Upstream last-modified: unknown
-* [Grievance - A - Grievor Case](/public/docs/forms/Grievance_-_A_-_Grievor_Case.pdf) — Ingested: unknown | Upstream last-modified: unknown
-* [Grievance - B - Notify Designates](/public/docs/forms/Grievance_-_B_-_Notify_Designates.pdf) — Ingested: unknown | Upstream last-modified: unknown
-* [Grievance - C - Steward Case](/public/docs/forms/Grievance_-_C_-_Steward_Case.pdf) — Ingested: unknown | Upstream last-modified: unknown
+* [Grievance - 0 - Instructions](/public/docs/forms/Grievance_-_0_-_Instructions.pdf) — Ingested: 2026-05-19 | Upstream last-modified: unknown
+* [Grievance - A - Grievor Case](/public/docs/forms/Grievance_-_A_-_Grievor_Case.pdf) — Ingested: 2026-05-19 | Upstream last-modified: unknown
+* [Grievance - B - Notify Designates](/public/docs/forms/Grievance_-_B_-_Notify_Designates.pdf) — Ingested: 2026-05-19 | Upstream last-modified: unknown
+* [Grievance - C - Steward Case](/public/docs/forms/Grievance_-_C_-_Steward_Case.pdf) — Ingested: 2026-05-19 | Upstream last-modified: unknown
 * [BCGEU Grievance Form Guide](/public/docs/forms/BCGEU_Grievance_Form_Guide.md) — Ingested: 2026-11-20 | Upstream last-modified: unknown
 * [Policy Grievance Form Guide](/public/docs/forms/Policy_Grievance_Form_Guide.md) — Ingested: 2026-11-20 | Upstream last-modified: unknown

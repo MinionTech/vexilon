@@ -83,7 +83,7 @@ def test_sources_yaml_exists_and_valid():
         assert target_file.exists(), f"Target document does not exist: {target_file}"
         # The registry baseline is the committed file. A stale hash makes MATCH
         # impossible and the Sunday job files a drift issue while this test stays green.
-        if entry.type == "pdf":
+        if entry.type == "pdf" or target_file.suffix.lower() == ".pdf":
             assert entry.content_hash == hashlib.sha256(target_file.read_bytes()).hexdigest(), (
                 f"content_hash for {entry.path} does not match the committed file"
             )
