@@ -31,7 +31,7 @@ def build_key() -> str:
     files += sorted(p for p in model.rglob("*") if p.is_file() and ".cache" not in p.relative_to(model).parts)
     hasher = hashlib.sha256()
     for path in files:
-        hasher.update(f"{path.name}:{indexing._hash_file(path)}\n".encode())
+        hasher.update(f"{path}:{indexing._hash_file(path)}\n".encode())
     return hasher.hexdigest()
 
 
