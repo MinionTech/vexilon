@@ -2177,13 +2177,16 @@ def _failures(pid: str, answer: str, scope: str) -> list[str]:
     [
         ('refusing, in the opinion of "[a safety committee member, or steward]", is fine', False),
         ("refusing, in the opinion of [a safety committee member, acting for the worker], is fine", False),
-        ("they may follow [the action plan, if any]", False),
+        ("they may follow [the action plan, if any]", True),
         ('"No discipline" [the refusal booklet, section on discipline]', True),
         ('"No discipline\nis threatened" [the refusal booklet, section on discipline]', True),
         ("No discipline [the refusal handbook, section on discipline]", True),
         ("No discipline [a checklist, item on refusal]", True),
         ("No discipline [the note [Fake Act, section 5]]", True),
         ("\u201cNo discipline\u201d [the bulletin, on refusal]", True),
+        ("No discipline [the refusal notice, on discipline]", True),
+        ("No discipline [the steward memo, on refusal]", True),
+        ('refusing "[the worker, under the safety policy]" is fine', False),
     ],
 )
 def test_words_in_brackets_are_not_a_citation(text, flagged):
@@ -2198,6 +2201,9 @@ def test_words_in_brackets_are_not_a_citation(text, flagged):
         ("A chat that cannot lead to discipline does not require a steward [BCGEU 20th Main Agreement, 10.8(a)].", True),
         ("Yes, you get a steward for a routine chat, disciplinary or not [BCGEU 20th Main Agreement, 10.8(a)].", False),
         ("Yes. You get a steward for a routine chat, disciplinary or not [BCGEU 20th Main Agreement, 10.8(a)].", False),
+        ("**Yes.** You get a steward for a routine chat, disciplinary or not [BCGEU 20th Main Agreement, 10.8(a)].", False),
+        ("The answer is yes, you get a steward, disciplinary or not [BCGEU 20th Main Agreement, 10.8(a)].", False),
+        ("No steward is required. If discipline is possible, yes, a steward may attend [BCGEU 20th Main Agreement, 10.8(a)].", True),
         ("Short answer: yes!\nA steward must attend, disciplinary or not [BCGEU 20th Main Agreement, 10.8(a)].", False),
     ],
 )

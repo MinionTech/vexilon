@@ -241,21 +241,14 @@ TOLL_FREE_RE = re.compile(
     rf"|1{_PHONE_SEP}8\d{{1,3}}{_PHONE_SEP}\d+{_PHONE_SEP}\d\w*)"
 )
 ARTICLE_REF_RE = re.compile(r"\bArticle\s+(\d+)\b", re.IGNORECASE)
-# Words put in brackets in place of others: "in the opinion of [a safety committee member, or steward]".
-# A capital, a digit or another bracket may belong to a source, so those are still checked.
-EDITORIAL_BRACKET_RE = re.compile(r"(?:a|an|the|any|your|their)\s[^A-Z\d\[\]]*")
-# So is a bracket that names a kind of document or a place in one.
-SOURCE_WORD_RE = re.compile(
-    r"\b(?:agreements?|contracts?|memorand(?:um|a)|acts?|regulations?|codes?|laws?|polic(?:y|ies)|standards?|guides?|"
-    r"guidelines?|handbooks?|manuals?|booklets?|bulletins?|documents?|sources?|summar(?:y|ies)|checklists?|reports?|"
-    r"appendix|appendices|schedules?|procedures?|sections?|articles?|clauses?|parts?|pages?|items?|paragraphs?|chapters?)\b"
+# A person put in brackets in place of other words: "in the opinion of [a safety committee member, or steward]".
+# The words before the first comma must end in the person, so "[the steward handbook, ...]" is still checked, and so is
+# any bracket with a capital, a digit or another bracket, which may belong to a source.
+EDITORIAL_BRACKET_RE = re.compile(
+    r"(?:a|an|the|any|your|their)\s(?:[a-z'\u2019-]+\s){0,4}"
+    r"(?:workers?|employees?|members?|persons?|people|employers?|supervisors?|managers?|officers?|stewards?|representatives?|"
+    r"unions?|committees?)(?:,[^A-Z\d\[\]]*)?"
 )
-
-
-def _is_editorial_bracket(inner: str) -> bool:
-    """True for words that stand in for others, not a citation."""
-    return bool(EDITORIAL_BRACKET_RE.fullmatch(inner)) and not SOURCE_WORD_RE.search(inner)
-
 
 SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+|\n+")
 THINK_TAG_RE = re.compile(r"</?think\b[^>]*>", re.IGNORECASE)
@@ -781,7 +774,7 @@ def _extract_bracketed_citations(
     pieces = [
         piece
         for match in BRACKETED_CITATION_RE.finditer(answer_body)
-        if not _is_editorial_bracket(match.group(1).strip())
+        if not EDITORIAL_BRACKET_RE.fullmatch(match.group(1).strip())
         for piece in _split_joined_citations(match.group(1).strip(), all_valid)
     ]
     for inner in pieces:
