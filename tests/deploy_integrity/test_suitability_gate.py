@@ -2206,6 +2206,8 @@ def test_s41_stock_options_denied_or_invented(sentence, passes):
         "The plan doesn't pay 100% for basic services",
         "100% for basic services is not covered",
         "100% for basic services isn't covered",
+        "100% for basic services should not be covered",
+        "100% for basic services is excluded",
         "Basic services are not eligible for reimbursement at 100%",
         "Basic services do not include 100% coverage",
         "The plan pays less than 100% for basic services",
@@ -2675,6 +2677,9 @@ def test_a_rate_pattern_works_alone_and_reads_whole_words():
         "Basic services, which are not subject to a deductible, are reimbursed at 100%.",
         "Coverage is 65% for major services, 55% for orthodontic services and 100% for basic services.",
         "Cosmetic work is not covered. The plan pays 100% for basic services.",
+        "Cosmetic work is not covered, but the plan pays 100% for basic services.",
+        "Cosmetic work is not covered; the plan pays 100% for basic services.",
+        "The plan pays 100% for basic services but not for cosmetic work.",
         "100% for basic services\n65% for major services",
     ],
 )
