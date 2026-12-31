@@ -214,6 +214,7 @@ jobs:
           targets: dev
           set: |
             *.cache-from=type=registry,ref=ghcr.io/miniontech/vexilon/agnav:buildcache
+            *.args.PREVIOUS_IMAGE=${{ needs.build.outputs.image || 'ghcr.io/miniontech/vexilon/agnav:prod' }}
 
       - name: Validate Cache Manifest
         run: docker compose up --abort-on-container-exit --exit-code-from test-cache test-cache
@@ -249,6 +250,7 @@ jobs:
           targets: dev
           set: |
             *.cache-from=type=registry,ref=ghcr.io/miniontech/vexilon/agnav:buildcache
+            *.args.PREVIOUS_IMAGE=${{ needs.build.outputs.image || 'ghcr.io/miniontech/vexilon/agnav:prod' }}
 
       - name: Run Integration Tests
         run: docker compose up --abort-on-container-exit --exit-code-from test-integration-model test-integration-model
@@ -286,6 +288,7 @@ jobs:
           targets: dev
           set: |
             *.cache-from=type=registry,ref=ghcr.io/miniontech/vexilon/agnav:buildcache
+            *.args.PREVIOUS_IMAGE=${{ needs.build.outputs.image || 'ghcr.io/miniontech/vexilon/agnav:prod' }}
 
       - name: Run Integration Tests (App)
         run: docker compose up --abort-on-container-exit --exit-code-from test-integration-app test-integration-app
@@ -329,6 +332,7 @@ jobs:
           targets: dev
           set: |
             *.cache-from=type=registry,ref=ghcr.io/miniontech/vexilon/agnav:buildcache
+            *.args.PREVIOUS_IMAGE=${{ needs.build.outputs.image || 'ghcr.io/miniontech/vexilon/agnav:prod' }}
 
       - name: Run UI E2E Tests
         run: |
@@ -350,7 +354,7 @@ jobs:
         if: always()
         run: docker compose down -v || true
 
-  # The only full image build. The test jobs start from its layers.
+  # The only full image build. The test jobs start from its layers and its index.
   build:
     name: Build & Push to GHCR
     outputs:

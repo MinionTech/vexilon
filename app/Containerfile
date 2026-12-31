@@ -1,3 +1,6 @@
+# The image to take saved index work from. PR test jobs pass the image their PR just built.
+ARG PREVIOUS_IMAGE=ghcr.io/miniontech/vexilon/agnav:prod
+
 # ─── Stage 0: Base System & Package Manager ───────────────────────────────────
 FROM python:3.15-slim AS base
 
@@ -41,8 +44,8 @@ RUN --mount=type=cache,target=/root/.cache/pip \
     ls -l /model/modules.json
 
 # ─── Previous Image ──────────────────────────────────────────────────────────
-# The image PROD runs. Only the index work saved in it is used, for documents that have not changed.
-FROM --platform=linux/amd64 ghcr.io/miniontech/vexilon/agnav:prod AS previous_image
+# Only the index work saved in it is used, for documents that have not changed.
+FROM --platform=linux/amd64 ${PREVIOUS_IMAGE} AS previous_image
 
 # ─── Stage 2: Unified Developer & Testing Builder ────────────────────────────
 # The primary local build target. Contains build headers, full dev/test environments,

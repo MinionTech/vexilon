@@ -595,8 +595,10 @@ def test_pr_workflow_builds_the_image_once():
     assert bakes == {"validate-cache", "test-integration-model", "test-integration-app", "test-ui-e2e"}
     for name in bakes:
         assert "build" in jobs[name]["needs"], name
-        assert "needs.check.outputs.container == 'true'" in jobs[name]["if"], name
+        assert "!cancelled() && needs.check.outputs.container == 'true'" in jobs[name]["if"], name
         assert """contains(fromJSON('["success", "skipped"]'), needs.build.result)""" in jobs[name]["if"], name
+        bake = next(step for step in jobs[name]["steps"] if "bake-action" in step.get("uses", ""))
+        assert "*.args.PREVIOUS_IMAGE=${{ needs.build.outputs.image ||" in bake["with"]["set"], name
 
 
 def test_pr_workflow_propagates_compose_test_exit_codes():
