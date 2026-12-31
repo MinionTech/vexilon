@@ -43,7 +43,7 @@ def ask(monkeypatch, events):
     """Send a question through the real chat handler, with a stand-in for the model."""
 
     async def run(stream):
-        store = {"persona": "Lookup", "history": []}
+        store = {"history": []}
         monkeypatch.setattr("chainlit.user_session.set", store.__setitem__)
         monkeypatch.setattr("chainlit.user_session.get", lambda k, default=None: store.get(k, default))
         monkeypatch.setattr("chainlit.send_window_message", AsyncMock())

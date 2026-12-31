@@ -6,7 +6,7 @@ import chainlit as cl
 import pytest
 
 import starters
-from core.config import EXAMPLES, PERSONAS
+from core.config import EXAMPLES
 
 
 def test_starter_specs_shape():
@@ -22,7 +22,6 @@ def test_starter_specs_shape():
 def test_grievance_builder_is_not_legacy_example_question():
     grievance = next(s for s in starters.STARTER_SPECS if s.label == "Grievance Builder")
     assert grievance.message != EXAMPLES[4]
-    assert grievance.target_persona == "Lookup"
     assert grievance.informational is True
     assert grievance.assistant_reply and "Grievance Builder" in grievance.assistant_reply
 
@@ -47,8 +46,6 @@ def test_lookup_starters_use_high_traffic_examples():
     steward = starters.STARTER_SPECS[1]
     assert just_cause.message == EXAMPLES[0]
     assert steward.message == EXAMPLES[1]
-    assert just_cause.target_persona == "Lookup"
-    assert steward.target_persona == "Lookup"
     assert just_cause.informational is False
 
 
@@ -61,14 +58,11 @@ def test_chainlit_starters_match_specs():
         assert starter.message == spec.message
 
 
-@pytest.mark.asyncio
-async def test_apply_starter_persona_returns_grievance_builder_spec():
-    spec = await starters.apply_starter_persona("Grievance Builder")
+def test_resolve_starter_finds_the_grievance_builder():
+    spec = starters.resolve_starter("Grievance Builder")
     assert spec is not None
     assert spec.label == "Grievance Builder"
-    assert spec.target_persona == "Lookup"
 
 
-@pytest.mark.asyncio
-async def test_apply_starter_persona_unknown_message_is_noop():
-    assert await starters.apply_starter_persona("random question") is None
+def test_resolve_starter_ignores_typed_questions():
+    assert starters.resolve_starter("random question") is None

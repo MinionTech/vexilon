@@ -9,7 +9,7 @@ from core.security import _rate_limiter
 
 logger = logging.getLogger(__name__)
 
-def serialize_conversation(history: list[dict], persona: str) -> str:
+def serialize_conversation(history: list[dict]) -> str:
     """Serialize conversation history to markdown with JSON metadata.
 
     PIPA Compliance: Metadata and conversation are end-user readable markdown
@@ -17,7 +17,6 @@ def serialize_conversation(history: list[dict], persona: str) -> str:
 
     Args:
         history: List of message dicts with 'role' and 'content' keys
-        persona: Current persona (Lookup/Grieve)
 
     Returns:
         Markdown string with YAML front matter and conversation turns
@@ -26,13 +25,11 @@ def serialize_conversation(history: list[dict], persona: str) -> str:
 
     md = f"""---
 saved_at: {saved_at}
-persona: {persona}
 message_count: {len(history)}
 ---
 
 # Conversation Export
 
-**Persona:** {persona}  
 **Saved:** {saved_at}  
 **Messages:** {len(history)}
 
@@ -46,7 +43,6 @@ message_count: {len(history)}
 
     payload = {
         "saved_at": saved_at,
-        "persona": persona,
         "messages": history,
     }
     md += "---\n\n<details><summary>Technical Metadata (JSON)</summary>\n\n```json\n"
@@ -56,7 +52,7 @@ message_count: {len(history)}
     return md
 
 
-def deserialize_conversation(content: str) -> tuple[list[dict], str, str, list[str]]:
+def deserialize_conversation(content: str) -> tuple[list[dict], str, list[str]]:
     """Deserialize conversation from markdown file (JSON fallback for compatibility).
 
     Extracts JSON metadata from either:
@@ -67,7 +63,7 @@ def deserialize_conversation(content: str) -> tuple[list[dict], str, str, list[s
         content: Markdown file contents or raw JSON string
 
     Returns:
-        Tuple of (messages, persona, saved_at timestamp, warnings list)
+        Tuple of (messages, saved_at timestamp, warnings list)
 
     Raises:
         ValueError: If format is invalid or missing required fields
@@ -89,13 +85,11 @@ def deserialize_conversation(content: str) -> tuple[list[dict], str, str, list[s
         raise ValueError("Invalid conversation file format: root must be an object")
 
     messages = data.get("messages", [])
-    persona = data.get("persona", "Lookup")
     saved_at = data.get("saved_at", "Unknown")
 
     if not isinstance(messages, list):
         raise ValueError("Messages must be a list")
 
-    persona = str(persona)[:50]
     saved_at = str(saved_at)[:50]
 
     if len(messages) > 100:
@@ -144,7 +138,7 @@ def deserialize_conversation(content: str) -> tuple[list[dict], str, str, list[s
     if script_stripped:
         warnings.append("Security sanitization: Removed potential script injections from conversation history.")
 
-    return sanitized_messages, persona, saved_at, warnings
+    return sanitized_messages, saved_at, warnings
 
 
 async def trigger_session_save(client_id: str = "default") -> None:
@@ -155,14 +149,13 @@ async def trigger_session_save(client_id: str = "default") -> None:
         return
 
     history: list[dict] = cl.user_session.get("history") or []
-    persona: str = cl.user_session.get("persona") or "Lookup"
 
     if not history:
         await cl.Message(content="No conversation to download yet.", author="System").send()
         return
 
     try:
-        markdown_content = serialize_conversation(history, persona)
+        markdown_content = serialize_conversation(history)
         timestamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d_%H%M%S")
         filename = f"conversation_{timestamp}.md"
 
@@ -190,7 +183,7 @@ async def trigger_session_load(file_content: str, client_id: str = "default") ->
         return
 
     try:
-        messages, saved_persona, saved_at, warnings = deserialize_conversation(file_content)
+        messages, saved_at, warnings = deserialize_conversation(file_content)
 
         current_history: list[dict] = cl.user_session.get("history") or []
         current_history.extend(messages)
@@ -204,7 +197,7 @@ async def trigger_session_load(file_content: str, client_id: str = "default") ->
             ).send()
 
         msg = cl.Message(
-            content=f"**Restored Conversation** (Persona: {saved_persona}, Saved: {saved_at})\n\nLoaded {len(messages)} messages. These are read-only.",
+            content=f"**Restored Conversation** (Saved: {saved_at})\n\nLoaded {len(messages)} messages. These are read-only.",
             author="System",
         )
         msg.metadata = {"restored": True}

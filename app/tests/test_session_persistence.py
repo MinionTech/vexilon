@@ -13,26 +13,24 @@ def test_session_serialization_roundtrip():
         {"role": "user", "content": "Hello steward, I need advice."},
         {"role": "assistant", "content": "Sure! I can help you evaluate your grievance."}
     ]
-    persona = "Grieve"
     
     # Serialize
-    md_content = serialize_conversation(history, persona)
+    md_content = serialize_conversation(history)
     assert "Technical Metadata (JSON)" in md_content
     assert "```json" in md_content
     
     # Deserialize
-    messages, saved_persona, saved_at, warnings = deserialize_conversation(md_content)
+    messages, saved_at, warnings = deserialize_conversation(md_content)
     
     assert len(messages) == 2
     assert messages[0]["role"] == "user"
     assert messages[0]["content"] == "Hello steward, I need advice."
     assert messages[1]["role"] == "assistant"
     assert messages[1]["content"] == "Sure! I can help you evaluate your grievance."
-    assert saved_persona == "Grieve"
     assert len(warnings) == 0
 
 def test_session_deserialization_raw_json_fallback():
-    """Verify raw JSON content (no markdown wrap) deserializes successfully for backward compatibility."""
+    """Verify raw JSON content (no markdown wrap) deserializes, including older files that name a persona."""
     raw_payload = {
         "persona": "Audit",
         "saved_at": "2026-05-17T09:30:00Z",
@@ -42,10 +40,9 @@ def test_session_deserialization_raw_json_fallback():
     }
     raw_json_str = json.dumps(raw_payload)
     
-    messages, saved_persona, saved_at, warnings = deserialize_conversation(raw_json_str)
+    messages, saved_at, warnings = deserialize_conversation(raw_json_str)
     assert len(messages) == 1
     assert messages[0]["content"] == "Statutory review requested."
-    assert saved_persona == "Audit"
     assert saved_at == "2026-05-17T09:30:00Z"
     assert len(warnings) == 0
 
@@ -78,12 +75,11 @@ def test_session_deserialization_dos_truncation_warning():
     """Verify loading > 100 historical message turns triggers active message list truncation and user warning."""
     huge_history = [{"role": "user", "content": f"Message turn {i}"} for i in range(150)]
     payload = {
-        "persona": "Lookup",
         "messages": huge_history
     }
     json_str = json.dumps(payload)
     
-    messages, saved_persona, saved_at, warnings = deserialize_conversation(json_str)
+    messages, saved_at, warnings = deserialize_conversation(json_str)
     assert len(messages) == 100
     assert len(warnings) == 1
     assert "Conversation exceeded the limit of 100 turns" in warnings[0]
@@ -92,14 +88,13 @@ def test_session_deserialization_content_truncation_warning():
     """Verify loading a message exceeding MAX_INPUT_LENGTH triggers active content truncation and warning."""
     over_limit_content = "X" * (MAX_INPUT_LENGTH + 100)
     payload = {
-        "persona": "Lookup",
         "messages": [
             {"role": "user", "content": over_limit_content}
         ]
     }
     json_str = json.dumps(payload)
     
-    messages, saved_persona, saved_at, warnings = deserialize_conversation(json_str)
+    messages, saved_at, warnings = deserialize_conversation(json_str)
     assert len(messages) == 1
     assert len(messages[0]["content"]) == MAX_INPUT_LENGTH
     assert len(warnings) == 1
@@ -108,7 +103,6 @@ def test_session_deserialization_content_truncation_warning():
 def test_session_deserialization_xss_script_sanitization():
     """Verify loaded history containing malicious script tags, iframes, or inline event handlers is surgically sanitized."""
     malicious_payload = {
-        "persona": "Lookup",
         "messages": [
             {
                 "role": "user",
@@ -118,7 +112,7 @@ def test_session_deserialization_xss_script_sanitization():
     }
     json_str = json.dumps(malicious_payload)
     
-    messages, saved_persona, saved_at, warnings = deserialize_conversation(json_str)
+    messages, saved_at, warnings = deserialize_conversation(json_str)
     assert len(messages) == 1
     clean_content = messages[0]["content"]
     

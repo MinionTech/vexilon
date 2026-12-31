@@ -58,7 +58,6 @@
     // mounts or re-renders the composer.
 
     const CHAT_CONTROL_LABELS = {
-        "chat-profiles": "Choose persona",
         "upload-button": "Attach file",
         "chat-settings-open-modal": "Open chat settings",
         "chat-submit": "Send message",
@@ -402,24 +401,15 @@
     const GOATCOUNTER_CODE_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
     const GOATCOUNTER_EVENTS = {
         "event/chat-submit": "Chat submit",
-        "event/persona-lookup": "Persona: Lookup",
-        "event/persona-grieve": "Persona: Grieve",
+        // Welcome-screen buttons: "event/" plus the button's id.
+        "event/starter-discipline-just-cause": "Starter: Discipline Just Cause",
+        "event/starter-steward-rights": "Starter: Steward Rights",
+        "event/starter-grievance-builder": "Starter: Grievance Builder",
+        "event/start-grievance": "Start a grievance button",
         "event/knowledge-base-open": "Knowledge Base open",
         "event/session-save": "Session download",
         "event/error-ui": "UI error",
     };
-    const PERSONA_EVENTS = {
-        lookup: "event/persona-lookup",
-        grieve: "event/persona-grieve",
-    };
-    const STARTER_PERSONAS = {
-        "starter-discipline-just-cause": "lookup",
-        "starter-steward-rights": "lookup",
-        "starter-grievance-builder": "lookup",
-    };
-
-    let lastChatProfile = null;
-    let currentPersona = "lookup";
 
     function setGoatCounterState(state) {
         document.documentElement.dataset.goatcounter = state;
@@ -486,43 +476,6 @@
         }
     }
 
-    function normalizePersonaKey(text) {
-        const key = (text || "").trim().toLowerCase();
-        return PERSONA_EVENTS[key] ? key : null;
-    }
-
-    function syncChatProfilePersona() {
-        const profileBtn = document.getElementById("chat-profiles");
-        if (!profileBtn) return;
-
-        if (!profileBtn.dataset.gcProfileObserved && typeof MutationObserver === "function") {
-            const observer = new MutationObserver(() => syncChatProfilePersona());
-            observer.observe(profileBtn, {
-                childList: true,
-                subtree: true,
-                characterData: true,
-            });
-            profileBtn.dataset.gcProfileObserved = "true";
-        }
-
-        const key = normalizePersonaKey(profileBtn.textContent);
-        if (!key) return;
-
-        if (lastChatProfile === null) {
-            lastChatProfile = key;
-            if (currentPersona === null) {
-                currentPersona = key;
-            }
-            return;
-        }
-
-        if (key !== lastChatProfile) {
-            lastChatProfile = key;
-            currentPersona = key;
-            trackGoatCounterEvent(PERSONA_EVENTS[key]);
-        }
-    }
-
     function trackErrorToasts() {
         const state = document.documentElement.dataset.goatcounter;
         if (!state) return;
@@ -547,20 +500,13 @@
             const submitBtn = target.closest("#chat-submit");
             if (submitBtn && !submitBtn.disabled) {
                 trackGoatCounterEvent("event/chat-submit");
-                if (currentPersona && PERSONA_EVENTS[currentPersona]) {
-                    trackGoatCounterEvent(PERSONA_EVENTS[currentPersona]);
-                }
                 return;
             }
 
             const starterBtn = target.closest('button[id^="starter-"]');
             if (starterBtn && !starterBtn.disabled) {
                 trackGoatCounterEvent("event/chat-submit");
-                const starterPersona = STARTER_PERSONAS[starterBtn.id];
-                if (starterPersona && PERSONA_EVENTS[starterPersona]) {
-                    currentPersona = starterPersona;
-                    trackGoatCounterEvent(PERSONA_EVENTS[starterPersona]);
-                }
+                trackGoatCounterEvent(`event/${starterBtn.id}`);
                 return;
             }
 
@@ -570,22 +516,13 @@
                 return;
             }
 
-            const confirmBtn = target.closest("#chat-settings #confirm");
-            if (confirmBtn && !confirmBtn.disabled) {
-                const personaSelect = document.querySelector("#chat-settings #Persona");
-                const key = personaSelect ? normalizePersonaKey(personaSelect.textContent) : null;
-                if (key) {
-                    currentPersona = key;
-                    trackGoatCounterEvent(PERSONA_EVENTS[key]);
-                }
-                return;
-            }
-
             const actionBtn = target.closest("button");
             if (actionBtn && !actionBtn.disabled) {
                 const label = (actionBtn.textContent || "").replace(/\s+/g, " ").trim();
                 if (label === "⬇️ Download Session" || label === "Download Session") {
                     trackGoatCounterEvent("event/session-save");
+                } else if (label === "Start a grievance") {
+                    trackGoatCounterEvent("event/start-grievance");
                 }
             }
         },
@@ -655,7 +592,6 @@
         hideReadmeDrawerTitle();
         labelKnowledgeBaseDrawer();
         setupKnowledgeBaseDrawerLabel();
-        syncChatProfilePersona();
         trackErrorToasts();
         replaceBuildSha();
         manageWelcomeTitle();

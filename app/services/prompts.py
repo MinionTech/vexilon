@@ -13,12 +13,6 @@ from core.config import AGNAV_VERSION
 PROMPTS_DIR = Path(__file__).resolve().parent.parent / "prompts"
 _case_builder_instructions_cache: str | None = None
 
-GRIEVE_FREEFORM_PERSONA = (
-    "You are a Senior BCGEU Staff Rep acting as a Forensic Auditor to build air-tight grievance cases. "
-    "Analyze the provided context and history to suggest a strategic grievance path, identify contract violations, "
-    "and recommend specific evidence to gather. Maintain a supportive, analytical, and professional tone."
-)
-
 
 def _read_prompt_file(filename: str) -> str:
     path = PROMPTS_DIR / filename
@@ -28,7 +22,7 @@ def _read_prompt_file(filename: str) -> str:
 
 
 def get_case_builder_instructions() -> str:
-    """Load Grievance Builder persona text from prompts/case_builder.txt."""
+    """Load the Grievance Builder role text from prompts/case_builder.txt."""
     global _case_builder_instructions_cache
     if _case_builder_instructions_cache is not None:
         return _case_builder_instructions_cache
@@ -53,31 +47,27 @@ UNION_MANDATORY_RULES = """--- MANDATORY OPERATIONAL RULES (UNION) ---
    - [Grievance - C - Steward Case](/public/docs/forms/Grievance_-_C_-_Steward_Case.pdf)
 """
 
-def get_persona_prompt(persona_key: str, *, grieve_draft: bool = False, whole_documents: bool = False) -> str:
-    """Return the combined mandatory rules and persona guidelines."""
+def get_role_prompt(*, grieve_draft: bool = False, whole_documents: bool = False) -> str:
+    """Return the mandatory rules and the model's role: answering a question, or drafting a grievance."""
     rules = UNION_MANDATORY_RULES
     if whole_documents:
         rules = rules.replace(
             "ANSWER FROM EXCERPTS ONLY: Base your answer strictly on the provided excerpts.",
             "ANSWER FROM THE SOURCES ONLY: Base your answer strictly on the provided documents and excerpts.",
         )
-    if persona_key == "Grieve":
-        if grieve_draft:
-            builder = get_case_builder_instructions()
-            persona = builder or (
-                "You are a Senior BCGEU Staff Rep acting as a Grievance Builder. "
-                "Guide stewards through fact intake and produce partial grievance form drafts for human review."
-            )
-        else:
-            persona = GRIEVE_FREEFORM_PERSONA
+    if grieve_draft:
+        role = get_case_builder_instructions() or (
+            "You are a Senior BCGEU Staff Rep acting as a Grievance Builder. "
+            "Guide stewards through fact intake and produce partial grievance form drafts for human review."
+        )
     else:
-        persona = (
+        role = (
             "You are a forensic labor law expert in Lookup mode. Your goal is to provide precise, fact-based answers using the provided context.\n"
             "Do NOT suggest filing a grievance or output grievance form links unless the user explicitly asks about filing a grievance, grievance forms, or challenging an employer denial or contract violation.\n"
             "ONLY when the user explicitly asks about filing a grievance, grievance forms, or challenging an employer denial or contract violation, assist the user by providing the official form links listed in the rules."
         )
 
-    return f"{rules}\n\nROLE: {persona}"
+    return f"{rules}\n\nROLE: {role}"
 
 
 VERIFY_SYSTEM_PROMPT = """You are a verification assistant. Your job is to verify that the claims made in an AI response are supported by the provided source citations.

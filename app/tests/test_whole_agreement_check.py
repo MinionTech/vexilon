@@ -31,7 +31,7 @@ class Chat:
         self.screens: list[str] = []  # the answer's text after every change
         self.replies: list = []
         self.scopes: list[str] = []
-        self.store = {"persona": "Lookup", "history": []}
+        self.store = {"history": []}
         self.verify = AsyncMock()
 
         async def model(*_, system, **__):
@@ -241,7 +241,7 @@ def test_a_follow_up_is_a_list_question_once_condensed():
 def test_a_list_question_that_is_not_recognized_still_gets_a_warning():
     context = llm_service.build_answer_context([STATUTE])
     system, _ = llm_service._build_rag_prompt_and_messages(
-        "Deadlines?", [], persona_mode="Lookup", context=context, queries=[]
+        "Deadlines?", [], context=context, queries=[]
     )
     assert "say that not every article was checked" in system
 

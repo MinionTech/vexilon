@@ -8,7 +8,7 @@ Vexilon renders on Chainlit (`app/main.py`) with accessibility patches and contr
 A `MutationObserver` (with a 500ms fallback poll) keeps DOM accessibility attributes intact across React mounts and re-renders:
 
 - **Landmarks & Skip Link**: Assigns `role="banner"` to `#header` and `role="main"` (`id="main-content"`, `tabindex="-1"`) to its main sibling, and prepends a visually-hidden-until-focused `#skip-to-main` link inside `#header`.
-- **Chat Controls**: Sets `aria-label` on `#chat-profiles`, `#upload-button`, `#chat-settings-open-modal`, `#chat-submit`, `#stop-button`, and unnamed message copy buttons (`svg.lucide-copy` -> `"Copy message"`), strips Chainlit's `role="presentation"` / `aria-hidden` from `#upload-button`, hides non-interactive `#upload-button-loading` placeholders, and names interactive upload controls `"Uploading"`.
+- **Chat Controls**: Sets `aria-label` on `#upload-button`, `#chat-settings-open-modal`, `#chat-submit`, `#stop-button`, and unnamed message copy buttons (`svg.lucide-copy` -> `"Copy message"`), strips Chainlit's `role="presentation"` / `aria-hidden` from `#upload-button`, hides non-interactive `#upload-button-loading` placeholders, and names interactive upload controls `"Uploading"`.
 - **Composer Input**: Sets `aria-label="Type your message"` on `#chat-input` when unlabeled.
 - **Knowledge Base Button**: Keeps `#readme-button`'s `aria-label` and inner `<span>` text synced to `"Knowledge Base"` (WCAG 2.5.3 Label in Name).
 - **Decorative Welcome Placeholder**: Suppresses the 1×1 transparent `logo_file_url` image (`alt=""`, `aria-hidden="true"`, and `display: none`).
