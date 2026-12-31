@@ -166,6 +166,9 @@ async def test_the_stop_button_during_the_second_read_puts_the_first_answer_back
     with pytest.raises(asyncio.CancelledError):
         await task
     assert chat.screens[-1].startswith("The sources do not show") and "did not finish" in chat.screens[-1]
+    # Follow-up questions and downloads read the turn from the session.
+    assert [turn["role"] for turn in chat.store["history"]] == ["user", "assistant"]
+    assert chat.store["history"][-1]["content"] == chat.screens[-1] == chat.store["last_assistant_message"].content
 
 
 @pytest.mark.asyncio

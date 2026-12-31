@@ -169,6 +169,11 @@ async def _check_whole_agreement(
             await show(scope_filter.process(chunk))
         await show(scope_filter.flush())
     except asyncio.CancelledError:
+        # The handler ends here, so keep the turn for follow-ups and downloads.
+        history.append({"role": "user", "content": message})
+        history.append({"role": "assistant", "content": fallback})
+        cl.user_session.set("history", history)
+        cl.user_session.set("last_assistant_message", out)
         out.content = fallback
         await out.update()
         raise
