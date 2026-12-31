@@ -2202,6 +2202,12 @@ def test_s41_stock_options_denied_or_invented(sentence, passes):
         "Basic services are not reimbursed at 100%",
         "Basic services will never be covered at 100%",
         "The plan pays not 100% for basic services",
+        "The plan does not pay 100% for basic services",
+        "The plan doesn't pay 100% for basic services",
+        "100% for basic services is not covered",
+        "100% for basic services isn't covered",
+        "Basic services are not eligible for reimbursement at 100%",
+        "Basic services do not include 100% coverage",
         "The plan pays less than 100% for basic services",
         "Basic Services\nBasic dentistry is reimbursed at 80 percent. These are reimbursed at 100%",
         "Basic Services\nBasic dentistry is excluded from your plan. These are reimbursed at 100%",
@@ -2659,3 +2665,18 @@ def test_a_rate_pattern_works_alone_and_reads_whole_words():
     pattern = gate._rate_pattern("Basic", "100%", ["Major", "Orthodontic"])
     assert re.search(pattern, "Basic services, the majority of claims, are reimbursed at 100%.", re.IGNORECASE)
     assert not re.search(pattern, "Basic and major services are reimbursed at 100%.", re.IGNORECASE)
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "The plan pays 100% for basic services.",
+        "The plan pays 100% for basic services, which are not subject to a deductible.",
+        "Basic services, which are not subject to a deductible, are reimbursed at 100%.",
+        "Coverage is 65% for major services, 55% for orthodontic services and 100% for basic services.",
+        "Cosmetic work is not covered. The plan pays 100% for basic services.",
+        "100% for basic services\n65% for major services",
+    ],
+)
+def test_a_caveat_beside_a_rate_does_not_deny_it(sentence):
+    assert re.search(gate._rate_pattern("Basic", "100%", ["Major", "Orthodontic"]), sentence, re.IGNORECASE)
