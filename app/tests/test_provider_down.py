@@ -47,6 +47,14 @@ def _stream(*events: str) -> Handler:
     return handle
 
 
+async def _keep_alives_only(writer: asyncio.StreamWriter) -> None:
+    await _stream()(writer)
+    for _ in range(50):
+        writer.write(b"e\r\n: keep-alive\n\n\r\n")
+        await writer.drain()
+        await asyncio.sleep(0.1)
+
+
 async def _hang(writer: asyncio.StreamWriter) -> None:
     await asyncio.sleep(5)
 
@@ -100,10 +108,11 @@ async def test_refused_connection_says_the_provider_is_down(monkeypatch):
     assert await _answer(monkeypatch, client) == app.PROVIDER_DOWN_MESSAGE
 
 
-async def test_silent_provider_says_the_provider_is_down(monkeypatch):
+@pytest.mark.parametrize("handler", [_hang, _keep_alives_only])
+async def test_silent_provider_says_the_provider_is_down(monkeypatch, handler):
     monkeypatch.setenv("AGNAV_LLM_PROVIDER", "huggingface")
-    monkeypatch.setattr(llm, "LLM_STREAM_TIMEOUT_SECONDS", 0.2)
-    async with _provider(_hang) as client:
+    monkeypatch.setattr(llm, "LLM_STREAM_TIMEOUT_SECONDS", 0.5)
+    async with _provider(handler) as client:
         started = time.monotonic()
         assert await _answer(monkeypatch, client) == app.PROVIDER_DOWN_MESSAGE
     assert time.monotonic() - started < 3

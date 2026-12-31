@@ -336,7 +336,8 @@ def is_provider_down_error(exc: Exception) -> bool:
     """
     if is_transient_llm_error(exc):
         return False
-    if isinstance(exc, openai.APIConnectionError):  # timeouts and dropped streams included
+    # The first includes the client's own timeouts and dropped streams; the second is from _chunks_within.
+    if isinstance(exc, (openai.APIConnectionError, TimeoutError)):
         return True
     if isinstance(exc, openai.APIStatusError):
         return exc.status_code >= 500
@@ -446,12 +447,27 @@ async def unified_chat_create(
 LLM_STREAM_TIMEOUT_SECONDS = 60.0
 
 
+async def _chunks_within(stream: AsyncIterator[Any], seconds: float) -> AsyncIterator[Any]:
+    """Raise TimeoutError when no chunk arrives in time.
+
+    The client's own timeout restarts on any bytes, so a stuck provider that sends keep-alives would never reach it.
+    """
+    chunks = aiter(stream)
+    while True:
+        try:
+            chunk = await asyncio.wait_for(anext(chunks), seconds)
+        except StopAsyncIteration:
+            return
+        yield chunk
+
+
 async def unified_chat_stream(model: str, messages: list, system: str | list = None, max_tokens: int = 2048) -> AsyncIterator[str]:
     provider, actual_model = resolve_model_and_provider(model)
     client = _resolve_llm_client()
     full_messages = _build_messages(messages, system)
 
-    kwargs = {"model": actual_model, "max_tokens": max_tokens, "messages": full_messages, "stream": True, "timeout": LLM_STREAM_TIMEOUT_SECONDS if provider == "huggingface" else 300.0}
+    timeout = LLM_STREAM_TIMEOUT_SECONDS if provider == "huggingface" else 300.0
+    kwargs = {"model": actual_model, "max_tokens": max_tokens, "messages": full_messages, "stream": True, "timeout": timeout}
     if FULL_AGREEMENT_ENABLED:
         kwargs["stream_options"] = {"include_usage": True}
 
@@ -487,7 +503,7 @@ async def unified_chat_stream(model: str, messages: list, system: str | list = N
     end_tag = "</think>"
 
     first_chunk = True
-    async for chunk in stream:
+    async for chunk in _chunks_within(stream, timeout):
         if first_chunk:
             elapsed = time.perf_counter() - t0
             logger.info(f"[llm-call] First stream chunk received in {elapsed:.2f} seconds")
