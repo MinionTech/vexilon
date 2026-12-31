@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import os
 import re
 import subprocess
@@ -19,6 +20,28 @@ if str(SCRIPT_DIR) not in sys.path:
 import eval_test_space as gate  # noqa: E402
 
 SHA_PIN_RE = re.compile(r"^[^@]+@[0-9a-f]{40}$")
+
+
+def _app_text(module: str, name: str) -> str:
+    """A message as the app defines it, so the gate is tested against the real words."""
+    for node in ast.parse((REPO_ROOT / "app" / module).read_text(encoding="utf-8")).body:
+        if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", None) == name:
+            return ast.literal_eval(node.value)
+    raise AssertionError(f"{name} is not in app/{module}")
+
+
+def test_a_failed_fact_check_does_not_fail_a_good_answer():
+    corpus = gate.load_corpus_metadata(REPO_ROOT / "app" / "data")
+    suite = gate.load_prompt_suite(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json")
+    prompt_id = "s01_article_8_3_grievance_timelimit"
+    spec = next(p for p in suite["prompts"] if p["id"] == prompt_id)
+    good = gate.build_synthetic_passing_responses()[prompt_id]
+    source = (REPO_ROOT / "app" / "services" / "llm.py").read_text(encoding="utf-8")
+    notes = re.findall(r'return "(⚠️ Verification unavailable[^"]*)"', source)
+    assert len(notes) == 3
+    for note in notes:
+        result = gate.evaluate_response(spec, f"{good}\n\n{note}", corpus=corpus)
+        assert result.passed, (note, result.failures)
 
 
 def test_resolve_space_url():
@@ -555,13 +578,14 @@ def test_failure_diagnostics_include_citations_excerpt_and_raw_response():
         ),
         (
             "s01_article_8_3_grievance_timelimit",
-            "⚠️ The AI provider is down, so I can't answer right now. Please try again later.",
+            _app_text("core/config.py", "PROVIDER_DOWN_MESSAGE"),
             "runtime_error_banner",
         ),
         (
             "s01_article_8_3_grievance_timelimit",
-            "The sources do not show this.\n\n⚠️ The check of the full agreement did not finish, so this answer covers "
-            "only the most relevant articles. The AI provider went down partway through. Please ask again later.",
+            "The sources do not show this."
+            + _app_text("services/llm.py", "FULL_CHECK_FAILED_NOTE")
+            + _app_text("services/llm.py", "FULL_CHECK_PROVIDER_DOWN_NOTE"),
             "runtime_error_banner",
         ),
         (

@@ -55,16 +55,33 @@ async def _keep_alives_only(writer: asyncio.StreamWriter) -> None:
         await asyncio.sleep(0.1)
 
 
+def _chunk(choices: list) -> str:
+    return json.dumps({"id": "1", "object": "chat.completion.chunk", "created": 1, "model": "m", "choices": choices})
+
+
+def _repeat(event: str, times: int = 50) -> Handler:
+    """Send the same event every 0.1 seconds, then end the response properly."""
+
+    async def handle(writer: asyncio.StreamWriter) -> None:
+        await _stream()(writer)
+        for data in [f"data: {event}\n\n".encode()] * times + [b"data: [DONE]\n\n"]:
+            writer.write(f"{len(data):x}\r\n".encode() + data + b"\r\n")
+            await writer.drain()
+            await asyncio.sleep(0.1)
+        writer.write(b"0\r\n\r\n")
+
+    return handle
+
+
 async def _hang(writer: asyncio.StreamWriter) -> None:
     await asyncio.sleep(5)
 
 
-_WORDS = json.dumps(
-    {
-        "id": "1", "object": "chat.completion.chunk", "created": 1, "model": "m",
-        "choices": [{"index": 0, "delta": {"content": "Article 8.3 says"}, "finish_reason": None}],
-    }
-)  # fmt: skip
+def _delta(**delta: str) -> str:
+    return _chunk([{"index": 0, "delta": delta, "finish_reason": None}])
+
+
+_WORDS = _delta(content="Article 8.3 says")
 
 
 @contextlib.asynccontextmanager
@@ -108,7 +125,11 @@ async def test_refused_connection_says_the_provider_is_down(monkeypatch):
     assert await _answer(monkeypatch, client) == app.PROVIDER_DOWN_MESSAGE
 
 
-@pytest.mark.parametrize("handler", [_hang, _keep_alives_only])
+@pytest.mark.parametrize(
+    "handler",
+    [_hang, _keep_alives_only, _repeat(_delta(content="")), _repeat(_chunk([]))],
+    ids=["silent", "keep-alives", "empty text", "no choices"],
+)
 async def test_silent_provider_says_the_provider_is_down(monkeypatch, handler):
     monkeypatch.setenv("AGNAV_LLM_PROVIDER", "huggingface")
     monkeypatch.setattr(llm, "LLM_STREAM_TIMEOUT_SECONDS", 0.5)
@@ -116,6 +137,41 @@ async def test_silent_provider_says_the_provider_is_down(monkeypatch, handler):
         started = time.monotonic()
         assert await _answer(monkeypatch, client) == app.PROVIDER_DOWN_MESSAGE
     assert time.monotonic() - started < 3
+
+
+@pytest.mark.parametrize("name", ["content", "reasoning"])
+async def test_a_long_answer_or_long_reasoning_is_not_cut_off(monkeypatch, name):
+    monkeypatch.setenv("AGNAV_LLM_PROVIDER", "huggingface")
+    monkeypatch.setattr(llm, "LLM_STREAM_TIMEOUT_SECONDS", 0.5)
+    async with _provider(_repeat(_delta(**{name: "word "}), times=10)) as client:
+        monkeypatch.setattr(app, "get_llm_client", lambda *args: client)
+        answer = "".join([c async for c in llm.unified_chat_stream("m", [])])
+    assert answer == ("word " * 10 if name == "content" else "")
+
+
+@pytest.mark.parametrize(("provider", "seconds"), [("huggingface", 60.0), ("ollama", 300.0)])
+async def test_local_ollama_gets_longer_than_the_hosted_provider(monkeypatch, provider, seconds):
+    monkeypatch.setenv("AGNAV_LLM_PROVIDER", provider)
+    limits = []
+
+    async def chunks(stream, limit):
+        limits.append(limit)
+        return
+        yield
+
+    create = AsyncMock()
+    monkeypatch.setattr(llm, "_chunks_within", chunks)
+    monkeypatch.setattr(app, "get_llm_client", lambda *args: MagicMock(chat=MagicMock(completions=MagicMock(create=create))))
+    assert [c async for c in llm.unified_chat_stream("m", [])] == []
+    assert limits == [seconds] and create.await_args.kwargs["timeout"] == seconds
+
+
+def test_hosted_client_retries_once_and_ignores_space_around_the_token(monkeypatch):
+    monkeypatch.setattr(llm, "_huggingface_client", None)
+    monkeypatch.setenv("HF_TOKEN", "token\n")
+    client = llm.get_llm_client("huggingface")
+    assert client.max_retries == 1
+    assert client.api_key == "token"
 
 
 @pytest.mark.parametrize(
@@ -152,12 +208,29 @@ async def test_error_event_with_a_status_code_is_read_like_a_status(monkeypatch,
         assert await _answer(monkeypatch, client) == getattr(app, expected)
 
 
+@pytest.mark.parametrize(
+    ("event", "expected"),
+    [
+        ({"error": {"message": "x", "type": "invalid_request_error", "code": "context_length_exceeded"}}, "GENERIC_ERROR_MESSAGE"),
+        ({"error": {"message": "x", "type": "authentication_error", "code": "invalid_api_key"}}, "GENERIC_ERROR_MESSAGE"),
+        ({"error": {"message": "x", "http_status_code": 422}}, "GENERIC_ERROR_MESSAGE"),
+        ({"error": "Input validation error", "error_type": "validation"}, "GENERIC_ERROR_MESSAGE"),
+        ({"error": "429 rate_limit exceeded"}, "HIGH_TRAFFIC_MESSAGE"),
+        ({"error": {"message": "x", "type": "server_error"}}, "PROVIDER_DOWN_MESSAGE"),
+        ({"error": {"message": "x", "type": "overloaded_error"}}, "PROVIDER_DOWN_MESSAGE"),
+    ],
+)
+async def test_error_event_without_a_numeric_code_is_read_by_its_type(monkeypatch, event, expected):
+    async with _provider(_stream(json.dumps(event))) as client:
+        assert await _answer(monkeypatch, client) == getattr(app, expected)
+
+
 async def test_fact_check_hides_other_error_details(monkeypatch):
     monkeypatch.setattr(app, "VERIFY_ENABLED", True)
     async with _provider(_status(401)) as client:
         monkeypatch.setattr(app, "get_llm_client", lambda *args: client)
         report = await app.verify_response("Article 8.3 gives 30 days.", "ctx")
-    assert report == "⚠️ Verification unavailable: an unexpected error occurred."
+    assert report == "⚠️ Verification unavailable because of an unexpected error."
 
 
 async def test_fact_check_says_the_provider_is_down_without_details(monkeypatch):
@@ -165,7 +238,7 @@ async def test_fact_check_says_the_provider_is_down_without_details(monkeypatch)
     async with _provider(_status(503)) as client:
         monkeypatch.setattr(app, "get_llm_client", lambda *args: client)
         report = await app.verify_response("Article 8.3 gives 30 days.", "ctx")
-    assert report == "⚠️ Verification unavailable: the AI provider is down."
+    assert report == "⚠️ Verification unavailable because of an AI provider outage."
 
 
 async def test_follow_up_question_reports_the_outage_at_the_first_failed_call(monkeypatch):

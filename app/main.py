@@ -434,7 +434,12 @@ async def on_message(message: cl.Message) -> None:
                 accumulated = cleaned_accumulated
                 out.content = accumulated
 
-            if detected_scope == "not_found" and not grieve_draft and holds_selected_articles(effective_context):
+            if (
+                detected_scope == "not_found"
+                and not grieve_draft
+                and holds_selected_articles(effective_context)
+                and not is_error_assistant_response(accumulated)
+            ):
                 accumulated, detected_scope, effective_context = await _check_whole_agreement(
                     out, accumulated, sanitized, history, persona, effective_context, effective_queries
                 )

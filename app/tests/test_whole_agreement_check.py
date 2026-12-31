@@ -157,6 +157,13 @@ async def test_a_second_read_stopped_by_an_outage_says_the_provider_went_down(ch
 
 
 @pytest.mark.asyncio
+async def test_an_outage_during_the_first_read_does_not_start_a_second(chat):
+    screen = await chat.ask("Can I be relocated?", f"{NOT_FOUND}\n\n{app.PROVIDER_DOWN_MESSAGE}", FOUND)
+    assert len(chat.systems) == 1
+    assert screen.count("AI provider") == 1
+
+
+@pytest.mark.asyncio
 async def test_an_unreadable_agreement_puts_the_first_answer_back(chat, monkeypatch):
     monkeypatch.setattr(app, "with_whole_agreement", MagicMock(side_effect=RuntimeError("file missing")))
     screen = await chat.ask("Can I be relocated?", NOT_FOUND)

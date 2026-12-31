@@ -225,7 +225,7 @@ def get_llm_client(provider: str = None) -> AsyncOpenAI:
 
     if provider == "huggingface":
         if _huggingface_client is None:
-            token = os.environ.get("HF_TOKEN")
+            token = os.environ.get("HF_TOKEN", "").strip()
             if not token:
                 raise ValueError("Missing HF_TOKEN environment variable for Hugging Face provider.")
             _huggingface_client = AsyncOpenAI(
@@ -286,12 +286,17 @@ def _build_messages(messages: list, system: str | list = None) -> list:
     return full_messages
 
 # ─── Retry & Backoff Policy ──────────────────────────────────────────────────
+_PROVIDER_FAULT_RE = re.compile(r"server|internal|overload|unavailable|bad_gateway|timeout", re.IGNORECASE)
+
+
 def _error_body_code(exc: Exception) -> int | None:
     """The numeric status a provider puts in an error it sends inside an open stream, if any."""
     body = getattr(exc, "body", None)
-    code = str(body.get("code")) if isinstance(body, dict) else ""
-    return int(code) if re.fullmatch(r"[1-5]\d\d", code) else None
-
+    if isinstance(body, dict):
+        for key in ("code", "http_status_code", "status_code", "status"):
+            if re.fullmatch(r"[1-5]\d\d", str(body.get(key))):
+                return int(body[key])
+    return None
 
 def is_transient_llm_error(exc: Exception) -> bool:
     """Determine whether an exception from an LLM call is a transient rate-limit or queue issue."""
@@ -314,7 +319,8 @@ def is_transient_llm_error(exc: Exception) -> bool:
         if body.get("code") == "queue_exceeded" or body.get("type") == "too_many_requests_error":
             return True
 
-    err_str = str(exc).lower()
+    # The client leaves an error sent as bare text out of its own message.
+    err_str = f"{exc} {body if isinstance(body, str) else ''}".lower()
     if re.search(r"\b429\b", err_str):
         return True
 
@@ -341,11 +347,14 @@ def is_provider_down_error(exc: Exception) -> bool:
         return True
     if isinstance(exc, openai.APIStatusError):
         return exc.status_code >= 500
-    # A plain APIError is one the provider sent inside an open stream, sometimes with a status code.
+    # A plain APIError is one the provider sent inside an open stream. Without a status code it counts
+    # as an outage only if its type says the fault is the provider's.
     if type(exc) is not openai.APIError:
         return False
     code = _error_body_code(exc)
-    return code is None or code >= 500
+    if code is not None:
+        return code >= 500
+    return bool(_PROVIDER_FAULT_RE.search(f"{exc.type} {exc.code}"))
 
 
 def compute_retry_delay(attempt: int, exc: Exception | None = None) -> float:
@@ -447,18 +456,29 @@ async def unified_chat_create(
 LLM_STREAM_TIMEOUT_SECONDS = 60.0
 
 
-async def _chunks_within(stream: AsyncIterator[Any], seconds: float) -> AsyncIterator[Any]:
-    """Raise TimeoutError when no chunk arrives in time.
+def _has_text(chunk: Any) -> bool:
+    """True when the model wrote something, whether answer or reasoning. Both are limited by max_tokens."""
+    delta = chunk.choices[0].delta if chunk.choices else None
+    texts = (getattr(delta, name, None) for name in ("content", "reasoning", "reasoning_content"))
+    return any(isinstance(text, str) and text for text in texts)
 
-    The client's own timeout restarts on any bytes, so a stuck provider that sends keep-alives would never reach it.
+
+async def _chunks_within(stream: AsyncIterator[Any], seconds: float) -> AsyncIterator[Any]:
+    """Raise TimeoutError when the model writes nothing for this long.
+
+    The client's own timeout restarts on any bytes, so a stuck provider that sends keep-alives or
+    empty chunks would never reach it.
     """
     chunks = aiter(stream)
+    deadline = time.monotonic() + seconds
     while True:
         try:
-            chunk = await asyncio.wait_for(anext(chunks), seconds)
+            chunk = await asyncio.wait_for(anext(chunks), deadline - time.monotonic())
         except StopAsyncIteration:
             return
         yield chunk
+        if _has_text(chunk):
+            deadline = time.monotonic() + seconds
 
 
 async def unified_chat_stream(model: str, messages: list, system: str | list = None, max_tokens: int = 2048) -> AsyncIterator[str]:
@@ -601,9 +621,9 @@ async def verify_response(assistant_response: str, context: str) -> str:
         if is_transient_llm_error(exc):
             return "⚠️ Verification unavailable due to high traffic."
         if is_provider_down_error(exc):
-            return "⚠️ Verification unavailable: the AI provider is down."
+            return "⚠️ Verification unavailable because of an AI provider outage."
         logger.error(f"[verify] Unexpected error: {exc}", exc_info=True)
-        return "⚠️ Verification unavailable: an unexpected error occurred."
+        return "⚠️ Verification unavailable because of an unexpected error."
 
 def is_error_assistant_response(accumulated: str) -> bool:
     """True when the assistant output is a user-facing error instead of a substantive answer."""
