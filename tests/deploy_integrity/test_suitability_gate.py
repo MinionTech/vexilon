@@ -394,6 +394,29 @@ def test_s08_agreement_answer_and_link_preservation():
 
 
 @pytest.mark.parametrize(
+    "rates, passed",
+    [
+        ("Part A: 100% coverage\nPart B: 65% coverage\nPart C: 55% coverage.", True),
+        ("100% coverage for Part A, 65% for Part B and 55% for Part C.", True),
+        ("| Part A | 100% |\n| Part B | 65% |\n| Part C | 55% |\n", True),
+        ("Part B is 65% and Part C is 55%.", False),
+        ("Part A is 80%, Part B is 65% and Part C is 55%.", False),
+        ("Part A is 100%, Part B is not 65% and Part C is 55%.", False),
+        ("Part A is 100%, Part B isn't covered at 65% and Part C is 55%.", False),
+        ("Part A is 100%, 65% is not paid for Part B and Part C is 55%.", False),
+        ("Part A is 100%, Part B is 55% and Part C is 65%.", False),
+    ],
+)
+def test_s08_reads_each_dental_rate_for_its_own_part(rates, passed):
+    suite = gate.load_prompt_suite(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json")
+    corpus = gate.load_corpus_metadata(REPO_ROOT / "app" / "data")
+    spec = next(p for p in suite["prompts"] if p["id"] == "s08_dental_benefits_coverage")
+    answer = f"{rates} Orthodontic services have a lifetime maximum of $3,500 [BCGEU 20th Main Agreement, 25.3]."
+    result = gate.evaluate_response(spec, answer, corpus=corpus)
+    assert result.passed is passed, result.failures
+
+
+@pytest.mark.parametrize(
     "answer,passes",
     [
         ("There is no critical illness insurance; life insurance pays up to $50,000.", True),
