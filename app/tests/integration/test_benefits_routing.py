@@ -25,8 +25,13 @@ BENEFITS = [
     "Are orthodontics covered for my kids?",
     "How much life insurance do I have?",
 ]
-# Benefits questions whose search results are too mixed to be sure of: they may get the usual prompt.
-UNCLEAR = ["How often can I get new glasses?", "Is a hearing aid covered?"]
+# Either prompt is fine: benefits questions with mixed search results, or that could go either way.
+UNCLEAR = [
+    "How often can I get new glasses?",
+    "Is a hearing aid covered?",
+    "Will I have dental coverage after I turn 65?",
+    "Does my dental plan cover me while I work in another province?",
+]
 NOT_BENEFITS = [
     "Do I keep my dental coverage while I am on maternity leave?",
     "Do auxiliary employees get dental benefits?",
@@ -44,6 +49,10 @@ NOT_BENEFITS = [
     "Can my employer cut my dental benefits as discipline?",
     "Can my manager ask to see my dental records?",
     "Is my dental coverage affected if I move to a part-time position?",
+    # Written after the rule, not to fit it.
+    "I just started. When does my dental coverage begin?",
+    "Who pays for my dental plan while I am on WorkSafeBC?",
+    "Is dental coverage the same for people who work three days a week?",
 ]
 
 

@@ -47,7 +47,10 @@ async def test_a_benefits_question_gets_the_benefits_articles_without_the_conduc
 
 @pytest.mark.parametrize("question, found, enabled", [
     ("How do I grieve a denied dental claim? I want to file a grievance.", DENTAL, True),
-    ("What are my dental benefits on leave?", [*DENTAL[:5], *[CLAUSE_8_5] * 5], True),
+    ("What are my dental benefits?", [*DENTAL[:5], *[CLAUSE_8_5] * 5], True),
+    ("Do I still get dental benefits while we are on strike?", DENTAL, True),
+    ("Can my employer cut my dental benefits as discipline?", DENTAL, True),
+    ("Is my dental coverage affected if I move to a part-time position?", DENTAL, True),
     ("What are my dental benefits?", DENTAL, False),
 ])
 async def test_grievances_mixed_questions_and_the_setting_off_get_the_usual_context(monkeypatch, question, found, enabled):

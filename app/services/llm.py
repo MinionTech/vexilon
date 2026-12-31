@@ -3435,14 +3435,26 @@ BENEFITS_SOURCES = frozenset({
 BENEFITS_ARTICLES = ("# ARTICLE 25 ", "# ARTICLE 31 ")
 BENEFITS_TOP_K = 10
 BENEFITS_MIN_HITS = 8
+# Whether someone is covered turns on the agreement, but such questions find the benefits guides first.
+# Matching too much is safe: the question gets the usual prompt.
+_JOB_TERMS_RE = re.compile(
+    r"\b(?:employers?|management|managers?|supervisors?|boss|union|agreement|articles?|clauses?|rights?"
+    r"|disciplin\w*|suspen\w*|dismiss\w*|terminat\w*|fired|griev\w*|den(?:y|ied|ies|ial)|refus\w*"
+    r"|strik\w*|lock(?:ed)?[ -]?out|job|jobs|positions?|transfer\w*|hired|probation\w*|new employees?"
+    r"|quit\w*|resign\w*|retir\w*|la(?:id|y)[ -]?offs?|recall\w*|leaves?|unpaid|sick|injur\w*|disab\w*"
+    r"|pregnan\w*|maternity|parental|auxiliar\w*|casual|temporary|seasonal|(?:part|full|half)[ -]time|hours"
+    r"|eligib\w*|waiting period|still|keep|lose|continue\w*|stop\w*)\b",
+    re.IGNORECASE,
+)
 
 
 def is_benefits_question(message: str, queries: list[str], found: list[dict]) -> bool:
-    """True only when the question is clearly about benefits alone, judged by where the best search results come from.
+    """True only when the question is clearly about benefits alone.
 
-    A mixed question (dental cover on leave, grieving a denied claim) is not one: it needs the agreement too.
+    The best search results must come from the benefits guides, and the wording must not touch on the job itself:
+    a mixed question (dental cover on strike, grieving a denied claim) needs the agreement too.
     """
-    if any(query_requests_grievance_forms(text) for text in (message, *queries)):
+    if any(query_requests_grievance_forms(text) or _JOB_TERMS_RE.search(text) for text in (message, *queries)):
         return False
     return sum(chunk.get("source") in BENEFITS_SOURCES for chunk in found[:BENEFITS_TOP_K]) >= BENEFITS_MIN_HITS
 
