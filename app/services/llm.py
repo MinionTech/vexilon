@@ -64,6 +64,7 @@ from services.prompts import (
     CLASSIFY_SCOPE_PROMPT,
     SCOPE_MARKER_REMINDER,
     VERIFY_SYSTEM_PROMPT,
+    VERIFY_WHOLE_DOCUMENTS_REMINDER,
     VERIFY_WHOLE_DOCUMENTS_RULE,
     WHOLE_DOCUMENTS_REMINDER,
     _RESTATE_PROMPT,
@@ -589,6 +590,7 @@ async def verify_response(assistant_response: str, context: str) -> str:
         return ""
     try:
         documents, context = split_full_documents(context)
+        reminder = f"\n\n{VERIFY_WHOLE_DOCUMENTS_REMINDER}" if documents else ""
         raw_verification = await unified_chat_create(
             model=effective_verify_model,
             max_tokens=512,
@@ -597,7 +599,7 @@ async def verify_response(assistant_response: str, context: str) -> str:
                 if documents
                 else VERIFY_SYSTEM_PROMPT
             ),
-            messages=[{"role": "user", "content": f"RESPONSE:\n{assistant_response}\n\nCONTEXT:\n{context}"}],
+            messages=[{"role": "user", "content": f"RESPONSE:\n{assistant_response}\n\nCONTEXT:\n{context}{reminder}"}],
         )
         if not raw_verification:
             return "ALL_CLAIMS_VERIFIED"

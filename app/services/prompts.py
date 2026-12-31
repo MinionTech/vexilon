@@ -80,7 +80,13 @@ def get_persona_prompt(persona_key: str, *, grieve_draft: bool = False, whole_do
     return f"{rules}\n\nROLE: {persona}"
 
 
-VERIFY_SYSTEM_PROMPT = """You are a verification assistant. Your job is to verify that the claims made in an AI response are supported by the provided source citations.
+_VERIFY_NAMED_ITEM_RULE = (
+    "A statement that the excerpts do not show a specifically named item (an article, benefit, or payment) is VERIFIED when that item itself is absent. "
+    "A related provision under a different name does not contradict it: \"severance pay\" is not a \"severance bonus\". "
+    "Do mark as DISPUTED a statement that the excerpts hold no information on a wider subject they do cover."
+)
+
+VERIFY_SYSTEM_PROMPT = f"""You are a verification assistant. Your job is to verify that the claims made in an AI response are supported by the provided source citations.
 
 For each claim in the response:
 1. Check if the quoted text actually supports the claim being made
@@ -91,7 +97,7 @@ NOTE: Static system resources (such as official grievance form links like /publi
 Also do NOT flag explicit steward review labels, thin-facts missing-info lists, or claims already tagged "[UNGROUNDED — needs steward input]" as DISPUTED.
 Blocks labeled "<<< SOURCE: Platform Mandatory Guidance — ... >>>" in CONTEXT are authoritative platform-injected referral and audit instructions (such as WorkSafeBC Prevention Line, JOHS Committee, and WCA filing timelines); verify referral claims against those blocks rather than flagging them as missing from retrieved RAG excerpts.
 
-A statement that the excerpts do not show a specifically named item (an article, benefit, or payment) is VERIFIED when that item itself is absent. A related provision under a different name does not contradict it: "severance pay" is not a "severance bonus". Do mark as DISPUTED a statement that the excerpts hold no information on a wider subject they do cover.
+{_VERIFY_NAMED_ITEM_RULE}
 
 Respond in this format:
 - VERIFIED: [claim summary] — the quote supports the claim
@@ -180,7 +186,9 @@ _NAMED_ITEM_NOT_IN_SOURCES_RULE = _NAMED_ITEM_NOT_SHOWN_RULE.replace("excerpt", 
 WHOLE_DOCUMENTS_REMINDER = (
     "Reminder: in every citation, give the document name exactly as it appears after \"SOURCE:\", not the title printed "
     "inside the document. Whenever you say that the sources do not show something, also say that it should be confirmed "
-    "with a staff representative."
+    "with a staff representative. When an article, benefit, payment, or provision asked for by name is not shown, say only "
+    "that this item is not shown. If the sources hold a related provision, name it with its citation and say that it is "
+    "not the item asked about."
 )
 SCOPE_MARKER_DEFINITIONS = (
     "- [[scope:answered]] if the requested information is present in and answered from the provided sources\n"
@@ -199,6 +207,8 @@ VERIFY_WHOLE_DOCUMENTS_RULE = (
     "The complete documents below are sources too. Check them, as well as the excerpts under CONTEXT, before calling a "
     "quote, clause, or citation missing or unsupported."
 )
+# Repeated after the answer: over a long context the model lost this rule and disputed a correct refusal (#1107).
+VERIFY_WHOLE_DOCUMENTS_REMINDER = "Reminder: " + _VERIFY_NAMED_ITEM_RULE.replace("excerpts", "sources")
 
 
 def get_system_prompt(
