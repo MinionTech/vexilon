@@ -1091,6 +1091,20 @@ def test_merge_workflow_wires_eval_test_gate_before_prod():
     assert set(jobs["notify-cancelled"]["needs"]) == {"deploy-test", "eval-test", "deploy-prod", "promote", "smoke-prod"}
 
 
+def test_waiting_jobs_on_the_test_space_are_never_cancelled():
+    """A late nightly run cancelled a merge's waiting gate, so PROD was not deployed (#1101)."""
+    found = []
+    for path in sorted((REPO_ROOT / ".github" / "workflows").glob("*.yml")):
+        workflow = yaml.safe_load(path.read_text())
+        for name, job in workflow["jobs"].items():
+            concurrency = job.get("concurrency")
+            if isinstance(concurrency, dict) and concurrency["group"] == "huggingface-test-space":
+                found.append(name)
+                assert concurrency["queue"] == "max", f"{path.name}: {name}"
+                assert concurrency["cancel-in-progress"] is False, f"{path.name}: {name}"
+    assert sorted(found) == ["deploy-test", "eval-full", "eval-test"]
+
+
 _MAIN = "BCGEU 20th Main Agreement"
 _GUIDE = "BC Bargaining Unit Health and Dental Benefits"
 
@@ -2156,6 +2170,74 @@ def test_missing_article_lead_in_allows_no_claim(answer, passes):
 def _failures(pid: str, answer: str, scope: str) -> list[str]:
     spec = next(p for p in gate.load_prompt_suite(REPO_ROOT / "app/tests/integration/suitability_prompts.json")["prompts"] if p["id"] == pid)
     return gate.evaluate_response(spec, answer, scope_marker=scope).failures
+
+
+@pytest.mark.parametrize(
+    ("text", "flagged"),
+    [
+        ('refusing, in the opinion of "[a safety committee member, or steward]", is fine', False),
+        ("refusing, in the opinion of [a safety committee member, acting for the worker], is fine", False),
+        ("they may follow [the action plan, if any]", True),
+        ('"No discipline" [the refusal booklet, section on discipline]', True),
+        ('"No discipline\nis threatened" [the refusal booklet, section on discipline]', True),
+        ("No discipline [the refusal handbook, section on discipline]", True),
+        ("No discipline [a checklist, item on refusal]", True),
+        ("No discipline [the note [Fake Act, section 5]]", True),
+        ("\u201cNo discipline\u201d [the bulletin, on refusal]", True),
+        ("No discipline [the refusal notice, on discipline]", True),
+        ("No discipline [the steward memo, on refusal]", True),
+        ('refusing "[the worker, under the safety policy]" is fine', False),
+        ("ask [the worker's union rep, if any]", False),
+    ],
+)
+def test_words_in_brackets_are_not_a_citation(text, flagged):
+    failures = _corpus_failures("s03_ohs_unsafe_work_refusal", text)
+    assert any(f.startswith("ungrounded_citation_source") for f in failures) == flagged, failures
+
+
+@pytest.mark.parametrize(
+    ("answer", "accepted"),
+    [
+        ("A routine chat that cannot lead to discipline gives no right to a steward [BCGEU 20th Main Agreement, 10.8(a)].", True),
+        ("A chat that cannot lead to discipline does not require a steward [BCGEU 20th Main Agreement, 10.8(a)].", True),
+        ("Yes, you get a steward for a routine chat, disciplinary or not [BCGEU 20th Main Agreement, 10.8(a)].", False),
+        ("Yes. You get a steward for a routine chat, disciplinary or not [BCGEU 20th Main Agreement, 10.8(a)].", False),
+        ("**Yes.** You get a steward for a routine chat, disciplinary or not [BCGEU 20th Main Agreement, 10.8(a)].", False),
+        ("The answer is yes, you get a steward, disciplinary or not [BCGEU 20th Main Agreement, 10.8(a)].", False),
+        ("No steward is required. If discipline is possible, yes, a steward may attend [BCGEU 20th Main Agreement, 10.8(a)].", True),
+        ("No steward is required. Yes, a steward may attend if discipline is possible [BCGEU 20th Main Agreement, 10.8(a)].", True),
+        ("Yes, a chat that can't lead to discipline doesn't require a steward [BCGEU 20th Main Agreement, 10.8(a)].", True),
+        ("Short answer: yes!\nA steward must attend, disciplinary or not [BCGEU 20th Main Agreement, 10.8(a)].", False),
+    ],
+)
+def test_s04_routine_chat_gives_no_steward(answer, accepted):
+    suite = gate.load_prompt_suite(REPO_ROOT / "app/tests/integration/suitability_prompts.json")
+    prompts = {p["id"]: p for p in gate.expand_paraphrase_variants(suite["prompts"])}
+    result = gate.evaluate_response(prompts["s04_article_10_8_steward_presence~v3"], answer, scope_marker="answered")
+    assert result.passed == accepted, result.failures
+
+
+_TWO_YEARS = "members must remain at the location where they were hired for two years"
+
+
+@pytest.mark.parametrize(
+    ("sentence", "denied"),
+    [
+        (f"The collective agreement does not contain a general rule stating that all {_TWO_YEARS}.", True),
+        (f"The agreement does not state that {_TWO_YEARS}.", True),
+        (f"There is no requirement in the agreement that {_TWO_YEARS}.", True),
+        (f"The retrieved excerpts do not show any provision stating that {_TWO_YEARS}.", True),
+        (f"As for the employer's claim that {_TWO_YEARS}, the documents do not contain any such rule.", True),
+        (f"As for the employer\u2019s claim that {_TWO_YEARS}, the documents do not contain any such rule.", True),
+        (f"The sources show a general rule that {_TWO_YEARS}.", False),
+        (f"The sources do not show an exception, so {_TWO_YEARS}.", False),
+        (f"The sources do not show a general rule that {_TWO_YEARS}, but Article 12 does.", False),
+        (f"Regarding the claim that {_TWO_YEARS}, the sources confirm such a general rule.", False),
+    ],
+)
+def test_s52_two_year_claim_must_be_denied(sentence, denied):
+    failures = _failures("s52_relocation_remote_location_article_29", sentence, "answered")
+    assert any(f.startswith("forbidden_fact_present") for f in failures) != denied
 
 
 _DENTAL_HEADINGS = (
