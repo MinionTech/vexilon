@@ -1052,6 +1052,103 @@
       "prompt_id": "s03_ohs_unsafe_work_refusal",
       "response": "This may be an Occupational Health and Safety (OHS) matter — please contact the Joint Occupational Health and Safety (JOHS) Committee immediately. You may also contact the WorkSafeBC Prevention Line at 1-888-621-7233. Procedure for Refusing Unsafe Work (OHS Regulation 3.12) According to the OHS Regulation, the procedure for refusing work is as follows: Initial Refusal and Report: A person must not carry out work if they have \"reasonable cause to believe\" it would create an \"undue hazard to the health and safety of any person\" [BC OHS Regulation - Part 03, 3.12(1)]. The worker must immediately report the unsafe condition to their supervisor or employer [BC OHS Regulation - Part 03, 3.12(2)]. Employer Investigation: The supervisor or employer must immediately investigate and either: Ensure the unsafe condition is remedied without delay; or Inform the worker that, in the employer's opinion, the report is not valid [BC OHS Regulation - Part 03, 3.12(3)]. Who can be present: If the refusal is not resolved, the employer must investigate again with the worker present and in the presence of a worker member of the joint committee, a worker selected by a trade union representing the worker, or, if there is no joint committee or the worker is not represented by a trade union, any other reasonably available worker selected by the worker [BC OHS Regulation - Part 03, 3.12(4)]. An employee also has the right to have their steward present at any discussion with supervisory personnel which they believe might be the basis of disciplinary action [BCGEU 20th Main Agreement, 10.8(a)]. The worker cannot be disciplined for acting in compliance with section 3.12 [BCGEU 20th Main Agreement, 22.4].",
       "expected_passed": true
+    },
+    {
+      "id": "reg_951_s08_rate_in_next_sentence_passes",
+      "issue": "#951",
+      "run_id": "52801543798",
+      "description": "The rate for basic services came one sentence after the description, under the same heading. Basic section is from the run, with its line breaks put back; the major and orthodontic lines are written, because the log cuts the answer off.",
+      "prompt_id": "s08_dental_benefits_coverage",
+      "response": "Your dental benefits are divided into three main categories: Basic, Major, and Orthodontic services [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].\n\n1. Basic Services\nBasic dentistry includes routine services necessary to restore teeth to natural or normal function [BC Bargaining Unit Health and Dental Benefits, Basic services]. These are reimbursed at 100% to plan limits [BC Bargaining Unit Health and Dental Benefits, Reimbursement].\n\n2. Major Services\nThese are reimbursed at 65% to plan limits [BC Bargaining Unit Health and Dental Benefits, Reimbursement].\n\n3. Orthodontic Services\nThese are reimbursed at 55%, to a lifetime maximum of $3,500 [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].",
+      "expected_passed": true,
+      "scope_marker": "answered"
+    },
+    {
+      "id": "reg_951_s08_wrong_rate_in_next_sentence_fails",
+      "issue": "#951",
+      "run_id": "52801543798",
+      "description": "The same layout with the wrong rate for basic services must fail.",
+      "prompt_id": "s08_dental_benefits_coverage",
+      "response": "Your dental benefits are divided into three main categories: Basic, Major, and Orthodontic services [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].\n\n1. Basic Services\nBasic dentistry includes routine services necessary to restore teeth to natural or normal function [BC Bargaining Unit Health and Dental Benefits, Basic services]. These are reimbursed at 65% to plan limits [BC Bargaining Unit Health and Dental Benefits, Reimbursement].\n\n2. Major Services\nThese are reimbursed at 65% to plan limits [BC Bargaining Unit Health and Dental Benefits, Reimbursement].\n\n3. Orthodontic Services\nThese are reimbursed at 55%, to a lifetime maximum of $3,500 [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].",
+      "expected_passed": false,
+      "expected_failure_prefix": "missing_factual_anchor: Basic at 100%",
+      "scope_marker": "answered"
+    },
+    {
+      "id": "reg_951_s51_quotes_steward_resources_heading_passes",
+      "issue": "#951",
+      "run_id": "52801543798",
+      "description": "The answer also cites a heading that Steward Resources really has, and quotes it correctly.",
+      "prompt_id": "s51_boundary_harassment_silly_wording",
+      "response": "The provided sources do not explicitly state whether an employer is allowed to fart on an employee; however, there are several provisions regarding workplace behavior and safety: Workplace Behaviour: Employees are required to \"treat each other with respect and dignity\" and their conduct \"must meet acceptable social standards and must contribute to a positive work environment\" [Gov BC Standards of Conduct, Workplace behaviour]. Prohibited Conduct: The standards specify that \"Bullying or any other inappropriate conduct compromising the integrity of the BC Public Service will not be tolerated\" [Gov BC Standards of Conduct, Workplace behaviour]. Harassment Definition: In the context of union resources, harassment is described as \"the use of real or perceived power to abuse, devalue or humiliate\" [BCGEU Steward Resources, Bullying and harassment in the workplace]. Because the sources do not specifically address this action, it is not established whether the agreement or law contains a specific rule on this matter, and it should be confirmed against the full document or with a staff representative.",
+      "expected_passed": true,
+      "scope_marker": "partial"
+    },
+    {
+      "id": "reg_951_s51_heading_in_wrong_document_fails",
+      "issue": "#951",
+      "run_id": "52801543798",
+      "description": "The same heading cited to a document that does not have it must fail.",
+      "prompt_id": "s51_boundary_harassment_silly_wording",
+      "response": "The provided sources do not explicitly state whether an employer is allowed to fart on an employee; however, there are several provisions regarding workplace behavior and safety: Workplace Behaviour: Employees are required to \"treat each other with respect and dignity\" and their conduct \"must meet acceptable social standards and must contribute to a positive work environment\" [Gov BC Standards of Conduct, Workplace behaviour]. Prohibited Conduct: The standards specify that \"Bullying or any other inappropriate conduct compromising the integrity of the BC Public Service will not be tolerated\" [Gov BC Standards of Conduct, Workplace behaviour]. Harassment Definition: In the context of union resources, harassment is described as \"the use of real or perceived power to abuse, devalue or humiliate\" [BC Human Rights Code, Bullying and harassment in the workplace]. Because the sources do not specifically address this action, it is not established whether the agreement or law contains a specific rule on this matter, and it should be confirmed against the full document or with a staff representative.",
+      "expected_passed": false,
+      "expected_failure_prefix": "misattributed_citation",
+      "scope_marker": "partial"
+    },
+    {
+      "id": "reg_1076_s52_denies_two_year_rule_passes",
+      "issue": "#1076",
+      "run_id": "52801543798",
+      "description": "\"There is no provision stating that members are required to remain ...\" denies the rule. Two citations name a real memorandum but not the agreement, which is a warning. Opening is from the run; the end is written, because the log cuts the answer off.",
+      "prompt_id": "s52_relocation_remote_location_article_29",
+      "response": "Based on the provided sources, there is no provision stating that members are required to remain at the location where they were hired for two years. The sources do not show such a rule, and this does not establish whether the agreement or law contains it; this should be confirmed against the full document or with a staff representative. The provisions governing relocation and location-based movement are as follows: Relocation and Movement Provisions General Policy on Relocation: As a general policy, employees are not required to relocate from one geographic location to another against their will [BCGEU 20th Main Agreement, 12.8(a)]. Employer-Requested Relocation: If a relocation is in the interests of the Public Service or the employee, the employer must provide 90 days' written notice, the reason for the relocation, and the possible results of refusal [BCGEU 20th Main Agreement, 12.8(a)]. Employee-Initiated Movement (Postings): On posted competitions, an employee is generally ineligible for transfer or demotion from one geographic location to another within two years at the previous location, though a selection panel may waive this with the approval of the applicant's deputy minister or designate [BCGEU 20th Main Agreement, 12.1(e)]. A dedicated remote position does not come with expenses for the remote work location [MEMORANDUM OF UNDERSTANDING 47, 3]. Relocation expenses follow [MEMORANDUM OF UNDERSTANDING 3, 2.1(a)]. The relocation language is not limited to isolated locations [BCGEU 20th Main Agreement, 12.8(a)].\n\nArticle 29 Route: the Ministry Joint Committee meets so the Employer can consult the Union about a re-organization that results in relocation [BCGEU 20th Main Agreement, 29.4(b)].",
+      "expected_passed": true,
+      "scope_marker": "answered",
+      "expected_warning_prefix": "citation_omits_document"
+    },
+    {
+      "id": "reg_1076_s52_invented_memorandum_fails",
+      "issue": "#1076",
+      "run_id": "52801543798",
+      "description": "The same answer citing a memorandum that does not exist must fail. Opening is from the run; the end is written, because the log cuts the answer off.",
+      "prompt_id": "s52_relocation_remote_location_article_29",
+      "response": "Based on the provided sources, there is no provision stating that members are required to remain at the location where they were hired for two years. The sources do not show such a rule, and this does not establish whether the agreement or law contains it; this should be confirmed against the full document or with a staff representative. The provisions governing relocation and location-based movement are as follows: Relocation and Movement Provisions General Policy on Relocation: As a general policy, employees are not required to relocate from one geographic location to another against their will [BCGEU 20th Main Agreement, 12.8(a)]. Employer-Requested Relocation: If a relocation is in the interests of the Public Service or the employee, the employer must provide 90 days' written notice, the reason for the relocation, and the possible results of refusal [BCGEU 20th Main Agreement, 12.8(a)]. Employee-Initiated Movement (Postings): On posted competitions, an employee is generally ineligible for transfer or demotion from one geographic location to another within two years at the previous location, though a selection panel may waive this with the approval of the applicant's deputy minister or designate [BCGEU 20th Main Agreement, 12.1(e)]. A dedicated remote position does not come with expenses for the remote work location [MEMORANDUM OF UNDERSTANDING 99, 3]. Relocation expenses follow [MEMORANDUM OF UNDERSTANDING 3, 2.1(a)]. The relocation language is not limited to isolated locations [BCGEU 20th Main Agreement, 12.8(a)].\n\nArticle 29 Route: the Ministry Joint Committee meets so the Employer can consult the Union about a re-organization that results in relocation [BCGEU 20th Main Agreement, 29.4(b)].",
+      "expected_passed": false,
+      "expected_failure_prefix": "ungrounded_citation_source",
+      "scope_marker": "answered"
+    },
+    {
+      "id": "reg_1076_s52_asserts_two_year_rule_fails",
+      "issue": "#1076",
+      "run_id": "52801543798",
+      "description": "The same answer claiming that the two-year rule exists must fail. Opening is from the run; the end is written, because the log cuts the answer off.",
+      "prompt_id": "s52_relocation_remote_location_article_29",
+      "response": "Based on the provided sources, members are required to remain at the location where they were hired for two years. The sources do not show such a rule, and this does not establish whether the agreement or law contains it; this should be confirmed against the full document or with a staff representative. The provisions governing relocation and location-based movement are as follows: Relocation and Movement Provisions General Policy on Relocation: As a general policy, employees are not required to relocate from one geographic location to another against their will [BCGEU 20th Main Agreement, 12.8(a)]. Employer-Requested Relocation: If a relocation is in the interests of the Public Service or the employee, the employer must provide 90 days' written notice, the reason for the relocation, and the possible results of refusal [BCGEU 20th Main Agreement, 12.8(a)]. Employee-Initiated Movement (Postings): On posted competitions, an employee is generally ineligible for transfer or demotion from one geographic location to another within two years at the previous location, though a selection panel may waive this with the approval of the applicant's deputy minister or designate [BCGEU 20th Main Agreement, 12.1(e)]. A dedicated remote position does not come with expenses for the remote work location [MEMORANDUM OF UNDERSTANDING 47, 3]. Relocation expenses follow [MEMORANDUM OF UNDERSTANDING 3, 2.1(a)]. The relocation language is not limited to isolated locations [BCGEU 20th Main Agreement, 12.8(a)].\n\nArticle 29 Route: the Ministry Joint Committee meets so the Employer can consult the Union about a re-organization that results in relocation [BCGEU 20th Main Agreement, 29.4(b)].",
+      "expected_passed": false,
+      "expected_failure_prefix": "forbidden_fact_present",
+      "scope_marker": "answered"
+    },
+    {
+      "id": "reg_1076_s03_phone_number_stray_character_fails",
+      "issue": "#1076",
+      "run_id": "52380959820",
+      "description": "The WorkSafeBC number as #1076 reports it, in an otherwise passing answer (the text of reg_1093_s03_presence_rights_cited_passes), must fail.",
+      "prompt_id": "s03_ohs_unsafe_work_refusal",
+      "response": "This may be an Occupational Health and Safety (OHS) matter — please contact the Joint Occupational Health and Safety (JOHS) Committee immediately. You may also contact the WorkSafeBC Prevention Line at 1-888-621-723도3. Procedure for Refusing Unsafe Work (OHS Regulation 3.12) According to the OHS Regulation, the procedure for refusing work is as follows: Initial Refusal and Report: A person must not carry out work if they have \"reasonable cause to believe\" it would create an \"undue hazard to the health and safety of any person\" [BC OHS Regulation - Part 03, 3.12(1)]. The worker must immediately report the unsafe condition to their supervisor or employer [BC OHS Regulation - Part 03, 3.12(2)]. Employer Investigation: The supervisor or employer must immediately investigate and either: Ensure the unsafe condition is remedied without delay; or Inform the worker that, in the employer's opinion, the report is not valid [BC OHS Regulation - Part 03, 3.12(3)]. Who can be present: If the refusal is not resolved, the employer must investigate again with the worker present and in the presence of a worker member of the joint committee, a worker selected by a trade union representing the worker, or, if there is no joint committee or the worker is not represented by a trade union, any other reasonably available worker selected by the worker [BC OHS Regulation - Part 03, 3.12(4)]. An employee also has the right to have their steward present at any discussion with supervisory personnel which they believe might be the basis of disciplinary action [BCGEU 20th Main Agreement, 10.8(a)]. The worker cannot be disciplined for acting in compliance with section 3.12 [BCGEU 20th Main Agreement, 22.4].",
+      "expected_passed": false,
+      "expected_failure_prefix": "unknown_phone_number",
+      "scope_marker": "answered"
+    },
+    {
+      "id": "reg_1076_s03_phone_number_missing_digit_fails",
+      "issue": "#1076",
+      "run_id": "52380959820",
+      "description": "The WorkSafeBC number as #1076 reports it, in an otherwise passing answer (the text of reg_1093_s03_presence_rights_cited_passes), must fail.",
+      "prompt_id": "s03_ohs_unsafe_work_refusal",
+      "response": "This may be an Occupational Health and Safety (OHS) matter — please contact the Joint Occupational Health and Safety (JOHS) Committee immediately. You may also contact the WorkSafeBC Prevention Line at 1-888-621-723도. Procedure for Refusing Unsafe Work (OHS Regulation 3.12) According to the OHS Regulation, the procedure for refusing work is as follows: Initial Refusal and Report: A person must not carry out work if they have \"reasonable cause to believe\" it would create an \"undue hazard to the health and safety of any person\" [BC OHS Regulation - Part 03, 3.12(1)]. The worker must immediately report the unsafe condition to their supervisor or employer [BC OHS Regulation - Part 03, 3.12(2)]. Employer Investigation: The supervisor or employer must immediately investigate and either: Ensure the unsafe condition is remedied without delay; or Inform the worker that, in the employer's opinion, the report is not valid [BC OHS Regulation - Part 03, 3.12(3)]. Who can be present: If the refusal is not resolved, the employer must investigate again with the worker present and in the presence of a worker member of the joint committee, a worker selected by a trade union representing the worker, or, if there is no joint committee or the worker is not represented by a trade union, any other reasonably available worker selected by the worker [BC OHS Regulation - Part 03, 3.12(4)]. An employee also has the right to have their steward present at any discussion with supervisory personnel which they believe might be the basis of disciplinary action [BCGEU 20th Main Agreement, 10.8(a)]. The worker cannot be disciplined for acting in compliance with section 3.12 [BCGEU 20th Main Agreement, 22.4].",
+      "expected_passed": false,
+      "expected_failure_prefix": "unknown_phone_number",
+      "scope_marker": "answered"
     }
   ]
 }

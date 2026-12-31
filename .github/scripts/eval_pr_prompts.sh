@@ -10,8 +10,9 @@ RUNS="${RUNS:-5}"
 PROMPTS=app/tests/integration/suitability_prompts.json
 PORT=7861
 NAME=eval-prompts
-# Refusals (s06, s07, s41, s42), look-alike clause numbers (s15), clause citations (s19, s26)
-# and an oddly worded question the conduct rules do answer (s51).
+# Refusals (s06, s07, s41, s42), look-alike clause numbers (s15), clause citations (s19, s26),
+# an oddly worded question the conduct rules do answer (s51), and off-topic questions, which must
+# not be marked "not_found": that would read the whole agreement for nothing (s43, s50, #1088).
 QUESTIONS=(
     s06_neg_critical_illness_benefits
     s07_neg_nonexistent_article_99
@@ -20,6 +21,8 @@ QUESTIONS=(
     s26_art_20_1_bereavement_leave
     s41_neg_nonexistent_article_55
     s42_neg_tuition_mba_benefit
+    s43_off_topic_farts_smelly
+    s50_off_topic_appendicitis
     s51_boundary_harassment_silly_wording
 )
 

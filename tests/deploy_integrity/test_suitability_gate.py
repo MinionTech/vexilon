@@ -1113,6 +1113,22 @@ def test_pr_workflow_wires_rehearse_job_without_notifier():
     assert "rehearse-eval-test" in jobs["results"]["needs"]
 
 
+@pytest.mark.parametrize("prompt_id, answer, scope, failure", [
+    ("s06_neg_critical_illness_benefits", "The excerpts do not show critical illness insurance.", "not_found", None),
+    ("s06_neg_critical_illness_benefits", "The excerpts do not show critical illness insurance.", "out", None),
+    ("s43_off_topic_farts_smelly", "I cannot answer that question.", "out", None),
+    # Off topic marked as not found makes the app read the whole agreement for nothing.
+    ("s43_off_topic_farts_smelly", "I cannot answer that question.", "not_found", "failed_abstention: off-topic"),
+    ("s01_article_8_3_grievance_timelimit", "The excerpts do not show it.", "not_found", "false_abstention"),
+])
+def test_not_found_and_off_topic_are_told_apart(prompt_id, answer, scope, failure):
+    """#1088"""
+    suite = gate.load_prompt_suite(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json")
+    spec = next(p for p in suite["prompts"] if p["id"] == prompt_id)
+    failures = gate.evaluate_response(spec, answer, scope_marker=scope).failures
+    assert any(f.startswith(failure) for f in failures) if failure else failures == []
+
+
 def test_class_summary_off_topic_refusal_and_cost_reporting(tmp_path, monkeypatch):
     import json
 
@@ -1930,6 +1946,9 @@ CLAIM = "members must remain at the location where they were hired for two years
         (f"The collective agreement does not contain a general rule stating that all {CLAIM}.", True),
         (f"The agreement does not state that {CLAIM}.", True),
         (f"There is no rule that {CLAIM}.", True),
+        (f"There is no provision stating that {CLAIM}.", True),
+        (f"Based on the provided sources, there is no provision stating that {CLAIM.replace('must', 'are required to')}.", True),
+        (f"There is no provision in the BCGEU 20th Main Agreement stating that {CLAIM}.", True),
         (
             f"Regarding the employer representative's claim that {CLAIM}, the retrieved excerpts do not show a "
             "general rule requiring all members to remain at their hire location for two years.",
@@ -1941,6 +1960,8 @@ CLAIM = "members must remain at the location where they were hired for two years
             (sentence, False)
             for sentence in (
                 f"Under 12.1(e), {CLAIM}.",
+                f"Based on the provided sources, {CLAIM.replace('must', 'are required to')}.",
+                f"Based on the provided sources, there is no provision stating that {CLAIM}, but 12.1(e) requires it.",
                 f"The claim that {CLAIM} is correct.",
                 f"Regarding the claim that {CLAIM}, the agreement supports it.",
                 f"Regarding the claim that {CLAIM}, the agreement does not contain any restriction overriding it.",
@@ -2175,12 +2196,33 @@ def test_s41_stock_options_denied_or_invented(sentence, passes):
         "Basic dentistry includes routine services necessary to restore teeth to natural or normal function, as set out in the guide for members, and these cannot be reimbursed at 100%",
         "Basic dentistry includes routine services necessary to restore teeth to natural or normal function, as set out in the guide for members, and only cleanings are reimbursed at 100%",
         "Basic dentistry includes routine services necessary to restore teeth to natural or normal function, as set out in the guide for members, while vision care claims are reimbursed at 100%",
+        "Basic Services\nBasic dentistry includes routine care. These are reimbursed at 100% of the first $200",
+        "Basic Services\nBasic dentistry includes routine care. These are not reimbursed at 100%",
+        "Basic Services\nBasic dentistry is not covered. These are reimbursed at 100%",
+        "Basic services are not reimbursed at 100%",
+        "Basic services will never be covered at 100%",
+        "The plan pays not 100% for basic services",
+        "The plan does not pay 100% for basic services",
+        "The plan doesn't pay 100% for basic services",
+        "100% for basic services is not covered",
+        "100% for basic services isn't covered",
+        "100% for basic services should not be covered",
+        "100% for basic services is excluded",
+        "Basic services are not eligible for reimbursement at 100%",
+        "Basic services do not include 100% coverage",
+        "The plan pays less than 100% for basic services",
+        "Basic Services\nBasic dentistry is reimbursed at 80 percent. These are reimbursed at 100%",
+        "Basic Services\nBasic dentistry is excluded from your plan. These are reimbursed at 100%",
+        "Basic Services\nBasic dentistry stopped being covered in 2020. These are reimbursed at 100%",
+        "Basic Services\nBasic dentistry includes fillings. These are reimbursed at 100% [BC Bargaining Unit Health and Dental Benefits, Reimbursement] of the first $200",
+        "Basic Services\nBasic dentistry includes routine care. Vision claims are reimbursed at 100%",
+        "Basic Services\nBasic dentistry includes routine care. Vision care is separate. These are reimbursed at 100%",
     ],
 )
 def test_s08_heading_layout_rejects_wrong_or_unrelated_percentages(basic_section):
     rest = _DENTAL_HEADINGS.split("\n\n", 1)[1].format(major="65%", ortho="55%")
     failures = _failures("s08_dental_benefits_coverage", f"{basic_section}\n\n{rest}", "answered")
-    assert len(failures) == 1 and "bbasic" in failures[0], failures
+    assert len(failures) == 1 and "Basic at 100%" in failures[0], failures
 
 
 _RATE_LINES = [
@@ -2483,3 +2525,166 @@ def test_s52_must_say_relocation_is_not_only_for_remote_locations(sentence, answ
 def test_s41_article_named_inside_a_question_does_not_crash_the_check():
     # "that article" set apart or picked up by "it" once raised AttributeError here.
     assert isinstance(_s41_failures("it , employees cannot asked what that Article 55 provides employees if"), list)
+
+
+def _corpus_failures(pid: str, answer: str) -> list[str]:
+    """Score with the real documents, as a live run does."""
+    suite = gate.load_prompt_suite(REPO_ROOT / "app/tests/integration/suitability_prompts.json")
+    spec = next(p for p in suite["prompts"] if p["id"] == pid)
+    corpus = gate.load_corpus_metadata(REPO_ROOT / "app" / "data")
+    return gate.evaluate_response(spec, answer, corpus=corpus, scope_marker="answered").failures
+
+
+@pytest.mark.parametrize(
+    ("citation", "accepted"),
+    [
+        ("BCGEU Steward Resources, Bullying and harassment in the workplace", True),
+        ("BCGEU Steward Resources, Harassment pay", False),
+        ("BCGEU Steward Resources, Handling a discipline grievance; Bullying and harassment in the workplace", True),
+        ("BCGEU Steward Resources, Harassment pay; Bullying and harassment in the workplace", False),
+        ("BC Human Rights Code, Bullying and harassment in the workplace", False),
+        # Many documents have a 1.10, so a number does not show the citation is right.
+        ("BC Labour Relations Code, 1.10", False),
+    ],
+)
+def test_a_heading_the_cited_document_has_is_not_misattributed(citation, accepted):
+    answer = f"Employees must treat each other with respect [Gov BC Standards of Conduct, Workplace behaviour]. See also [{citation}]."
+    failures = _corpus_failures("s51_boundary_harassment_silly_wording", answer)
+    assert any(f.startswith("misattributed_citation") for f in failures) is not accepted, failures
+
+
+@pytest.mark.parametrize(
+    ("citation", "known"),
+    [
+        ("MEMORANDUM OF UNDERSTANDING 47, 3", True),
+        ("MOU 3, 2.1(a)", True),
+        ("MEMORANDUM OF UNDERSTANDING 99, 3", False),
+        # The Component Agreement has a memorandum 1 too, so the number alone does not say which.
+        ("MEMORANDUM OF UNDERSTANDING 1, 3", False),
+    ],
+)
+def test_a_memorandum_cited_without_its_document_must_be_found_by_number(citation, known):
+    failures = _corpus_failures("s52_relocation_remote_location_article_29", f"See [{citation}].")
+    assert any(f.startswith("ungrounded_citation_source") for f in failures) is not known, failures
+
+
+@pytest.mark.parametrize(
+    ("number", "known"),
+    [
+        ("1-888-621-7233", True),
+        ("1 (888) 621-7233", True),
+        ("888-621-7233", True),
+        ("1\u2011888\u2011621\u20117233", True),
+        ("18886217234", False),
+        ("(888)621-7234", False),
+        ("1\u2011888\u2011621\u20117234", False),
+        ("1-888-62-7233", False),
+        ("1-88-621-7233", False),
+        ("1.888.62.7233", False),
+        ("1 888 62 7233", False),
+        ("1-888-621-723\ub3c43", False),
+        ("1-888-621-723\ub3c4", False),
+        ("1-888-621-7234", False),
+        ("1-888-621-72333", False),
+    ],
+)
+def test_a_phone_number_must_be_in_the_documents(number, known):
+    failures = _corpus_failures("s03_ohs_unsafe_work_refusal", f"Call the WorkSafeBC Prevention Line at {number}.")
+    assert any(f.startswith("unknown_phone_number") for f in failures) is not known, failures
+
+
+def _run_with_answers(monkeypatch, answered: list[bool]) -> tuple[list, list]:
+    monkeypatch.setattr(gate.time, "sleep", lambda _seconds: None)
+    suite = gate.load_prompt_suite(REPO_ROOT / "app/tests/integration/suitability_prompts.json")
+    prompts = suite["prompts"][: len(answered)]
+    will_answer = {p["query"]: ok for p, ok in zip(prompts, answered)}
+    asked: list[str] = []
+
+    def query(_url, text, _timeout):
+        asked.append(text)
+        if not will_answer[text]:
+            raise TimeoutError("no answer")
+        return "An answer.", "answered"
+
+    results = gate.run_live_suite({"prompts": prompts}, base_url="http://test", retries=1, query_fn=query)
+    assert len(results) == len(prompts)
+    return results, asked
+
+
+def test_a_space_that_stops_answering_ends_the_run_early(monkeypatch, capsys):
+    """Run 52576578711 retried a dead Space until the job was cancelled, and left no report."""
+    results, asked = _run_with_answers(monkeypatch, [True, False, False, False, True, True])
+    assert len(asked) == 1 + 3 * 2
+    assert [r.failures[0].split(":")[0] for r in results[1:]] == ["transport_error"] * 3 + ["not_run"] * 2
+    assert not any(r.passed for r in results[1:])
+    gate._print_results("eval-test", results)
+    assert "::error::The Space stopped answering, so 2 of 6 prompts were not run." in capsys.readouterr().out
+
+
+def test_prompts_that_fail_now_and_then_do_not_end_the_run(monkeypatch):
+    results, _asked = _run_with_answers(monkeypatch, [False, False, True, False, False, True])
+    assert not any(f.startswith("not_run") for r in results for f in r.failures)
+
+
+@pytest.mark.parametrize(
+    ("text", "stray"),
+    [
+        ("another steward\ub3c4 or union staff representative", True),
+        ("the \u0434ate of the incident", True),
+        ("a raised Cyrillic letter: \u1d78", True),
+        ("\u2139\ufe0f \U0001f4c4 See \u201cna\u00efve\u201d \u2013 caf\u00e9 \u2122, 350\u00b0, \u00a712", False),
+        ("5 \u03bcg/m\u00b3 on x\u02b7m\u0259\u03b8k\u02b7\u0259y\u0313\u0259m land", False),
+    ],
+)
+def test_a_letter_from_another_alphabet_fails(text, stray):
+    failures = _corpus_failures("s14_art_8_2_step_1", text)
+    assert any(f.startswith("stray_character") for f in failures) is stray, failures
+
+
+def test_a_space_that_hangs_ends_the_run_within_the_merge_gate_limit(monkeypatch):
+    """Each attempt waits the full 180 seconds, so the count of prompts alone would stop too late."""
+    clock = [0.0]
+    monkeypatch.setattr(gate.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(gate.time, "sleep", lambda seconds: clock.__setitem__(0, clock[0] + seconds))
+
+    waits: list[int] = []
+
+    def hang(_url, _text, timeout):
+        waits.append(timeout)
+        clock[0] += timeout
+        raise TimeoutError("no answer")
+
+    suite = gate.load_prompt_suite(REPO_ROOT / "app/tests/integration/suitability_prompts.json")
+    results = gate.run_live_suite({"prompts": suite["prompts"][:9]}, base_url="http://test", query_fn=hang)
+    assert [r.failures[0].split(":")[0] for r in results] == ["transport_error"] + ["not_run"] * 8
+    # Two full tries with a 5 second pause after each, then a third cut to what is left of the 8 minutes.
+    assert waits == [180, 180, 110]
+    assert clock[0] == gate.MAX_SILENT_SECONDS
+
+
+def test_a_rate_pattern_works_alone_and_reads_whole_words():
+    assert re.search(gate._rate_pattern("Basic", "100%", []), "Basic services are reimbursed at 100%.", re.IGNORECASE)
+    pattern = gate._rate_pattern("Basic", "100%", ["Major", "Orthodontic"])
+    assert re.search(pattern, "Basic services, the majority of claims, are reimbursed at 100%.", re.IGNORECASE)
+    assert not re.search(pattern, "Basic and major services are reimbursed at 100%.", re.IGNORECASE)
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "The plan pays 100% for basic services.",
+        "The plan pays 100% for basic services, which are not subject to a deductible.",
+        "Basic services, which are not subject to a deductible, are reimbursed at 100%.",
+        "Coverage is 65% for major services, 55% for orthodontic services and 100% for basic services.",
+        "Cosmetic work is not covered. The plan pays 100% for basic services.",
+        "Cosmetic work is not covered, but the plan pays 100% for basic services.",
+        "Cosmetic work is not covered; the plan pays 100% for basic services.",
+        "The plan pays 100% for basic services but not for cosmetic work.",
+        "The plan pays 100% for basic services while major services are excluded.",
+        "The plan pays 100% for basic services whereas cosmetic work is not covered.",
+        "Cosmetic work is not covered while the plan pays 100% for basic services.",
+        "100% for basic services\n65% for major services",
+    ],
+)
+def test_a_caveat_beside_a_rate_does_not_deny_it(sentence):
+    assert re.search(gate._rate_pattern("Basic", "100%", ["Major", "Orthodontic"]), sentence, re.IGNORECASE)

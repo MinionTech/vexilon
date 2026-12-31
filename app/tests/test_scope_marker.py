@@ -18,7 +18,7 @@ from services.llm import (
 
 def test_system_prompt_instructs_all_scope_markers() -> None:
     prompt = get_system_prompt()
-    for marker in ("[[scope:answered]]", "[[scope:partial]]", "[[scope:out]]", "[[scope:refer]]"):
+    for marker in ("[[scope:answered]]", "[[scope:partial]]", "[[scope:not_found]]", "[[scope:out]]", "[[scope:refer]]"):
         assert marker in prompt
     assert "not found in the provided sources" in prompt
 
@@ -100,7 +100,7 @@ def test_refusal_of_a_named_item_keeps_related_provisions_apart() -> None:
         assert "say only that the excerpts do not show that item, as the question names it" in prompt
         assert "Do not say that the excerpts hold no information on a subject they do cover" in prompt
         assert "say that it is not the item asked about" in prompt
-        assert 'if nothing the question asks for is shown, the scope is still "out"' in prompt
+        assert 'if nothing the question asks for is shown, the scope is never "answered" or "partial"' in prompt
         assert "Check every excerpt before saying an article is not shown" in prompt
 
 

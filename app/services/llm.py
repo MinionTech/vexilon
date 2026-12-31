@@ -103,10 +103,11 @@ def has_chainlit_context() -> bool:
     except Exception:
         return False
 
-VALID_SCOPE_MARKERS = ("answered", "partial", "out", "refer")
-SCOPE_MARKER_RE = re.compile(r"\[\[scope:(answered|partial|out|refer)\]\]", re.IGNORECASE)
+# "not_found" is a workplace question the sources do not answer; "out" is off topic or refused (#1088).
+VALID_SCOPE_MARKERS = ("answered", "partial", "not_found", "out", "refer")
+SCOPE_MARKER_RE = re.compile(rf"\[\[scope:({'|'.join(VALID_SCOPE_MARKERS)})\]\]", re.IGNORECASE)
 _SCOPE_PREFIX = "[[scope:"
-_MAX_SCOPE_MARKER_LEN = len("[[scope:answered]]")
+_MAX_SCOPE_MARKER_LEN = max(len(f"[[scope:{marker}]]") for marker in VALID_SCOPE_MARKERS)
 SCOPE_COUNTS: dict[str, int] = {k: 0 for k in (*VALID_SCOPE_MARKERS, "missing")}
 CONFIDENCE_COUNTS: dict[str, int] = {k: 0 for k in (*VALID_CONFIDENCE_LEVELS, "missing")}
 
@@ -2770,11 +2771,21 @@ SLOW_ANSWER_SECONDS = 3.0
 SLOW_ANSWER_MESSAGE = "⏳ Reading the full agreement before answering. This can take up to 45 seconds."
 # With selected articles, 173 of 177 test answers started within 8 seconds and the slowest took 14.
 SLOW_ANSWER_MESSAGE_ARTICLES = "⏳ Reading the relevant articles before answering. This can take up to 20 seconds."
+# When the selected articles do not hold the answer, the whole agreement is read before saying so (#1088).
+FULL_CHECK_MESSAGE = (
+    "⏳ I didn't find this in the most relevant articles, so I'm checking the full agreement. "
+    "This can take up to 45 seconds."
+)
+FULL_CHECK_FAILED_NOTE = (
+    "\n\n⚠️ The check of the full agreement did not finish, so this answer covers only the most relevant articles."
+)
 
 
 @contextlib.asynccontextmanager
-async def slow_answer_notice() -> AsyncIterator[Callable[[], Awaitable[None]]]:
+async def slow_answer_notice(context: str = "") -> AsyncIterator[Callable[[], Awaitable[None]]]:
     """Tell the member why nothing is happening when an answer is slow to start.
+
+    context is what the answer model reads, so that the notice can name it.
 
     Yields a function that takes the notice down; call it when the answer starts. Leaving the
     block does the same, so an error or the Stop button never strands the notice.
@@ -2784,7 +2795,7 @@ async def slow_answer_notice() -> AsyncIterator[Callable[[], Awaitable[None]]]:
     async def show() -> None:
         nonlocal notice
         await asyncio.sleep(SLOW_ANSWER_SECONDS)
-        content = SLOW_ANSWER_MESSAGE_ARTICLES if SELECTED_ARTICLES_ENABLED else SLOW_ANSWER_MESSAGE
+        content = SLOW_ANSWER_MESSAGE_ARTICLES if holds_selected_articles(context) else SLOW_ANSWER_MESSAGE
         notice = cl.Message(content=content, author="System")
         try:
             await notice.send()
@@ -3304,6 +3315,37 @@ def _selected_articles_block(found: list[dict]) -> str:
     return f"{agreement}\n\n{_read_full_document(FULL_CONDUCT_SOURCE, paths[FULL_CONDUCT_SOURCE])}{_DOCUMENTS_END}"
 
 
+# A question for a complete list. Selected articles can leave items out without the answer
+# looking like "not found", so these read the whole agreement from the start (#1088).
+_ASKS_FOR_EVERYTHING_RE = re.compile(
+    r"\blist\s+(?:(?:me|us|out|of)\s+)*(?:all|every|each|them|these|those)\b"
+    # As a request only: "my manager won't give me all my vacation" is not one.
+    r"|(?:^|[.?!,;:]\s*|\b(?:can|could|would|will)\s+you\s+|\bplease\s+)(?:please\s+)?"
+    r"(?:name|show|give|tell|find|identify|summari[sz]e|outline|provide)\s+(?:(?:me|us|out|about)\s+)*(?:all|every|each)\b"
+    r"|\b(?:what|which)\s+(?:is|are|were)\s+(?:all|every|each)\b"
+    r"|\b(?:complete|full|entire|exhaustive|comprehensive)\s+list\b"
+    r"|\b(?:all|every|each|list)\s+(?:of\s+)?(?:the\s+)?(?:[\w-]+\s+){1,3}(?:in|throughout|across)\s+"
+    r"(?:the|this|our|my)\s+(?:[\w-]+\s+){0,3}(?:agreement|contract)\b"
+    r"|\beverything\b[^.?!]{0,60}\b(?:agreement|contract)\b",
+    re.IGNORECASE,
+)
+
+
+def asks_for_everything(message: str, queries: list[str]) -> bool:
+    """queries too: a follow-up such as "and for vacation?" is only a list question once it is condensed."""
+    return any(_ASKS_FOR_EVERYTHING_RE.search(text) for text in (message, *queries))
+
+
+def holds_selected_articles(context: str) -> bool:
+    """False when the context starts with the whole agreement, or the setting is off."""
+    return SELECTED_ARTICLES_ENABLED and not context.startswith(format_full_document(FULL_AGREEMENT_SOURCE, ""))
+
+
+def with_whole_agreement(context: str) -> str:
+    """The same excerpts, after the whole documents instead of the selected articles."""
+    return _full_documents_block() + _DOCUMENTS_END + split_full_documents(context)[1]
+
+
 def build_answer_context(snippets: list[dict], article_snippets: list[dict] | None = None) -> str:
     """The context block for the answer model: excerpts, after the whole documents when that is on.
 
@@ -3382,12 +3424,17 @@ async def get_rag_context(message: str, history: list[dict]) -> tuple[list[str],
         step.output = f"Retrieved {len(unique_snippets)} matching excerpts from {len(sources_found)} reference documents."
 
     article_snippets = None
-    if SELECTED_ARTICLES_ENABLED:
+    whole_agreement = SELECTED_ARTICLES_ENABLED and asks_for_everything(message, queries)
+    if SELECTED_ARTICLES_ENABLED and not whole_agreement:
         article_snippets = await asyncio.to_thread(
             assemble_rag_snippets, queries, curr_index, curr_chunks, search_fn, SELECTED_ARTICLES_TOP_K
         )
     # In a thread: matching excerpts to articles takes a few tenths of a second the first time.
-    context = await asyncio.to_thread(build_answer_context, unique_snippets, article_snippets)
+    if whole_agreement:
+        logger.info("[full-agreement] the question asks for a complete list; reading the whole agreement")
+        context = await asyncio.to_thread(with_whole_agreement, format_rag_context(unique_snippets))
+    else:
+        context = await asyncio.to_thread(build_answer_context, unique_snippets, article_snippets)
     if FULL_AGREEMENT_ENABLED:
         # Reference links and citation checks read the sources from here.
         found = {c.get("source") for c in unique_snippets}
@@ -3411,7 +3458,7 @@ async def rag_stream(message: str, history: list[dict]) -> AsyncIterator[tuple[s
         ctx_fn = getattr(main_mod, "get_rag_context", get_rag_context)
         queries, context, snippets = await ctx_fn(message, history)
         rules = get_system_prompt(
-            whole_documents=FULL_AGREEMENT_ENABLED, selected_articles=SELECTED_ARTICLES_ENABLED
+            whole_documents=FULL_AGREEMENT_ENABLED, selected_articles=holds_selected_articles(context)
         ).format(manifest="", verify_message="")
         system = f"{rules}\n\nContext:\n{context}"
 
@@ -3467,7 +3514,7 @@ def _build_rag_prompt_and_messages(
     master_rules = get_system_prompt(
         include_scope_marker=include_scope_marker,
         whole_documents=FULL_AGREEMENT_ENABLED,
-        selected_articles=SELECTED_ARTICLES_ENABLED,
+        selected_articles=holds_selected_articles(context),
     ).format(manifest="", verify_message="")
     extra_block = f"\n\n{extra_rules}" if extra_rules else ""
     if FULL_AGREEMENT_ENABLED:

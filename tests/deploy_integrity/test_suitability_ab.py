@@ -170,6 +170,11 @@ def test_error_prefixes_match_what_eval_test_space_emits():
     [transport] = gate.run_live_suite(suite, base_url="http://x", retries=0, query_fn=no_transport)
     assert transport.failures and all(f.startswith(ab.ERROR_PREFIXES) for f in transport.failures), transport.failures
     assert ab.is_error({"failures": transport.failures})
+    # A dead app's remaining prompts are never asked. They are errors too, not wrong answers.
+    many = {"prompts": [{"id": f"p{i}", "query": "q", "expected_type": "positive"} for i in range(5)]}
+    stopped = gate.run_live_suite(many, base_url="http://x", retries=0, query_fn=no_transport)
+    assert stopped[-1].failures[0].startswith("not_run")
+    assert all(ab.is_error({"failures": r.failures}) for r in stopped)
     assert ab.is_error({"failures": empty.failures})
     assert ab.is_error({"failures": banner.failures})
     assert ab.is_error({"failures": ["transport_error: Timeout 120000ms exceeded"]})
@@ -400,7 +405,7 @@ def test_eval_prompts_scores_wrong_answers_without_failing(tmp_path):
     assert "-p 127.0.0.1:7861:7860" in calls and "AGNAV_HF_PROVIDER=deepinfra" in calls
     assert "--max-error-rate 0.1" in calls
     asked = re.findall(r"--only (.*?) --json-report", calls)  # without it, a run asks all 72
-    assert [len(ids.split()) for ids in asked] == [8, 8]
+    assert [len(ids.split()) for ids in asked] == [10, 10]
 
 
 def test_eval_prompts_fails_when_the_answers_are_errors(tmp_path):
@@ -429,7 +434,7 @@ def test_eval_prompts_asks_questions_the_suite_has(tmp_path):
 
     block = re.search(r"^QUESTIONS=\(\n(.*?)^\)", SCRIPT.read_text(), re.S | re.M)
     questions = block.group(1).split()
-    assert len(questions) == 8
+    assert len(questions) == 10
     report = tmp_path / "r.json"
     prompts = REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json"
     argv = ["--prompts", str(prompts), "--data-dir", str(REPO_ROOT / "app" / "data"), "--dry-run", "--json-report", str(report), "--only"]

@@ -133,6 +133,59 @@ async def on_load_conversation(action: cl.Action):
     _background_tasks.add(task)
     task.add_done_callback(_background_tasks.discard)
 
+async def _check_whole_agreement(
+    out: cl.Message,
+    first_answer: str,
+    message: str,
+    history: list[dict],
+    persona: str,
+    context: str,
+    queries: list[str],
+) -> tuple[str, str | None, str]:
+    """Replace a "not found" answer from selected articles with one from the whole agreement (#1088).
+
+    Returns the answer to keep, its scope, and the context it came from. If the second answer
+    fails or is stopped, the first one goes back on screen with a note that the check did not finish.
+    """
+    logger.info("[full-agreement] not found in the selected articles; reading the whole agreement")
+    fallback = first_answer.rstrip() + FULL_CHECK_FAILED_NOTE
+    scope_filter = ScopeMarkerStreamFilter()
+    answer = ""
+
+    async def show(text: str) -> None:
+        nonlocal answer
+        if not answer.strip():
+            # The first words take the place of the notice.
+            answer = text.lstrip()
+            await out.stream_token(answer, is_sequence=True)
+        else:
+            answer += text
+            await out.stream_token(text)
+
+    try:
+        await out.stream_token(FULL_CHECK_MESSAGE, is_sequence=True)
+        whole = await asyncio.to_thread(with_whole_agreement, context)
+        async for chunk in rag_review_stream(message, history, persona, context=whole, queries=queries):
+            await show(scope_filter.process(chunk))
+        await show(scope_filter.flush())
+    except asyncio.CancelledError:
+        # The handler ends here, so keep the turn for follow-ups and downloads.
+        history.append({"role": "user", "content": message})
+        history.append({"role": "assistant", "content": fallback})
+        cl.user_session.set("history", history)
+        cl.user_session.set("last_assistant_message", out)
+        out.content = fallback
+        await out.update()
+        raise
+    except Exception as exc:
+        logger.error(f"[full-agreement] second answer failed: {exc}", exc_info=True)
+        answer = ""
+    if is_error_assistant_response(answer):
+        await out.stream_token(fallback, is_sequence=True)
+        return fallback, "not_found", context
+    return answer, scope_filter.scope, whole
+
+
 @cl.on_message
 async def on_message(message: cl.Message) -> None:
     cl.user_session.set("steps_to_remove", [])
@@ -307,7 +360,7 @@ async def on_message(message: cl.Message) -> None:
         scope_filter = ScopeMarkerStreamFilter()
         if STRUCTURED_RESPONSE_ENABLED and not grieve_draft:
             try:
-                async with slow_answer_notice():
+                async with slow_answer_notice(effective_context):
                     structured_resp, rendered_report = await rag_structured_response(
                         sanitized,
                         history,
@@ -339,7 +392,7 @@ async def on_message(message: cl.Message) -> None:
             }
             if grieve_draft:
                 stream_kwargs["wizard_facts"] = draft_facts
-            async with slow_answer_notice() as clear_slow_notice:
+            async with slow_answer_notice(effective_context) as clear_slow_notice:
                 async for chunk in rag_review_stream(
                     sanitized,
                     history,
@@ -378,6 +431,11 @@ async def on_message(message: cl.Message) -> None:
             if fallback_scope is not None:
                 accumulated = cleaned_accumulated
                 out.content = accumulated
+
+            if detected_scope == "not_found" and not grieve_draft and holds_selected_articles(effective_context):
+                accumulated, detected_scope, effective_context = await _check_whole_agreement(
+                    out, accumulated, sanitized, history, persona, effective_context, effective_queries
+                )
 
         if ref_links and not is_error_assistant_response(accumulated):
             ref_section = "\n\n### 📄 Reference Documents\n" + "\n".join(ref_links)
