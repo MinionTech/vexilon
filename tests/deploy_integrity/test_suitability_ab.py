@@ -8,6 +8,7 @@ import os
 import re
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -374,6 +375,7 @@ echo "python $*" >> "$CALLS"
 [[ "$1" == *eval_test_space.py ]] || exec "$REAL_PYTHON" "$@"
 while [ "$1" != --json-report ]; do shift; done
 [ -n "${FAKE_NO_REPORT:-}" ] || printf '%s' "$FAKE_REPORT" > "$2"
+printf '%s\n' "  - PASS s06: fine" "      WARN: slow" "  - FAIL s07: bad" "      FAIL: missing_factual_anchor" "      EXCERPT: bad answer"
 exit 1
 """
 
@@ -402,10 +404,22 @@ def test_eval_prompts_scores_wrong_answers_without_failing(tmp_path):
     assert calls.count("eval_test_space.py") == 2
     assert "SPACE_ID=eval-prompts" in calls and "docker rm -f eval-prompts" in calls
     assert "secret" not in calls  # passed by name, never on a command line
-    assert "-p 127.0.0.1:7861:7860" in calls and "AGNAV_HF_PROVIDER=deepinfra" in calls
+    assert "-p 127.0.0.1:7861:7860" in calls
+    # The app must run as TEST does: without these it answers from excerpts, not whole articles.
+    spaces = tomllib.loads((REPO_ROOT / ".github" / "space.toml").read_text())["spaces"]
+    variables = spaces["bcgeu/navigator-test"]["variables"]
+    assert variables["AGNAV_SELECTED_ARTICLES"] == "true"
+    for name, value in variables.items():
+        assert f"-e {name}={value} " in calls
     assert "--max-error-rate 0.1" in calls
-    asked = re.findall(r"--only (.*?) --json-report", calls)  # without it, a run asks all 72
-    assert [len(ids.split()) for ids in asked] == [10, 10]
+    asked = re.findall(r"--only (.*?) --json-report", calls)  # without it, a run asks all 69
+    assert [len(ids.split()) for ids in asked] == [12, 12]
+
+
+def test_eval_prompts_shows_failed_answers_and_only_those(tmp_path):
+    result, _ = _eval_prompts(tmp_path, failures=["missing_factual_anchor: x"])
+    shown = result.stdout.split("::group::Failed answers\n")[1].split("::endgroup::")[0].splitlines()
+    assert shown == ["  - FAIL s07: bad", "      FAIL: missing_factual_anchor", "      EXCERPT: bad answer"] * 2
 
 
 def test_eval_prompts_fails_when_the_answers_are_errors(tmp_path):
@@ -434,7 +448,7 @@ def test_eval_prompts_asks_questions_the_suite_has(tmp_path):
 
     block = re.search(r"^QUESTIONS=\(\n(.*?)^\)", SCRIPT.read_text(), re.S | re.M)
     questions = block.group(1).split()
-    assert len(questions) == 10
+    assert len(questions) == 12
     report = tmp_path / "r.json"
     prompts = REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json"
     argv = ["--prompts", str(prompts), "--data-dir", str(REPO_ROOT / "app" / "data"), "--dry-run", "--json-report", str(report), "--only"]

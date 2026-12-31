@@ -13,12 +13,6 @@ from core.config import AGNAV_VERSION
 PROMPTS_DIR = Path(__file__).resolve().parent.parent / "prompts"
 _case_builder_instructions_cache: str | None = None
 
-GRIEVE_FREEFORM_PERSONA = (
-    "You are a Senior BCGEU Staff Rep acting as a Forensic Auditor to build air-tight grievance cases. "
-    "Analyze the provided context and history to suggest a strategic grievance path, identify contract violations, "
-    "and recommend specific evidence to gather. Maintain a supportive, analytical, and professional tone."
-)
-
 
 def _read_prompt_file(filename: str) -> str:
     path = PROMPTS_DIR / filename
@@ -28,7 +22,7 @@ def _read_prompt_file(filename: str) -> str:
 
 
 def get_case_builder_instructions() -> str:
-    """Load Grievance Builder persona text from prompts/case_builder.txt."""
+    """Load the Grievance Builder role text from prompts/case_builder.txt."""
     global _case_builder_instructions_cache
     if _case_builder_instructions_cache is not None:
         return _case_builder_instructions_cache
@@ -53,34 +47,36 @@ UNION_MANDATORY_RULES = """--- MANDATORY OPERATIONAL RULES (UNION) ---
    - [Grievance - C - Steward Case](/public/docs/forms/Grievance_-_C_-_Steward_Case.pdf)
 """
 
-def get_persona_prompt(persona_key: str, *, grieve_draft: bool = False, whole_documents: bool = False) -> str:
-    """Return the combined mandatory rules and persona guidelines."""
+def get_role_prompt(*, grieve_draft: bool = False, whole_documents: bool = False) -> str:
+    """Return the mandatory rules and the model's role: answering a question, or drafting a grievance."""
     rules = UNION_MANDATORY_RULES
     if whole_documents:
         rules = rules.replace(
             "ANSWER FROM EXCERPTS ONLY: Base your answer strictly on the provided excerpts.",
             "ANSWER FROM THE SOURCES ONLY: Base your answer strictly on the provided documents and excerpts.",
         )
-    if persona_key == "Grieve":
-        if grieve_draft:
-            builder = get_case_builder_instructions()
-            persona = builder or (
-                "You are a Senior BCGEU Staff Rep acting as a Grievance Builder. "
-                "Guide stewards through fact intake and produce partial grievance form drafts for human review."
-            )
-        else:
-            persona = GRIEVE_FREEFORM_PERSONA
+    if grieve_draft:
+        role = get_case_builder_instructions() or (
+            "You are a Senior BCGEU Staff Rep acting as a Grievance Builder. "
+            "Guide stewards through fact intake and produce partial grievance form drafts for human review."
+        )
     else:
-        persona = (
+        role = (
             "You are a forensic labor law expert in Lookup mode. Your goal is to provide precise, fact-based answers using the provided context.\n"
             "Do NOT suggest filing a grievance or output grievance form links unless the user explicitly asks about filing a grievance, grievance forms, or challenging an employer denial or contract violation.\n"
             "ONLY when the user explicitly asks about filing a grievance, grievance forms, or challenging an employer denial or contract violation, assist the user by providing the official form links listed in the rules."
         )
 
-    return f"{rules}\n\nROLE: {persona}"
+    return f"{rules}\n\nROLE: {role}"
 
 
-VERIFY_SYSTEM_PROMPT = """You are a verification assistant. Your job is to verify that the claims made in an AI response are supported by the provided source citations.
+_VERIFY_NAMED_ITEM_RULE = (
+    "A statement that the excerpts do not show a specifically named item (an article, benefit, or payment) is VERIFIED when that item itself is absent. "
+    "A related provision under a different name does not contradict it: \"severance pay\" is not a \"severance bonus\". "
+    "Do mark as DISPUTED a statement that the excerpts hold no information on a wider subject they do cover."
+)
+
+VERIFY_SYSTEM_PROMPT = f"""You are a verification assistant. Your job is to verify that the claims made in an AI response are supported by the provided source citations.
 
 For each claim in the response:
 1. Check if the quoted text actually supports the claim being made
@@ -91,7 +87,7 @@ NOTE: Static system resources (such as official grievance form links like /publi
 Also do NOT flag explicit steward review labels, thin-facts missing-info lists, or claims already tagged "[UNGROUNDED — needs steward input]" as DISPUTED.
 Blocks labeled "<<< SOURCE: Platform Mandatory Guidance — ... >>>" in CONTEXT are authoritative platform-injected referral and audit instructions (such as WorkSafeBC Prevention Line, JOHS Committee, and WCA filing timelines); verify referral claims against those blocks rather than flagging them as missing from retrieved RAG excerpts.
 
-A statement that the excerpts do not show a specifically named item (an article, benefit, or payment) is VERIFIED when that item itself is absent. A related provision under a different name does not contradict it: "severance pay" is not a "severance bonus". Do mark as DISPUTED a statement that the excerpts hold no information on a wider subject they do cover.
+{_VERIFY_NAMED_ITEM_RULE}
 
 Respond in this format:
 - VERIFIED: [claim summary] — the quote supports the claim
@@ -149,6 +145,14 @@ _WHOLE_DOCUMENTS_RULE = (
     "this does not establish whether that document contains it. In both cases say that it should be confirmed with a "
     "staff representative. Say this first, before any related provisions."
 )
+# Told to say first what the sources do not show, the model opened with "there is no such rule" and marked
+# the answer "not_found", then quoted the clause that does set a two-year limit (#951).
+_NARROWER_RULE_COUNTS = (
+    "When someone claims a rule, limit, right, or obligation and the sources state a narrower or differently worded "
+    "one on the same point, do not open by saying that the sources do not show it. Open with what the sources do say, "
+    "when it applies and any exception, with its citation, then say which part of the claim they do not show. The "
+    "scope is then \"partial\" or \"answered\". This does not apply to an article, benefit, payment, or provision asked for by name."
+)
 # For selected articles (#1070): a missing article was not chosen, which says nothing about the agreement.
 _SELECTED_ARTICLES_RULE = (
     "The context holds the definitions and some articles of the Main Agreement, chosen by search and each complete, "
@@ -172,13 +176,29 @@ _NAMED_ITEM_NOT_IN_SOURCES_RULE = _NAMED_ITEM_NOT_SHOWN_RULE.replace("excerpt", 
 WHOLE_DOCUMENTS_REMINDER = (
     "Reminder: in every citation, give the document name exactly as it appears after \"SOURCE:\", not the title printed "
     "inside the document. Whenever you say that the sources do not show something, also say that it should be confirmed "
-    "with a staff representative."
+    "with a staff representative. When an article, benefit, payment, or provision asked for by name is not shown, say only "
+    "that this item is not shown. If the sources hold a related provision, name it with its citation and say that it is "
+    "not the item asked about."
+)
+SCOPE_MARKER_DEFINITIONS = (
+    "- [[scope:answered]] if the requested information is present in and answered from the provided sources\n"
+    "- [[scope:partial]] if the core topic is present in the sources, part of the question is answered from them, and a specific sub-part is missing (do NOT use partial if the requested article, benefit, or provision does not exist in the sources)\n"
+    "- [[scope:not_found]] if the question asks about a right, rule, benefit, pay, or procedure at work, but the requested article, benefit, or provision is not found in the provided sources\n"
+    "- [[scope:out]] if the question is refused or is off topic: it asks for general knowledge or help that no agreement, workplace law, or benefits guide would give, such as medical, scientific, sports, cooking, or programming information, even when the sources mention the subject (a health plan does not make a question about an illness a workplace question); never use it for a workplace question whose answer is not in the sources\n"
+    "- [[scope:refer]] if routing to a safety or legal referral path (OHS, human rights)"
 )
 SCOPE_MARKER_REMINDER = "End the response, however short, with its [[scope:...]] marker on its own final line."
+CLASSIFY_SCOPE_PROMPT = (
+    "Another assistant answered a union member's question and left out the scope marker. Choose the marker from the "
+    "question and the answer alone; do not answer the question. Reply with one marker and nothing else:\n"
+    f"{SCOPE_MARKER_DEFINITIONS}"
+)
 VERIFY_WHOLE_DOCUMENTS_RULE = (
     "The complete documents below are sources too. Check them, as well as the excerpts under CONTEXT, before calling a "
     "quote, clause, or citation missing or unsupported."
 )
+# Repeated after the answer: over a long context the model lost this rule and disputed a correct refusal (#1107).
+VERIFY_WHOLE_DOCUMENTS_REMINDER = "Reminder: " + _VERIFY_NAMED_ITEM_RULE.replace("excerpts", "sources")
 
 
 def get_system_prompt(
@@ -200,11 +220,7 @@ def get_system_prompt(
     )
     scope_instructions = (
         "At the very end of every response, on its own final line, output exactly one scope marker:\n"
-        "- [[scope:answered]] if the requested information is present in and answered from the provided sources\n"
-        "- [[scope:partial]] if the core topic is present in the sources, part of the question is answered from them, and a specific sub-part is missing (do NOT use partial if the requested article, benefit, or provision does not exist in the sources)\n"
-        "- [[scope:not_found]] if the question asks about a right, rule, benefit, pay, or procedure at work, but the requested article, benefit, or provision is not found in the provided sources\n"
-        "- [[scope:out]] if the question is refused or is off topic: it asks for general knowledge or help that no agreement, workplace law, or benefits guide would give, such as medical, scientific, sports, cooking, or programming information, even when the sources mention the subject (a health plan does not make a question about an illness a workplace question); never use it for a workplace question whose answer is not in the sources\n"
-        "- [[scope:refer]] if routing to a safety or legal referral path (OHS, human rights)"
+        f"{SCOPE_MARKER_DEFINITIONS}"
     )
     content = (
         f"You are {AGNAV_APP_NAME}, a professional assistant for union stewards. "
@@ -213,6 +229,7 @@ def get_system_prompt(
         f"{_CITATION_PARTS_RULE} "
         'When abstaining on an out-of-scope or missing topic, state what is missing without claiming or enumerating "the provided text only covers ..." across retrieved excerpts (on partial answers, still answer the supported parts normally).\n\n'
         f"{documents_rule if whole_documents else _SILENCE_IS_NOT_ABSENCE_RULE}\n\n"
+        f"{_NARROWER_RULE_COUNTS}\n\n"
         f"{_NAMED_ITEM_NOT_IN_SOURCES_RULE if whole_documents else _NAMED_ITEM_NOT_SHOWN_RULE}\n\n"
     )
     if include_scope_marker:

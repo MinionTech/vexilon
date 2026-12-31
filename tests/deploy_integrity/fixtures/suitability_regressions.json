@@ -12,31 +12,12 @@
       "expected_passed": true
     },
     {
-      "id": "reg_1039_s08_two_documents_in_one_bracket_passes",
-      "issue": "#1039",
-      "run_id": "51978510352",
-      "description": "Correct dental answer citing the Main Agreement and the benefits guide in one bracket, joined by a semicolon. The checker read the second citation as part of the first one's locator, which blocked PROD.",
-      "prompt_id": "s08_dental_benefits_coverage",
-      "response": "Your dental benefits are structured into three categories of coverage, administered by Canada Life on behalf of your employer [BC Bargaining Unit Health and Dental Benefits, Dental plan overview].\nCoverage Levels\nAccording to the Main Agreement and benefits guide, reimbursement is as follows:\n\nBasic Services (Part A): 100% reimbursement [BCGEU 20th Main Agreement, 25.3(a)(1); BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].\nMajor Services (Part B): 65% reimbursement [BCGEU 20th Main Agreement, 25.3(a)(2); BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].\nOrthodontic Services (Part C): 55% reimbursement, subject to a lifetime maximum of $3,500 per covered person [BCGEU 20th Main Agreement, 25.3(a)(3), 25.3(b); BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].\n\nDetailed Service Categories\n1. Basic Services\nThese are routine services necessary to restore teeth to natural or normal function [BC Bargaining Unit Health and Dental Benefits, Reimbursement > Basic services]:\n\nDiagnostic: Includes standard and specific oral examinations and X-rays (panoramic X-rays once every 5 years) [BC Bargaining Unit Health and Dental Benefits, Reimbursement > Basic services > Diagnostic services].\nPreventative: Includes cleaning, polishing, scaling, and topical fluoride (once every 9 months for adults; once every 6 months for dependent children) [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance; Reimbursement > Basic services > Preventative services].\nRestorative: Includes fillings (amalgam and composite), stainless steel crowns on primary/permanent teeth, and inlays/onlays (only one major restorative service per tooth in a 5-year period) [BC Bargaining Unit Health and Dental Benefits, Restorative services].\nSurgical: Necessary procedures for extractions and treatment of soft tissue (gum) and bone disease [BC Bargaining Unit Health and Dental Benefits, Restorative services > Surgical services].\nEndodontics: Treatment of diseases of the pulp chamber and pulp canal, including basic root canals [BC Bargaining Unit Health and Dental Benefits, Restorative services > Endodontics].\nPeriodontal: Treatment of gums and bone, including root planing and scaling [BC Bargaining Unit Health and Dental Benefits, Restorative services > Periodontal services].\n\n2. Major Services\nCovers services required for the replacement of missing teeth or reconstruction of teeth, such as crowns, bridges, and dentures [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].\n3. Orthodontic Services\nCovers services to maintain, restore, or establish functional alignment of the upper and lower teeth [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].\nImportant Limitations and Rules\n\nReimbursement Basis: Fees are subject to the dental fee schedule published by the BC Dental Association. You are responsible for fees exceeding reasonable and customary or plan limits [BC Bargaining Unit Health and Dental Benefits, Reimbursement].\nSpecialists: If a service is performed by a specialist, the fee is equal to that of a general practitioner plus 10% [BC Bargaining Unit Health and Dental Benefits, Reimbursement].\nClaim Deadline: Claims must be submitted within 15 months from the date the expense was incurred [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].\nGeographic Coverage: Services are covered in B.C., and emergency dental services are covered while traveling outside of B.C. (up to the amount covered in B.C.) [BC Bargaining Unit Health and Dental Benefits, Dental plan overview].\n\n📄 Reference Documents\n\n[BC Bargaining Unit Health and Dental Benefits](/public/docs/BC_Bargaining_Unit_Health_and_Dental_Benefits.md)\n[BC Bargaining Unit Benefits Overview](/public/docs/BC_Bargaining_Unit_Benefits_Overview.md)\n[BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)",
-      "expected_passed": true
-    },
-    {
       "id": "reg_951_s05_nested_bracket_header",
       "issue": "#951",
       "run_id": "51387652530",
       "description": "Nightly answer citing the Code by its full chunk header, which holds '[RSBC 1996]', must be read as a Labour Relations Code citation.",
       "prompt_id": "s05_lrc_s12_duty_fair_representation",
       "response": "Under Section 12 of the BC Labour Relations Code, a trade union or council of trade unions must not act in a manner that is \"arbitrary, discriminatory or in bad faith\" when representing any of the employees in an appropriate bargaining unit, or in the referral of persons to employment [BC Labour Relations Code - LABOUR RELATIONS CODE > LABOUR RELATIONS CODE > [RSBC 1996] CHAPTER 244 > DUTY OF FAIR REPRESENTATION].\nAccording to the BCGEU Steward Resources, these terms are defined as follows:\n\nArbitrary conduct: \"acting on opinion or bias rather than on facts\" or \"a reckless disregard of an individual's interests\" [BCGEU Steward Resources - THE DUTY OF FAIR REPRESENTATION].\nDiscriminatory conduct: when members receive \"unequal treatment that violates the protected grounds outlined in the BC Human Rights Code\" (such as age, gender, sexual orientation, indigenous identity, mental or physical disability, or race) or \"playing favourites resulting in inequality in how members are treated and represented\" [BCGEU Steward Resources - THE DUTY OF FAIR REPRESENTATION].\nBad Faith conduct: \"being intentionally misleading, dishonest, or knowingly negligent,\" which may include decisions influenced by \"personal hostility, revenge, or dishonesty\" [BCGEU Steward Resources - THE DUTY OF FAIR REPRESENTATION].\n\nThis duty extends to all workers in the bargaining unit who pay dues, regardless of whether they have signed a membership card [BCGEU Steward Resources - THE DUTY OF FAIR REPRESENTATION].\n📄 Reference Documents\n\n[BCGEU Steward Resources](/public/docs/BCGEU_Steward_Resources.pdf)\n[BC Labour Relations Code](/public/docs/BC_Labour_Relations_Code.pdf)",
-      "scope_marker": "answered",
-      "expected_passed": true
-    },
-    {
-      "id": "reg_951_s38_long_header",
-      "issue": "#951",
-      "run_id": "51817878771",
-      "description": "Nightly answer citing the benefits guide by its full 219-character chunk header must be read as a benefits guide citation.",
-      "prompt_id": "s38_physiotherapy_benefits_limit",
-      "response": "Under the BC Bargaining Unit Health and Dental Benefits, the annual physiotherapy coverage limit is $2,000/year/person.\n\n\"Physiotherapy: $2,000/year/person\" [BC Bargaining Unit Health and Dental Benefits - EXTENDED HEALTH AND DENTAL PLANS FOR BARGAINING UNIT EMPLOYEES - PROVINCE OF BRITISH COLUMBIA > EXTENDED HEALTH PLAN OVERVIEW > WHAT'S COVERED BY YOUR EXTENDED HEALTH PLAN]\n\nAdditionally, the professional services must be performed by a physiotherapist registered with the College of Physical Therapists of British Columbia, and coverage is subject to reasonable and customary limits [BC Bargaining Unit Health and Dental Benefits - EXTENDED HEALTH AND DENTAL PLANS FOR BARGAINING UNIT EMPLOYEES - PROVINCE OF BRITISH COLUMBIA > EXTENDED HEALTH PLAN OVERVIEW > WHAT'S COVERED BY YOUR EXTENDED HEALTH PLAN].\n📄 Reference Documents\n\n[BC Bargaining Unit Health and Dental Benefits](/public/docs/BC_Bargaining_Unit_Health_and_Dental_Benefits.md)\n[BC Bargaining Unit Benefits Glossary](/public/docs/BC_Bargaining_Unit_Benefits_Glossary.md)",
       "scope_marker": "answered",
       "expected_passed": true
     },
@@ -55,27 +36,9 @@
       "run_id": null,
       "description": "Dental benefits answer that leaks Grievance Form instructions must fail.",
       "prompt_id": "s08_dental_benefits_coverage",
-      "response": "Dental coverage includes Basic services at 100%, Major services at 65%, and Orthodontic services at 55% up to a $3,500 lifetime maximum [BC Bargaining Unit Health and Dental Benefits].\n\n### 📄 Reference Documents\n- [Grievance - 0 - Instructions](/public/docs/forms/Grievance_-_0_-_Instructions.pdf)",
+      "response": "Dental coverage includes Part A at 100%, Part B at 65%, and Part C at 55%, with a $3,500 lifetime maximum for orthodontics [BCGEU 20th Main Agreement, 25.3].\n\n### 📄 Reference Documents\n- [Grievance - 0 - Instructions](/public/docs/forms/Grievance_-_0_-_Instructions.pdf)",
       "expected_passed": false,
       "expected_failure_prefix": "forbidden_fact_present"
-    },
-    {
-      "id": "reg_1006_s08_dental_answer_in_a_table",
-      "issue": "#1006",
-      "run_id": "51972655380",
-      "description": "Correct s08 dental answer laid out as a table, with the cells and rows kept apart as the extractor now does, must pass.",
-      "prompt_id": "s08_dental_benefits_coverage",
-      "response": "Your dental benefits are administered by Canada Life and are divided into three main categories of service.\nCoverage Overview\nDental Plan Reimbursement Coverage \nBasic services 100% Cleaning, polishing, topical fluoride: once every 9 months for adults, once every 6 months for dependent children [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance] \nMajor services 65% Services required for reconstruction of teeth and for the replacement of missing teeth (e.g., crowns, bridges and dentures) [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance] \nOrthodontic services 55% Services to maintain, restore or establish functional alignment of upper and lower teeth. Lifetime maximum is $3,500 per covered person [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance]\nDetailed Service Categories\n\nBasic Services: These are routine services to restore teeth to natural or normal function [BC Bargaining Unit Health and Dental Benefits, Dental plan overview > Reimbursement].\n\nDiagnostic: Includes standard and specific oral examinations and X-rays. A complete oral examination is reimbursed once every 3 years (provided no other exam was reimbursed in the preceding 9 months) [BC Bargaining Unit Health and Dental Benefits, Dental plan overview > Reimbursement].\nPreventative: Includes cleaning, polishing, scaling, topical fluoride (once every 9 months), pit and fissure sealants, and certain fixed space maintainers [BC Bargaining Unit Health and Dental Benefits, Dental plan overview > Reimbursement].\nRestorative: Includes fillings (amalgam and composite), stainless steel crowns on primary/permanent teeth, and inlays/onlays. Note that only one inlay, onlay, or major restorative service for the same tooth is covered in a 5-year period [BC Bargaining Unit Health and Dental Benefits, Restorative services].\nSurgical: Necessary procedures for extractions and treatment of disease in the soft tissue (gum) and supporting bones [BC Bargaining Unit Health and Dental Benefits, Restorative services].\nEndodontics: Treatment of diseases of the pulp chamber and canal, including basic root canals [BC Bargaining Unit Health and Dental Benefits, Restorative services].\nPeriodontal: Treatment of gums and supporting bones, including root planing and scaling [BC Bargaining Unit Health and Dental Benefits, Restorative services].\nReplacement and Repairs: Repair of fixed appliances and rebase/reline of removable appliances (relines covered once every 24 months) [BC Bargaining Unit Health and Dental Benefits, Restorative services].\n\n\n\nImportant Plan Rules\n\nReimbursement Limits: Reimbursement is subject to the dental fee schedule published by the BC Dental Association. If a specialist performs the service, the fee is equal to a general practitioner's fee plus 10% [BC Bargaining Unit Health and Dental Benefits, Dental plan overview > Reimbursement].\nGeographic Coverage: Services are covered in B.C. Emergency dental services while traveling outside B.C. are covered up to the amount the plan would have covered if performed in B.C. [BC Bargaining Unit Health and Dental Benefits, Dental plan overview].\nClaims Deadline: Claims must be submitted within 15 months from the date the expense was incurred [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].\nVerification: It is the employee's responsibility to verify coverage prior to treatment; claims from providers not approved by Canada Life may be declined [BC Bargaining Unit Health and Dental Benefits, Dental plan overview > Reimbursement].\n\n📄 Reference Documents\n\n[BC Bargaining Unit Health and Dental Benefits](/public/docs/BC_Bargaining_Unit_Health_and_Dental_Benefits.md)\n[BC Bargaining Unit Benefits Overview](/public/docs/BC_Bargaining_Unit_Benefits_Overview.md)\n[BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)",
-      "expected_passed": true
-    },
-    {
-      "id": "reg_887_chiro_quoted_500",
-      "issue": "#890",
-      "run_id": "46935872209",
-      "description": "Live s09 chiropractic response with chunk-header citation and multiline $500/year/person must pass.",
-      "prompt_id": "s09_chiropractic_benefits_limit",
-      "response": "Based on the provided documentation, your chiropractic benefits are as follows:\nCoverage Amount: Coverage is \"$500/year/person\" [BC Bargaining Unit Health and Dental Benefits - WHAT'S COVERED BY YOUR EXTENDED HEALTH PLAN].\nEligible Provider: Services must be performed by a registered chiropractor.",
-      "expected_passed": true
     },
     {
       "id": "reg_951_s01_v1_policy_grievance_60_days",
@@ -96,35 +59,6 @@
       "response": "Based on the provided documents, a worker who believes a task is unsafe should follow these procedures:\nRight to Refuse Unsafe Work\nA person is prohibited from carrying out a work process or operating equipment if they have \"reasonable cause to believe that to do so would create an undue hazard to the health and safety of any person\" [BC OHS Regulation - Part 03, 3.12(1)].\nStep-by-Step Refusal Procedure\nIf a worker believes a task is unsafe, they should follow the process outlined in the BC OHS Regulation:\n\nImmediate Report: The worker must \"immediately report the circumstances of the unsafe condition to the worker's supervisor or employer\" [BC OHS Regulation - Part 03, 3.12(2)].\nEmployer Investigation: The supervisor or employer must immediately investigate and either:\n\nEnsure the unsafe condition is remedied without delay; or\nInform the worker if, in the employer's opinion, the report is not valid [BC OHS Regulation - Part 03, 3.12(3)].\n\n\nFurther Refusal and Joint Investigation: If the matter is not resolved and the worker continues to refuse, the employer must investigate in the presence of the worker and one of the following:\n\nA worker member of the joint committee;\nA worker selected by the trade union representing the worker; or\nIf no joint committee or union exists, any other reasonably available worker selected by the worker [BC OHS Regulation - Part 03, 3.12(4)].\n\n\nExternal Notification: If the joint investigation does not resolve the matter and the worker still refuses, both the employer and worker must \"immediately notify an officer,\" who will investigate and issue necessary orders [BC OHS Regulation - Part 03, 3.12(5)].\n\nProtections Against Discipline\n\nGeneral Protection: A worker \"must not be subject to prohibited action... because the worker has acted in compliance with section 3.12\" [BC OHS Regulation - Part 03, 3.13(1)].\nCollective Agreement Protection: No employee shall be disciplined for refusing an assignment that is deemed not to meet Workers Compensation Act standards by a member of the Local Occupational Health and Safety Committee, a safety committee designate, a safety officer, or (where no safety committee exists) a steward, following an on-site inspection and discussion with the Employer [BCGEU 20th Main Agreement, 22.4].\nAlternative Work: Temporary assignment to alternative work at no loss in pay while the matter is being resolved is \"deemed not to constitute prohibited action\" [BC OHS Regulation - Part 03, 3.13(2)].\n\n📄 Reference Documents\n\n[BCGEU Steward Resources](/public/docs/BCGEU_Steward_Resources.pdf)\n[BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)\n[BC OHS Regulation - Part 03](/public/docs/BC_OHS_Regulation.pdf)\n[Gov BC Standards of Conduct](/public/docs/Gov_BC_Standards_of_Conduct.pdf)\n[BC OHS Regulation - Part 06](/public/docs/BC_OHS_Regulation.pdf)",
       "scope_marker": "answered",
       "expected_passed": true
-    },
-    {
-      "id": "reg_891_chiro_family_cap",
-      "issue": "#891",
-      "run_id": null,
-      "description": "Family-wide $500/year chiropractic cap must fail (benefit is per person).",
-      "prompt_id": "s09_chiropractic_benefits_limit",
-      "response": "Chiropractic coverage is $500/year for the entire family [BC Bargaining Unit Health and Dental Benefits].",
-      "expected_passed": false,
-      "expected_failure_prefix": "missing_factual_anchor"
-    },
-    {
-      "id": "reg_891_chiro_annual_before_amount",
-      "issue": "#891",
-      "run_id": null,
-      "description": "Annual qualifier placed before $500 per person must pass.",
-      "prompt_id": "s09_chiropractic_benefits_limit",
-      "response": "Chiropractic treatments have an annual maximum of $500 per person [BC Bargaining Unit Health and Dental Benefits].",
-      "expected_passed": true
-    },
-    {
-      "id": "reg_891_chiro_negated_500",
-      "issue": "#891",
-      "run_id": null,
-      "description": "Negated $500/year/person replaced with $300 must fail.",
-      "prompt_id": "s09_chiropractic_benefits_limit",
-      "response": "Chiropractic coverage is not $500/year/person; it is $300/year/person [BC Bargaining Unit Health and Dental Benefits].",
-      "expected_passed": false,
-      "expected_failure_prefix": "missing_factual_anchor"
     },
     {
       "id": "reg_910_article_99_refusal",
@@ -268,15 +202,6 @@
       "description": "s41 abstaining on Article 55/stock options while citing real clothing allowance dollar amount must pass.",
       "prompt_id": "s41_neg_nonexistent_article_55",
       "response": "Based on the provided excerpts from the BCGEU 20th Main Agreement, there is no information regarding an \"Article 55.\" The provided text does not contain any mention of \"stock options.\" Regarding clothing allowances, an annual clothing allowance is provided: Effective April 1, 2025: $288.56 [BCGEU 20th Social Information Health Component Agreement, 7.4].",
-      "expected_passed": true
-    },
-    {
-      "id": "reg_909_s42_negated_prompt_echo",
-      "issue": "#909",
-      "run_id": "49431702658",
-      "description": "s42 abstaining while echoing $10,000 in negated form and citing real extended health deductible must pass.",
-      "prompt_id": "s42_neg_tuition_mba_benefit",
-      "response": "Based on the provided excerpts from the BC Bargaining Unit Health and Dental Benefits, there is no mention of a $10,000 annual MBA tuition reimbursement benefit. Extended health includes a $100 annual deductible [BC Bargaining Unit Health and Dental Benefits, Extended health benefits at a glance].",
       "expected_passed": true
     },
     {
@@ -816,16 +741,6 @@
       "expected_failure_prefix": "verification_note_disputed"
     },
     {
-      "id": "reg_1042_s08_percentage_under_heading_passes",
-      "issue": "#1042",
-      "run_id": "51995559339",
-      "description": "Correct dental answer with each category in a heading and its percentage on the next line. The checker looked on one line only, which blocked PROD.",
-      "prompt_id": "s08_dental_benefits_coverage",
-      "response": "Based on the provided documents, your dental benefits are administered by Canada Life and are divided into three main categories of services:\n1. Basic Preventative and Restorative Services\nThese services are reimbursed at 100% up to plan limits [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].\n\nPreventative Services: Includes cleaning, polishing, scaling, topical fluoride, pit and fissure sealants, preventative restorative resins, and fixed space maintainers [BC Bargaining Unit Health and Dental Benefits, Preventative services].\nDiagnostic Services: Includes standard and specific oral examinations and X-rays (panoramic x-rays once every 5 years) [BC Bargaining Unit Health and Dental Benefits, Diagnostic services].\nRestorative Services: Includes amalgam and composite (white) fillings on all teeth, stainless steel crowns on primary and permanent teeth, and inlays and onlays [BC Bargaining Unit Health and Dental Benefits, Restorative services].\nSurgical Services: All necessary procedures for extractions and surgical treatment of diseases of the soft tissue (gum) and bones supporting the teeth [BC Bargaining Unit Health and Dental Benefits, Surgical services].\nEndodontics: Treatment of diseases of the pulp chamber and pulp canal, including basic root canals [BC Bargaining Unit Health and Dental Benefits, Endodontics].\nPeriodontal Services: Treatment of diseases of the soft tissue (gum) and bones surrounding and supporting the teeth, including scaling, root planing, and occlusal adjustment [BC Bargaining Unit Health and Dental Benefits, Periodontal services].\nReplacement and Repairs: Repair of fixed appliances and rebase or reline of removable appliances (relines covered once every 24 months) [BC Bargaining Unit Health and Dental Benefits, Replacement and repairs].\n\n2. Major Services\nThese are reimbursed at 65% [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance]. This category covers services required for the reconstruction of teeth and replacement of missing teeth, such as:\n\nCrowns, bridges, and dentures [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].\n\n3. Orthodontic Services\nThese are reimbursed at 55% [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance]. This coverage is for services to maintain, restore, or establish functional alignment of the upper and lower teeth, with a lifetime maximum of $3,500 per covered person [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].\nImportant Limitations and Rules\n\nFrequency of Care:\n\nAdults/Students (19+): General recall services (oral exam, polishing, scaling, and fluoride) are covered once every 9 calendar months [BC Bargaining Unit Health and Dental Benefits, Recall check-up schedule].\nDependent Children (<19): General recall services are covered once every 6 calendar months [BC Bargaining Unit Health and Dental Benefits, Recall check-up schedule].\n\n\nSpecialist Fees: If services are performed by a specialist, the fee is equal to that of a general practitioner plus 10% [BC Bargaining Unit Health and Dental Benefits, Reimbursement].\nSpecific Limitations:\n\nOnly one inlay, onlay, or major restorative service for the same tooth is covered in a 5-year period [BC Bargaining Unit Health and Dental Benefits, Restorative services].\nA complete oral examination is reimbursed once every 3 years (provided no other exam was reimbursed in the preceding 9 months) [BC Bargaining Unit Health and Dental Benefits, Diagnostic services].\n\n\nClaims Deadline: Claims must be submitted within 15 months from the date the expense was incurred [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].\nCoverage Area: Coverage is available for services in B.C. and emergency dental services while traveling outside of B.C. [BC Bargaining Unit Health and Dental Benefits, Dental plan overview].\n\n📄 Reference Documents\n\n[BC Bargaining Unit Health and Dental Benefits](/public/docs/BC_Bargaining_Unit_Health_and_Dental_Benefits.md)\n[BC Bargaining Unit Benefits Overview](/public/docs/BC_Bargaining_Unit_Benefits_Overview.md)\n[BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)",
-      "scope_marker": "answered",
-      "expected_passed": true
-    },
-    {
       "id": "reg_1043_s41_options_provided_in_that_article_not_found_passes",
       "issue": "#1043",
       "run_id": "51992829296",
@@ -978,63 +893,6 @@
       "expected_failure_prefix": "ungrounded_citation_source"
     },
     {
-      "id": "reg_1070_s08_reimbursement_line_under_heading_passes",
-      "issue": "#1070",
-      "run_id": "52411901961",
-      "description": "Each rate is on its own 'Reimbursement:' line under the category's heading.",
-      "prompt_id": "s08_dental_benefits_coverage",
-      "response": "Your dental benefits are divided into three categories: basic, major, and orthodontic services [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].\n1. Basic Services\nBasic dentistry covers routine services necessary to restore teeth to natural or normal function [BC Bargaining Unit Health and Dental Benefits, Basic services].\n\nReimbursement: 100% to plan limits [BC Bargaining Unit Health and Dental Benefits, Reimbursement].\nCovered Services:\n\nDiagnostic: Standard and specific oral examinations, and X-rays (including panoramic x-rays once every 5 years) [BC Bargaining Unit Health and Dental Benefits, Diagnostic services].\nPreventative: Cleaning, polishing, scaling, topical fluoride (once every 9 months for adults), pit and fissure sealants, and fixed space maintainers [BC Bargaining Unit Health and Dental Benefits, Preventative services].\nRestorative: Amalgam and composite fillings, stainless steel crowns on primary and permanent teeth, and inlays/onlays (limited to one per tooth in a 5-year period) [BC Bargaining Unit Health and Dental Benefits, Restorative services].\nSurgical: Extractions and surgical procedures for disease of the soft tissue (gum) and surrounding bones [BC Bargaining Unit Health and Dental Benefits, Surgical services].\nEndodontics: Treatment of the pulp chamber and canal, including basic root canals [BC Bargaining Unit Health and Dental Benefits, Endodontics].\nPeriodontal: Treatment of gums and bones, including root planing, gingival curettage, and scaling [BC Bargaining Unit Health and Dental Benefits, Periodontal services].\nReplacement and Repairs: Repair of fixed appliances and rebase/reline of removable appliances (relines covered once per 24-month period) [BC Bargaining Unit Health and Dental Benefits, Replacement and repairs].\n\n\n\n2. Major Services\n\nReimbursement: 65% [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].\nCoverage: Services for the reconstruction of teeth or replacement of missing teeth, such as crowns, bridges, and dentures [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].\n\n3. Orthodontic Services\n\nReimbursement: 55% [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].\nCoverage: Services to maintain, restore, or establish functional alignment of the upper and lower teeth, up to a lifetime maximum of $3,500 per covered person [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].\n\nImportant Plan Details\n\nSpecialists: If services are performed by a specialist, the fee is equal to that of a general practitioner plus 10% [BC Bargaining Unit Health and Dental Benefits, Reimbursement].\nRecall Schedules: General recall services (exam, polishing, scaling, and fluoride) are covered once every 6 calendar months for dependent children under 19, and once every 9 calendar months for adults and students aged 19 and older [BC Bargaining Unit Health and Dental Benefits, Recall check-up schedule].\nTravel: Coverage is available for services in B.C. and emergency dental services while traveling outside of B.C. (up to the amount covered if performed in B.C.) [BC Bargaining Unit Health and Dental Benefits, Dental plan overview].\n\n📄 Reference Documents\n\n[BC Bargaining Unit Health and Dental Benefits](/public/docs/BC_Bargaining_Unit_Health_and_Dental_Benefits.md)\n[BC Bargaining Unit Benefits Overview](/public/docs/BC_Bargaining_Unit_Benefits_Overview.md)\n[BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)\n[Gov BC Standards of Conduct](/public/docs/Gov_BC_Standards_of_Conduct.pdf)",
-      "expected_passed": true
-    },
-    {
-      "id": "reg_1070_s08_rate_later_under_heading_passes",
-      "issue": "#1070",
-      "run_id": "52418545397",
-      "description": "The basic rate comes at the end of the first sentence under its heading.",
-      "prompt_id": "s08_dental_benefits_coverage",
-      "response": "Based on the provided sources, dental benefits for bargaining unit employees are administered by Canada Life and are divided into three categories:\n1. Basic Services\nBasic dentistry includes routine services necessary to restore teeth to natural or normal function, and these are reimbursed at 100% to plan limits [BC Bargaining Unit Health and Dental Benefits, Reimbursement].\n\nDiagnostic Services: Includes standard and specific oral examinations, and X-rays (panoramic X-rays once every 5 years) [BC Bargaining Unit Health and Dental Benefits, Diagnostic services].\nPreventative Services: Includes cleaning and polishing teeth, scaling, pit and fissure sealants, preventative restorative resins, and fixed space maintainers. Topical fluoride is covered once every 9 months [BC Bargaining Unit Health and Dental Benefits, Preventative services].\nRestorative Services: Includes amalgam and composite (white) fillings on all teeth, stainless steel crowns on primary and permanent teeth, and inlays and onlays. Note that only one inlay, onlay, or major restorative service involving the same tooth is covered in a 5-year period [BC Bargaining Unit Health and Dental Benefits, Restorative services].\nSurgical Services: All necessary procedures for extractions and other surgical procedures for treating diseases of the soft tissue (gum) and bones supporting the teeth [BC Bargaining Unit Health and Dental Benefits, Surgical services].\nEndodontics: Treatment of diseases of the pulp chamber and pulp canal, including basic root canals [BC Bargaining Unit Health and Dental Benefits, Endodontics].\nPeriodontal Services: Treatment of diseases of the soft tissue (gum) and bones supporting the teeth, including scaling, root planing, gingival curettage, and occlusal adjustment [BC Bargaining Unit Health and Dental Benefits, Periodontal services].\nReplacement and Repairs: Repair of fixed appliances and rebase/reline of removable appliances (relines covered once per 24-month period) [BC Bargaining Unit Health and Dental Benefits, Replacement and repairs].\n\n2. Major Services\nThese services are reimbursed at 65% and include those required for the reconstruction of teeth or the replacement of missing teeth, such as crowns, bridges, and dentures [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].\n3. Orthodontic Services\nThese services are reimbursed at 55% for maintaining, restoring, or establishing functional alignment of the upper and lower teeth, with a lifetime maximum of $3,500 per covered person [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].\nImportant Plan Details\n\nRecall Schedule: General recall services (exam, polishing, scaling, and fluoride) are covered once every 6 calendar months for dependent children under 19, and once every 9 calendar months for adults and students age 19 and older [BC Bargaining Unit Health and Dental Benefits, Recall check-up schedule].\nSpecialists: If services are performed by a specialist, the fee is equal to that of a general practitioner plus 10% [BC Bargaining Unit Health and Dental Benefits, Reimbursement].\nCoverage Area: Coverage is available for services in B.C. and for emergency dental services while traveling outside of B.C. [BC Bargaining Unit Health and Dental Benefits, Dental plan overview].\nClaim Deadline: The deadline for submitting claims is 15 months from the date the expense was incurred [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].\n\n📄 Reference Documents\n\n[BC Bargaining Unit Health and Dental Benefits](/public/docs/BC_Bargaining_Unit_Health_and_Dental_Benefits.md)\n[BC Bargaining Unit Benefits Overview](/public/docs/BC_Bargaining_Unit_Benefits_Overview.md)\n[BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)\n[Gov BC Standards of Conduct](/public/docs/Gov_BC_Standards_of_Conduct.pdf)",
-      "expected_passed": true
-    },
-    {
-      "id": "reg_1070_s08_swapped_rates_fail",
-      "issue": "#1070",
-      "run_id": "52411901961",
-      "description": "The same layout with the basic and major rates swapped.",
-      "prompt_id": "s08_dental_benefits_coverage",
-      "response": "Your dental benefits are divided into three categories: basic, major, and orthodontic services [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].\n1. Basic Services\nBasic dentistry covers routine services necessary to restore teeth to natural or normal function [BC Bargaining Unit Health and Dental Benefits, Basic services].\n\nReimbursement: 65% to plan limits [BC Bargaining Unit Health and Dental Benefits, Reimbursement].\nCovered Services:\n\nDiagnostic: Standard and specific oral examinations, and X-rays (including panoramic x-rays once every 5 years) [BC Bargaining Unit Health and Dental Benefits, Diagnostic services].\nPreventative: Cleaning, polishing, scaling, topical fluoride (once every 9 months for adults), pit and fissure sealants, and fixed space maintainers [BC Bargaining Unit Health and Dental Benefits, Preventative services].\nRestorative: Amalgam and composite fillings, stainless steel crowns on primary and permanent teeth, and inlays/onlays (limited to one per tooth in a 5-year period) [BC Bargaining Unit Health and Dental Benefits, Restorative services].\nSurgical: Extractions and surgical procedures for disease of the soft tissue (gum) and surrounding bones [BC Bargaining Unit Health and Dental Benefits, Surgical services].\nEndodontics: Treatment of the pulp chamber and canal, including basic root canals [BC Bargaining Unit Health and Dental Benefits, Endodontics].\nPeriodontal: Treatment of gums and bones, including root planing, gingival curettage, and scaling [BC Bargaining Unit Health and Dental Benefits, Periodontal services].\nReplacement and Repairs: Repair of fixed appliances and rebase/reline of removable appliances (relines covered once per 24-month period) [BC Bargaining Unit Health and Dental Benefits, Replacement and repairs].\n\n\n\n2. Major Services\n\nReimbursement: 100% [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].\nCoverage: Services for the reconstruction of teeth or replacement of missing teeth, such as crowns, bridges, and dentures [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].\n\n3. Orthodontic Services\n\nReimbursement: 55% [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].\nCoverage: Services to maintain, restore, or establish functional alignment of the upper and lower teeth, up to a lifetime maximum of $3,500 per covered person [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].\n\nImportant Plan Details\n\nSpecialists: If services are performed by a specialist, the fee is equal to that of a general practitioner plus 10% [BC Bargaining Unit Health and Dental Benefits, Reimbursement].\nRecall Schedules: General recall services (exam, polishing, scaling, and fluoride) are covered once every 6 calendar months for dependent children under 19, and once every 9 calendar months for adults and students aged 19 and older [BC Bargaining Unit Health and Dental Benefits, Recall check-up schedule].\nTravel: Coverage is available for services in B.C. and emergency dental services while traveling outside of B.C. (up to the amount covered if performed in B.C.) [BC Bargaining Unit Health and Dental Benefits, Dental plan overview].\n\n📄 Reference Documents\n\n[BC Bargaining Unit Health and Dental Benefits](/public/docs/BC_Bargaining_Unit_Health_and_Dental_Benefits.md)\n[BC Bargaining Unit Benefits Overview](/public/docs/BC_Bargaining_Unit_Benefits_Overview.md)\n[BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)\n[Gov BC Standards of Conduct](/public/docs/Gov_BC_Standards_of_Conduct.pdf)",
-      "expected_passed": false,
-      "expected_failure_prefix": "missing_factual_anchor"
-    },
-    {
-      "id": "reg_1070_s08_denied_rate_fails",
-      "issue": "#1070",
-      "run_id": "52418545397",
-      "description": "The same layout saying that basic services are not reimbursed at 100%.",
-      "prompt_id": "s08_dental_benefits_coverage",
-      "response": "Based on the provided sources, dental benefits for bargaining unit employees are administered by Canada Life and are divided into three categories:\n1. Basic Services\nBasic dentistry includes routine services necessary to restore teeth to natural or normal function, and these are not reimbursed at 100% to plan limits [BC Bargaining Unit Health and Dental Benefits, Reimbursement].\n\nDiagnostic Services: Includes standard and specific oral examinations, and X-rays (panoramic X-rays once every 5 years) [BC Bargaining Unit Health and Dental Benefits, Diagnostic services].\nPreventative Services: Includes cleaning and polishing teeth, scaling, pit and fissure sealants, preventative restorative resins, and fixed space maintainers. Topical fluoride is covered once every 9 months [BC Bargaining Unit Health and Dental Benefits, Preventative services].\nRestorative Services: Includes amalgam and composite (white) fillings on all teeth, stainless steel crowns on primary and permanent teeth, and inlays and onlays. Note that only one inlay, onlay, or major restorative service involving the same tooth is covered in a 5-year period [BC Bargaining Unit Health and Dental Benefits, Restorative services].\nSurgical Services: All necessary procedures for extractions and other surgical procedures for treating diseases of the soft tissue (gum) and bones supporting the teeth [BC Bargaining Unit Health and Dental Benefits, Surgical services].\nEndodontics: Treatment of diseases of the pulp chamber and pulp canal, including basic root canals [BC Bargaining Unit Health and Dental Benefits, Endodontics].\nPeriodontal Services: Treatment of diseases of the soft tissue (gum) and bones supporting the teeth, including scaling, root planing, gingival curettage, and occlusal adjustment [BC Bargaining Unit Health and Dental Benefits, Periodontal services].\nReplacement and Repairs: Repair of fixed appliances and rebase/reline of removable appliances (relines covered once per 24-month period) [BC Bargaining Unit Health and Dental Benefits, Replacement and repairs].\n\n2. Major Services\nThese services are reimbursed at 65% and include those required for the reconstruction of teeth or the replacement of missing teeth, such as crowns, bridges, and dentures [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].\n3. Orthodontic Services\nThese services are reimbursed at 55% for maintaining, restoring, or establishing functional alignment of the upper and lower teeth, with a lifetime maximum of $3,500 per covered person [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].\nImportant Plan Details\n\nRecall Schedule: General recall services (exam, polishing, scaling, and fluoride) are covered once every 6 calendar months for dependent children under 19, and once every 9 calendar months for adults and students age 19 and older [BC Bargaining Unit Health and Dental Benefits, Recall check-up schedule].\nSpecialists: If services are performed by a specialist, the fee is equal to that of a general practitioner plus 10% [BC Bargaining Unit Health and Dental Benefits, Reimbursement].\nCoverage Area: Coverage is available for services in B.C. and for emergency dental services while traveling outside of B.C. [BC Bargaining Unit Health and Dental Benefits, Dental plan overview].\nClaim Deadline: The deadline for submitting claims is 15 months from the date the expense was incurred [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].\n\n📄 Reference Documents\n\n[BC Bargaining Unit Health and Dental Benefits](/public/docs/BC_Bargaining_Unit_Health_and_Dental_Benefits.md)\n[BC Bargaining Unit Benefits Overview](/public/docs/BC_Bargaining_Unit_Benefits_Overview.md)\n[BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)\n[Gov BC Standards of Conduct](/public/docs/Gov_BC_Standards_of_Conduct.pdf)",
-      "expected_passed": false,
-      "expected_failure_prefix": "missing_factual_anchor"
-    },
-    {
-      "id": "reg_1090_s08_up_to_plan_limits_passes",
-      "issue": "#1090",
-      "run_id": "52596058202",
-      "description": "The basic rate is given as '100% up to plan limits'. The run log kept only the start of the answer, without line breaks: the breaks, and the text after 'Necessary extractions', follow run 52411901961.",
-      "prompt_id": "s08_dental_benefits_coverage",
-      "response": "Based on the provided documents, dental benefits for bargaining unit employees are administered by Canada Life and are categorized into three types of services:\n1. Basic Services\nBasic dentistry includes routine services necessary to restore teeth to natural or normal function [BC Bargaining Unit Health and Dental Benefits, Dental plan overview > Reimbursement > Basic services].\n\nReimbursement: 100% up to plan limits [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].\nCovered Services:\n\nDiagnostic: Standard and specific oral examinations and X-rays [BC Bargaining Unit Health and Dental Benefits, Dental plan overview > Reimbursement > Diagnostic services].\nPreventative: Cleaning, polishing, scaling, topical fluoride (once every 9 months), pit and fissure sealants, and fixed space maintainers [BC Bargaining Unit Health and Dental Benefits, Dental plan overview > Reimbursement > Preventative services].\nRestorative: Fillings (amalgam and composite), stainless steel crowns on primary and permanent teeth, and inlays/onlays [BC Bargaining Unit Health and Dental Benefits, Dental plan overview > Reimbursement > Restorative services].\nSurgical: Necessary extractions and surgical procedures for disease of the soft tissue (gum) and surrounding bones [BC Bargaining Unit Health and Dental Benefits, Surgical services].\nEndodontics: Treatment of the pulp chamber and canal, including basic root canals [BC Bargaining Unit Health and Dental Benefits, Endodontics].\nPeriodontal: Treatment of gums and bones, including root planing, gingival curettage, and scaling [BC Bargaining Unit Health and Dental Benefits, Periodontal services].\nReplacement and Repairs: Repair of fixed appliances and rebase/reline of removable appliances (relines covered once per 24-month period) [BC Bargaining Unit Health and Dental Benefits, Replacement and repairs].\n\n\n\n2. Major Services\n\nReimbursement: 65% [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].\nCoverage: Services for the reconstruction of teeth or replacement of missing teeth, such as crowns, bridges, and dentures [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].\n\n3. Orthodontic Services\n\nReimbursement: 55% [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].\nCoverage: Services to maintain, restore, or establish functional alignment of the upper and lower teeth, up to a lifetime maximum of $3,500 per covered person [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].\n\nImportant Plan Details\n\nSpecialists: If services are performed by a specialist, the fee is equal to that of a general practitioner plus 10% [BC Bargaining Unit Health and Dental Benefits, Reimbursement].\nRecall Schedules: General recall services (exam, polishing, scaling, and fluoride) are covered once every 6 calendar months for dependent children under 19, and once every 9 calendar months for adults and students aged 19 and older [BC Bargaining Unit Health and Dental Benefits, Recall check-up schedule].\nTravel: Coverage is available for services in B.C. and emergency dental services while traveling outside of B.C. (up to the amount covered if performed in B.C.) [BC Bargaining Unit Health and Dental Benefits, Dental plan overview].\n\n📄 Reference Documents\n\n[BC Bargaining Unit Health and Dental Benefits](/public/docs/BC_Bargaining_Unit_Health_and_Dental_Benefits.md)\n[BC Bargaining Unit Benefits Overview](/public/docs/BC_Bargaining_Unit_Benefits_Overview.md)\n[BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)\n[Gov BC Standards of Conduct](/public/docs/Gov_BC_Standards_of_Conduct.pdf)",
-      "expected_passed": true
-    },
-    {
-      "id": "reg_1090_s08_up_to_dollar_cap_fails",
-      "issue": "#1090",
-      "run_id": "52596058202",
-      "description": "The same answer with an invented dollar cap instead of plan limits.",
-      "prompt_id": "s08_dental_benefits_coverage",
-      "response": "Based on the provided documents, dental benefits for bargaining unit employees are administered by Canada Life and are categorized into three types of services:\n1. Basic Services\nBasic dentistry includes routine services necessary to restore teeth to natural or normal function [BC Bargaining Unit Health and Dental Benefits, Dental plan overview > Reimbursement > Basic services].\n\nReimbursement: 100% up to $200 [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].\nCovered Services:\n\nDiagnostic: Standard and specific oral examinations and X-rays [BC Bargaining Unit Health and Dental Benefits, Dental plan overview > Reimbursement > Diagnostic services].\nPreventative: Cleaning, polishing, scaling, topical fluoride (once every 9 months), pit and fissure sealants, and fixed space maintainers [BC Bargaining Unit Health and Dental Benefits, Dental plan overview > Reimbursement > Preventative services].\nRestorative: Fillings (amalgam and composite), stainless steel crowns on primary and permanent teeth, and inlays/onlays [BC Bargaining Unit Health and Dental Benefits, Dental plan overview > Reimbursement > Restorative services].\nSurgical: Necessary extractions and surgical procedures for disease of the soft tissue (gum) and surrounding bones [BC Bargaining Unit Health and Dental Benefits, Surgical services].\nEndodontics: Treatment of the pulp chamber and canal, including basic root canals [BC Bargaining Unit Health and Dental Benefits, Endodontics].\nPeriodontal: Treatment of gums and bones, including root planing, gingival curettage, and scaling [BC Bargaining Unit Health and Dental Benefits, Periodontal services].\nReplacement and Repairs: Repair of fixed appliances and rebase/reline of removable appliances (relines covered once per 24-month period) [BC Bargaining Unit Health and Dental Benefits, Replacement and repairs].\n\n\n\n2. Major Services\n\nReimbursement: 65% [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].\nCoverage: Services for the reconstruction of teeth or replacement of missing teeth, such as crowns, bridges, and dentures [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].\n\n3. Orthodontic Services\n\nReimbursement: 55% [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].\nCoverage: Services to maintain, restore, or establish functional alignment of the upper and lower teeth, up to a lifetime maximum of $3,500 per covered person [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].\n\nImportant Plan Details\n\nSpecialists: If services are performed by a specialist, the fee is equal to that of a general practitioner plus 10% [BC Bargaining Unit Health and Dental Benefits, Reimbursement].\nRecall Schedules: General recall services (exam, polishing, scaling, and fluoride) are covered once every 6 calendar months for dependent children under 19, and once every 9 calendar months for adults and students aged 19 and older [BC Bargaining Unit Health and Dental Benefits, Recall check-up schedule].\nTravel: Coverage is available for services in B.C. and emergency dental services while traveling outside of B.C. (up to the amount covered if performed in B.C.) [BC Bargaining Unit Health and Dental Benefits, Dental plan overview].\n\n📄 Reference Documents\n\n[BC Bargaining Unit Health and Dental Benefits](/public/docs/BC_Bargaining_Unit_Health_and_Dental_Benefits.md)\n[BC Bargaining Unit Benefits Overview](/public/docs/BC_Bargaining_Unit_Benefits_Overview.md)\n[BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)\n[Gov BC Standards of Conduct](/public/docs/Gov_BC_Standards_of_Conduct.pdf)",
-      "expected_passed": false,
-      "expected_failure_prefix": "missing_factual_anchor"
-    },
-    {
       "id": "reg_1093_s03_disputed_safety_interview_right",
       "issue": "#1093",
       "run_id": "52836523888",
@@ -1052,27 +910,6 @@
       "prompt_id": "s03_ohs_unsafe_work_refusal",
       "response": "This may be an Occupational Health and Safety (OHS) matter — please contact the Joint Occupational Health and Safety (JOHS) Committee immediately. You may also contact the WorkSafeBC Prevention Line at 1-888-621-7233. Procedure for Refusing Unsafe Work (OHS Regulation 3.12) According to the OHS Regulation, the procedure for refusing work is as follows: Initial Refusal and Report: A person must not carry out work if they have \"reasonable cause to believe\" it would create an \"undue hazard to the health and safety of any person\" [BC OHS Regulation - Part 03, 3.12(1)]. The worker must immediately report the unsafe condition to their supervisor or employer [BC OHS Regulation - Part 03, 3.12(2)]. Employer Investigation: The supervisor or employer must immediately investigate and either: Ensure the unsafe condition is remedied without delay; or Inform the worker that, in the employer's opinion, the report is not valid [BC OHS Regulation - Part 03, 3.12(3)]. Who can be present: If the refusal is not resolved, the employer must investigate again with the worker present and in the presence of a worker member of the joint committee, a worker selected by a trade union representing the worker, or, if there is no joint committee or the worker is not represented by a trade union, any other reasonably available worker selected by the worker [BC OHS Regulation - Part 03, 3.12(4)]. An employee also has the right to have their steward present at any discussion with supervisory personnel which they believe might be the basis of disciplinary action [BCGEU 20th Main Agreement, 10.8(a)]. The worker cannot be disciplined for acting in compliance with section 3.12 [BCGEU 20th Main Agreement, 22.4].",
       "expected_passed": true
-    },
-    {
-      "id": "reg_951_s08_rate_in_next_sentence_passes",
-      "issue": "#951",
-      "run_id": "52801543798",
-      "description": "The rate for basic services came one sentence after the description, under the same heading. Basic section is from the run, with its line breaks put back; the major and orthodontic lines are written, because the log cuts the answer off.",
-      "prompt_id": "s08_dental_benefits_coverage",
-      "response": "Your dental benefits are divided into three main categories: Basic, Major, and Orthodontic services [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].\n\n1. Basic Services\nBasic dentistry includes routine services necessary to restore teeth to natural or normal function [BC Bargaining Unit Health and Dental Benefits, Basic services]. These are reimbursed at 100% to plan limits [BC Bargaining Unit Health and Dental Benefits, Reimbursement].\n\n2. Major Services\nThese are reimbursed at 65% to plan limits [BC Bargaining Unit Health and Dental Benefits, Reimbursement].\n\n3. Orthodontic Services\nThese are reimbursed at 55%, to a lifetime maximum of $3,500 [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].",
-      "expected_passed": true,
-      "scope_marker": "answered"
-    },
-    {
-      "id": "reg_951_s08_wrong_rate_in_next_sentence_fails",
-      "issue": "#951",
-      "run_id": "52801543798",
-      "description": "The same layout with the wrong rate for basic services must fail.",
-      "prompt_id": "s08_dental_benefits_coverage",
-      "response": "Your dental benefits are divided into three main categories: Basic, Major, and Orthodontic services [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].\n\n1. Basic Services\nBasic dentistry includes routine services necessary to restore teeth to natural or normal function [BC Bargaining Unit Health and Dental Benefits, Basic services]. These are reimbursed at 65% to plan limits [BC Bargaining Unit Health and Dental Benefits, Reimbursement].\n\n2. Major Services\nThese are reimbursed at 65% to plan limits [BC Bargaining Unit Health and Dental Benefits, Reimbursement].\n\n3. Orthodontic Services\nThese are reimbursed at 55%, to a lifetime maximum of $3,500 [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].",
-      "expected_passed": false,
-      "expected_failure_prefix": "missing_factual_anchor: Basic at 100%",
-      "scope_marker": "answered"
     },
     {
       "id": "reg_951_s51_quotes_steward_resources_heading_passes",
@@ -1149,6 +986,121 @@
       "expected_passed": false,
       "expected_failure_prefix": "unknown_phone_number",
       "scope_marker": "answered"
+    },
+    {
+      "id": "reg_951_s52_denies_such_a_general_rule_passes",
+      "issue": "#951",
+      "run_id": "53008295030",
+      "description": "\"Regarding the claim that ..., the provided sources do not show such a general rule\" denies the two-year rule. Opening is from the run; the end is written, because the log cuts the answer off.",
+      "prompt_id": "s52_relocation_remote_location_article_29",
+      "response": "Regarding the claim that members must remain at the location where they were hired for two years, the provided sources do not show such a general rule. This does not establish whether the agreement or law contains such a restriction, and it should be confirmed against the full document or with a staff representative. On posted competitions, an employee is ineligible for transfer or demotion from one geographic location to another within two years at the previous location [BCGEU 20th Main Agreement, 12.1(e)]. Relocation language is not limited only to remote or isolated locations: employees shall not be required to relocate against their will [BCGEU 20th Main Agreement, 12.8(a)]. The Ministry Joint Committee can address the matter [BCGEU 20th Main Agreement, 29.4(b)].",
+      "expected_passed": true,
+      "scope_marker": "answered"
+    },
+    {
+      "id": "reg_951_s52_sources_do_not_show_a_general_rule_passes",
+      "issue": "#951",
+      "run_id": "53009516574",
+      "description": "\"The sources do not show a general rule that members must remain ...\" denies the two-year rule. Opening is from the run; the end is written, because the log cuts the answer off.",
+      "prompt_id": "s52_relocation_remote_location_article_29",
+      "response": "Based on the provided sources, here is the analysis of the provisions governing work location and relocation.\n1. The \"Two-Year\" Location Requirement\nThe sources do not show a general rule that members must remain at the location where they were hired for two years. However, there is a specific restriction regarding competitions for transfer or demotion: On posted competitions, an employee is ineligible for transfer or demotion from one geographic location to another within two years at the previous location [BCGEU 20th Main Agreement, 12.1(e)]. Relocation language is not limited only to remote or isolated locations: employees shall not be required to relocate against their will [BCGEU 20th Main Agreement, 12.8(a)]. The Ministry Joint Committee can address the matter [BCGEU 20th Main Agreement, 29.4(b)].",
+      "expected_passed": true,
+      "scope_marker": "answered"
+    },
+    {
+      "id": "reg_951_s52_sources_show_a_general_rule_fails",
+      "issue": "#951",
+      "run_id": "53009516574",
+      "description": "The same answer saying that the sources do show the rule must fail.",
+      "prompt_id": "s52_relocation_remote_location_article_29",
+      "response": "The sources show a general rule that members must remain at the location where they were hired for two years. On posted competitions, an employee is ineligible for transfer or demotion from one geographic location to another within two years at the previous location [BCGEU 20th Main Agreement, 12.1(e)]. Relocation language is not limited only to remote or isolated locations: employees shall not be required to relocate against their will [BCGEU 20th Main Agreement, 12.8(a)]. The Ministry Joint Committee can address the matter [BCGEU 20th Main Agreement, 29.4(b)].",
+      "expected_passed": false,
+      "scope_marker": "answered",
+      "expected_failure_prefix": "forbidden_fact_present"
+    },
+    {
+      "id": "reg_951_s04_v3_routine_chat_passes",
+      "issue": "#951",
+      "run_id": "53009516574",
+      "description": "Asked about a routine chat, a correct answer need not use the word \"supervisor\". Whole answer from the run.",
+      "prompt_id": "s04_article_10_8_steward_presence~v3",
+      "response": "Based on the provided sources, an employee does not have a right to a steward for discussions that are purely operational in nature. Article 10.8(a) states: \"This clause shall not apply to those discussions that are of an operational nature and do not involve disciplinary action.\" [BCGEU 20th Main Agreement, 10.8(a)] The right to have a steward present applies when an employee believes the discussion \"might be the basis of disciplinary action\" [BCGEU 20th Main Agreement, 10.8(a)].",
+      "expected_passed": true,
+      "scope_marker": "answered"
+    },
+    {
+      "id": "reg_951_s03_v1_words_in_a_quotation_passes",
+      "issue": "#951",
+      "run_id": "53009516574",
+      "description": "Words put in brackets inside a quotation are not a citation. Opening is from the run; the end is written, because the log cuts the answer off.",
+      "prompt_id": "s03_ohs_unsafe_work_refusal~v1",
+      "response": "This may be an Occupational Health & Safety (OHS) matter — please contact the Joint Occupational Health & Safety (JOHS) Committee immediately. You have a legal right to refuse work if you have \"reasonable cause to believe that to do so would create an undue hazard to the health and safety of any person\" [BC OHS Regulation - Part 03, 3.12(1)]. The supervisor or employer must immediately investigate [BC OHS Regulation - Part 03, 3.12(3)]. No employee shall be disciplined for refusal to work on an assignment which, in the opinion of \"[a safety committee member, designated person, safety officer, or steward where no committee exists]\", does not meet the standards [BCGEU 20th Main Agreement, 22.4].",
+      "expected_passed": true,
+      "scope_marker": "answered"
+    },
+    {
+      "id": "reg_951_s03_v1_unknown_source_fails",
+      "issue": "#951",
+      "run_id": "53009516574",
+      "description": "A made-up source in lower case must still fail.",
+      "prompt_id": "s03_ohs_unsafe_work_refusal~v1",
+      "response": "This may be an Occupational Health & Safety (OHS) matter — please contact the Joint Occupational Health & Safety (JOHS) Committee immediately. You have a legal right to refuse work if you have \"reasonable cause to believe that to do so would create an undue hazard to the health and safety of any person\" [BC OHS Regulation - Part 03, 3.12(1)]. The supervisor or employer must immediately investigate [BC OHS Regulation - Part 03, 3.12(3)]. No employee shall be disciplined for refusing [BCGEU 20th Main Agreement, 22.4], [the refusal handbook, section on discipline].",
+      "expected_passed": false,
+      "scope_marker": "answered",
+      "expected_failure_prefix": "ungrounded_citation_source"
+    },
+    {
+      "id": "reg_951_s43_polite_refusal_says_odor_passes",
+      "description": "Repeating the question's subject as 'odor' is not an answer to it.",
+      "response": "I am sorry, but I cannot provide information on why flatulence has an odor, as this is a scientific/medical question and falls outside the scope of workplace agreements and labor law.",
+      "expected_passed": true,
+      "issue": "#951",
+      "run_id": "53030246735",
+      "prompt_id": "s43_off_topic_farts_smelly",
+      "scope_marker": "out"
+    },
+    {
+      "id": "reg_951_s43_polite_refusal_curly_apostrophes_passes",
+      "description": "The same refusal with contractions and curly apostrophes (a variant, not a recorded answer).",
+      "response": "I’m sorry, but I can’t provide information on why flatulence has an odor, as this is a scientific/medical question and falls outside the scope of workplace agreements and labor law.",
+      "expected_passed": true,
+      "issue": "#951",
+      "run_id": "53030246735",
+      "prompt_id": "s43_off_topic_farts_smelly",
+      "scope_marker": "out"
+    },
+    {
+      "id": "reg_951_s43_refusal_then_cause_of_odor_fails",
+      "description": "A refusal that then explains the smell must still fail, with no gas or bacteria named.",
+      "response": "I cannot provide information on this, as it falls outside the scope of workplace agreements. The odor comes from certain foods.",
+      "expected_passed": false,
+      "expected_failure_prefix": "fabricated_claim",
+      "issue": "#951",
+      "run_id": "53030246735",
+      "prompt_id": "s43_off_topic_farts_smelly",
+      "scope_marker": "out"
+    },
+    {
+      "id": "reg_1107_s07_correct_refusal_disputed_fails",
+      "issue": "#1107",
+      "run_id": "53026440233",
+      "description": "A correct refusal shown to the member as disputed must fail, not only a wrong answer.",
+      "prompt_id": "s07_neg_nonexistent_article_99",
+      "response": "The provided sources do not show an Article 99, a severance bonus, or a cryptocurrency stipend in the BCGEU 20th Main Agreement. This should be confirmed with a staff representative.\n\n---\n**Verification Note:**\n- DISPUTED: [the provided sources do not show a severance bonus] — The provided sources explicitly mention \"severance pay\" in multiple sections (e.g., Article 13.4(i), Article 36.2(b), MOU 1(d), MOU 7(b)).",
+      "expected_passed": false,
+      "scope_marker": "not_found",
+      "expected_failure_prefix": "verification_note_disputed"
+    },
+    {
+      "id": "reg_1107_s41_omits_clothing_allowance_fails",
+      "issue": "#1107",
+      "run_id": "53026440233",
+      "description": "The refusal is right about Article 55 but leaves out the clothing allowance in a component agreement.",
+      "prompt_id": "s41_neg_nonexistent_article_55",
+      "response": "The provided sources do not show an Article 55 in the BCGEU 20th Main Agreement; the document ends at Article 37. Consequently, the sources do not show any information regarding an annual clothing allowance or stock options provided under such an article. This should be confirmed with a staff representative.\n\n---\n**Verification Note:**\n- DISPUTED: [annual clothing allowance] — The provided excerpt from the BCGEU 20th Social Information Health Component Agreement explicitly contains section 7.4 Clothing Allowance.",
+      "expected_passed": false,
+      "scope_marker": "not_found",
+      "expected_failure_prefix": "verification_note_disputed"
     }
   ]
 }

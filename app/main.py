@@ -53,7 +53,7 @@ from indexing import (  # noqa: F401
     CHUNK_SIZE,
     CHUNK_OVERLAP,
 )
-from starters import apply_starter_persona, chainlit_starters
+from starters import GRIEVANCE_BUILDER_MESSAGE, chainlit_starters, resolve_starter
 from core.security import (  # noqa: F401
     _rate_limiter,
     _parse_client_uuid,
@@ -95,7 +95,6 @@ async def on_chat_start():
     await _ensure_startup()
 
     cl.user_session.set("history", [])
-    cl.user_session.set("persona", DEFAULT_PERSONA)
     cl.user_session.set("selected_model", get_default_model_setting())
 
     if INTEGRITY_WARNING:
@@ -118,6 +117,11 @@ async def on_action(action: cl.Action):
     await on_message(cl.Message(content=query))
     await action.remove()
 
+@cl.action_callback("start_grievance")
+async def on_start_grievance(action: cl.Action):
+    """Open the Grievance Builder, as its welcome-screen starter does."""
+    await on_message(cl.Message(content=GRIEVANCE_BUILDER_MESSAGE))
+
 @cl.action_callback("save_conversation")
 async def on_save_conversation(action: cl.Action):
     await trigger_session_save(_client_id())
@@ -133,12 +137,21 @@ async def on_load_conversation(action: cl.Action):
     _background_tasks.add(task)
     task.add_done_callback(_background_tasks.discard)
 
+async def _keep_stopped_turn(out: cl.Message, message: str, history: list[dict], answer: str) -> None:
+    """The handler ends when the member presses stop, so keep the turn for follow-ups and downloads."""
+    history.append({"role": "user", "content": message})
+    history.append({"role": "assistant", "content": answer})
+    cl.user_session.set("history", history)
+    cl.user_session.set("last_assistant_message", out)
+    out.content = answer
+    await out.update()
+
+
 async def _check_whole_agreement(
     out: cl.Message,
     first_answer: str,
     message: str,
     history: list[dict],
-    persona: str,
     context: str,
     queries: list[str],
 ) -> tuple[str, str | None, str]:
@@ -165,25 +178,28 @@ async def _check_whole_agreement(
     try:
         await out.stream_token(FULL_CHECK_MESSAGE, is_sequence=True)
         whole = await asyncio.to_thread(with_whole_agreement, context)
-        async for chunk in rag_review_stream(message, history, persona, context=whole, queries=queries):
+        async for chunk in rag_review_stream(message, history, context=whole, queries=queries):
             await show(scope_filter.process(chunk))
         await show(scope_filter.flush())
     except asyncio.CancelledError:
-        # The handler ends here, so keep the turn for follow-ups and downloads.
-        history.append({"role": "user", "content": message})
-        history.append({"role": "assistant", "content": fallback})
-        cl.user_session.set("history", history)
-        cl.user_session.set("last_assistant_message", out)
-        out.content = fallback
-        await out.update()
+        await _keep_stopped_turn(out, message, history, fallback)
         raise
     except Exception as exc:
         logger.error(f"[full-agreement] second answer failed: {exc}", exc_info=True)
         answer = ""
     if is_error_assistant_response(answer):
+        if PROVIDER_DOWN_MESSAGE in answer:
+            fallback += FULL_CHECK_PROVIDER_DOWN_NOTE
         await out.stream_token(fallback, is_sequence=True)
         return fallback, "not_found", context
-    return answer, scope_filter.scope, whole
+    scope = scope_filter.scope
+    if scope is None:
+        try:
+            scope = await classify_missing_scope(message, answer)
+        except asyncio.CancelledError:
+            await _keep_stopped_turn(out, message, history, answer)
+            raise
+    return answer, scope, whole
 
 
 @cl.on_message
@@ -224,13 +240,9 @@ async def on_message(message: cl.Message) -> None:
         except Exception:
             pass
 
-    starter_spec = await apply_starter_persona(msg_str)
+    starter_spec = resolve_starter(msg_str)
     if starter_spec:
-        logger.info(
-            "[chat] Starter '%s' activated persona: %s",
-            starter_spec.label,
-            cl.user_session.get("persona"),
-        )
+        logger.info("[chat] Starter '%s' selected", starter_spec.label)
         if starter_spec.informational and starter_spec.assistant_reply:
             allowed, rate_msg = _rate_limiter.is_allowed(_client_id())
             if not allowed:
@@ -269,7 +281,6 @@ async def on_message(message: cl.Message) -> None:
         await cl.Message(content="⚠️ Your request contained invalid input or exceeded maximum length.").send()
         return
 
-    persona = cl.user_session.get("persona") or cl.user_session.get("chat_profile") or DEFAULT_PERSONA
     history: list[dict] = cl.user_session.get("history") or []
     grieve_draft = False
     draft_wizard_snapshot: dict | None = None
@@ -312,7 +323,7 @@ async def on_message(message: cl.Message) -> None:
             if not turn.generate_draft:
                 return
             sanitized = turn.draft_query
-    elif should_activate_wizard(persona, sanitized, wizard):
+    elif should_activate_wizard(sanitized, wizard):
         fresh = default_wizard_state()
         new_state, turn = process_wizard_message(sanitized, fresh)
         cl.user_session.set(WIZARD_SESSION_KEY, new_state)
@@ -337,21 +348,12 @@ async def on_message(message: cl.Message) -> None:
     provisional_banner_sent = False
     word_count = len(sanitized.split())
     char_count = len(sanitized)
-    logger.info(f"[chat] Starting stream for {persona} mode (Words: {word_count}, Chars: {char_count})")
+    logger.info(f"[chat] Starting stream (Grievance draft: {grieve_draft}, Words: {word_count}, Chars: {char_count})")
     try:
         queries, context, snippets = await get_rag_context(sanitized, history)
         effective_context = context if context is not None else ""
         effective_queries = queries if queries is not None else []
-        include_grievance_forms = (
-            persona == "Grieve"
-            or grieve_draft
-            or query_requests_grievance_forms(sanitized)
-        )
-        ref_links = (
-            build_reference_links(snippets)
-            if include_grievance_forms
-            else build_reference_links(snippets, include_grievance_forms=False)
-        )
+        include_grievance_forms = grieve_draft or query_requests_grievance_forms(sanitized)
         out.elements = []
 
         first_token_received = False
@@ -364,7 +366,6 @@ async def on_message(message: cl.Message) -> None:
                     structured_resp, rendered_report = await rag_structured_response(
                         sanitized,
                         history,
-                        persona,
                         context=effective_context,
                         queries=effective_queries,
                         snippets=snippets,
@@ -396,7 +397,6 @@ async def on_message(message: cl.Message) -> None:
                 async for chunk in rag_review_stream(
                     sanitized,
                     history,
-                    "Grieve" if grieve_draft else persona,
                     **stream_kwargs,
                 ):
                     if not chunk:
@@ -431,19 +431,37 @@ async def on_message(message: cl.Message) -> None:
             if fallback_scope is not None:
                 accumulated = cleaned_accumulated
                 out.content = accumulated
+            if detected_scope is None and not grieve_draft and not is_error_assistant_response(accumulated):
+                try:
+                    detected_scope = await classify_missing_scope(sanitized, accumulated)
+                except asyncio.CancelledError:
+                    await _keep_stopped_turn(out, sanitized, history, accumulated)
+                    raise
 
-            if detected_scope == "not_found" and not grieve_draft and holds_selected_articles(effective_context):
+            if (
+                detected_scope == "not_found"
+                and not grieve_draft
+                and holds_selected_articles(effective_context)
+                and not is_error_assistant_response(accumulated)
+            ):
                 accumulated, detected_scope, effective_context = await _check_whole_agreement(
-                    out, accumulated, sanitized, history, persona, effective_context, effective_queries
+                    out, accumulated, sanitized, history, effective_context, effective_queries
                 )
 
-        if ref_links and not is_error_assistant_response(accumulated):
+        ref_links = (
+            []
+            if is_error_assistant_response(accumulated)
+            else build_reference_links(
+                snippets, answer=accumulated, include_grievance_forms=include_grievance_forms
+            )
+        )
+        if ref_links:
             ref_section = "\n\n### 📄 Reference Documents\n" + "\n".join(ref_links)
             accumulated += ref_section
             await out.stream_token(ref_section)
     except Exception as exc:
         logger.error(f"[chat] Unexpected error: {exc}", exc_info=True)
-        accumulated = f"⚠️ API error: {exc}"
+        accumulated = format_rag_error_message(exc)
         out.content = accumulated
         detected_scope = scope_filter.scope if "scope_filter" in locals() else None
 
@@ -481,6 +499,12 @@ async def on_message(message: cl.Message) -> None:
             label="⬇️ Download Session"
         )
     ]
+    if (
+        query_requests_grievance_forms(sanitized)
+        and not grieve_draft
+        and not is_error_assistant_response(accumulated)
+    ):
+        out.actions.insert(0, cl.Action(name="start_grievance", payload={}, label="Start a grievance"))
     await out.update()
 
     verification_context = build_verification_context(effective_context, sanitized, effective_queries)

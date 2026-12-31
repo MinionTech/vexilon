@@ -44,7 +44,6 @@ async def test_on_message_preserves_wizard_facts_when_draft_stream_fails(monkeyp
     monkeypatch.setattr(app, "rag_review_stream", mock_error_stream)
 
     session_store = {
-        "persona": "Grieve",
         "history": [],
         WIZARD_SESSION_KEY: {
             "active": True,
@@ -104,7 +103,6 @@ async def test_on_message_clears_wizard_facts_after_successful_draft(monkeypatch
     monkeypatch.setattr(app, "rag_review_stream", mock_ok_stream)
 
     session_store = {
-        "persona": "Grieve",
         "history": [],
         WIZARD_SESSION_KEY: {
             "active": True,
@@ -142,7 +140,7 @@ async def test_on_message_preserves_wizard_when_draft_is_only_reference_links(mo
     monkeypatch.setattr(app, "_rate_limiter", MagicMock(is_allowed=MagicMock(return_value=(True, ""))))
     monkeypatch.setattr(app, "sanitize_input", lambda s: (s, False))
     monkeypatch.setattr(app, "get_rag_context", AsyncMock(return_value=(["query"], "ctx", [{"source": "Doc"}])))
-    monkeypatch.setattr(app, "build_reference_links", lambda snippets: ["- [Doc](/doc)"])
+    monkeypatch.setattr(app, "build_reference_links", lambda snippets, **kwargs: ["- [Doc](/doc)"])
     monkeypatch.setattr(app, "trigger_verification_task", AsyncMock())
     monkeypatch.setattr(app, "clear_active_status_steps", AsyncMock())
     monkeypatch.setattr(app, "has_chainlit_context", lambda: False)
@@ -156,7 +154,6 @@ async def test_on_message_preserves_wizard_when_draft_is_only_reference_links(mo
     monkeypatch.setattr(app, "rag_review_stream", mock_empty_stream)
 
     session_store = {
-        "persona": "Grieve",
         "history": [],
         WIZARD_SESSION_KEY: {
             "active": True,
@@ -201,7 +198,7 @@ async def test_pending_draft_does_not_hijack_freeform_question(monkeypatch):
     facts = _sample_facts()
     seen_messages: list[str] = []
 
-    async def mock_stream(message, history, persona, **kwargs):
+    async def mock_stream(message, history, **kwargs):
         seen_messages.append(message)
         assert kwargs.get("grieve_draft") is False
         yield "Article 8 governs the grievance procedure."
@@ -209,7 +206,6 @@ async def test_pending_draft_does_not_hijack_freeform_question(monkeypatch):
     monkeypatch.setattr(app, "rag_review_stream", mock_stream)
 
     session_store = {
-        "persona": "Grieve",
         "history": [],
         WIZARD_SESSION_KEY: {
             "active": True,
@@ -265,7 +261,6 @@ async def test_draft_analysis_variant_counts_as_successful(monkeypatch):
     monkeypatch.setattr(app, "rag_review_stream", mock_stream)
 
     session_store = {
-        "persona": "Grieve",
         "history": [],
         WIZARD_SESSION_KEY: {
             "active": True,
@@ -328,7 +323,6 @@ async def test_review_confirm_triggers_draft_and_preserves_facts_on_failure(monk
 
     facts = _sample_facts()
     session_store = {
-        "persona": "Lookup",
         "history": [],
         WIZARD_SESSION_KEY: {
             "active": True,
@@ -397,7 +391,6 @@ async def test_rag_review_stream_grieve_draft_injects_skipped_article_and_thin_f
     async for chunk in app.rag_review_stream(
         "Grievance Builder",
         [],
-        persona_mode="Grieve",
         context="<<< SOURCE: BCGEU_20th_Main_Agreement | Page: 28 >>>\n10.1 Just cause required.",
         queries=["suspension just cause"],
         grieve_draft=True,
@@ -458,7 +451,6 @@ async def test_on_message_annotates_thin_facts_skipped_articles_and_ungrounded_c
     monkeypatch.setattr(app, "rag_review_stream", mock_draft_stream)
 
     session_store = {
-        "persona": "Lookup",
         "history": [],
         WIZARD_SESSION_KEY: {
             "active": True,
@@ -555,7 +547,6 @@ async def test_on_message_whitespace_leading_chunk_still_emits_provisional_banne
     monkeypatch.setattr(app, "rag_review_stream", mock_whitespace_then_draft)
 
     session_store = {
-        "persona": "Grieve",
         "history": [],
         WIZARD_SESSION_KEY: {
             "active": True,
@@ -612,7 +603,6 @@ async def test_on_message_midstream_failure_after_partial_prose_keeps_incomplete
     monkeypatch.setattr(app, "rag_review_stream", mock_partial_then_error)
 
     session_store = {
-        "persona": "Grieve",
         "history": [],
         WIZARD_SESSION_KEY: {
             "active": True,
@@ -663,7 +653,6 @@ async def test_rag_review_stream_preserves_empty_context_without_requerying(monk
     async for chunk in app.rag_review_stream(
         "Draft grievance",
         [{"role": "user", "content": "prior turn"}],
-        persona_mode="Grieve",
         context="",
         queries=[],
         grieve_draft=True,
@@ -695,7 +684,6 @@ async def test_on_message_heading_only_draft_skips_audit_and_preserves_facts(mon
     monkeypatch.setattr(app, "rag_review_stream", mock_heading_only)
 
     session_store = {
-        "persona": "Grieve",
         "history": [],
         WIZARD_SESSION_KEY: {
             "active": True,
@@ -765,7 +753,6 @@ async def test_on_message_midstream_wizard_change_uses_snapshot_and_preserves_ne
     }
 
     session_store = {
-        "persona": "Grieve",
         "history": [],
         WIZARD_SESSION_KEY: {
             "active": True,
@@ -851,7 +838,6 @@ async def test_on_message_strips_model_emitted_ungrounded_markers_from_pdf_input
     monkeypatch.setattr(app, "rag_review_stream", mock_stream_with_model_marker)
 
     session_store = {
-        "persona": "Grieve",
         "history": [],
         WIZARD_SESSION_KEY: {
             "active": True,
@@ -929,7 +915,6 @@ async def test_on_message_retry_snapshot_taken_before_first_await(monkeypatch):
     restarted_state = {"active": True, "step": 0, "facts": {}, "pending_draft": False}
 
     session_store = {
-        "persona": "Grieve",
         "history": [],
         WIZARD_SESSION_KEY: {
             "active": True,
@@ -997,7 +982,6 @@ async def test_on_message_failure_paths_with_newer_wizard_omit_retry_help(monkey
     facts = _sample_facts()
     newer_wizard = {"active": True, "step": 1, "facts": {"issue_summary": "Brand new issue"}, "pending_draft": False}
     session_store = {
-        "persona": "Grieve",
         "history": [],
         WIZARD_SESSION_KEY: {
             "active": True,

@@ -1,4 +1,4 @@
-"""Grievance Builder wizard state machine for Grieve persona."""
+"""Grievance Builder wizard state machine."""
 
 from __future__ import annotations
 
@@ -403,7 +403,7 @@ def wizard_state_after_successful_draft() -> dict[str, Any]:
     }
 
 
-def should_activate_wizard(persona: str, message: str, wizard: dict[str, Any] | None) -> bool:
+def should_activate_wizard(message: str, wizard: dict[str, Any] | None) -> bool:
     if wizard and wizard.get("active"):
         return True
     return is_builder_kickoff(message)

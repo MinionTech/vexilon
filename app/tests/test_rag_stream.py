@@ -290,15 +290,15 @@ def test_compute_retry_delay(monkeypatch):
     assert 0.0 < d0 <= app.LLM_RETRY_MAX_DELAY
 
 
-def test_lookup_persona_suppresses_unsolicited_grievance_forms():
-    """Lookup and Grieve prompts must align request categories without conflicting with Grieve mode."""
-    from services.llm import get_persona_prompt
+def test_answer_prompt_suppresses_unsolicited_grievance_forms():
+    """The answer prompt offers grievance forms only when the user asks about them."""
+    from services.llm import get_role_prompt
 
     expected_clause = (
         "ONLY when the user explicitly asks about filing a grievance, grievance forms, "
         "or challenging an employer denial or contract violation"
     )
-    lookup_prompt = get_persona_prompt("Lookup")
+    lookup_prompt = get_role_prompt()
     assert "Facilitate the filing process" not in lookup_prompt
     assert "grievance documentation" not in lookup_prompt
     assert "In Lookup mode, do NOT suggest filing a grievance" in lookup_prompt
@@ -310,10 +310,6 @@ def test_lookup_persona_suppresses_unsolicited_grievance_forms():
         "/public/docs/forms/Grievance_-_C_-_Steward_Case.pdf",
     ):
         assert form_name in lookup_prompt
-
-    grieve_prompt = get_persona_prompt("Grieve")
-    assert "suggest a strategic grievance path" in grieve_prompt
-    assert "In Lookup mode, do NOT suggest filing a grievance" in grieve_prompt
 
 
 def test_query_requests_grievance_forms_and_reference_link_filtering(monkeypatch, tmp_path):
@@ -371,19 +367,72 @@ def test_query_requests_grievance_forms_and_reference_link_filtering(monkeypatch
     ]
 
 
-@pytest.mark.asyncio
+_KNOWN_SOURCES = {
+    "BC Human Rights Code",
+    "BCGEU 20th Main Agreement",
+    "BCGEU 20th Main Agreement Wage Scales",
+    "BC Labour Relations Code",
+    "BC Short Term Illness and Injury Plan",
+    "Gov BC Standards of Conduct",
+}
+
+
 @pytest.mark.parametrize(
-    ("persona", "query", "expect_form_ref"),
+    ("answer", "expected"),
     [
-        ("Lookup", "What are my dental benefits?", False),
-        ("Lookup", "How do I file a grievance?", True),
-        ("Grieve", "What are my dental benefits?", True),
+        # The Standards of Conduct goes to the model with every question, but is not cited here.
+        (
+            "STIIP pays 75% [BC Short Term Illness and Injury Plan, Top-up pay; BCGEU 20th Main Agreement, 25.3(b)].",
+            {"BC Short Term Illness and Injury Plan", "BCGEU 20th Main Agreement"},
+        ),
+        ("Under the BCGEU 20th Main Agreement, Article 14 applies.", {"BCGEU 20th Main Agreement"}),
+        ("Grid 9 [BCGEU 20th Main Agreement Wage Scales, Grid 9]", {"BCGEU 20th Main Agreement Wage Scales"}),
+        ("Gifts are limited [Standards of Conduct, Gifts].", {"Gov BC Standards of Conduct"}),
+        (
+            '> "as provided in the Labour Relations Code" [BCGEU 20th Main Agreement, 8.2]',
+            {"BCGEU 20th Main Agreement"},
+        ),
+        # Clause 1.7 of the agreement names the Human Rights Code in full.
+        (
+            '"any of the prohibited grounds contained in the BC Human Rights Code" [BCGEU 20th Main Agreement, 1.7]',
+            {"BCGEU 20th Main Agreement"},
+        ),
+        (
+            "> prohibited grounds contained in the BC Human Rights Code [BCGEU 20th Main Agreement, 1.7]",
+            {"BCGEU 20th Main Agreement"},
+        ),
+        (
+            '"undue hardship" [BC Human Rights Code, 13; BCGEU 20th Main Agreement, 1.7]',
+            {"BC Human Rights Code", "BCGEU 20th Main Agreement"},
+        ),
+        # Statutes link to each other, and a quote can carry the link.
+        (
+            '> "under the [Labour Relations Code](/civix/document/id/96244_01)" [BC Human Rights Code, 25]',
+            {"BC Human Rights Code"},
+        ),
+        ("See [BC Human Rights Code](/public/docs/BC_Human_Rights_Code.md).", {"BC Human Rights Code"}),
+        ("Step 1 is due in 30 days [bcgeu 20th main agreement, 8.3].", {"BCGEU 20th Main Agreement"}),
+        ("I can only help with workplace questions.", set()),
     ],
 )
-async def test_on_message_filters_form_reference_links_by_mode_and_intent(
-    monkeypatch, tmp_path, persona, query, expect_form_ref
+def test_find_cited_sources(answer, expected):
+    import services.llm as llm_service
+
+    assert llm_service._find_cited_sources(answer, _KNOWN_SOURCES) == expected
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("query", "expect_form_ref"),
+    [
+        ("What are my dental benefits?", False),
+        ("How do I file a grievance?", True),
+    ],
+)
+async def test_on_message_filters_form_reference_links_by_intent(
+    monkeypatch, tmp_path, query, expect_form_ref
 ):
-    """on_message omits forms/ Reference Documents for general Lookup queries while keeping them for grievance/Grieve mode."""
+    """on_message omits forms/ Reference Documents for general questions and keeps them for grievance questions."""
     import services.llm as llm_service
 
     benefits_md = tmp_path / "data" / "03_resources" / "BC_Bargaining_Unit_Health_and_Dental_Benefits.md"
@@ -398,9 +447,15 @@ async def test_on_message_filters_form_reference_links_by_mode_and_intent(
     (public_docs / "BC_Bargaining_Unit_Health_and_Dental_Benefits.md").write_text("# Benefits", encoding="utf-8")
     (public_docs / "forms" / "BCGEU_Grievance_Form_Guide.md").write_text("# Forms", encoding="utf-8")
 
+    conduct_md = tmp_path / "data" / "01_primary" / "Gov_BC_Standards_of_Conduct.md"
+    conduct_md.parent.mkdir(parents=True)
+    conduct_md.write_text("# Conduct", encoding="utf-8")
+    (public_docs / "Gov_BC_Standards_of_Conduct.md").write_text("# Conduct", encoding="utf-8")
+
     path_map = {
         "BC Bargaining Unit Health and Dental Benefits": benefits_md,
         "BCGEU Grievance Form Guide": forms_md,
+        "Gov BC Standards of Conduct": conduct_md,
     }
     monkeypatch.setattr(app, "PUBLIC_DOCS_DIR", public_docs, raising=False)
     monkeypatch.setattr(llm_service, "PUBLIC_DOCS_DIR", public_docs)
@@ -419,20 +474,21 @@ async def test_on_message_filters_form_reference_links_by_mode_and_intent(
                 [
                     {"source": "BC Bargaining Unit Health and Dental Benefits", "text": "Dental"},
                     {"source": "BCGEU Grievance Form Guide", "text": "Form guide"},
+                    {"source": "Gov BC Standards of Conduct", "text": ""},  # sent with every question
                 ],
             )
         ),
     )
 
     async def mock_stream(*args, **kwargs):
-        yield "Dental coverage summary."
+        yield "Dental coverage summary [BC Bargaining Unit Health and Dental Benefits, Dental]."
 
     monkeypatch.setattr(app, "rag_review_stream", mock_stream)
     monkeypatch.setattr(app, "trigger_verification_task", AsyncMock())
     monkeypatch.setattr(app, "clear_active_status_steps", AsyncMock())
     monkeypatch.setattr(app, "has_chainlit_context", lambda: False)
 
-    session_store = {"persona": persona, "history": []}
+    session_store = {"history": []}
     monkeypatch.setattr("chainlit.user_session.set", lambda k, v: session_store.__setitem__(k, v))
     monkeypatch.setattr("chainlit.user_session.get", lambda k, default=None: session_store.get(k, default))
 
@@ -447,7 +503,8 @@ async def test_on_message_filters_form_reference_links_by_mode_and_intent(
 
     await app.on_message(MagicMock(content=query))
 
-    rendered = "".join(streamed)
+    rendered = "".join(streamed).split("Reference Documents", 1)[1]
+    assert "Gov BC Standards of Conduct" not in rendered
     assert "BC Bargaining Unit Health and Dental Benefits" in rendered
     assert ("BCGEU Grievance Form Guide" in rendered) is expect_form_ref
 

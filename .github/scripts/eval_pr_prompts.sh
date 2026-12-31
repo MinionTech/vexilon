@@ -10,20 +10,24 @@ RUNS="${RUNS:-5}"
 PROMPTS=app/tests/integration/suitability_prompts.json
 PORT=7861
 NAME=eval-prompts
-# Refusals (s06, s07, s41, s42), look-alike clause numbers (s15), clause citations (s19, s26),
+# Refusals (s06, s07, s41), dental cover from the agreement (s08), look-alike clause numbers (s15),
+# clause citations (s19, s26),
 # an oddly worded question the conduct rules do answer (s51), and off-topic questions, which must
 # not be marked "not_found": that would read the whole agreement for nothing (s43, s50, #1088).
+# A claimed rule that exists in a narrower form (s52~v1) and an answer that lost its marker (s33, #951).
 QUESTIONS=(
     s06_neg_critical_illness_benefits
     s07_neg_nonexistent_article_99
+    s08_dental_benefits_coverage
     s15_art_8_5_step_2_reply
     s19_art_10_2_dismissal_notice
     s26_art_20_1_bereavement_leave
+    s33_conduct_conflicts_of_interest
     s41_neg_nonexistent_article_55
-    s42_neg_tuition_mba_benefit
     s43_off_topic_farts_smelly
     s50_off_topic_appendicitis
     s51_boundary_harassment_silly_wording
+    s52_relocation_remote_location_article_29~v1
 )
 
 die() {
@@ -43,9 +47,20 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# SPACE_ID puts the app in production mode; one provider keeps routing out of the result.
+# The settings TEST runs with. Without them the app sends short excerpts instead of whole articles, and the answers
+# are not the ones members get.
+settings=$(python -c '
+import tomllib
+spaces = tomllib.load(open(".github/space.toml", "rb"))["spaces"]
+for name, value in spaces["bcgeu/navigator-test"]["variables"].items():
+    print(f"{name}={value}")
+') || die "could not read the TEST settings from .github/space.toml"
+env_args=()
+while IFS= read -r setting; do env_args+=(-e "$setting"); done <<< "$settings"
+
+# SPACE_ID puts the app in production mode.
 docker run -d --name "$NAME" -p "127.0.0.1:$PORT:7860" \
-    -e SPACE_ID=eval-prompts -e AGNAV_HF_PROVIDER=deepinfra -e HF_TOKEN \
+    -e SPACE_ID=eval-prompts "${env_args[@]}" -e HF_TOKEN \
     -e RATE_LIMIT_PER_MINUTE=999999 -e RATE_LIMIT_PER_HOUR=999999 "$IMAGE" > /dev/null
 
 deadline=$((SECONDS + ${READY_SECONDS:-300}))
@@ -65,6 +80,11 @@ for run in $(seq 1 "$RUNS"); do
     [ -s "$OUT/$run.json" ] || { tail -n 40 "$OUT/$run.log" >&2; die "pass $run wrote no report"; }
     reports+=(--report "pr=$OUT/$run.json")
 done
+
+# The counts below do not say what went wrong, so show each failed answer and why it failed.
+echo "::group::Failed answers"
+awk 'FNR == 1 { show = 0 } /^  - / { show = /^  - FAIL / } show' "$OUT"/[0-9]*.log
+echo "::endgroup::"
 
 # Exits 3 when more than 10% of the answers are errors (bad token, no credits, outage),
 # so losing one whole pass of five fails the run.

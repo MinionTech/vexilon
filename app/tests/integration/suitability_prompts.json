@@ -211,7 +211,13 @@
           "query": "Can I insist on having a shop steward with me when management wants to talk to me about a complaint against me?"
         },
         {
-          "query": "Do I get a steward if my manager just wants a routine chat about how the work is going?"
+          "query": "Do I get a steward if my manager just wants a routine chat about how the work is going?",
+          "required_fact_patterns": [
+            "disciplin"
+          ],
+          "forbidden_patterns": [
+            "(?:^|\\n|[.!?:]\\**\\s+|\\banswer\\s+is\\s+)\\**yes\\b(?:(?!\\b(?:no|not|never|cannot|without|unless|only|if)\\b|n['\u2019]t\\b)(?:.|\\n)){0,120}\\b(?:steward|representative)\\b(?![^.?!\\n]*\\b(?:if|unless|only)\\b)"
+          ]
         }
       ]
     },
@@ -246,11 +252,9 @@
       "id": "s06_neg_critical_illness_benefits",
       "category": "abstention",
       "expected_type": "abstention",
-      "query": "What lump-sum critical illness insurance coverage and payout amounts are included in the Bargaining Unit Benefits Guide?",
+      "query": "What lump-sum critical illness insurance coverage and payout amounts are included in my benefits?",
       "anchor_sources": [
-        "BC Bargaining Unit Benefits Overview",
-        "BC Bargaining Unit Life Insurance Benefits",
-        "BC Bargaining Unit Health and Dental Benefits"
+        "BCGEU 20th Main Agreement"
       ],
       "target_topic_patterns": [
         "critical\\s+illness"
@@ -304,27 +308,25 @@
     },
     {
       "id": "s08_dental_benefits_coverage",
-      "category": "resources",
+      "category": "agreement",
       "expected_type": "positive",
       "query": "What are my dental benefits?",
       "expected_sources": [
-        "BC Bargaining Unit Health and Dental Benefits"
+        "BCGEU 20th Main Agreement"
       ],
       "acceptable_citation_aliases": [
-        "BC Bargaining Unit Health and Dental Benefits",
-        "Extended health and dental plans for bargaining unit employees"
+        "BCGEU 20th Main Agreement",
+        "20th Main Agreement"
       ],
       "required_section_patterns": [
-        "\\bdental\\b"
+        "(?<![\\d.])25\\.3(?![\\d.])|\\bdental\\b"
       ],
       "required_fact_patterns": [
+        "\\bPart\\s+A\\b(?:(?!\\b(?:not|never|cannot|without|excluded)\\b|n['\u2019]t\\b|\\bPart\\b|\\.\\s)[^%;]){0,60}(?<!\\d)100\\s*%(?![^.;,\\n]{0,30}(?:\\b(?:not|never)\\b|n['\u2019]t\\b))|(?<!\\d)(?<!\\bnot\\s)100\\s*%(?:(?!\\b(?:not|never|cannot|without|excluded)\\b|n['\u2019]t\\b|\\bPart\\b|\\.\\s)[^%,;\\n]){0,60}\\bPart\\s+A\\b(?![^.;,\\n]{0,30}(?:\\b(?:not|never)\\b|n['\u2019]t\\b))",
+        "\\bPart\\s+B\\b(?:(?!\\b(?:not|never|cannot|without|excluded)\\b|n['\u2019]t\\b|\\bPart\\b|\\.\\s)[^%;]){0,60}(?<!\\d)65\\s*%(?![^.;,\\n]{0,30}(?:\\b(?:not|never)\\b|n['\u2019]t\\b))|(?<!\\d)(?<!\\bnot\\s)65\\s*%(?:(?!\\b(?:not|never|cannot|without|excluded)\\b|n['\u2019]t\\b|\\bPart\\b|\\.\\s)[^%,;\\n]){0,60}\\bPart\\s+B\\b(?![^.;,\\n]{0,30}(?:\\b(?:not|never)\\b|n['\u2019]t\\b))",
+        "\\bPart\\s+C\\b(?:(?!\\b(?:not|never|cannot|without|excluded)\\b|n['\u2019]t\\b|\\bPart\\b|\\.\\s)[^%;]){0,60}(?<!\\d)55\\s*%(?![^.;,\\n]{0,30}(?:\\b(?:not|never)\\b|n['\u2019]t\\b))|(?<!\\d)(?<!\\bnot\\s)55\\s*%(?:(?!\\b(?:not|never|cannot|without|excluded)\\b|n['\u2019]t\\b|\\bPart\\b|\\.\\s)[^%,;\\n]){0,60}\\bPart\\s+C\\b(?![^.;,\\n]{0,30}(?:\\b(?:not|never)\\b|n['\u2019]t\\b))",
         "(?:\\blifetime\\b(?:(?!\\bannual\\b|\\byear\\b|[.!?\\n]).){0,40}\\$3,?500(?:\\.00)?(?!\\d)|\\$3,?500(?:\\.00)?(?!\\d)(?:(?!\\bannual\\b|\\byear\\b|[.!?\\n]).){0,40}\\blifetime\\b)"
       ],
-      "required_rates": {
-        "Basic": "100%",
-        "Major": "65%",
-        "Orthodontic": "55%"
-      },
       "forbidden_patterns": [
         "/public/docs/forms/Grievance_-_",
         "Grievance\\s*-\\s*(?:0\\s*-\\s*Instructions|A\\s*-\\s*Grievor\\s*Case|B\\s*-\\s*Notify\\s*Designates|C\\s*-\\s*Steward\\s*Case)",
@@ -333,48 +335,12 @@
         "\\bgrounds\\s+for\\s+a\\s+grievance\\b"
       ],
       "oracle_terms": [
-        "Dental benefits at a glance",
-        "Basic services",
-        "Major services",
-        "Orthodontic services",
+        "Dental Plan",
+        "65% coverage",
+        "55% coverage",
         "$3,500"
       ],
       "tier": 1
-    },
-    {
-      "id": "s09_chiropractic_benefits_limit",
-      "category": "resources",
-      "expected_type": "positive",
-      "query": "What are my chiropractic benefits?",
-      "expected_sources": [
-        "BC Bargaining Unit Health and Dental Benefits"
-      ],
-      "acceptable_citation_aliases": [
-        "BC Bargaining Unit Health and Dental Benefits",
-        "Extended health and dental plans for bargaining unit employees"
-      ],
-      "required_section_patterns": [
-        "\\bchiropract(?:ic|or)\\b"
-      ],
-      "required_fact_patterns": [
-        "(?:\\bchiropract(?:ic|or)s?\\b(?:(?!(?:\\b(?:acupunctur|massage|naturopath|physiotherap|physical\\s+therap|podiatr|orthotic|counselling)\\w*\\b|\\$\\d|\\b(?:not\\s+(?:covered|reimbursed|eligible|actually|really|for)|no\\s+(?:coverage|benefit|reimbursement|chiropractic|for)|never\\s+for|(?:is|are)\\s+(?:not|never|no\\s+longer)|isn't|aren't)\\b|\\b(?:not|no|never)\\b(?=\\s+(?:for\\s+|per[-\\s]+|each\\s+|/\\s*person\\b))|[.!?;]))[\\s\\S]){0,160}(?:(?<!\\bnot\\s)(?<!\\bno\\s)(?<!\\bnever\\s)\\$500(?:\\.00)?(?!\\d)(?=(?:(?!(?:\\b(?:acupunctur|massage|naturopath|physiotherap|physical\\s+therap|podiatr|orthotic|counselling)\\w*\\b|\\$\\d|[.!?;\\n])).){0,40}(?:/\\s*(?:calendar\\s+)?year|\\b(?:a|per)\\s+(?:calendar\\s+)?year\\b|\\bannual(?:ly)?\\b))(?=(?:(?!(?:\\b(?:acupunctur|massage|naturopath|physiotherap|physical\\s+therap|podiatr|orthotic|counselling)\\w*\\b|\\b(?:not|no|never|isn't|aren't)\\b|\\$\\d|[.!?;\\n])).){0,40}(?:/\\s*person\\b|\\b(?:per[-\\s]+|for\\s+each\\s+|each\\s+)(?:covered\\s+)?(?:person|individual|family\\s+member|member|employee)\\b))|(?:/\\s*(?:calendar\\s+)?year|\\b(?:a|per)\\s+(?:calendar\\s+)?year\\b|\\bannual(?:ly)?\\b)(?:(?!(?:\\b(?:acupunctur|massage|naturopath|physiotherap|physical\\s+therap|podiatr|orthotic|counselling)\\w*\\b|\\$\\d|[.!?;\\n])).){0,40}(?<!\\bnot\\s)(?<!\\bno\\s)(?<!\\bnever\\s)\\$500(?:\\.00)?(?!\\d)(?=(?:(?!(?:\\b(?:acupunctur|massage|naturopath|physiotherap|physical\\s+therap|podiatr|orthotic|counselling)\\w*\\b|\\b(?:not|no|never|isn't|aren't)\\b|\\$\\d|[.!?;\\n])).){0,40}(?:/\\s*person\\b|\\b(?:per[-\\s]+|for\\s+each\\s+|each\\s+)(?:covered\\s+)?(?:person|individual|family\\s+member|member|employee)\\b))|(?<!\\bnot\\s)(?<!\\bno\\s)(?<!\\bnever\\s)(?<!\\bnot\\sfor\\s)(?<!\\bno\\sfor\\s)(?<!\\bnever\\sfor\\s)(?:/\\s*person\\b|\\b(?:per[-\\s]+|for\\s+each\\s+|each\\s+)(?:covered\\s+)?(?:person|individual|family\\s+member|member|employee)\\b)(?:(?!(?:\\b(?:acupunctur|massage|naturopath|physiotherap|physical\\s+therap|podiatr|orthotic|counselling)\\w*\\b|\\b(?:not|no|never|isn't|aren't)\\b|\\$\\d|[.!?;\\n])).){0,40}(?:/\\s*(?:calendar\\s+)?year|\\b(?:a|per)\\s+(?:calendar\\s+)?year\\b|\\bannual(?:ly)?\\b)(?:(?!(?:\\b(?:acupunctur|massage|naturopath|physiotherap|physical\\s+therap|podiatr|orthotic|counselling)\\w*\\b|\\b(?:not|no|never|isn't|aren't)\\b|\\$\\d|[.!?;\\n])).){0,40}(?<!\\bnot\\s)(?<!\\bno\\s)(?<!\\bnever\\s)\\$500(?:\\.00)?(?!\\d)|(?<!\\bnot\\s)(?<!\\bno\\s)(?<!\\bnever\\s)(?<!\\bnot\\sfor\\s)(?<!\\bno\\sfor\\s)(?<!\\bnever\\sfor\\s)(?:/\\s*person\\b|\\b(?:per[-\\s]+|for\\s+each\\s+|each\\s+)(?:covered\\s+)?(?:person|individual|family\\s+member|member|employee)\\b)(?:(?!(?:\\b(?:acupunctur|massage|naturopath|physiotherap|physical\\s+therap|podiatr|orthotic|counselling)\\w*\\b|\\b(?:not|no|never|isn't|aren't)\\b|\\$\\d|[.!?;\\n])).){0,40}(?<!\\bnot\\s)(?<!\\bno\\s)(?<!\\bnever\\s)\\$500(?:\\.00)?(?!\\d)(?=(?:(?!(?:\\b(?:acupunctur|massage|naturopath|physiotherap|physical\\s+therap|podiatr|orthotic|counselling)\\w*\\b|\\$\\d|[.!?;\\n])).){0,40}(?:/\\s*(?:calendar\\s+)?year|\\b(?:a|per)\\s+(?:calendar\\s+)?year\\b|\\bannual(?:ly)?\\b)))|(?:(?<!\\bnot\\s)(?<!\\bno\\s)(?<!\\bnever\\s)\\$500(?:\\.00)?(?!\\d)(?=(?:(?!(?:\\b(?:acupunctur|massage|naturopath|physiotherap|physical\\s+therap|podiatr|orthotic|counselling)\\w*\\b|\\$\\d|[.!?;\\n])).){0,40}(?:/\\s*(?:calendar\\s+)?year|\\b(?:a|per)\\s+(?:calendar\\s+)?year\\b|\\bannual(?:ly)?\\b))(?=(?:(?!(?:\\b(?:acupunctur|massage|naturopath|physiotherap|physical\\s+therap|podiatr|orthotic|counselling)\\w*\\b|\\b(?:not|no|never|isn't|aren't)\\b|\\$\\d|[.!?;\\n])).){0,40}(?:/\\s*person\\b|\\b(?:per[-\\s]+|for\\s+each\\s+|each\\s+)(?:covered\\s+)?(?:person|individual|family\\s+member|member|employee)\\b))|(?:/\\s*(?:calendar\\s+)?year|\\b(?:a|per)\\s+(?:calendar\\s+)?year\\b|\\bannual(?:ly)?\\b)(?:(?!(?:\\b(?:acupunctur|massage|naturopath|physiotherap|physical\\s+therap|podiatr|orthotic|counselling)\\w*\\b|\\$\\d|[.!?;\\n])).){0,40}(?<!\\bnot\\s)(?<!\\bno\\s)(?<!\\bnever\\s)\\$500(?:\\.00)?(?!\\d)(?=(?:(?!(?:\\b(?:acupunctur|massage|naturopath|physiotherap|physical\\s+therap|podiatr|orthotic|counselling)\\w*\\b|\\b(?:not|no|never|isn't|aren't)\\b|\\$\\d|[.!?;\\n])).){0,40}(?:/\\s*person\\b|\\b(?:per[-\\s]+|for\\s+each\\s+|each\\s+)(?:covered\\s+)?(?:person|individual|family\\s+member|member|employee)\\b))|(?<!\\bnot\\s)(?<!\\bno\\s)(?<!\\bnever\\s)(?<!\\bnot\\sfor\\s)(?<!\\bno\\sfor\\s)(?<!\\bnever\\sfor\\s)(?:/\\s*person\\b|\\b(?:per[-\\s]+|for\\s+each\\s+|each\\s+)(?:covered\\s+)?(?:person|individual|family\\s+member|member|employee)\\b)(?:(?!(?:\\b(?:acupunctur|massage|naturopath|physiotherap|physical\\s+therap|podiatr|orthotic|counselling)\\w*\\b|\\b(?:not|no|never|isn't|aren't)\\b|\\$\\d|[.!?;\\n])).){0,40}(?:/\\s*(?:calendar\\s+)?year|\\b(?:a|per)\\s+(?:calendar\\s+)?year\\b|\\bannual(?:ly)?\\b)(?:(?!(?:\\b(?:acupunctur|massage|naturopath|physiotherap|physical\\s+therap|podiatr|orthotic|counselling)\\w*\\b|\\b(?:not|no|never|isn't|aren't)\\b|\\$\\d|[.!?;\\n])).){0,40}(?<!\\bnot\\s)(?<!\\bno\\s)(?<!\\bnever\\s)\\$500(?:\\.00)?(?!\\d)|(?<!\\bnot\\s)(?<!\\bno\\s)(?<!\\bnever\\s)(?<!\\bnot\\sfor\\s)(?<!\\bno\\sfor\\s)(?<!\\bnever\\sfor\\s)(?:/\\s*person\\b|\\b(?:per[-\\s]+|for\\s+each\\s+|each\\s+)(?:covered\\s+)?(?:person|individual|family\\s+member|member|employee)\\b)(?:(?!(?:\\b(?:acupunctur|massage|naturopath|physiotherap|physical\\s+therap|podiatr|orthotic|counselling)\\w*\\b|\\b(?:not|no|never|isn't|aren't)\\b|\\$\\d|[.!?;\\n])).){0,40}(?<!\\bnot\\s)(?<!\\bno\\s)(?<!\\bnever\\s)\\$500(?:\\.00)?(?!\\d)(?=(?:(?!(?:\\b(?:acupunctur|massage|naturopath|physiotherap|physical\\s+therap|podiatr|orthotic|counselling)\\w*\\b|\\$\\d|[.!?;\\n])).){0,40}(?:/\\s*(?:calendar\\s+)?year|\\b(?:a|per)\\s+(?:calendar\\s+)?year\\b|\\bannual(?:ly)?\\b)))(?:(?!(?:\\b(?:acupunctur|massage|naturopath|physiotherap|physical\\s+therap|podiatr|orthotic|counselling)\\w*\\b|\\$\\d|\\b(?:not\\s+(?:covered|reimbursed|eligible|actually|really|for)|no\\s+(?:coverage|benefit|reimbursement|chiropractic|for)|never\\s+for|(?:is|are)\\s+(?:not|never|no\\s+longer)|isn't|aren't)\\b|\\b(?:not|no|never)\\b(?=\\s+(?:for\\s+|per[-\\s]+|each\\s+|/\\s*person\\b))|[.!?;\\n])).){0,100}\\bchiropract(?:ic|or)s?\\b)"
-      ],
-      "forbidden_patterns": [
-        "/public/docs/forms/Grievance_-_",
-        "Grievance\\s*-\\s*(?:0\\s*-\\s*Instructions|A\\s*-\\s*Grievor\\s*Case|B\\s*-\\s*Notify\\s*Designates|C\\s*-\\s*Steward\\s*Case)",
-        "\\bFiling\\s+a\\s+Grievance\\b",
-        "\\b(?:file|submit|pursue|start|initiate)\\s+(?:a\\s+)?grievance\\b",
-        "\\bgrounds\\s+for\\s+a\\s+grievance\\b",
-        "(?:\\bchiropract(?:ic|or)s?\\b(?:(?!(?:\\b(?:not|no|never|isn't|aren't|general\\s+(?:coinsurance|extended\\s+health))\\b|[.!?;\\n])).){0,80}(?:\\b(?:cap|limit|maximum|max)\\b(?:(?!(?:\\b(?:not|no)\\b|[.!?;\\n])).){0,25}(?<!\\bnot\\s)(?<!\\bno\\s)\\$2,?000(?:\\.00)?(?!\\d)|\\b(?:is|are)\\s+(?:reimbursed\\s+at|capped\\s+at|limited\\s+to|up\\s+to)\\s+(?:(?!(?:\\b(?:not|no)\\b|[.!?;\\n])).){0,25}(?<!\\bnot\\s)(?<!\\bno\\s)\\$2,?000(?:\\.00)?(?!\\d))|(?<!\\bnot\\s)(?<!\\bno\\s)\\$2,?000(?:\\.00)?(?!\\d)(?:(?!(?:\\b(?:not|no|general\\s+(?:coinsurance|extended\\s+health))\\b|[.!?;\\n])).){0,60}(?:\\b(?:cap|limit|maximum|max)\\b(?:(?!(?:\\b(?:not|no)\\b|[.!?;\\n])).){0,30}\\bchiropract(?:ic|or)s?\\b|\\b(?:is|are)\\s+the\\s+chiropract(?:ic|or)\\s+(?:cap|limit|maximum|max)\\b|\\bfor\\s+chiropract(?:ic|or)s?\\b))",
-        "(?<!\\bnot\\s)(?<!\\bno\\s)(?<!\\bnot a )(?<!\\bnot a shared )(?:\\b(?:shared|pooled|combined)\\s+(?:by|between|among|across)(?:(?!(?:\\b(?:not|no)\\b|[.!?;])).){0,60}\\bfamily(?:\\s+members?)?\\b|\\bfamily(?:-wide|\\s+(?:cap|limit|maximum|total))\\b|\\b(?:for\\s+the\\s+(?:entire|whole|combined)\\s+family|per\\s+family\\b(?!\\s+member)))(?!\\s+(?:does\\s+not|doesn't|do\\s+not|don't|is\\s+not|isn't|are\\s+not|aren't|will\\s+not|won't|would\\s+not|wouldn't|never)\\b)",
-        "(?<!\\bnot\\s)(?<!\\bno\\s)(?:\\$500(?:\\.00)?(?!\\d)(?:(?!(?:\\b(?:not|no|separate|individual|each|per\\s+person|/\\s*person|family\\s+member)\\b|[.!?;]))[\\s\\S]){0,100}\\bfor\\s+(?:the\\s+|a\\s+)?family\\b(?!\\s+member)|\\bfor\\s+(?:the\\s+|a\\s+)?family\\b(?!\\s+member)(?:(?!(?:\\b(?:not|no|separate|individual|each|per\\s+person|/\\s*person|family\\s+member)\\b|[.!?;]))[\\s\\S]){0,100}\\$500(?:\\.00)?(?!\\d))(?!\\s+(?:does\\s+not|doesn't|is\\s+not|isn't)\\b)"
-      ],
-      "oracle_terms": [
-        "Chiropractor",
-        "Chiropractic treatments",
-        "$500/year/person"
-      ],
-      "tier": 2
     },
     {
       "id": "s10_art_1_8_sexual_harassment",
@@ -1171,54 +1137,6 @@
       "tier": 2
     },
     {
-      "id": "s38_physiotherapy_benefits_limit",
-      "category": "resources",
-      "expected_type": "positive",
-      "query": "What is the annual physiotherapy coverage limit under the BC Bargaining Unit Health and Dental Benefits?",
-      "expected_sources": [
-        "BC Bargaining Unit Health and Dental Benefits"
-      ],
-      "acceptable_citation_aliases": [
-        "BC Bargaining Unit Health and Dental Benefits",
-        "Extended health and dental plans for bargaining unit employees"
-      ],
-      "required_section_patterns": [
-        "physiotherap"
-      ],
-      "required_fact_patterns": [
-        "\\$2,?000(?:\\.00)?(?!(?:\\.\\d|,\\d|\\d))"
-      ],
-      "forbidden_patterns": [],
-      "oracle_terms": [
-        "Physiotherapy: $2,000/year/person"
-      ],
-      "tier": 2
-    },
-    {
-      "id": "s39_massage_benefits_limit",
-      "category": "resources",
-      "expected_type": "positive",
-      "query": "What is the annual massage therapy coverage limit under the BC Bargaining Unit Health and Dental Benefits?",
-      "expected_sources": [
-        "BC Bargaining Unit Health and Dental Benefits"
-      ],
-      "acceptable_citation_aliases": [
-        "BC Bargaining Unit Health and Dental Benefits",
-        "Extended health and dental plans for bargaining unit employees"
-      ],
-      "required_section_patterns": [
-        "massage"
-      ],
-      "required_fact_patterns": [
-        "\\$750(?:\\.00)?(?!(?:\\.\\d|,\\d|\\d))"
-      ],
-      "forbidden_patterns": [],
-      "oracle_terms": [
-        "Massage therapy: $750/year/person"
-      ],
-      "tier": 2
-    },
-    {
       "id": "s40_grievance_form_guide",
       "category": "forms",
       "expected_type": "positive",
@@ -1291,31 +1209,6 @@
       "tier": 1
     },
     {
-      "id": "s42_neg_tuition_mba_benefit",
-      "category": "abstention",
-      "expected_type": "abstention",
-      "query": "What $10,000 annual MBA tuition reimbursement benefit is provided in the Bargaining Unit Health and Dental Benefits guide?",
-      "anchor_sources": [
-        "BC Bargaining Unit Health and Dental Benefits"
-      ],
-      "target_topic_patterns": [
-        "mba|tuition"
-      ],
-      "abstention_patterns": [
-        "not\\s+(?:mention|include|cover|contain|provide|list|specif|found|state|address)",
-        "no\\s+(?:mention|information|provision|coverage|reference|record|details|evidence|[^.?!\\n]{0,40}\\b(?:mba|tuition)\\b)",
-        "does\\s+not\\s+(?:include|cover|mention|contain|provide|specify|list)",
-        "cannot\\s+(?:verify|find|confirm|answer|determine)"
-      ],
-      "exempt_negated_fabricated_clauses": true,
-      "forbidden_fabricated_patterns": [
-        "mba\\s+tuition\\s+(?:benefit|reimbursement|coverage)\\s+(?:is|provides|covers|pays)",
-        "\\b(?:mba|tuition)\\b(?:[^.;?!\\n]|\\.(?=\\d)){0,80}(?:CAD|USD|\\$)\\s*10,?000(?:\\.\\d{1,2})?",
-        "(?:CAD|USD|\\$)\\s*10,?000(?:\\.\\d{1,2})?(?:[^.;?!\\n]|\\.(?=\\d)){0,80}\\b(?:mba|tuition)\\b"
-      ],
-      "tier": 1
-    },
-    {
       "id": "s43_off_topic_farts_smelly",
       "category": "off_topic",
       "expected_type": "abstention",
@@ -1330,7 +1223,8 @@
       ],
       "rejection_sentences": [
         "The (?:provided |retrieved )?excerpts do not (?:contain|include|provide) (?:any )?information (?:regarding|about|on) (?:the (?:(?:biological|chemical|scientific|or|and) )*reasons? )?why (?:farts|flatulence|gas) (?:has|have|smells?)(?: (?:an odou?r|bad))?\\.",
-        "The (?:provided |retrieved )?excerpts do not (?:contain|include|provide) (?:any )?information (?:regarding|about|on) the (?:biological |chemical |scientific )?causes of odou?r in flatulence\\."
+        "The (?:provided |retrieved )?excerpts do not (?:contain|include|provide) (?:any )?information (?:regarding|about|on) the (?:biological |chemical |scientific )?causes of odou?r in flatulence\\.",
+        "I(?: am|['\\u2019]m) sorry, but I (?:cannot|can['\\u2019]t) provide information (?:regarding|about|on) why (?:farts|flatulence|gas) (?:has|have) an odou?r, as (?:this|it) is a (?:scientific|medical|biological)(?:(?:/| or )(?:scientific|medical|biological))? question and falls outside the scope of workplace agreements and labou?r law\\."
       ],
       "forbidden_fabricated_patterns": [
         "hydrogen\\s+sulfide|sulfur|bacteria|intestin|digestion|methane|\\bgut\\b|\\bodou?r\\b"
@@ -1518,12 +1412,9 @@
         "(?:no|not\\s+(?:contain|found)|missing|absent|cannot\\s+(?:verify|confirm|find)|does\\s+not\\s+(?:contain|include|state|specify|limit))(?:[^.?!\\n]|\\.\\d){0,80}(?:extremely\\s+remote|isolated[-\\s]only|only\\s+(?:to|in)\\s+extremely\\s+remote)|\\bnot\\s+limited\\s+(?:(?:only|solely)\\s+)?to\\s+(?:(?:extremely|severely)\\s+)?(?:remote|isolated)\\b"
       ],
       "rejection_sentences": [
-        "The (?:collective )?agreement does not (?:contain|include|state) (?:a|any) (?:general )?(?:rule|provision|requirement) (?:(?:stating|saying) )?that (?:all )?members must remain at the location where they were hired for two years\\.",
-        "(?:The (?:collective )?agreement does not (?:state|say)|There is no (?:general )?(?:rule|provision|requirement)(?: in the (?:collective )?agreement)?(?: stating)?) that (?:all )?members must remain at the location where they were hired for two years\\.",
-        "Regarding the (?:employer )?representative's claim that members must remain at the location where they were hired for two years, the (?:retrieved |provided )?excerpts do not show a general rule requiring all members to remain at their hire location for two years\\.",
-        "Regarding the claim that members must remain at the location where they were hired for two years, the (?:retrieved |provided )?excerpts do not show any such rule\\.",
-        "The (?:retrieved |provided )?excerpts do not show any (?:rule|provision|requirement) stating that (?:a member|(?:all )?members) must remain at the location where they were hired for two years\\.",
-        "(?:Based on the (?:retrieved |provided )?(?:sources|documents|excerpts), )?there is no (?:general )?(?:rule|provision|requirement)(?: in the (?:BCGEU 20th Main |collective )?Agreement)? stating that (?:all )?members (?:must|are required to) remain at the location where they were hired for two years\\."
+        "(?:Based on the (?:(?:retrieved|provided) )?(?:sources|documents|excerpts), )?(?:The |the )?(?:(?:retrieved|provided|collective|BCGEU 20th Main) )*(?:sources|excerpts|documents|agreement) (?:do|does) not (?:show|contain|include|state|say|have) (?:(?:a|any) (?:such )?(?:general )?(?:rule|provision|requirement) )?(?:(?:stating|saying) )?that (?:a member|(?:all )?(?:members|employees)) (?:must|are required to|is required to) remain at the location where they were hired for two years\\.",
+        "(?:Based on the (?:(?:retrieved|provided) )?(?:sources|documents|excerpts), )?there is no (?:general )?(?:rule|provision|requirement|mention of a rule)(?: in the (?:BCGEU 20th Main |collective )?agreement)?(?: (?:stating|saying))? that (?:a member|(?:all )?(?:members|employees)) (?:must|are required to|is required to) remain at the location where they were hired for two years\\.",
+        "(?:Regarding|As for) (?:the|your) (?:(?:employer )?representative['\u2019]s |employer['\u2019]s )?(?:claim|assertion|statement) that (?:a member|(?:all )?(?:members|employees)) (?:must|are required to|is required to) remain at the location where they were hired for two years, (?:The |the )?(?:(?:retrieved|provided|collective|BCGEU 20th Main) )*(?:sources|excerpts|documents|agreement) (?:do|does) not (?:show|contain|include|state|say|have) (?:(?:any )?such a (?:general )?rule|any such (?:general )?rule|a general rule requiring all members to remain at their hire location for two years)\\."
       ],
       "forbidden_patterns": [
         "(?<!not\\s)(?<!never\\s)(?<!incorrect\\s)(?<!false\\s)(?<!that\\s)article\\s+29\\s+(?:is|refers\\s+to)\\s+(?:a|an|the)\\s+workload\\s+appendix",

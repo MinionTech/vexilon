@@ -68,7 +68,7 @@ async def test_only_fixed_text_comes_before_the_agreement(monkeypatch):
     for question, snippets in (("Dental?", SNIPPETS), ("Bereavement leave?", SNIPPETS[:1]), ("Is this relocation allowed?", SNIPPETS)):
         context = llm_service.build_answer_context(snippets)
         system, _ = llm_service._build_rag_prompt_and_messages(
-            question, [], persona_mode="Lookup", context=context, queries=[question]
+            question, [], context=context, queries=[question]
         )
         assert system.count(block) == 1
         openings.add(system.split(block)[0])
@@ -79,6 +79,8 @@ async def test_only_fixed_text_comes_before_the_agreement(monkeypatch):
         )
         assert "main excerpt" in check["messages"][0]["content"]
         assert block not in check["messages"][0]["content"]
+        # #1107: stated only ahead of the agreement, the rule was lost and correct refusals were disputed.
+        assert check["messages"][0]["content"].endswith(llm_service.VERIFY_WHOLE_DOCUMENTS_REMINDER)
     assert len(openings) == 1
     assert "MANDATORY LOGIC CHECK" in system.split(block)[1]
 
@@ -88,6 +90,18 @@ def test_split_leaves_ordinary_context_alone(monkeypatch):
     monkeypatch.setattr(llm_service, "FULL_AGREEMENT_ENABLED", True)
     monkeypatch.setattr(app, "_source_path_map", PATHS, raising=False)
     assert llm_service.split_full_documents("excerpts") == ("", "excerpts")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("enabled", [True, False])
+async def test_the_check_of_ordinary_context_gets_no_reminder(monkeypatch, enabled):
+    monkeypatch.setattr(llm_service, "FULL_AGREEMENT_ENABLED", enabled)
+    monkeypatch.setattr(app, "_source_path_map", PATHS, raising=False)
+    monkeypatch.setattr(app, "VERIFY_ENABLED", True)
+    create = AsyncMock(return_value="ALL_CLAIMS_VERIFIED")
+    monkeypatch.setattr(llm_service, "unified_chat_create", create)
+    await llm_service.verify_response("Answer", "excerpts")
+    assert create.await_args.kwargs["messages"][0]["content"] == "RESPONSE:\nAnswer\n\nCONTEXT:\nexcerpts"
 
 
 def test_usage_log_shows_cached_tokens(caplog):
@@ -191,7 +205,7 @@ def test_prompt_wording_matches_what_is_sent(monkeypatch, enabled):
     monkeypatch.setattr(llm_service, "FULL_AGREEMENT_ENABLED", enabled)
     monkeypatch.setattr(app, "_source_path_map", PATHS, raising=False)
     system, _ = llm_service._build_rag_prompt_and_messages(
-        "Overtime?", [], persona_mode="Lookup", context=llm_service.build_answer_context(SNIPPETS), queries=[]
+        "Overtime?", [], context=llm_service.build_answer_context(SNIPPETS), queries=[]
     )
     for text in (
         "The context holds complete documents, each marked COMPLETE DOCUMENT",
@@ -215,12 +229,13 @@ def test_citation_and_marker_rules_are_repeated_after_the_documents(monkeypatch,
     monkeypatch.setattr(llm_service, "FULL_AGREEMENT_ENABLED", enabled)
     monkeypatch.setattr(app, "_source_path_map", PATHS, raising=False)
     system, _ = llm_service._build_rag_prompt_and_messages(
-        "Overtime?", [], persona_mode="Lookup", context=llm_service.build_answer_context(SNIPPETS), queries=[],
+        "Overtime?", [], context=llm_service.build_answer_context(SNIPPETS), queries=[],
         include_scope_marker=marker,
     )
     after = system.split("statute excerpt")[1]
     assert (llm_service.WHOLE_DOCUMENTS_REMINDER in after) == enabled
     assert ("also say that it should be confirmed with a staff representative" in after) == enabled
+    assert ("If the sources hold a related provision, name it with its citation" in after) == enabled
     assert (llm_service.SCOPE_MARKER_REMINDER in after) == (enabled and marker)
 
 

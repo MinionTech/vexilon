@@ -3,6 +3,7 @@
 import asyncio
 from unittest.mock import AsyncMock, MagicMock
 
+import openai
 import pytest
 
 import main as app
@@ -30,7 +31,7 @@ class Chat:
         self.screens: list[str] = []  # the answer's text after every change
         self.replies: list = []
         self.scopes: list[str] = []
-        self.store = {"persona": "Lookup", "history": []}
+        self.store = {"history": []}
         self.verify = AsyncMock()
 
         async def model(*_, system, **__):
@@ -140,8 +141,26 @@ async def test_a_failed_second_read_puts_the_first_answer_back_and_says_so(chat)
     screen = await chat.ask("Can I be relocated?", NOT_FOUND, fail)
     assert screen.startswith("The sources do not show a relocation limit.")
     assert llm_service.FULL_CHECK_FAILED_NOTE.strip() in screen
+    assert llm_service.FULL_CHECK_PROVIDER_DOWN_NOTE not in screen
+
+
+@pytest.mark.asyncio
+async def test_a_second_read_stopped_by_an_outage_says_the_provider_went_down(chat):
+    async def fail():
+        raise openai.APIConnectionError(request=MagicMock())
+
+    screen = await chat.ask("Can I be relocated?", NOT_FOUND, fail)
+    assert screen.startswith("The sources do not show a relocation limit.")
+    assert llm_service.FULL_CHECK_FAILED_NOTE.strip() + llm_service.FULL_CHECK_PROVIDER_DOWN_NOTE in screen
     assert chat.scopes == ["not_found"]
     assert CLAUSE_12_1 not in chat.verify.await_args.args[1]
+
+
+@pytest.mark.asyncio
+async def test_an_outage_during_the_first_read_does_not_start_a_second(chat):
+    screen = await chat.ask("Can I be relocated?", f"{NOT_FOUND}\n\n{app.PROVIDER_DOWN_MESSAGE}", FOUND)
+    assert len(chat.systems) == 1
+    assert screen.count("AI provider") == 1
 
 
 @pytest.mark.asyncio
@@ -222,7 +241,7 @@ def test_a_follow_up_is_a_list_question_once_condensed():
 def test_a_list_question_that_is_not_recognized_still_gets_a_warning():
     context = llm_service.build_answer_context([STATUTE])
     system, _ = llm_service._build_rag_prompt_and_messages(
-        "Deadlines?", [], persona_mode="Lookup", context=context, queries=[]
+        "Deadlines?", [], context=context, queries=[]
     )
     assert "say that not every article was checked" in system
 
@@ -233,3 +252,73 @@ def test_the_whole_agreement_splits_from_the_excerpts_for_the_fact_check():
     assert documents.startswith(f"<<< SOURCE: {MAIN} | COMPLETE DOCUMENT")
     assert excerpts == llm_service.format_rag_context([STATUTE])
     assert not llm_service.holds_selected_articles(context)
+
+
+@pytest.fixture
+def classify(monkeypatch):
+    model = AsyncMock(return_value="[[scope:not_found]]")
+    monkeypatch.setattr(llm_service, "unified_chat_create", model)
+    return model
+
+
+@pytest.mark.asyncio
+async def test_not_found_without_its_marker_still_reads_the_whole_agreement(chat, classify):
+    """#951: a lost marker must not cost the member the second look."""
+    screen = await chat.ask("Can I be relocated?", "The sources do not show a relocation limit.", FOUND)
+    assert screen.startswith("Yes, see") and len(chat.systems) == 2
+    assert chat.scopes == ["answered"]
+    assert classify.await_count == 1
+    asked = classify.await_args.kwargs["messages"][0]["content"]
+    assert "Can I be relocated?" in asked and "do not show a relocation limit" in asked
+
+
+@pytest.mark.asyncio
+async def test_second_answer_without_its_marker_is_classified(chat, classify):
+    classify.return_value = "[[scope:partial]]"
+    await chat.ask("Can I be relocated?", NOT_FOUND, "Clause 12.8 covers part of this.")
+    assert chat.scopes == ["partial"] and len(chat.systems) == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("reply", [RuntimeError("down"), "I cannot tell.", TimeoutError()])
+async def test_answer_stays_when_the_scope_cannot_be_classified(chat, classify, reply):
+    classify.side_effect = [reply]
+    screen = await chat.ask("Can I be relocated?", "Clause 12.8 covers this.")
+    assert screen.startswith("Clause 12.8 covers this.")
+    assert chat.scopes == ["missing"] and len(chat.systems) == 1
+
+
+@pytest.mark.asyncio
+async def test_slow_classification_is_given_up(chat, monkeypatch):
+    async def never(**_):
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(llm_service, "unified_chat_create", never)
+    monkeypatch.setattr(llm_service, "CLASSIFY_SCOPE_SECONDS", 0.01)
+    await chat.ask("Can I be relocated?", "Clause 12.8 covers this.")
+    assert chat.scopes == ["missing"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("reply", [FOUND, llm_service.HIGH_TRAFFIC_MESSAGE])
+async def test_marked_answers_and_errors_are_not_classified(chat, classify, reply):
+    await chat.ask("Can I be relocated?", reply)
+    classify.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_classifier_reply_may_lack_a_closing_bracket(chat, classify):
+    classify.return_value = "[[scope:partial]"
+    await chat.ask("Can I be relocated?", "Clause 12.8 covers part of this.")
+    assert chat.scopes == ["partial"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("replies", [["Clause 12.8 covers this."], [NOT_FOUND, "Clause 12.8 covers this."]])
+async def test_stop_while_classifying_keeps_the_turn(chat, classify, replies):
+    classify.side_effect = asyncio.CancelledError()
+    with pytest.raises(asyncio.CancelledError):
+        await chat.ask("Can I be relocated?", *replies)
+    question, answer = chat.store["history"]
+    assert question["content"] == "Can I be relocated?" and answer["content"].strip() == "Clause 12.8 covers this."
+    assert "last_assistant_message" in chat.store

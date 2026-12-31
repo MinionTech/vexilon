@@ -96,7 +96,7 @@ The app is ready immediately on page load — no dropdown, no Load button.
 3. Responses include a plain-language explanation followed by verbatim quotes with citations
 4. Agreement Navigator uses a single **Lookup** mode, with **Grievance Builder** as an in-chat workflow:
    - **Lookup**: Standard research mode for finding specific clauses, including doctrinal logic checks (Millhaven, OHS, WCA).
-   - **Grievance Builder:** In-chat workflow started from the welcome-screen starter or by asking to start it. Wizard intake with downloadable, editable partially filled BCGEU PDF forms (A/B/C) plus analysis. After a failed draft, facts are kept—use **retry draft**, **restart**, or **exit wizard**.
+   - **Grievance Builder:** In-chat workflow started from the welcome-screen starter, by asking to start it, or with the **Start a grievance** button under answers about filing a grievance or challenging a decision. Wizard intake with downloadable, editable partially filled BCGEU PDF forms (A/B/C) plus analysis. After a failed draft, facts are kept—use **retry draft**, **restart**, or **exit wizard**.
 
 > **Note:** Informational purposes only. Consult your BCGEU representative or a legal advisor as appropriate.
 
@@ -236,7 +236,7 @@ podman compose up --build --exit-code-from test-everything test-everything && po
 podman compose --profile twin up twin-eval
 ```
 
-This pulls the image PROD runs, builds your working copy, asks both the full suitability suite (72 questions, three passes) and prints their pass rates side by side. Set `HF_TOKEN` in your shell first: a run costs about $0.86 in Hugging Face credits.
+This pulls the image PROD runs, builds your working copy, asks both the full suitability suite (69 questions, three passes) and prints their pass rates side by side. Set `HF_TOKEN` in your shell first: a run costs about $0.86 in Hugging Face credits.
 
 - The two copies keep running afterwards. Stop them with `podman compose stop twin-a twin-b`.
 - `TWIN_DRY_RUN=1` tries the setup for free, with synthetic answers.

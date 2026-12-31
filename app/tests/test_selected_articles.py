@@ -111,7 +111,7 @@ def test_an_excerpt_matching_no_article_is_still_sent_and_logged(caplog):
 
 def test_the_model_is_told_that_silence_proves_nothing():
     system, _ = llm_service._build_rag_prompt_and_messages(
-        "Overtime?", [], persona_mode="Lookup", context=llm_service.build_answer_context([STATUTE]), queries=[]
+        "Overtime?", [], context=llm_service.build_answer_context([STATUTE]), queries=[]
     )
     assert "the text of those not chosen is not shown" in system
     assert "Never conclude that a document has no such rule because the sources are silent" in system
