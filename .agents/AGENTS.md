@@ -88,3 +88,14 @@ To prevent accidental regression and "downgrades" that frustrate the team, the f
 - Every bug or suitability-gate failure that reaches `main` or blocks a PROD deploy MUST land with a permanent regression fixture in the fix PR:
   - **Suitability / gate response failures:** add an entry to `tests/deploy_integrity/fixtures/suitability_regressions.json` (`id`, `issue`, `run_id`, `description`, `prompt_id`, `response`, `expected_passed`, optional `expected_failure_prefix`), verified automatically by `tests/deploy_integrity/test_suitability_regressions.py`.
   - **Retrieval, indexing, or app unit failures:** add a targeted unit test in `app/tests/` reproducing the exact failing input.
+
+## 13. When the Suitability Gate Fails
+- **What a fail means:** a member could have been misled. That includes an answer that is wrong only some of the time, a wrong scope label, and a correct answer shown with a "DISPUTED" note.
+- **Give every fail one verdict:**
+  - **The app was wrong:** open an issue and fix the app.
+  - **The checker was wrong:** fix the checker. Never loosen it without a fixture showing that a wrong answer still fails.
+  - **The test did not run properly** (cancelled, timed out, TEST Space down): fix the cause. It counts as no result, never as a pass.
+- **No retries to turn a fail green.** Repeat a question only to measure how often it fails; 1 in 5 is still a fail. Reconnecting after a transport error is not a retry of an answer.
+- **A red run stays open** until every fail in it has a verdict. "Probably noise" is not a verdict.
+- **PROD:** when the app is confirmed wrong, propose going back to the previous version only if the answer could cost a member something, such as a wrong deadline, an invented right, or a missed right. Otherwise leave PROD up and fix it next. A maintainer runs any rollback.
+- Section 12 still applies: add a regression fixture in the fix PR.
