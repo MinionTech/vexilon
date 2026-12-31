@@ -15,6 +15,7 @@ from pathlib import Path
 from threading import Lock
 from typing import Any
 
+import httpx
 import openai
 from openai import AsyncOpenAI
 import faiss
@@ -40,6 +41,7 @@ from core.config import (
     LLM_RETRY_BASE_DELAY,
     LLM_RETRY_MAX_DELAY,
     HIGH_TRAFFIC_MESSAGE,
+    PROVIDER_DOWN_MESSAGE,
     GENERIC_ERROR_MESSAGE,
     TESTS_DIR,
     PUBLIC_DOCS_DIR,
@@ -231,6 +233,7 @@ def get_llm_client(provider: str = None) -> AsyncOpenAI:
                 base_url="https://router.huggingface.co/v1",
                 api_key=token,
                 timeout=60.0,
+                max_retries=1,  # the default, 2, makes a hung provider take a minute longer to report
             )
         return _huggingface_client
     elif provider == "ollama":
@@ -316,6 +319,22 @@ def is_transient_llm_error(exc: Exception) -> bool:
         "over_capacity",
     )
     return any(k in err_str for k in transient_indicators)
+
+def is_provider_down_error(exc: Exception) -> bool:
+    """True when the model provider cannot be reached, times out, or fails on its side.
+
+    Other 4xx errors, such as a bad token or an unknown model, are ours and are not an outage.
+    """
+    if is_transient_llm_error(exc):
+        return False
+    # The client wraps connection errors only until a stream opens; after that they are httpx's own.
+    if isinstance(exc, (openai.APIConnectionError, httpx.TransportError)):
+        return True
+    if isinstance(exc, openai.APIStatusError):
+        return exc.status_code >= 500
+    # A plain APIError is one the provider sent inside an open stream.
+    return type(exc) is openai.APIError
+
 
 def compute_retry_delay(attempt: int, exc: Exception | None = None) -> float:
     """Calculate exponential backoff with jitter, respecting Retry-After header if present."""
@@ -410,12 +429,18 @@ async def unified_chat_create(
             else:
                 raise
 
+# The longest silence allowed, before the first words or between them. Whole-document answers have
+# taken up to 43 seconds to start (#1070). The client retries once, so a hung provider takes twice this
+# to report. Local Ollama gets longer: on a CPU it can be this slow without being down.
+LLM_STREAM_TIMEOUT_SECONDS = 60.0
+
+
 async def unified_chat_stream(model: str, messages: list, system: str | list = None, max_tokens: int = 2048) -> AsyncIterator[str]:
     provider, actual_model = resolve_model_and_provider(model)
     client = _resolve_llm_client()
     full_messages = _build_messages(messages, system)
 
-    kwargs = {"model": actual_model, "max_tokens": max_tokens, "messages": full_messages, "stream": True, "timeout": 300.0}
+    kwargs = {"model": actual_model, "max_tokens": max_tokens, "messages": full_messages, "stream": True, "timeout": LLM_STREAM_TIMEOUT_SECONDS if provider == "huggingface" else 300.0}
     if FULL_AGREEMENT_ENABLED:
         kwargs["stream_options"] = {"include_usage": True}
 
@@ -548,6 +573,8 @@ async def verify_response(assistant_response: str, context: str) -> str:
     except Exception as exc:
         if is_transient_llm_error(exc):
             return "⚠️ Verification unavailable due to high traffic."
+        if is_provider_down_error(exc):
+            return "⚠️ Verification unavailable: the AI provider is down."
         return f"⚠️ Verification unavailable: {exc}"
 
 def is_error_assistant_response(accumulated: str) -> bool:
@@ -558,6 +585,7 @@ def is_error_assistant_response(accumulated: str) -> bool:
         err in accumulated
         for err in (
             HIGH_TRAFFIC_MESSAGE,
+            PROVIDER_DOWN_MESSAGE,
             GENERIC_ERROR_MESSAGE,
             "⚠️ API error:",
             STRUCTURED_ERROR_PREFIX,
@@ -2901,7 +2929,9 @@ async def condense_query(message: str, history: list[dict]) -> str:
             messages=[{"role": "user", "content": prompt}]
         )
         return resp_text.strip().strip('"')
-    except Exception:
+    except Exception as exc:
+        if is_provider_down_error(exc):
+            raise  # the answer needs the same provider, so say so now instead of after another wait
         return message
 
 def _get_active_index():
@@ -3445,6 +3475,8 @@ def format_rag_error_message(exc: Exception) -> str:
     """Map exceptions to user-facing error messages, hiding internal error details."""
     if is_transient_llm_error(exc):
         return HIGH_TRAFFIC_MESSAGE
+    if is_provider_down_error(exc):
+        return PROVIDER_DOWN_MESSAGE
     return GENERIC_ERROR_MESSAGE
 
 async def rag_stream(message: str, history: list[dict]) -> AsyncIterator[tuple[str, str]]:
@@ -3544,6 +3576,7 @@ async def rag_review_stream(
     grieve_draft: bool = False,
     wizard_facts: dict[str, str] | None = None,
 ) -> AsyncIterator[str]:
+    started = False
     try:
         main_mod = _get_active_main()
         if context is None or queries is None:
@@ -3571,10 +3604,12 @@ async def rag_review_stream(
             system=system,
             messages=messages
         ):
+            started = started or bool(text.strip())
             yield text
     except Exception as exc:
         logger.error(f"[rag] Pipeline error: {exc}", exc_info=True)
-        yield format_rag_error_message(exc)
+        # Set apart from an answer that was cut off partway.
+        yield ("\n\n" if started else "") + format_rag_error_message(exc)
 
 
 async def rag_structured_response(

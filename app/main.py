@@ -443,7 +443,7 @@ async def on_message(message: cl.Message) -> None:
             await out.stream_token(ref_section)
     except Exception as exc:
         logger.error(f"[chat] Unexpected error: {exc}", exc_info=True)
-        accumulated = f"⚠️ API error: {exc}"
+        accumulated = format_rag_error_message(exc)
         out.content = accumulated
         detected_scope = scope_filter.scope if "scope_filter" in locals() else None
 

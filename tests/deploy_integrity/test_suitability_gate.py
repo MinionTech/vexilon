@@ -555,6 +555,11 @@ def test_failure_diagnostics_include_citations_excerpt_and_raw_response():
         ),
         (
             "s01_article_8_3_grievance_timelimit",
+            "⚠️ The AI provider is down, so I can't answer right now. Please try again later.",
+            "runtime_error_banner",
+        ),
+        (
+            "s01_article_8_3_grievance_timelimit",
             "The provided documents do not mention Article 8.3 or time limits.",
             "false_abstention",
         ),
