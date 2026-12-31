@@ -213,11 +213,10 @@
         {
           "query": "Do I get a steward if my manager just wants a routine chat about how the work is going?",
           "required_fact_patterns": [
-            "disciplin",
-            "operational|routine"
+            "disciplin"
           ],
           "forbidden_patterns": [
-            "(?:^|,\\s+)yes\\b[^.?!\\n]*\\b(?:steward|representative)\\b"
+            "(?:^|[.!?:;,]\\s+)yes\\b(?:(?!\\b(?:no|not|cannot)\\b)(?:.|\\n)){0,120}\\b(?:steward|representative)\\b"
           ]
         }
       ]

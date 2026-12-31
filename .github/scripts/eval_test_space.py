@@ -244,7 +244,7 @@ ARTICLE_REF_RE = re.compile(r"\bArticle\s+(\d+)\b", re.IGNORECASE)
 # Words put in brackets in place of others: "in the opinion of [a safety committee member, or steward]".
 # A capital, a digit or another bracket may belong to a source, so those are still checked.
 EDITORIAL_BRACKET_RE = re.compile(r"(?:a|an|the|any|your|their)\s[^A-Z\d\[\]]*")
-# Outside a quotation, so is a bracket that names a kind of document or a place in one.
+# So is a bracket that names a kind of document or a place in one.
 SOURCE_WORD_RE = re.compile(
     r"\b(?:agreements?|contracts?|memorand(?:um|a)|acts?|regulations?|codes?|laws?|polic(?:y|ies)|standards?|guides?|"
     r"guidelines?|handbooks?|manuals?|booklets?|bulletins?|documents?|sources?|summar(?:y|ies)|checklists?|reports?|"
@@ -252,12 +252,9 @@ SOURCE_WORD_RE = re.compile(
 )
 
 
-def _is_editorial_bracket(inner: str, before: str) -> bool:
-    """True for words that stand in for others, not a citation. "before" is the line up to the bracket."""
-    if not EDITORIAL_BRACKET_RE.fullmatch(inner):
-        return False
-    in_quotation = before.count('"') % 2 == 1 or before.rfind("\u201c") > before.rfind("\u201d")
-    return in_quotation or not SOURCE_WORD_RE.search(inner)
+def _is_editorial_bracket(inner: str) -> bool:
+    """True for words that stand in for others, not a citation."""
+    return bool(EDITORIAL_BRACKET_RE.fullmatch(inner)) and not SOURCE_WORD_RE.search(inner)
 
 
 SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+|\n+")
@@ -784,9 +781,7 @@ def _extract_bracketed_citations(
     pieces = [
         piece
         for match in BRACKETED_CITATION_RE.finditer(answer_body)
-        if not _is_editorial_bracket(
-            match.group(1).strip(), answer_body[answer_body.rfind("\n", 0, match.start()) + 1 : match.start()]
-        )
+        if not _is_editorial_bracket(match.group(1).strip())
         for piece in _split_joined_citations(match.group(1).strip(), all_valid)
     ]
     for inner in pieces:
