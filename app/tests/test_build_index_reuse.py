@@ -1,6 +1,7 @@
 """scripts/build_index.py reuses an earlier build's work only for documents, code, packages and models that match."""
 
 import importlib.util
+import shutil
 from pathlib import Path
 
 import numpy as np
@@ -88,3 +89,13 @@ def test_download_timestamps_in_the_model_folder_do_not_matter(build):
     (build.root / "model" / ".cache").mkdir()
     (build.root / "model" / ".cache" / "weights.metadata").write_text("now")
     assert build("next", "previous") == []
+
+
+def test_a_rerun_in_the_same_cache_does_not_keep_work_from_other_code(build):
+    (build.root / "app" / "indexing.py").write_text("code 2")
+    assert build("previous", "missing") == ["first", "second"]
+
+
+def test_a_cache_without_its_folders_is_ignored(build):
+    shutil.rmtree(build.root / "previous" / "chunks")
+    assert build("next", "previous") == ["first", "second"]

@@ -15,6 +15,7 @@ sys.path.append(str(APP_DIR))
 import indexing  # noqa: E402
 
 KEY_FILE = "build_key"
+FOLDERS = ("embeddings", "chunks")
 
 
 def build_key() -> str:
@@ -32,13 +33,26 @@ def build_key() -> str:
     return hasher.hexdigest()
 
 
-def reuse_saved_work(saved: Path, key: str) -> bool:
-    """Copy the per-document work in ``saved``, unless other code, packages or model made it."""
+def usable(saved: Path, key: str) -> bool:
+    """Whether the same code, packages and model made the work in ``saved``."""
     key_file = saved / KEY_FILE
-    if not key_file.is_file() or key_file.read_text().strip() != key:
+    return key_file.is_file() and key_file.read_text().strip() == key and all((saved / f).is_dir() for f in FOLDERS)
+
+
+def discard_unusable_work(key: str) -> None:
+    """Remove what an earlier run left in the cache if it no longer matches."""
+    if not usable(indexing.CACHE_DIR, key):
+        indexing.MANIFEST_PATH.unlink(missing_ok=True)
+        for folder in FOLDERS:
+            shutil.rmtree(indexing.CACHE_DIR / folder, ignore_errors=True)
+
+
+def reuse_saved_work(saved: Path, key: str) -> bool:
+    """Copy the per-document work in ``saved`` if it is usable."""
+    if not usable(saved, key):
         print(f"[build_index] Nothing to reuse in {saved}.")
         return False
-    for folder in ("embeddings", "chunks"):
+    for folder in FOLDERS:
         shutil.copytree(saved / folder, indexing.CACHE_DIR / folder, dirs_exist_ok=True)
     print(f"[build_index] Reusing unchanged documents from {saved}.")
     return True
@@ -55,10 +69,11 @@ def main(argv: list[str] | None = None) -> None:
     print(f"[build_index] Starting standalone index build (force={args.rebuild_index})...")
     if args.reuse_from:
         key = build_key()
+        discard_unusable_work(key)
         any(reuse_saved_work(saved, key) for saved in args.reuse_from)
-        indexing.CACHE_DIR.mkdir(parents=True, exist_ok=True)
-        (indexing.CACHE_DIR / KEY_FILE).write_text(key)
     indexing.build_index_from_sources(force=args.rebuild_index)
+    if args.reuse_from:
+        (indexing.CACHE_DIR / KEY_FILE).write_text(key)
     print("[build_index] Finished.")
 
 
