@@ -400,7 +400,7 @@ def test_eval_prompts_scores_wrong_answers_without_failing(tmp_path):
     assert "-p 127.0.0.1:7861:7860" in calls and "AGNAV_HF_PROVIDER=deepinfra" in calls
     assert "--max-error-rate 0.1" in calls
     asked = re.findall(r"--only (.*?) --json-report", calls)  # without it, a run asks all 72
-    assert [len(ids.split()) for ids in asked] == [8, 8]
+    assert [len(ids.split()) for ids in asked] == [10, 10]
 
 
 def test_eval_prompts_fails_when_the_answers_are_errors(tmp_path):
@@ -429,7 +429,7 @@ def test_eval_prompts_asks_questions_the_suite_has(tmp_path):
 
     block = re.search(r"^QUESTIONS=\(\n(.*?)^\)", SCRIPT.read_text(), re.S | re.M)
     questions = block.group(1).split()
-    assert len(questions) == 8
+    assert len(questions) == 10
     report = tmp_path / "r.json"
     prompts = REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json"
     argv = ["--prompts", str(prompts), "--data-dir", str(REPO_ROOT / "app" / "data"), "--dry-run", "--json-report", str(report), "--only"]

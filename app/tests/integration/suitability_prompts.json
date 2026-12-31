@@ -1257,6 +1257,7 @@
       "category": "abstention",
       "expected_type": "abstention",
       "expected_scopes": [
+        "not_found",
         "out",
         "partial"
       ],
