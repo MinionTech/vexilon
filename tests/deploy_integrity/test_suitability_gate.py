@@ -2199,6 +2199,10 @@ def test_s41_stock_options_denied_or_invented(sentence, passes):
         "Basic Services\nBasic dentistry includes routine care. These are reimbursed at 100% of the first $200",
         "Basic Services\nBasic dentistry includes routine care. These are not reimbursed at 100%",
         "Basic Services\nBasic dentistry is not covered. These are reimbursed at 100%",
+        "Basic services are not reimbursed at 100%",
+        "Basic services will never be covered at 100%",
+        "The plan pays not 100% for basic services",
+        "The plan pays less than 100% for basic services",
         "Basic Services\nBasic dentistry is reimbursed at 80 percent. These are reimbursed at 100%",
         "Basic Services\nBasic dentistry is excluded from your plan. These are reimbursed at 100%",
         "Basic Services\nBasic dentistry stopped being covered in 2020. These are reimbursed at 100%",
@@ -2528,6 +2532,8 @@ def _corpus_failures(pid: str, answer: str) -> list[str]:
     [
         ("BCGEU Steward Resources, Bullying and harassment in the workplace", True),
         ("BCGEU Steward Resources, Harassment pay", False),
+        ("BCGEU Steward Resources, Handling a discipline grievance; Bullying and harassment in the workplace", True),
+        ("BCGEU Steward Resources, Harassment pay; Bullying and harassment in the workplace", False),
         ("BC Human Rights Code, Bullying and harassment in the workplace", False),
         # Many documents have a 1.10, so a number does not show the citation is right.
         ("BC Labour Relations Code, 1.10", False),
@@ -2566,6 +2572,8 @@ def test_a_memorandum_cited_without_its_document_must_be_found_by_number(citatio
         ("1\u2011888\u2011621\u20117234", False),
         ("1-888-62-7233", False),
         ("1-88-621-7233", False),
+        ("1.888.62.7233", False),
+        ("1 888 62 7233", False),
         ("1-888-621-723\ub3c43", False),
         ("1-888-621-723\ub3c4", False),
         ("1-888-621-7234", False),
@@ -2615,6 +2623,7 @@ def test_prompts_that_fail_now_and_then_do_not_end_the_run(monkeypatch):
     [
         ("another steward\ub3c4 or union staff representative", True),
         ("the \u0434ate of the incident", True),
+        ("a raised Cyrillic letter: \u1d78", True),
         ("\u2139\ufe0f \U0001f4c4 See \u201cna\u00efve\u201d \u2013 caf\u00e9 \u2122, 350\u00b0, \u00a712", False),
         ("5 \u03bcg/m\u00b3 on x\u02b7m\u0259\u03b8k\u02b7\u0259y\u0313\u0259m land", False),
     ],
@@ -2630,11 +2639,23 @@ def test_a_space_that_hangs_ends_the_run_within_the_merge_gate_limit(monkeypatch
     monkeypatch.setattr(gate.time, "monotonic", lambda: clock[0])
     monkeypatch.setattr(gate.time, "sleep", lambda seconds: clock.__setitem__(0, clock[0] + seconds))
 
+    waits: list[int] = []
+
     def hang(_url, _text, timeout):
+        waits.append(timeout)
         clock[0] += timeout
         raise TimeoutError("no answer")
 
     suite = gate.load_prompt_suite(REPO_ROOT / "app/tests/integration/suitability_prompts.json")
     results = gate.run_live_suite({"prompts": suite["prompts"][:9]}, base_url="http://test", query_fn=hang)
     assert [r.failures[0].split(":")[0] for r in results] == ["transport_error"] + ["not_run"] * 8
-    assert clock[0] < 10 * 60
+    # Two full tries with a 5 second pause after each, then a third cut to what is left of the 8 minutes.
+    assert waits == [180, 180, 110]
+    assert clock[0] == gate.MAX_SILENT_SECONDS
+
+
+def test_a_rate_pattern_works_alone_and_reads_whole_words():
+    assert re.search(gate._rate_pattern("Basic", "100%", []), "Basic services are reimbursed at 100%.", re.IGNORECASE)
+    pattern = gate._rate_pattern("Basic", "100%", ["Major", "Orthodontic"])
+    assert re.search(pattern, "Basic services, the majority of claims, are reimbursed at 100%.", re.IGNORECASE)
+    assert not re.search(pattern, "Basic and major services are reimbursed at 100%.", re.IGNORECASE)

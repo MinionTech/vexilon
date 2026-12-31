@@ -236,7 +236,7 @@ BARE_MEMORANDUM_RE = re.compile(r"(MOU|Memorandum\s+of\s+Understanding)\s+(\d+)\
 _PHONE_SEP = "[-. \\u2010-\\u2013]"
 TOLL_FREE_RE = re.compile(
     rf"(?<![\d$,.-])(?:(?:1{_PHONE_SEP}?)?\(?8(?:00|33|44|55|66|77|88)\)?{_PHONE_SEP}?\d{{3}}{_PHONE_SEP}?\d\w{{2,}}"
-    r"|1[-\u2010-\u2013]\d{2,4}[-\u2010-\u2013]\d+[-\u2010-\u2013]\d\w*)"
+    rf"|1{_PHONE_SEP}8\d{{1,3}}{_PHONE_SEP}\d+{_PHONE_SEP}\d\w*)"
 )
 ARTICLE_REF_RE = re.compile(r"\bArticle\s+(\d+)\b", re.IGNORECASE)
 SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+|\n+")
@@ -1038,7 +1038,8 @@ def _stray_letters(text: str) -> list[str]:
         for ch in text
         # Symbols such as \u2139 and \u2122 (U+2100 to U+214F) count as letters in Unicode.
         if ord(ch) > 0x24F and ch.isalpha() and not 0x2100 <= ord(ch) <= 0x214F
-        and not unicodedata.name(ch, "").startswith(("LATIN", "MODIFIER", "GREEK"))
+        and not 0x2B0 <= ord(ch) <= 0x2FF  # small raised letters, as in "x\u02b7"
+        and not unicodedata.name(ch, "").startswith(("LATIN", "GREEK"))
     })
 
 
@@ -1048,13 +1049,15 @@ def _rate_pattern(name: str, rate: str, other_names: list[str]) -> str:
     The rate has to belong to the name: no other service or percentage in between, and no denial
     before or after it. Each layout below is one that real answers have used.
     """
-    others = "|".join(other.lower() for other in other_names)
+    # "(?!)" never matches: with one rate there is no other service to rule out.
+    others = rf"\b(?:{'|'.join(map(re.escape, other_names))})s?\b" if other_names else "(?!)"
     limits = r"(?:[,(]?[ \t]*(?:up[ \t]+)?to[ \t]+(?:the[ \t]+)?plan[ \t]+limits\)?[ \t]*)?"
     denied_after = (
         rf"(?![ \t]*{limits}(?:\[[^\]\n]*\][ \t]*)*"
         r"(?:(?:does|do|is|are|will)(?:[ \t]+(?:not|never|no longer)\b|n['’]t\b)|[a-z]+n['’]t\b|not\b|never\b|cannot\b))"
     )
-    percent = rf"(?<!\d){rate}{denied_after}"
+    percent = rf"(?<!\d)(?<!\bnot[ \t])(?<!\bthan[ \t]){rate}{denied_after}"
+    not_paid = r"(?:\b(?:not|never|cannot|no[ \t]+longer)|n['’]t)[ \t]+(?:be[ \t]+)?(?:reimbursed|covered|paid)\b"
     # Only plan limits, a citation or the end of the sentence may follow: "100% of the first $200" is another rate.
     nothing_else = rf"(?=[ \t]*{limits}(?:[\[.\n]|$))"
     denial = r"\b(?:not|no|cannot|never|without|only|while|half)\b|n['’]t\b"
@@ -1064,7 +1067,7 @@ def _rate_pattern(name: str, rate: str, other_names: list[str]) -> str:
     are_paid = r"(?:reimbursed|covered|paid)[ \t]+at[ \t]+"
     layouts = (
         # "Basic services are reimbursed at 100%"
-        rf"\b{name}s?\b(?:(?!(?:{others}|%|\n|[.!?])).){{0,120}}{percent}",
+        rf"\b{name}s?\b(?:(?!(?:{others}|%|\n|[.!?]|{not_paid})).){{0,120}}{percent}",
         # "100% for basic services"
         rf"{percent}(?:(?!(?:{others}|%|\n|[.!?])).){{0,40}}\b{name}s?\b",
         # Heading, then "These services are reimbursed at 100%"
@@ -1090,7 +1093,9 @@ def _is_heading_of(doc_part: str, locator_part: str, corpus: CorpusMetadata | No
     """
     if corpus is None or re.search(r"\d", locator_part):
         return False
-    return _normalize_text(locator_part.split(" > ")[-1]) in corpus.headings.get(_normalize_text(doc_part), ())
+    headings = corpus.headings.get(_normalize_text(doc_part), frozenset())
+    # One bracket can name several headings: "[Doc, Heading A; Heading B]".
+    return all(_normalize_text(part.split(" > ")[-1]) in headings for part in locator_part.split(";"))
 
 
 def _validate_positive_citations(
@@ -2133,10 +2138,11 @@ def run_live_suite(
         transport_error: Exception | None = None
 
         for attempt in range(1, retries + 2):
+            remaining = MAX_SILENT_SECONDS - (time.monotonic() - last_answer)
             if attempt_counter is not None:
                 attempt_counter[0] += 1
             try:
-                result_val = effective_query_fn(base_url, query, timeout_seconds)
+                result_val = effective_query_fn(base_url, query, max(1, min(timeout_seconds, int(remaining))))
                 if isinstance(result_val, tuple):
                     raw_response, scope_marker = result_val
                 else:
