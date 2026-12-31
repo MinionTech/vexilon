@@ -15,7 +15,6 @@ from pathlib import Path
 from threading import Lock
 from typing import Any
 
-import httpx
 import openai
 from openai import AsyncOpenAI
 import faiss
@@ -287,6 +286,13 @@ def _build_messages(messages: list, system: str | list = None) -> list:
     return full_messages
 
 # ─── Retry & Backoff Policy ──────────────────────────────────────────────────
+def _error_body_code(exc: Exception) -> int | None:
+    """The numeric status a provider puts in an error it sends inside an open stream, if any."""
+    body = getattr(exc, "body", None)
+    code = str(body.get("code")) if isinstance(body, dict) else ""
+    return int(code) if re.fullmatch(r"[1-5]\d\d", code) else None
+
+
 def is_transient_llm_error(exc: Exception) -> bool:
     """Determine whether an exception from an LLM call is a transient rate-limit or queue issue."""
     if isinstance(exc, openai.RateLimitError):
@@ -298,6 +304,9 @@ def is_transient_llm_error(exc: Exception) -> bool:
 
     response = getattr(exc, "response", None)
     if response is not None and getattr(response, "status_code", None) == 429:
+        return True
+
+    if _error_body_code(exc) == 429:
         return True
 
     body = getattr(exc, "body", None)
@@ -327,13 +336,15 @@ def is_provider_down_error(exc: Exception) -> bool:
     """
     if is_transient_llm_error(exc):
         return False
-    # The client wraps connection errors only until a stream opens; after that they are httpx's own.
-    if isinstance(exc, (openai.APIConnectionError, httpx.TransportError)):
+    if isinstance(exc, openai.APIConnectionError):  # timeouts and dropped streams included
         return True
     if isinstance(exc, openai.APIStatusError):
         return exc.status_code >= 500
-    # A plain APIError is one the provider sent inside an open stream.
-    return type(exc) is openai.APIError
+    # A plain APIError is one the provider sent inside an open stream, sometimes with a status code.
+    if type(exc) is not openai.APIError:
+        return False
+    code = _error_body_code(exc)
+    return code is None or code >= 500
 
 
 def compute_retry_delay(attempt: int, exc: Exception | None = None) -> float:
@@ -575,7 +586,8 @@ async def verify_response(assistant_response: str, context: str) -> str:
             return "⚠️ Verification unavailable due to high traffic."
         if is_provider_down_error(exc):
             return "⚠️ Verification unavailable: the AI provider is down."
-        return f"⚠️ Verification unavailable: {exc}"
+        logger.error(f"[verify] Unexpected error: {exc}", exc_info=True)
+        return "⚠️ Verification unavailable: an unexpected error occurred."
 
 def is_error_assistant_response(accumulated: str) -> bool:
     """True when the assistant output is a user-facing error instead of a substantive answer."""
@@ -2807,6 +2819,7 @@ FULL_CHECK_MESSAGE = (
 FULL_CHECK_FAILED_NOTE = (
     "\n\n⚠️ The check of the full agreement did not finish, so this answer covers only the most relevant articles."
 )
+FULL_CHECK_PROVIDER_DOWN_NOTE = " The AI provider went down partway through. Please ask again later."
 
 
 @contextlib.asynccontextmanager

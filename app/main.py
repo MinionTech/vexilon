@@ -181,6 +181,8 @@ async def _check_whole_agreement(
         logger.error(f"[full-agreement] second answer failed: {exc}", exc_info=True)
         answer = ""
     if is_error_assistant_response(answer):
+        if PROVIDER_DOWN_MESSAGE in answer:
+            fallback += FULL_CHECK_PROVIDER_DOWN_NOTE
         await out.stream_token(fallback, is_sequence=True)
         return fallback, "not_found", context
     return answer, scope_filter.scope, whole

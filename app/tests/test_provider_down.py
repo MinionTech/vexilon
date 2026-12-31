@@ -12,7 +12,6 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
-import httpx
 import openai
 import pytest
 
@@ -70,7 +69,7 @@ async def _provider(handler: Handler) -> AsyncIterator[openai.AsyncOpenAI]:
 
     server = await asyncio.start_server(serve, "127.0.0.1", 0)
     port = server.sockets[0].getsockname()[1]
-    http_client = httpx.AsyncClient(trust_env=False)
+    http_client = openai.DefaultAsyncHttpxClient(trust_env=False)
     client = openai.AsyncOpenAI(
         base_url=f"http://127.0.0.1:{port}/v1", api_key="x", max_retries=0, http_client=http_client
     )
@@ -96,7 +95,7 @@ async def test_refused_connection_says_the_provider_is_down(monkeypatch):
     async with _provider(_hang) as client:
         pass
     client = openai.AsyncOpenAI(
-        base_url=client.base_url, api_key="x", max_retries=0, http_client=httpx.AsyncClient(trust_env=False)
+        base_url=client.base_url, api_key="x", max_retries=0, http_client=openai.DefaultAsyncHttpxClient(trust_env=False)
     )
     assert await _answer(monkeypatch, client) == app.PROVIDER_DOWN_MESSAGE
 
@@ -132,6 +131,24 @@ async def test_rate_limit_is_still_high_traffic(monkeypatch):
     monkeypatch.setattr(app, "LLM_MAX_RETRIES", 0)
     async with _provider(_status(429)) as client:
         assert await _answer(monkeypatch, client) == app.HIGH_TRAFFIC_MESSAGE
+
+
+@pytest.mark.parametrize(
+    ("code", "expected"),
+    [(400, "GENERIC_ERROR_MESSAGE"), (429, "HIGH_TRAFFIC_MESSAGE"), ("503", "PROVIDER_DOWN_MESSAGE")],
+)
+async def test_error_event_with_a_status_code_is_read_like_a_status(monkeypatch, code, expected):
+    event = json.dumps({"error": {"message": "secret upstream detail", "code": code}})
+    async with _provider(_stream(event)) as client:
+        assert await _answer(monkeypatch, client) == getattr(app, expected)
+
+
+async def test_fact_check_hides_other_error_details(monkeypatch):
+    monkeypatch.setattr(app, "VERIFY_ENABLED", True)
+    async with _provider(_status(401)) as client:
+        monkeypatch.setattr(app, "get_llm_client", lambda *args: client)
+        report = await app.verify_response("Article 8.3 gives 30 days.", "ctx")
+    assert report == "⚠️ Verification unavailable: an unexpected error occurred."
 
 
 async def test_fact_check_says_the_provider_is_down_without_details(monkeypatch):

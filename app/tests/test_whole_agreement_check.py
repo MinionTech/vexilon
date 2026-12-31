@@ -3,6 +3,7 @@
 import asyncio
 from unittest.mock import AsyncMock, MagicMock
 
+import openai
 import pytest
 
 import main as app
@@ -140,6 +141,17 @@ async def test_a_failed_second_read_puts_the_first_answer_back_and_says_so(chat)
     screen = await chat.ask("Can I be relocated?", NOT_FOUND, fail)
     assert screen.startswith("The sources do not show a relocation limit.")
     assert llm_service.FULL_CHECK_FAILED_NOTE.strip() in screen
+    assert llm_service.FULL_CHECK_PROVIDER_DOWN_NOTE not in screen
+
+
+@pytest.mark.asyncio
+async def test_a_second_read_stopped_by_an_outage_says_the_provider_went_down(chat):
+    async def fail():
+        raise openai.APIConnectionError(request=MagicMock())
+
+    screen = await chat.ask("Can I be relocated?", NOT_FOUND, fail)
+    assert screen.startswith("The sources do not show a relocation limit.")
+    assert screen.endswith(llm_service.FULL_CHECK_PROVIDER_DOWN_NOTE)
     assert chat.scopes == ["not_found"]
     assert CLAUSE_12_1 not in chat.verify.await_args.args[1]
 
