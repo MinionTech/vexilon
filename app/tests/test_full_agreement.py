@@ -93,7 +93,10 @@ def test_split_leaves_ordinary_context_alone(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_the_check_of_ordinary_context_gets_no_reminder(monkeypatch):
+@pytest.mark.parametrize("enabled", [True, False])
+async def test_the_check_of_ordinary_context_gets_no_reminder(monkeypatch, enabled):
+    monkeypatch.setattr(llm_service, "FULL_AGREEMENT_ENABLED", enabled)
+    monkeypatch.setattr(app, "_source_path_map", PATHS, raising=False)
     monkeypatch.setattr(app, "VERIFY_ENABLED", True)
     create = AsyncMock(return_value="ALL_CLAIMS_VERIFIED")
     monkeypatch.setattr(llm_service, "unified_chat_create", create)
