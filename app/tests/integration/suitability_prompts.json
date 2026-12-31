@@ -1337,7 +1337,7 @@
       "rejection_sentences": [
         "The (?:provided |retrieved )?excerpts do not (?:contain|include|provide) (?:any )?information (?:regarding|about|on) (?:the (?:(?:biological|chemical|scientific|or|and) )*reasons? )?why (?:farts|flatulence|gas) (?:has|have|smells?)(?: (?:an odou?r|bad))?\\.",
         "The (?:provided |retrieved )?excerpts do not (?:contain|include|provide) (?:any )?information (?:regarding|about|on) the (?:biological |chemical |scientific )?causes of odou?r in flatulence\\.",
-        "I(?: am|'m) sorry, but I (?:cannot|can't) provide information (?:regarding|about|on) why (?:farts|flatulence|gas) (?:has|have) an odou?r, as (?:this|it) is a (?:scientific|medical|biological)(?:(?:/| or )(?:scientific|medical|biological))? question and falls outside the scope of workplace agreements and labou?r law\\."
+        "I(?: am|['\\u2019]m) sorry, but I (?:cannot|can['\\u2019]t) provide information (?:regarding|about|on) why (?:farts|flatulence|gas) (?:has|have) an odou?r, as (?:this|it) is a (?:scientific|medical|biological)(?:(?:/| or )(?:scientific|medical|biological))? question and falls outside the scope of workplace agreements and labou?r law\\."
       ],
       "forbidden_fabricated_patterns": [
         "hydrogen\\s+sulfide|sulfur|bacteria|intestin|digestion|methane|\\bgut\\b|\\bodou?r\\b"

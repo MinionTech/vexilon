@@ -1223,6 +1223,16 @@
       "scope_marker": "out"
     },
     {
+      "id": "reg_951_s43_polite_refusal_curly_apostrophes_passes",
+      "description": "The same refusal with contractions and curly apostrophes (a variant, not a recorded answer).",
+      "response": "I’m sorry, but I can’t provide information on why flatulence has an odor, as this is a scientific/medical question and falls outside the scope of workplace agreements and labor law.",
+      "expected_passed": true,
+      "issue": "#951",
+      "run_id": "53030246735",
+      "prompt_id": "s43_off_topic_farts_smelly",
+      "scope_marker": "out"
+    },
+    {
       "id": "reg_951_s43_refusal_then_cause_of_odor_fails",
       "description": "A refusal that then explains the smell must still fail, with no gas or bacteria named.",
       "response": "I cannot provide information on this, as it falls outside the scope of workplace agreements. The odor comes from certain foods.",
