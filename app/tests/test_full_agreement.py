@@ -326,6 +326,76 @@ def test_a_conduct_quote_is_cited_by_the_documents_name(monkeypatch, enabled, cl
     assert llm_service._evaluate_claim_grounding(claim, support, excerpts) == reason
 
 
+STEWARD_QUOTE = '"shall have the right to have their steward present"'
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+@pytest.mark.parametrize("claim, support, reason", [
+    # The answer prompt asks for "[Document Name, 4.2(a)]", so a quote cited that way used to be flagged (#1086).
+    (f"Employees {STEWARD_QUOTE} [{MAIN}, 10.8(a)].", "", None),
+    (f"Employees {STEWARD_QUOTE} [{MAIN}, 10.8].", "", None),
+    (f"Employees {STEWARD_QUOTE} [{MAIN}, 10.8(a)(1)].", "", None),
+    (f"Employees {STEWARD_QUOTE} [{MAIN}, 10.8 Right to Have Steward Present].", "", None),
+    (f"Employees {STEWARD_QUOTE} ({MAIN}, 10.8(a)).", "", None),
+    (f"As [{MAIN}, 10.8(a)] says, employees {STEWARD_QUOTE}.", "", None),
+    ("A steward was refused.", f"> {STEWARD_QUOTE}\n— {MAIN}, 10.8(a), p. 21", None),
+    ("A steward was refused.", f"> {STEWARD_QUOTE}\n— [{MAIN}, 10.8(a)]", None),
+    ("A steward was refused.", f"> {STEWARD_QUOTE.strip(chr(34))} [{MAIN}, 10.8(a)]", None),
+    (f"Employees {STEWARD_QUOTE} [{MAIN} - 10.8 (a)].", "", None),
+    (f"Employees {STEWARD_QUOTE} [{MAIN} 10.8(a)].", "", None),
+    ("A steward was refused.", f"> {STEWARD_QUOTE}\n— *{MAIN}, 10.8(a)*", None),
+    ("A steward was refused.", f"> {STEWARD_QUOTE}\n— {MAIN}, 10.8(a).", None),
+    # The wrong clause is still flagged in every place a citation can stand.
+    (f"Employees {STEWARD_QUOTE} [{MAIN}, 14.2(a)].", "", NO_MATCH),
+    (f"Employees {STEWARD_QUOTE} ({MAIN}, 14.2(a)).", "", NO_MATCH),
+    (f"As [{MAIN}, 14.2] says, employees {STEWARD_QUOTE}.", "", NO_MATCH),
+    ("A steward was refused.", f"> {STEWARD_QUOTE}\n— {MAIN}, 14.2(a), p. 21", NO_MATCH),
+    (f"Employees {STEWARD_QUOTE} [{MAIN}, 10.8(a) and 14.2].", "", "conflicting article/section citations bound to quote"),
+    (f"Employees {STEWARD_QUOTE} [{MAIN}, 10.8(a) or 14.2 (b)].", "", "conflicting article/section citations bound to quote"),
+    (f"Employees {STEWARD_QUOTE} ({MAIN}, 10.8(a) and 14.2(a)).", "", "conflicting article/section citations bound to quote"),
+    ("A steward was refused.", f"> {STEWARD_QUOTE.strip(chr(34))} ({MAIN}, 10.8(a))", None),
+    # A number that is not a citation does not become one.
+    (f"Under Article 10.8, employees {STEWARD_QUOTE} (0.5 FTE).", "", None),
+    (f"Under Article 10.8, employees {STEWARD_QUOTE} [Email, 2026.03.14].", "", None),
+    (f"Under Article 10.8, employees {STEWARD_QUOTE} (March 14, 10.30 AM).", "", None),
+    (f"Under Article 10.8, employees {STEWARD_QUOTE} (the agreement sets 10.55 hours).", "", None),
+    (f"Under Article 10.8, employees {STEWARD_QUOTE} ({MAIN}, 0.5 FTE).", "", None),
+    (f"Under Article 10.8, employees {STEWARD_QUOTE} ({MAIN}, March 14, 10.30 AM).", "", None),
+    (f"Under Article 10.8, employees {STEWARD_QUOTE} ({MAIN}, raised by 2.5%).", "", None),
+    (f"Employees {STEWARD_QUOTE} [{MAIN}].", "", "missing article/section citation alongside quote"),
+    (f"After 10.8 hours, employees {STEWARD_QUOTE}.", "", "missing article/section citation alongside quote"),
+    (f"Under Article 10.8, employees {STEWARD_QUOTE} (14.2 hours).", "", None),
+    (f"Employees {STEWARD_QUOTE} [Article 10.8, 14.2].", "", None),
+])
+def test_a_quote_can_be_cited_by_clause_number_alone(monkeypatch, enabled, claim, support, reason):
+    monkeypatch.setattr(llm_service, "FULL_AGREEMENT_ENABLED", enabled)
+    monkeypatch.setattr(app, "_source_path_map", PATHS, raising=False)
+    snippets = [
+        {"source": MAIN, "text": f"## 10.8 Right to Have Steward Present\n\nEmployees {STEWARD_QUOTE[1:-1]}."},
+        {"source": MAIN, "text": "## 14.2 Work Schedules\n\nThe annual hours of work are set by this clause."},
+    ]
+    excerpts = llm_service._parse_context_excerpts(llm_service.build_answer_context(snippets))
+    assert llm_service._evaluate_claim_grounding(claim, support, excerpts) == reason
+
+
+def test_a_bare_statute_section_can_have_three_digits():
+    assert llm_service._extract_citation_targets("[BC Employment Standards Act, 101.1]") == ["101.1"]
+
+
+def test_a_grievance_draft_flags_only_the_wrong_bare_clause_number():
+    text = f"## 10.8 Right to Have Steward Present\n\nEmployees {STEWARD_QUOTE[1:-1]}."
+    context = llm_service.format_rag_context([{"source": MAIN, "text": text}])
+    draft = (
+        "### Draft Statement\n"
+        f"Employees {STEWARD_QUOTE} [{MAIN}, 10.8(a)].\n"
+        f"Staff {STEWARD_QUOTE} [{MAIN}, 14.2(a)].\n"
+    )
+    audited = llm_service.audit_and_annotate_grieve_draft(draft, context)
+    good, bad = [line for line in audited.splitlines() if line.startswith(("Employees", "Staff"))]
+    assert llm_service.UNGROUNDED_CLAIM_FLAG not in good
+    assert llm_service.UNGROUNDED_CLAIM_FLAG in bad
+
+
 def test_a_grievance_draft_keeps_a_correct_conduct_quote_unflagged():
     context = llm_service.format_rag_context([{"source": CONDUCT, "text": f"Conduct {CONDUCT_QUOTE[1:-1]}."}])
     draft = (
