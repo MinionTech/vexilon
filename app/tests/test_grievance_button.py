@@ -36,7 +36,7 @@ async def test_an_error_does_not_offer_the_builder(chat):
     assert _buttons(chat) == ["save_conversation"]
 
 
-async def test_a_finished_draft_does_not_offer_the_builder_again(chat):
+async def test_a_draft_answer_does_not_offer_the_builder_again(chat):
     facts = {"issue_summary": "I want to file a grievance about a written warning.", "remedy": "Remove it."}
     chat.store[app.WIZARD_SESSION_KEY] = app.wizard_state_after_failed_draft(facts)
     assert app.query_requests_grievance_forms(app.build_draft_query(facts))
