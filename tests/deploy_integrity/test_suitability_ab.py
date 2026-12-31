@@ -462,7 +462,8 @@ def test_eval_prompts_job_runs_on_prompt_files_and_never_for_forks():
     job = workflow["jobs"]["eval-prompts"]
     assert "needs.check.outputs.prompts == 'true'" in job["if"]
     assert "head.repo.full_name == github.repository" in job["if"]
-    assert "eval-prompts" in workflow["jobs"]["results"]["needs"]
+    # It measures and never blocks, so the merge check must not wait for it. Every other job blocks.
+    assert set(workflow["jobs"]) - set(workflow["jobs"]["results"]["needs"]) == {"eval-prompts", "results"}
     checkout = job["steps"][0]["with"]
     assert checkout == {"ref": "${{ github.event.pull_request.head.sha }}", "persist-credentials": False}
     holders = [step["name"] for step in job["steps"] if "HF_INFERENCE_TOKEN" in str(step)]
