@@ -53,7 +53,7 @@ from indexing import (  # noqa: F401
     CHUNK_SIZE,
     CHUNK_OVERLAP,
 )
-from starters import apply_starter_persona, chainlit_starters
+from starters import GRIEVANCE_BUILDER_MESSAGE, apply_starter_persona, chainlit_starters
 from core.security import (  # noqa: F401
     _rate_limiter,
     _parse_client_uuid,
@@ -117,6 +117,11 @@ async def on_action(action: cl.Action):
     await cl.Message(content=f"**Query:** {query}", author="System").send()
     await on_message(cl.Message(content=query))
     await action.remove()
+
+@cl.action_callback("start_grievance")
+async def on_start_grievance(action: cl.Action):
+    """Open the Grievance Builder, as its welcome-screen starter does."""
+    await on_message(cl.Message(content=GRIEVANCE_BUILDER_MESSAGE))
 
 @cl.action_callback("save_conversation")
 async def on_save_conversation(action: cl.Action):
@@ -505,6 +510,12 @@ async def on_message(message: cl.Message) -> None:
             label="⬇️ Download Session"
         )
     ]
+    if (
+        query_requests_grievance_forms(sanitized)
+        and not grieve_draft
+        and not is_error_assistant_response(accumulated)
+    ):
+        out.actions.insert(0, cl.Action(name="start_grievance", payload={}, label="Start a grievance"))
     await out.update()
 
     verification_context = build_verification_context(effective_context, sanitized, effective_queries)
