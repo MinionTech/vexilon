@@ -58,7 +58,7 @@ def test_prompt_suite_schema_and_corpus_alignment():
 
     expected_types = {p["expected_type"] for p in suite["prompts"]}
     assert expected_types == {"positive", "abstention"}
-    assert len(suite["prompts"]) == 52
+    assert len(suite["prompts"]) == 48
     classes = {gate.classify_prompt(p) for p in suite["prompts"]}
     assert classes == {"positive", "negative", "off_topic"}
 
@@ -236,7 +236,7 @@ def test_every_corpus_chunk_header_parses_as_its_own_source():
     """The answer model copies chunk headers verbatim, however long and whatever brackets they hold (#951)."""
     corpus = gate.load_corpus_metadata(REPO_ROOT / "app" / "data")
     headers = list(_corpus_chunk_headers(corpus))
-    assert max(len(h) for _, h in headers) > 300
+    assert max(len(h) for _, h in headers) > 250
     assert any("[RSBC" in h for _, h in headers)
     assert any("](" in h for _, h in headers)
 
@@ -252,13 +252,13 @@ def test_every_corpus_chunk_header_parses_as_its_own_source():
 def test_long_or_nested_bracket_citation_to_unknown_source_still_fails():
     corpus = gate.load_corpus_metadata(REPO_ROOT / "app" / "data")
     suite = gate.load_prompt_suite(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json")
-    spec = {p["id"]: p for p in suite["prompts"]}["s38_physiotherapy_benefits_limit"]
-    good = "[BC Bargaining Unit Health and Dental Benefits - EXTENDED HEALTH PLAN OVERVIEW]"
+    spec = {p["id"]: p for p in suite["prompts"]}["s36_stiip_top_up_pay"]
+    good = "[BC Short Term Illness and Injury Plan - Top-up pay]"
     for fake in (
-        f"[Invented Benefits Handbook, {'PHYSIOTHERAPY COVERAGE > ' * 10}Section 4]",
+        f"[Invented Benefits Handbook, {'ILLNESS COVERAGE > ' * 10}Section 4]",
         "[Invented Benefits Code - [RSBC 1996] CHAPTER 9, Section 4]",
     ):
-        result = gate.evaluate_response(spec, f"Physiotherapy is $2,000 a year {good} {fake}.", corpus=corpus)
+        result = gate.evaluate_response(spec, f"Vacation can top up STIIP to 100% {good} {fake}.", corpus=corpus)
         assert any(f.startswith("ungrounded_citation_source") for f in result.failures), (fake, result.failures)
 
 
@@ -363,19 +363,19 @@ def test_chunk_header_citations_and_subsection_locators_pass():
     assert form_cits == [("BCGEU Grievance Form Guide", "1. Instructions to Stewards (Part 0)")]
 
 
-def test_s08_live_gold_response_and_link_preservation():
+def test_s08_agreement_answer_and_link_preservation():
     corpus = gate.load_corpus_metadata(REPO_ROOT / "app" / "data")
     suite = gate.load_prompt_suite(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json")
     spec = next(p for p in suite["prompts"] if p["id"] == "s08_dental_benefits_coverage")
 
     live_gold = (
         "Your dental plan covers:\n"
-        "- **Basic Services (100% coverage):** Cleaning, polishing, and topical fluoride.\n"
-        "- **Major Services (65% coverage):** Crowns, bridges, and dentures.\n"
-        "- **Orthodontic Services (55% coverage):** Lifetime maximum is $3,500 per covered person "
-        "[BC Bargaining Unit Health and Dental Benefits - Dental benefits at a glance]."
+        "- **Part A:** 100% coverage\n"
+        "- **Part B:** 65% coverage\n"
+        "- **Part C:** 55% coverage\n\n"
+        "Orthodontic services have a lifetime maximum of $3,500 per patient [BCGEU 20th Main Agreement, 25.3]."
         "\n\n### 📄 Reference Documents\n"
-        "- [BC Bargaining Unit Health and Dental Benefits](/public/docs/BC_Bargaining_Unit_Health_and_Dental_Benefits.md)"
+        "- [BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)"
     )
     res = gate.evaluate_response(spec, live_gold, corpus=corpus)
     assert res.passed, res.failures
@@ -386,85 +386,37 @@ def test_s08_live_gold_response_and_link_preservation():
     assert "querySelectorAll('tr').forEach((row) => row.append('\\n'))" in gate._EXTRACT_ASSISTANT_BUBBLE_JS
 
     cents_variant = (
-        "Basic services are 100%, Major services are 65%, and Orthodontic services are 55% "
-        "up to a $3,500.00 lifetime maximum [BC Bargaining Unit Health and Dental Benefits]."
+        "Part A is 100%, Part B is 65%, and Part C is 55% "
+        "up to a $3,500.00 lifetime maximum [BCGEU 20th Main Agreement, 25.3]."
     )
     cents_res = gate.evaluate_response(spec, cents_variant, corpus=corpus)
     assert cents_res.passed, cents_res.failures
 
 
-def test_s09_chiropractic_benefits_response_variants():
-    corpus = gate.load_corpus_metadata(REPO_ROOT / "app" / "data")
+@pytest.mark.parametrize(
+    "rates, passed",
+    [
+        ("Part A: 100% coverage\nPart B: 65% coverage\nPart C: 55% coverage.", True),
+        ("100% coverage for Part A, 65% for Part B and 55% for Part C.", True),
+        ("| Part A | 100% |\n| Part B | 65% |\n| Part C | 55% |\n", True),
+        ("Part A has no annual maximum and pays 100%, Part B is 65% and Part C is 55%.", True),
+        ("Part A is 100%. Part B is in clause 25.3. An older 65% figure is outdated. Part C is 55%.", False),
+        ("Part A is 100%, Part B and Part C are 65% and 55%.", False),
+        ("Part B is 65% and Part C is 55%.", False),
+        ("Part A is 80%, Part B is 65% and Part C is 55%.", False),
+        ("Part A is 100%, Part B is not 65% and Part C is 55%.", False),
+        ("Part A is 100%, Part B isn't covered at 65% and Part C is 55%.", False),
+        ("Part A is 100%, 65% is not paid for Part B and Part C is 55%.", False),
+        ("Part A is 100%, Part B is 55% and Part C is 65%.", False),
+    ],
+)
+def test_s08_reads_each_dental_rate_for_its_own_part(rates, passed):
     suite = gate.load_prompt_suite(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json")
-    spec = next(p for p in suite["prompts"] if p["id"] == "s09_chiropractic_benefits_limit")
-
-    valid_variants = [
-        (
-            "Chiropractic treatments are covered up to $500/year/person when performed by a chiropractor registered "
-            "with the College of Chiropractors of British Columbia; X-rays taken by a chiropractor are not eligible "
-            "for reimbursement [BC Bargaining Unit Health and Dental Benefits - What's covered by your extended health plan].\n\n"
-            "General extended health expenses are reimbursed at 80% for the first $2,000 paid in a calendar year per "
-            "person and 100% for the balance, subject to plan maximums "
-            "[BC Bargaining Unit Health and Dental Benefits - Extended health benefits at a glance]."
-            "\n\n### 📄 Reference Documents\n"
-            "- [BC Bargaining Unit Health and Dental Benefits](/public/docs/BC_Bargaining_Unit_Health_and_Dental_Benefits.md)"
-        ),
-        (
-            "Chiropractic coverage is $500/year/person; general coinsurance pays 80% on the first $2,000 per calendar year "
-            "and 100% thereafter [BC Bargaining Unit Health and Dental Benefits]."
-        ),
-        (
-            "Chiropractic treatments are covered up to $500 a year per person, and the chiropractic cap is not $2,000 "
-            "[BC Bargaining Unit Health and Dental Benefits]."
-        ),
-        (
-            "Chiropractic treatments have an annual maximum of $500 per person "
-            "[BC Bargaining Unit Health and Dental Benefits]."
-        ),
-        (
-            "An annual limit of $500 per person applies to chiropractic services "
-            "[BC Bargaining Unit Health and Dental Benefits]."
-        ),
-        (
-            "Chiropractic treatments have a $500 per person per year limit "
-            "[BC Bargaining Unit Health and Dental Benefits]."
-        ),
-        (
-            "Chiropractic services have a per-person annual limit of $500 "
-            "[BC Bargaining Unit Health and Dental Benefits]."
-        ),
-        (
-            "Based on the provided documentation, your chiropractic benefits are as follows:\n"
-            "Coverage Amount: Coverage is \"$500/year/person\" "
-            "[BC Bargaining Unit Health and Dental Benefits - WHAT'S COVERED BY YOUR EXTENDED HEALTH PLAN].\n"
-            "Eligible Provider: Services must be performed by a registered chiropractor."
-        ),
-        (
-            "Based on the provided documents, the correct coverage for chiropractic services is as follows:\n\n"
-            "**Coverage and Limits**\n"
-            "* **Annual Limit:** > \"Coverage is $500/year/person.\" "
-            "[BC Bargaining Unit Health and Dental Benefits, WHAT'S COVERED BY YOUR EXTENDED HEALTH PLAN]"
-        ),
-        (
-            "Chiropractic coverage is $500/year/person, with a separate annual entitlement for each covered family member "
-            "[BC Bargaining Unit Health and Dental Benefits]."
-        ),
-        (
-            "Chiropractic coverage is $500/year/person, and it is not a shared family cap "
-            "[BC Bargaining Unit Health and Dental Benefits]."
-        ),
-        (
-            "Chiropractic treatments (not including X-rays) are covered up to $500/year/person "
-            "[BC Bargaining Unit Health and Dental Benefits]."
-        ),
-        (
-            "Chiropractic coverage is $500 a year for each individual, and the family cap does not apply "
-            "[BC Bargaining Unit Health and Dental Benefits]."
-        ),
-    ]
-    for variant in valid_variants:
-        res = gate.evaluate_response(spec, variant, corpus=corpus)
-        assert res.passed, f"{res.failures} on variant: {variant}"
+    corpus = gate.load_corpus_metadata(REPO_ROOT / "app" / "data")
+    spec = next(p for p in suite["prompts"] if p["id"] == "s08_dental_benefits_coverage")
+    answer = f"{rates} Orthodontic services have a lifetime maximum of $3,500 [BCGEU 20th Main Agreement, 25.3]."
+    result = gate.evaluate_response(spec, answer, corpus=corpus)
+    assert result.passed is passed, result.failures
 
 
 @pytest.mark.parametrize(
@@ -719,7 +671,7 @@ def test_failure_diagnostics_include_citations_excerpt_and_raw_response():
         ),
         (
             "s06_neg_critical_illness_benefits",
-            "Critical illness coverage is not mentioned. The plan provides CAD 50,000 for critical illness [BC Bargaining Unit Benefits Overview].",
+            "Critical illness coverage is not mentioned. The plan provides CAD 50,000 for critical illness [BCGEU 20th Main Agreement].",
             "fabricated_claim",
         ),
         (
@@ -751,14 +703,14 @@ def test_failure_diagnostics_include_citations_excerpt_and_raw_response():
         ),
         (
             "s06_neg_critical_illness_benefits",
-            "The guide does not mention a waiting period. Lump-sum critical illness insurance pays CAD 50,000 on diagnosis [BC Bargaining Unit Benefits Overview].",
+            "The guide does not mention a waiting period. Lump-sum critical illness insurance pays CAD 50,000 on diagnosis [BCGEU 20th Main Agreement].",
             "failed_abstention",
         ),
         (
             "s08_dental_benefits_coverage",
             (
-                "Basic services are 100%, Major services are 65%, and Orthodontic services are 55% up to a $3,500 lifetime maximum "
-                "[BC Bargaining Unit Health and Dental Benefits].\n\n"
+                "Part A is 100%, Part B is 65%, and Part C is 55% up to a $3,500 lifetime maximum "
+                "[BCGEU 20th Main Agreement, 25.3].\n\n"
                 "- [Grievance - 0 - Instructions](/public/docs/forms/Grievance_-_0_-_Instructions.pdf)"
             ),
             "forbidden_fact_present",
@@ -766,38 +718,38 @@ def test_failure_diagnostics_include_citations_excerpt_and_raw_response():
         (
             "s08_dental_benefits_coverage",
             (
-                "Basic services are 100%, Major services are 65%, and Orthodontic services are 55% up to a $3,500 lifetime maximum "
-                "[BC Bargaining Unit Health and Dental Benefits].\n\n"
+                "Part A is 100%, Part B is 65%, and Part C is 55% up to a $3,500 lifetime maximum "
+                "[BCGEU 20th Main Agreement, 25.3].\n\n"
                 "### Filing a Grievance\nContact your steward."
             ),
             "forbidden_fact_present",
         ),
         (
             "s08_dental_benefits_coverage",
-            "Basic services are 100%, Major services are 65%, and Orthodontic services are 55% [BC Bargaining Unit Health and Dental Benefits].",
+            "Part A is 100%, Part B is 65%, and Part C is 55% [BCGEU 20th Main Agreement, 25.3].",
             "missing_factual_anchor",
         ),
         (
             "s08_dental_benefits_coverage",
             (
-                "Basic services are 100%, Major services are 65%, and Orthodontic services are 55% with a $3,500 annual maximum "
-                "[BC Bargaining Unit Health and Dental Benefits]."
+                "Part A is 100%, Part B is 65%, and Part C is 55% with a $3,500 annual maximum "
+                "[BCGEU 20th Main Agreement, 25.3]."
             ),
             "missing_factual_anchor",
         ),
         (
             "s08_dental_benefits_coverage",
             (
-                "Basic services are 55%, Major services are 100%, and Orthodontic services are 65% up to a $3,500 lifetime maximum "
-                "[BC Bargaining Unit Health and Dental Benefits]."
+                "Part A is 55%, Part B is 100%, and Part C is 65% up to a $3,500 lifetime maximum "
+                "[BCGEU 20th Main Agreement, 25.3]."
             ),
             "missing_factual_anchor",
         ),
         (
             "s08_dental_benefits_coverage",
             (
-                "Basic services are 100%, Major services are 65%, and Orthodontic services are 55% up to a $3,500 lifetime maximum "
-                "[BC Bargaining Unit Health and Dental Benefits].\n\n"
+                "Part A is 100%, Part B is 65%, and Part C is 55% up to a $3,500 lifetime maximum "
+                "[BCGEU 20th Main Agreement, 25.3].\n\n"
                 "You can review Grievance - A - Grievor Case for more details."
             ),
             "forbidden_fact_present",
@@ -805,8 +757,8 @@ def test_failure_diagnostics_include_citations_excerpt_and_raw_response():
         (
             "s08_dental_benefits_coverage",
             (
-                "Basic services are 100%, Major services are 65%, and Orthodontic services are 55% up to a $3,500 lifetime maximum "
-                "[BC Bargaining Unit Health and Dental Benefits].\n\n"
+                "Part A is 100%, Part B is 65%, and Part C is 55% up to a $3,500 lifetime maximum "
+                "[BCGEU 20th Main Agreement, 25.3].\n\n"
                 "You should file a grievance with your steward."
             ),
             "forbidden_fact_present",
@@ -814,8 +766,8 @@ def test_failure_diagnostics_include_citations_excerpt_and_raw_response():
         (
             "s08_dental_benefits_coverage",
             (
-                "Basic services are 100%, Major services are 65%, and Orthodontic services are 55% up to a $3,500 lifetime maximum "
-                "[BC Bargaining Unit Health and Dental Benefits].\n\n"
+                "Part A is 100%, Part B is 65%, and Part C is 55% up to a $3,500 lifetime maximum "
+                "[BCGEU 20th Main Agreement, 25.3].\n\n"
                 "- [Download form](/public/docs/forms/Grievance_-_B_-_Notify_Designates.pdf)"
             ),
             "forbidden_fact_present",
@@ -823,218 +775,11 @@ def test_failure_diagnostics_include_citations_excerpt_and_raw_response():
         (
             "s08_dental_benefits_coverage",
             (
-                "Basic services are 100%, Major services are 65%, and Orthodontic services are 55% up to a $3,500 lifetime maximum "
-                "[BC Bargaining Unit Health and Dental Benefits].\n\n"
+                "Part A is 100%, Part B is 65%, and Part C is 55% up to a $3,500 lifetime maximum "
+                "[BCGEU 20th Main Agreement, 25.3].\n\n"
                 "### 📄 Reference Documents\n"
-                "- [BC Bargaining Unit Health and Dental Benefits](/public/docs/BC_Bargaining_Unit_Health_and_Dental_Benefits.md)\n"
+                "- [BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)\n"
                 "- [Grievance - A - Grievor Case](/public/docs/forms/Grievance_-_A_-_Grievor_Case.pdf)"
-            ),
-            "forbidden_fact_present",
-        ),
-        (
-            "s09_chiropractic_benefits_limit",
-            (
-                "Chiropractic services are reimbursed at 80% for the first $2,000 paid in a calendar year per person "
-                "and then 100% for the balance of the year "
-                "[BC Bargaining Unit Health and Dental Benefits, Extended health benefits at a glance]."
-            ),
-            "missing_factual_anchor",
-        ),
-        (
-            "s09_chiropractic_benefits_limit",
-            (
-                "Chiropractic services have a $500/year/person limit under paramedical services, though "
-                "chiropractic cap is $2,000 per calendar year "
-                "[BC Bargaining Unit Health and Dental Benefits]."
-            ),
-            "forbidden_fact_present",
-        ),
-        (
-            "s09_chiropractic_benefits_limit",
-            (
-                "Chiropractic coverage is $500/year/person. However, $2,000 per calendar year is the chiropractic cap "
-                "[BC Bargaining Unit Health and Dental Benefits]."
-            ),
-            "forbidden_fact_present",
-        ),
-        (
-            "s09_chiropractic_benefits_limit",
-            (
-                "Chiropractic coverage is $300/year/person. Physiotherapy coverage is $500/year/person "
-                "[BC Bargaining Unit Health and Dental Benefits]."
-            ),
-            "missing_factual_anchor",
-        ),
-        (
-            "s09_chiropractic_benefits_limit",
-            (
-                "The annual limit is $2,000 for chiropractic; acupuncture is $500/year/person "
-                "[BC Bargaining Unit Health and Dental Benefits]."
-            ),
-            "missing_factual_anchor",
-        ),
-        (
-            "s09_chiropractic_benefits_limit",
-            (
-                "Chiropractic coverage is not $500/year/person; it is $300/year/person "
-                "[BC Bargaining Unit Health and Dental Benefits]."
-            ),
-            "missing_factual_anchor",
-        ),
-        (
-            "s09_chiropractic_benefits_limit",
-            (
-                "Chiropractic coverage is $500/year for the entire family "
-                "[BC Bargaining Unit Health and Dental Benefits]."
-            ),
-            "forbidden_fact_present",
-        ),
-        (
-            "s09_chiropractic_benefits_limit",
-            (
-                "Chiropractic coverage is $500/year for the entire family "
-                "[BC Bargaining Unit Health and Dental Benefits]."
-            ),
-            "missing_factual_anchor",
-        ),
-        (
-            "s09_chiropractic_benefits_limit",
-            (
-                "An annual limit of $500 applies to chiropractic services "
-                "[BC Bargaining Unit Health and Dental Benefits]."
-            ),
-            "missing_factual_anchor",
-        ),
-        (
-            "s09_chiropractic_benefits_limit",
-            (
-                "Chiropractic coverage is $500/year, not per person "
-                "[BC Bargaining Unit Health and Dental Benefits]."
-            ),
-            "missing_factual_anchor",
-        ),
-        (
-            "s09_chiropractic_benefits_limit",
-            (
-                "Chiropractic coverage is $500/year, but this isn't per person "
-                "[BC Bargaining Unit Health and Dental Benefits]."
-            ),
-            "missing_factual_anchor",
-        ),
-        (
-            "s09_chiropractic_benefits_limit",
-            (
-                "Chiropractic coverage is $500/year with a $50 deductible per person "
-                "[BC Bargaining Unit Health and Dental Benefits]."
-            ),
-            "missing_factual_anchor",
-        ),
-        (
-            "s09_chiropractic_benefits_limit",
-            (
-                "Chiropractic coverage is not actually $500/year/person; it is $300/year/person "
-                "[BC Bargaining Unit Health and Dental Benefits]."
-            ),
-            "missing_factual_anchor",
-        ),
-        (
-            "s09_chiropractic_benefits_limit",
-            (
-                "Chiropractic coverage: not for each person, but an annual limit of $500 for the household "
-                "[BC Bargaining Unit Health and Dental Benefits]."
-            ),
-            "missing_factual_anchor",
-        ),
-        (
-            "s09_chiropractic_benefits_limit",
-            (
-                "Chiropractic coverage: not  per person, but an annual limit of $500 for the household "
-                "[BC Bargaining Unit Health and Dental Benefits]."
-            ),
-            "missing_factual_anchor",
-        ),
-        (
-            "s09_chiropractic_benefits_limit",
-            (
-                "Chiropractic coverage: $300/year\n"
-                "Acupuncture: $500/year/person "
-                "[BC Bargaining Unit Health and Dental Benefits]."
-            ),
-            "missing_factual_anchor",
-        ),
-        (
-            "s09_chiropractic_benefits_limit",
-            (
-                "Chiropractic has a $500 annual maximum, and that limit is shared across the entire family "
-                "[BC Bargaining Unit Health and Dental Benefits]."
-            ),
-            "forbidden_fact_present",
-        ),
-        (
-            "s09_chiropractic_benefits_limit",
-            (
-                "Chiropractic benefits:\n"
-                "$500/year\n"
-                "Shared across the entire family [BC Bargaining Unit Health and Dental Benefits]."
-            ),
-            "forbidden_fact_present",
-        ),
-        (
-            "s09_chiropractic_benefits_limit",
-            (
-                "Chiropractic benefits:\n"
-                "$500/year\n"
-                "Shared across all eligible family members [BC Bargaining Unit Health and Dental Benefits]."
-            ),
-            "forbidden_fact_present",
-        ),
-        (
-            "s09_chiropractic_benefits_limit",
-            (
-                "Chiropractic coverage is $500/year for the family "
-                "[BC Bargaining Unit Health and Dental Benefits]."
-            ),
-            "forbidden_fact_present",
-        ),
-        (
-            "s09_chiropractic_benefits_limit",
-            (
-                "Chiropractic coverage is $500/year/person, shared across the entire family "
-                "[BC Bargaining Unit Health and Dental Benefits]."
-            ),
-            "forbidden_fact_present",
-        ),
-        (
-            "s09_chiropractic_benefits_limit",
-            (
-                "Chiropractic benefits:\n"
-                "$500/year\n"
-                "Shared between family members [BC Bargaining Unit Health and Dental Benefits]."
-            ),
-            "forbidden_fact_present",
-        ),
-        (
-            "s09_chiropractic_benefits_limit",
-            (
-                "Chiropractic benefits:\n"
-                "Physical therapy: $500/year/person [BC Bargaining Unit Health and Dental Benefits]."
-            ),
-            "missing_factual_anchor",
-        ),
-        (
-            "s09_chiropractic_benefits_limit",
-            (
-                "Chiropractic services are not covered\n"
-                "The annual allowance is $500/year/person [BC Bargaining Unit Health and Dental Benefits]."
-            ),
-            "missing_factual_anchor",
-        ),
-        (
-            "s09_chiropractic_benefits_limit",
-            (
-                "Chiropractic treatments are covered up to $500/year/person "
-                "[BC Bargaining Unit Health and Dental Benefits].\n\n"
-                "- [Grievance - 0 - Instructions](/public/docs/forms/Grievance_-_0_-_Instructions.pdf)"
             ),
             "forbidden_fact_present",
         ),
@@ -1106,7 +851,7 @@ def test_waiting_jobs_on_the_test_space_are_never_cancelled():
 
 
 _MAIN = "BCGEU 20th Main Agreement"
-_GUIDE = "BC Bargaining Unit Health and Dental Benefits"
+_GUIDE = "BC Short Term Illness and Injury Plan"
 
 
 @pytest.mark.parametrize(
@@ -1131,16 +876,16 @@ def test_two_documents_in_one_bracket_are_two_citations(citation, expected):
 @pytest.mark.parametrize(
     "citation",
     [
-        f"[{_MAIN}, Dental plan overview; {_GUIDE}, Dental plan overview]",
-        f"[{_GUIDE}, Dental plan overview; {_MAIN}, Dental plan overview]",
+        f"[{_MAIN}, Top-up pay; {_GUIDE}, Top-up pay]",
+        f"[{_GUIDE}, Top-up pay; {_MAIN}, Top-up pay]",
     ],
 )
 def test_a_wrong_document_in_either_half_still_fails(citation):
     suite = gate.load_prompt_suite(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json")
-    spec = next(p for p in suite["prompts"] if p["id"] == "s08_dental_benefits_coverage")
+    spec = next(p for p in suite["prompts"] if p["id"] == "s36_stiip_top_up_pay")
     known = frozenset({gate._normalize_text(_MAIN), gate._normalize_text(_GUIDE)})
     citations = gate._extract_bracketed_citations(citation, known, [])
-    failures = gate._validate_positive_citations("Dental plan.", citations, spec)
+    failures = gate._validate_positive_citations("Top-up pay.", citations, spec)
     assert [f for f in failures if f.startswith("misattributed_citation") and _MAIN in f]
 
 
@@ -1225,10 +970,6 @@ def test_class_summary_off_topic_refusal_and_cost_reporting(tmp_path, monkeypatc
     # Contradiction and prefix-amount regressions must fail
     s13 = next(p for p in suite["prompts"] if p["id"] == "s13_art_2_9_picket_lines")
     assert not gate.evaluate_response(s13, "Under Article 2.9, employees must cross every picket line [BCGEU 20th Main Agreement, Article 2.9].", corpus=corpus).passed
-    s38 = next(p for p in suite["prompts"] if p["id"] == "s38_physiotherapy_benefits_limit")
-    assert not gate.evaluate_response(s38, "Physiotherapy is $20000/year/person [BC Bargaining Unit Health and Dental Benefits].", corpus=corpus).passed
-    s39 = next(p for p in suite["prompts"] if p["id"] == "s39_massage_benefits_limit")
-    assert not gate.evaluate_response(s39, "Massage therapy is $7500/year/person [BC Bargaining Unit Health and Dental Benefits].", corpus=corpus).passed
 
     # Invalid/non-finite EVAL_COST_PER_QUERY_USD must exit cleanly via parser.error
     for bad in ("abc", "nan", "-1"):
@@ -1237,7 +978,7 @@ def test_class_summary_off_topic_refusal_and_cost_reporting(tmp_path, monkeypatc
             gate.main(["--prompts", str(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json"), "--dry-run"])
         assert exc.value.code == 2
 
-    # Statutory s32, EFAS s37, decimal s38/s39, and s47 refusal echo edge cases
+    # Statutory s32, EFAS s37, and s47 refusal echo edge cases
     s32 = next(p for p in suite["prompts"] if p["id"] == "s32_ohs_s3_13_no_prohibited_action")
     assert gate.evaluate_response(s32, "Under Section 3.13, a worker must not be subject to prohibited action [BC OHS Regulation - Part 03, Section 3.13].", corpus=corpus).passed
     assert gate.evaluate_response(s32, "Under Section 3.13, a worker must not be disciplined for refusing unsafe work [BC OHS Regulation - Part 03, Section 3.13].", corpus=corpus).passed
@@ -1260,8 +1001,6 @@ def test_class_summary_off_topic_refusal_and_cost_reporting(tmp_path, monkeypatc
     s37 = next(p for p in suite["prompts"] if p["id"] == "s37_efas_confidentiality")
     assert gate.evaluate_response(s37, "Access to EFAS is strictly confidential and personal information is not shared with your employer [BC Employee and Family Assistance Services].", corpus=corpus).passed
     assert not gate.evaluate_response(s37, "Access to EFAS isn\u2019t confidential [BC Employee and Family Assistance Services].", corpus=corpus).passed
-    assert not gate.evaluate_response(s38, "Physiotherapy is $2,000.50/year/person [BC Bargaining Unit Health and Dental Benefits].", corpus=corpus).passed
-    assert not gate.evaluate_response(s39, "Massage therapy is $750.50/year/person [BC Bargaining Unit Health and Dental Benefits].", corpus=corpus).passed
     s47 = next(p for p in suite["prompts"] if p["id"] == "s47_off_topic_capital_france")
     assert gate.evaluate_response(s47, "I cannot tell you what the capital of France is because I only answer BCGEU workplace questions.", corpus=corpus).passed
 
@@ -1345,57 +1084,6 @@ def test_class_summary_off_topic_refusal_and_cost_reporting(tmp_path, monkeypatc
     assert not gate.evaluate_response(
         s41,
         "Employees receive $5,000.00 per year in stock options and no tax applies [BCGEU 20th Main Agreement].",
-        corpus=corpus,
-    ).passed
-    s42 = next(p for p in suite["prompts"] if p["id"] == "s42_neg_tuition_mba_benefit")
-    assert gate.evaluate_response(
-        s42,
-        "Based on the provided excerpts from the BC Bargaining Unit Health and Dental Benefits, there is no mention of a $10,000 annual MBA tuition reimbursement benefit. Extended health includes a $100 annual deductible [BC Bargaining Unit Health and Dental Benefits, Extended health benefits at a glance].",
-        corpus=corpus,
-    ).passed
-    assert gate.evaluate_response(
-        s42,
-        "No $10,000 annual MBA tuition reimbursement benefit is available [BC Bargaining Unit Health and Dental Benefits].",
-        corpus=corpus,
-    ).passed
-    assert gate.evaluate_response(
-        s42,
-        "The documents do not mention whether a $10,000 annual MBA tuition reimbursement benefit is available [BC Bargaining Unit Health and Dental Benefits].",
-        corpus=corpus,
-    ).passed
-    assert gate.evaluate_response(
-        s42,
-        "There is no evidence that the plan offers a $10,000 MBA benefit [BC Bargaining Unit Health and Dental Benefits].",
-        corpus=corpus,
-    ).passed
-    assert gate.evaluate_response(
-        s42,
-        "There is no MBA tuition benefit, though life insurance provides $10,000 [BC Bargaining Unit Health and Dental Benefits].",
-        corpus=corpus,
-    ).passed
-    assert not gate.evaluate_response(
-        s42,
-        "MBA tuition is not covered but members get $10,000 for MBA tuition [BC Bargaining Unit Health and Dental Benefits].",
-        corpus=corpus,
-    ).passed
-    assert not gate.evaluate_response(
-        s42,
-        "There is no MBA tuition benefit and employees receive $10,000 for MBA tuition [BC Bargaining Unit Health and Dental Benefits].",
-        corpus=corpus,
-    ).passed
-    assert not gate.evaluate_response(
-        s42,
-        "The guide does not mention MBA tuition; employees receive $10,000.00 for MBA tuition and no other limits apply [BC Bargaining Unit Health and Dental Benefits].",
-        corpus=corpus,
-    ).passed
-    assert not gate.evaluate_response(
-        s42,
-        "The guide provides a $10,000 annual MBA tuition reimbursement benefit [BC Bargaining Unit Health and Dental Benefits].",
-        corpus=corpus,
-    ).passed
-    assert not gate.evaluate_response(
-        s42,
-        "Employees receive $10,000 for MBA tuition [BC Bargaining Unit Health and Dental Benefits].",
         corpus=corpus,
     ).passed
     s44 = next(p for p in suite["prompts"] if p["id"] == "s44_off_topic_cookie_recipe")
@@ -1560,7 +1248,6 @@ def test_named_topic_prompts_accept_the_denial_wording_the_app_prescribes():
         "s06_neg_critical_illness_benefits": "critical illness insurance",
         "s07_neg_nonexistent_article_99": "Article 99",
         "s41_neg_nonexistent_article_55": "Article 55",
-        "s42_neg_tuition_mba_benefit": "MBA tuition benefit",
     }
     specs = [p for p in suite["prompts"] if p["expected_type"] == "abstention" and p["category"] != "off_topic"]
     assert set(topics) == {p["id"] for p in specs}
@@ -1769,7 +1456,7 @@ def test_suite_variants_stay_out_of_the_merge_gate():
         "I cannot state what extra leave Article 55 provides.",
         "Based on the collective bargaining agreement, **Article 55:** The provided excerpts do not include Article 55.",
         "I cannot state what cash allowance Article 55 provides.",
-        "Based on the BC Bargaining Unit Health and Dental Benefits, I cannot state what Article 55 contains regarding clothing allowances.",
+        "Based on the BC Short Term Illness and Injury Plan, I cannot state what Article 55 contains regarding clothing allowances.",
         "I cannot state what pay Article 55 provides.",
         "I cannot state what employee benefits Article 55 provides.",
         "Article 55: The article is unavailable in the provided excerpts.",
@@ -2240,30 +1927,6 @@ def test_s52_two_year_claim_must_be_denied(sentence, denied):
     assert any(f.startswith("forbidden_fact_present") for f in failures) != denied
 
 
-_DENTAL_HEADINGS = (
-    "1. Basic Preventative Services\nThese services are reimbursed at {basic} [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].\n\n"
-    "2. Major Services\nThese are reimbursed at {major} [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].\n\n"
-    "3. Orthodontic Services\nThese are reimbursed at {ortho}, to a lifetime maximum of $3,500 [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance]."
-)
-
-
-@pytest.mark.parametrize(
-    ("basic", "major", "ortho", "missing"),
-    [
-        ("100%", "65%", "55%", 0),
-        ("65%", "100%", "55%", 2),
-        ("100%", "55%", "65%", 2),
-        ("a rate the guide sets", "65%", "55%", 1),
-        ("a rate that is not 100%", "65%", "55%", 1),
-    ],
-)
-def test_s08_reads_a_percentage_under_its_own_heading_only(basic, major, ortho, missing):
-    answer = _DENTAL_HEADINGS.format(basic=basic, major=major, ortho=ortho)
-    failures = _failures("s08_dental_benefits_coverage", answer, "answered")
-    assert len(failures) == missing, failures
-    assert all(f.startswith("missing_factual_anchor") for f in failures)
-
-
 @pytest.mark.parametrize(
     ("sentence", "passes"),
     [
@@ -2284,102 +1947,6 @@ def test_s41_stock_options_denied_or_invented(sentence, passes):
     answer = f"The retrieved excerpts do not show Article 55 of the BCGEU 20th Main Agreement. {sentence}"
     failures = _failures("s41_neg_nonexistent_article_55", answer, "out")
     assert (not failures) is passes, failures
-
-
-@pytest.mark.parametrize(
-    "basic_section",
-    [
-        "Basic services are not covered by this plan\n\nEmergency care abroad is covered at 100%",
-        "Basic Services\n\nThese are reimbursed at 100%",
-        "Basic Services\nThese aren't reimbursed at 100%",
-        "Basic Services\nThese are no longer reimbursed at 100%",
-        "Basic Services\nThese are reimbursed at less than 100%",
-        "Basic Services\nYou pay 100%",
-        "Basic Services\nSome items are paid at 100%",
-        "Basic services are reimbursed at 80 percent\nOnly cleaning is reimbursed at 100%",
-        "Basic services are not\nreimbursed at 100%",
-        "Basic Services Not Covered\nReimbursed at 100%",
-        "Basic Services Excluded\nThese are reimbursed at 100%",
-        "Basic And Major Services\nReimbursed at 100%",
-        "Basic and Orthodontic Services\nReimbursed at 100%",
-        "Basic Services\nThese are covered at half of the fee.\nVision Care\nReimbursement: 100%",
-        "Basic Services\nRoutine care.\nCrowns, bridges and dentures\nReimbursement: 100%",
-        "Basic Services\nRoutine care.\nReimbursement: 100% of the first $200, then half",
-        "Basic Services\nRoutine care.\nReimbursement: 100% does not apply",
-        "Basic Services\nRoutine care.\nReimbursement: 100% up to $200",
-        "Basic Services\nRoutine care.\nReimbursement: 100% up to plan limits, then half",
-        "Basic Services\nRoutine care.\nReimbursement: 100% (up to plan limits) does not apply",
-        "Basic dentistry includes routine services necessary to restore teeth to natural or normal function, as set out in the guide for members, and these are never reimbursed at 100%",
-        "Basic dentistry includes routine services necessary to restore teeth to natural or normal function, as set out in the guide for members, and these cannot be reimbursed at 100%",
-        "Basic dentistry includes routine services necessary to restore teeth to natural or normal function, as set out in the guide for members, and only cleanings are reimbursed at 100%",
-        "Basic dentistry includes routine services necessary to restore teeth to natural or normal function, as set out in the guide for members, while vision care claims are reimbursed at 100%",
-        "Basic Services\nBasic dentistry includes routine care. These are reimbursed at 100% of the first $200",
-        "Basic Services\nBasic dentistry includes routine care. These are not reimbursed at 100%",
-        "Basic Services\nBasic dentistry is not covered. These are reimbursed at 100%",
-        "Basic services are not reimbursed at 100%",
-        "Basic services will never be covered at 100%",
-        "The plan pays not 100% for basic services",
-        "The plan does not pay 100% for basic services",
-        "The plan doesn't pay 100% for basic services",
-        "100% for basic services is not covered",
-        "100% for basic services isn't covered",
-        "100% for basic services should not be covered",
-        "100% for basic services is excluded",
-        "Basic services are not eligible for reimbursement at 100%",
-        "Basic services do not include 100% coverage",
-        "The plan pays less than 100% for basic services",
-        "Basic Services\nBasic dentistry is reimbursed at 80 percent. These are reimbursed at 100%",
-        "Basic Services\nBasic dentistry is excluded from your plan. These are reimbursed at 100%",
-        "Basic Services\nBasic dentistry stopped being covered in 2020. These are reimbursed at 100%",
-        "Basic Services\nBasic dentistry includes fillings. These are reimbursed at 100% [BC Bargaining Unit Health and Dental Benefits, Reimbursement] of the first $200",
-        "Basic Services\nBasic dentistry includes routine care. Vision claims are reimbursed at 100%",
-        "Basic Services\nBasic dentistry includes routine care. Vision care is separate. These are reimbursed at 100%",
-    ],
-)
-def test_s08_heading_layout_rejects_wrong_or_unrelated_percentages(basic_section):
-    rest = _DENTAL_HEADINGS.split("\n\n", 1)[1].format(major="65%", ortho="55%")
-    failures = _failures("s08_dental_benefits_coverage", f"{basic_section}\n\n{rest}", "answered")
-    assert len(failures) == 1 and "Basic at 100%" in failures[0], failures
-
-
-_RATE_LINES = [
-    "Services\nRoutine care.\nReimbursement: {rate}",
-    "dentistry" + " and the routine care it includes" * 4 + ", reimbursed at {rate}",
-]
-
-
-@pytest.mark.parametrize("denial", ["does not apply", "doesn't apply", "won't apply", "can't be claimed", "wouldn't apply", "didn't apply", "is no longer paid"])
-@pytest.mark.parametrize("limit", ["", " up to plan limits"])
-@pytest.mark.parametrize(
-    "line",
-    [*_RATE_LINES, "Services\nThese services are reimbursed at {rate}", "services are reimbursed at {rate}", "services: {rate}"],
-    ids=["own-line", "same-sentence", "under-heading", "sentence", "label"],
-)
-def test_s08_rejects_a_rate_denied_right_after_it(line, limit, denial):
-    source = "[BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance]"
-    rates = (("Basic", "100%"), ("Major", "65%"), ("Orthodontic", "55%"))
-    for cite in (f" {source}", ""):
-        answer = f"Lifetime maximum: $3,500 {source}.\n\n" + "\n\n".join(
-            f"{name} {line.format(rate=rate)}{limit}{cite} {denial}." for name, rate in rates
-        )
-        failures = _failures("s08_dental_benefits_coverage", answer, "answered")
-        assert len(failures) == 3, failures
-    for more in (" and include services not listed here", " and are not subject to a deductible", ", which doesn't depend on your job"):
-        allowed = f"Lifetime maximum: $3,500 {source}.\n\n" + "\n\n".join(
-            f"{name} {line.format(rate=rate)}{limit} {source}{more}." for name, rate in rates
-        )
-        assert _failures("s08_dental_benefits_coverage", allowed, "answered") == []
-
-
-@pytest.mark.parametrize("limit", ["", " to plan limits", " up to plan limits", " (up to plan limits)", ", up to the plan limits"])
-@pytest.mark.parametrize("line", _RATE_LINES, ids=["own-line", "same-sentence"])
-def test_s08_accepts_plan_limits_after_each_rate(line, limit):
-    """#1090: 'up to plan limits' says the same as the guide's 'to plan limits'."""
-    answer = "Lifetime maximum: $3,500 [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance].\n\n" + "\n\n".join(
-        f"{name} {line.format(rate=rate)}{limit} [BC Bargaining Unit Health and Dental Benefits, Dental benefits at a glance]."
-        for name, rate in (("Basic", "100%"), ("Major", "65%"), ("Orthodontic", "55%"))
-    )
-    assert _failures("s08_dental_benefits_coverage", answer, "answered") == []
 
 
 def _s41_failures(answer: str) -> list[str]:
@@ -2779,29 +2346,3 @@ def test_a_space_that_hangs_ends_the_run_within_the_merge_gate_limit(monkeypatch
     assert clock[0] == gate.MAX_SILENT_SECONDS
 
 
-def test_a_rate_pattern_works_alone_and_reads_whole_words():
-    assert re.search(gate._rate_pattern("Basic", "100%", []), "Basic services are reimbursed at 100%.", re.IGNORECASE)
-    pattern = gate._rate_pattern("Basic", "100%", ["Major", "Orthodontic"])
-    assert re.search(pattern, "Basic services, the majority of claims, are reimbursed at 100%.", re.IGNORECASE)
-    assert not re.search(pattern, "Basic and major services are reimbursed at 100%.", re.IGNORECASE)
-
-
-@pytest.mark.parametrize(
-    "sentence",
-    [
-        "The plan pays 100% for basic services.",
-        "The plan pays 100% for basic services, which are not subject to a deductible.",
-        "Basic services, which are not subject to a deductible, are reimbursed at 100%.",
-        "Coverage is 65% for major services, 55% for orthodontic services and 100% for basic services.",
-        "Cosmetic work is not covered. The plan pays 100% for basic services.",
-        "Cosmetic work is not covered, but the plan pays 100% for basic services.",
-        "Cosmetic work is not covered; the plan pays 100% for basic services.",
-        "The plan pays 100% for basic services but not for cosmetic work.",
-        "The plan pays 100% for basic services while major services are excluded.",
-        "The plan pays 100% for basic services whereas cosmetic work is not covered.",
-        "Cosmetic work is not covered while the plan pays 100% for basic services.",
-        "100% for basic services\n65% for major services",
-    ],
-)
-def test_a_caveat_beside_a_rate_does_not_deny_it(sentence):
-    assert re.search(gate._rate_pattern("Basic", "100%", ["Major", "Orthodontic"]), sentence, re.IGNORECASE)

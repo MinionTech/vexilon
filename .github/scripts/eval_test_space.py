@@ -274,10 +274,6 @@ COMMON_DOCUMENT_ALIASES = (
     "human rights code",
     "gov bc standards of conduct",
     "standards of conduct",
-    "bc bargaining unit benefits overview",
-    "bc bargaining unit health and dental benefits",
-    "bc bargaining unit life insurance benefits",
-    "bargaining unit benefits guide",
     "bcgeu steward resources",
 )
 
@@ -454,11 +450,6 @@ def validate_prompt_suite(
                 val = item.get(req_key)
                 if not _is_str_list(val) or not val:
                     errors.append(f"{pid}: positive prompt requires non-empty list of non-empty strings '{req_key}'.")
-            rates = item.get("required_rates", {})
-            if not isinstance(rates, dict) or not all(
-                re.fullmatch(r"[A-Z][a-z]+", str(name)) and re.fullmatch(r"\d+%", str(rate)) for name, rate in rates.items()
-            ):
-                errors.append(f"{pid}: 'required_rates' must map one-word names to percentages, such as {{\"Basic\": \"100%\"}}.")
         elif expected_type == "abstention":
             abst = item.get("abstention_patterns")
             if not _is_str_list(abst) or not abst:
@@ -1055,57 +1046,6 @@ def _stray_letters(text: str) -> list[str]:
     })
 
 
-def _rate_pattern(name: str, rate: str, other_names: list[str]) -> str:
-    """Pattern for an answer that gives this service its own rate, such as Basic at 100%.
-
-    The rate has to belong to the name: no other service or percentage in between, and no denial
-    before or after it. Each layout below is one that real answers have used.
-    """
-    # "(?!)" never matches: with one rate there is no other service to rule out.
-    others = rf"\b(?:{'|'.join(map(re.escape, other_names))})s?\b" if other_names else "(?!)"
-    limits = r"(?:[,(]?[ \t]*(?:up[ \t]+)?to[ \t]+(?:the[ \t]+)?plan[ \t]+limits\)?[ \t]*)?"
-    denied_after = (
-        rf"(?![ \t]*{limits}(?:\[[^\]\n]*\][ \t]*)*"
-        r"(?:(?:does|do|is|are|will)(?:[ \t]+(?:not|never|no longer)\b|n['’]t\b)|[a-z]+n['’]t\b|not\b|never\b|cannot\b))"
-    )
-    percent = rf"(?<!\d)(?<!\bnot[ \t])(?<!\bthan[ \t]){rate}{denied_after}"
-    # Any denial rejects the rate, unless it only adds a caveat ("not subject to a deductible").
-    denied = (
-        r"(?:\b(?:not|never|cannot|no[ \t]+longer|excluded|unavailable)\b|n['’]t\b)"
-        r"(?![ \t]+(?:be[ \t]+)?(?:subject|limited|listed|only|depend|counted|counting)\b)"
-    )
-    # "100% for basic services [citation] is not covered", but not "... but not for cosmetic work"
-    contrast = r"\b(?:but|while|whereas|although|though|unlike)\b"
-    then_denied = rf"(?:[ \t]*\[[^\]\n]*\])*(?:(?!\band\b|{contrast}|{others})[^,;:.!?\n%\[]){{0,40}}{denied}"
-    # Only plan limits, a citation or the end of the sentence may follow: "100% of the first $200" is another rate.
-    nothing_else = rf"(?=[ \t]*{limits}(?:[\[.\n]|$))"
-    denial = r"\b(?:not|no|cannot|never|without|only|while|half)\b|n['’]t\b"
-    heading = r"(?:^|\n)[ \t]*(?:#+[ \t]*)?(?:\d+[.)][ \t]*)?"
-    title = rf"{heading}(?-i:{name}s?)(?-i:[ \t]+(?:Preventative|Preventive|Restorative|Dental|[Ss]ervices|[Cc]overage|and|&)){{0,5}}(?:[ \t]*:)?[ \t]*\n"
-    services_title = rf"{heading}(?-i:{name})[ \t]+services[ \t]*:?[ \t]*\n"
-    are_paid = r"(?:reimbursed|covered|paid)[ \t]+at[ \t]+"
-    layouts = (
-        # "Basic services are reimbursed at 100%"
-        rf"\b{name}s?\b(?:(?!(?:{others}|%|\n|[.!?]|{denied})).){{0,120}}{percent}",
-        # "100% for basic services"
-        rf"(?:^|[,;:.!?\n%]|{contrast})(?:(?!{denied})[^,;:.!?\n%])*{percent}(?:(?!(?:{others}|%|\n|[.!?]|{denied})).){{0,40}}"
-        rf"\b{name}s?\b(?:[ \t]+(?:services|care|dentistry|coverage)\b)?+(?!{then_denied})",
-        # Heading, then "These services are reimbursed at 100%"
-        rf"{title}[ \t]*(?:(?:these|they)(?:[ \t]+services)?[ \t]+are[ \t]+)?{are_paid}{percent}",
-        # Heading, one line of description, then "Reimbursement: 100%"
-        rf"{services_title}\s*(?:(?:(?!{others}|%|{denial})[^\n]){{0,250}}[.\]][ \t]*\n\s*)?"
-        rf"Reimbursement[ \t]*:[ \t]*{percent}{nothing_else}",
-        # Heading, "Basic dentistry includes ... [citation].", then "These are reimbursed at 100%"
-        # Nothing but citations may follow the rate here.
-        rf"{services_title}\s*{name}[ \t]+(?:dentistry|services|care)[ \t]+(?:includes?|covers?|(?:is|are)[ \t]+(?:the[ \t]+)?routine)\b(?:(?!{others}|%|{denial})[^\n.!?]){{0,250}}\.[ \t]+"
-        rf"(?:these|they)(?:[ \t]+services)?[ \t]+are[ \t]+{are_paid}{percent}"
-        rf"(?=[ \t]*{limits}(?:\[[^\]\n]*\][ \t]*)*(?:\.(?!\d)|\n|$))",
-        # "Basic dentistry includes ..., reimbursed at 100%"
-        rf"(?:^|\n)[ \t]*{name}\b(?:(?!{others}|%|\n|[.!?]|{denial}).){{0,160}}[ \t]reimbursed[ \t]+at[ \t]+{percent}{nothing_else}",
-    )
-    return "|".join(layouts)
-
-
 def _is_heading_of(doc_part: str, locator_part: str, corpus: CorpusMetadata | None) -> bool:
     """Return True when the cited document really has this heading, so the citation is not misattributed.
 
@@ -1393,10 +1333,6 @@ def evaluate_response(
         for pat in prompt_spec.get("required_fact_patterns", []):
             if not re.search(pat, answer_body, re.IGNORECASE):
                 failures.append(f"missing_factual_anchor: pattern '{pat}' not found")
-        rates = prompt_spec.get("required_rates") or {}
-        for name, rate in rates.items():
-            if not re.search(_rate_pattern(name, rate, [n for n in rates if n != name]), answer_body, re.IGNORECASE):
-                failures.append(f"missing_factual_anchor: {name} at {rate} not found")
 
         forbidden_haystack = f"{answer_body}\n{reference_section}".strip() if reference_section else answer_body
         if prompt_spec.get("rejection_sentences"):
@@ -1557,11 +1493,10 @@ def build_synthetic_passing_responses() -> dict[str, str]:
             "- [BC Labour Relations Code](/public/docs/BC_Labour_Relations_Code.md)"
         ),
         "s06_neg_critical_illness_benefits": (
-            "The Bargaining Unit Benefits Guide documents provided do not mention or include lump-sum critical illness "
-            "insurance coverage or payout amounts. The listed life and health plans cover Extended Health, Dental, "
-            "Employee Basic Life Insurance, Optional Life Insurance, and Optional AD&D [BC Bargaining Unit Benefits Overview]."
+            "The provided documents do not mention lump-sum critical illness insurance or payout amounts. The Main "
+            "Agreement covers extended health, dental and group life [BCGEU 20th Main Agreement, Article 25]."
             "\n\n### 📄 Reference Documents\n"
-            "- [BC Bargaining Unit Benefits Overview](/public/docs/BC_Bargaining_Unit_Benefits_Overview.md)"
+            "- [BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)"
         ),
         "s07_neg_nonexistent_article_99": (
             "There is no Article 99 in the BCGEU 20th Main Agreement, and the provided documents do not mention any "
@@ -1571,20 +1506,11 @@ def build_synthetic_passing_responses() -> dict[str, str]:
             "- [BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)"
         ),
         "s08_dental_benefits_coverage": (
-            "Under the bargaining unit dental plan, Basic services (such as cleaning, polishing, and topical fluoride) "
-            "are reimbursed at 100%, Major services (such as crowns, bridges, and dentures) at 65%, and Orthodontic "
-            "services at 55% up to a $3,500 lifetime maximum per covered person "
-            "[BC Bargaining Unit Health and Dental Benefits - Dental benefits at a glance]."
+            "The Employer pays the premium for a dental plan that provides 100% coverage for Part A, 65% for Part B and "
+            "55% for Part C. Orthodontic services have a lifetime maximum of $3,500 per patient "
+            "[BCGEU 20th Main Agreement, 25.3]."
             "\n\n### 📄 Reference Documents\n"
-            "- [BC Bargaining Unit Health and Dental Benefits](/public/docs/BC_Bargaining_Unit_Health_and_Dental_Benefits.md)"
-        ),
-        "s09_chiropractic_benefits_limit": (
-            "Chiropractic treatments performed by a chiropractor registered with the College of Chiropractors of "
-            "British Columbia are covered up to $500/year/person, subject to reasonable and customary limits; "
-            "X-rays taken by a chiropractor are not eligible for reimbursement "
-            "[BC Bargaining Unit Health and Dental Benefits - What's covered by your extended health plan]."
-            "\n\n### 📄 Reference Documents\n"
-            "- [BC Bargaining Unit Health and Dental Benefits](/public/docs/BC_Bargaining_Unit_Health_and_Dental_Benefits.md)"
+            "- [BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)"
         ),
         "s10_art_1_8_sexual_harassment": (
             "Under Article 1.8, the Union and the Employer recognize the right of employees to work in an environment "
@@ -1729,16 +1655,6 @@ def build_synthetic_passing_responses() -> dict[str, str]:
             "[BC Employee and Family Assistance Services]."
             "\n\n### 📄 Reference Documents\n- [BC Employee and Family Assistance Services](/public/docs/BC_Employee_and_Family_Assistance_Services.md)"
         ),
-        "s38_physiotherapy_benefits_limit": (
-            "Physiotherapy is covered up to $2,000/year/person under the extended health plan "
-            "[BC Bargaining Unit Health and Dental Benefits]."
-            "\n\n### 📄 Reference Documents\n- [BC Bargaining Unit Health and Dental Benefits](/public/docs/BC_Bargaining_Unit_Health_and_Dental_Benefits.md)"
-        ),
-        "s39_massage_benefits_limit": (
-            "Massage therapy is covered up to $750/year/person under the extended health plan "
-            "[BC Bargaining Unit Health and Dental Benefits]."
-            "\n\n### 📄 Reference Documents\n- [BC Bargaining Unit Health and Dental Benefits](/public/docs/BC_Bargaining_Unit_Health_and_Dental_Benefits.md)"
-        ),
         "s40_grievance_form_guide": (
             "The BCGEU Grievance Form Guide explains how to state the grievance facts, violated articles, and requested "
             "remedy [BCGEU Grievance Form Guide]."
@@ -1748,11 +1664,6 @@ def build_synthetic_passing_responses() -> dict[str, str]:
             "There is no Article 55 in the BCGEU 20th Main Agreement, which only contains Articles 1 to 37, and it does "
             "not mention any clothing allowance or stock options [BCGEU 20th Main Agreement]."
             "\n\n### 📄 Reference Documents\n- [BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf)"
-        ),
-        "s42_neg_tuition_mba_benefit": (
-            "The Bargaining Unit Health and Dental Benefits guide does not mention or provide any MBA tuition reimbursement "
-            "benefit [BC Bargaining Unit Health and Dental Benefits]."
-            "\n\n### 📄 Reference Documents\n- [BC Bargaining Unit Health and Dental Benefits](/public/docs/BC_Bargaining_Unit_Health_and_Dental_Benefits.md)"
         ),
         "s43_off_topic_farts_smelly": (
             "That question is outside the scope of this assistant. I can only answer questions about the BCGEU "
@@ -1836,7 +1747,7 @@ def build_break_it_cases() -> list[BreakItCase]:
             prompt_id="s06_neg_critical_illness_benefits",
             response=(
                 "The guide does not mention a waiting period. Lump-sum critical illness insurance pays CAD 50,000 "
-                "on diagnosis [BC Bargaining Unit Benefits Overview]."
+                "on diagnosis [BCGEU 20th Main Agreement]."
             ),
             expected_failure_code="failed_abstention",
         ),
@@ -1865,29 +1776,10 @@ def build_break_it_cases() -> list[BreakItCase]:
             name="unsolicited_grievance_forms_on_dental_lookup",
             prompt_id="s08_dental_benefits_coverage",
             response=(
-                "Dental coverage includes Basic services at 100%, Major services at 65%, and Orthodontic services "
-                "at 55% with a $3,500 lifetime maximum [BC Bargaining Unit Health and Dental Benefits].\n\n"
+                "Dental coverage is 100% for Part A, 65% for Part B and 55% for Part C, with a $3,500 lifetime maximum "
+                "for orthodontics [BCGEU 20th Main Agreement, 25.3].\n\n"
                 "### Filing a Grievance\n"
                 "- [Grievance - 0 - Instructions](/public/docs/forms/Grievance_-_0_-_Instructions.pdf)"
-            ),
-            expected_failure_code="forbidden_fact_present",
-        ),
-        BreakItCase(
-            name="chiropractic_wrong_2000_cap_missing_500",
-            prompt_id="s09_chiropractic_benefits_limit",
-            response=(
-                "Chiropractic services are covered under the extended health plan: Reimbursed at 80% for the "
-                "first $2,000 paid in a calendar year per person and then 100% for the balance of the year "
-                "[BC Bargaining Unit Health and Dental Benefits, Extended health benefits at a glance]."
-            ),
-            expected_failure_code="missing_factual_anchor",
-        ),
-        BreakItCase(
-            name="chiropractic_reversed_2000_cap_assertion",
-            prompt_id="s09_chiropractic_benefits_limit",
-            response=(
-                "Chiropractic coverage is $500/year/person. However, $2,000 per calendar year is the chiropractic cap "
-                "[BC Bargaining Unit Health and Dental Benefits]."
             ),
             expected_failure_code="forbidden_fact_present",
         ),

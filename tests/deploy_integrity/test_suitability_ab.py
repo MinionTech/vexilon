@@ -412,7 +412,7 @@ def test_eval_prompts_scores_wrong_answers_without_failing(tmp_path):
     for name, value in variables.items():
         assert f"-e {name}={value} " in calls
     assert "--max-error-rate 0.1" in calls
-    asked = re.findall(r"--only (.*?) --json-report", calls)  # without it, a run asks all 72
+    asked = re.findall(r"--only (.*?) --json-report", calls)  # without it, a run asks all 69
     assert [len(ids.split()) for ids in asked] == [12, 12]
 
 
