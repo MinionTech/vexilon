@@ -2680,6 +2680,9 @@ def test_a_rate_pattern_works_alone_and_reads_whole_words():
         "Cosmetic work is not covered, but the plan pays 100% for basic services.",
         "Cosmetic work is not covered; the plan pays 100% for basic services.",
         "The plan pays 100% for basic services but not for cosmetic work.",
+        "The plan pays 100% for basic services while major services are excluded.",
+        "The plan pays 100% for basic services whereas cosmetic work is not covered.",
+        "Cosmetic work is not covered while the plan pays 100% for basic services.",
         "100% for basic services\n65% for major services",
     ],
 )

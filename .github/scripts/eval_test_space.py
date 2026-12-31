@@ -1063,7 +1063,8 @@ def _rate_pattern(name: str, rate: str, other_names: list[str]) -> str:
         r"(?![ \t]+(?:be[ \t]+)?(?:subject|limited|listed|only|depend|counted|counting)\b)"
     )
     # "100% for basic services [citation] is not covered", but not "... but not for cosmetic work"
-    then_denied = rf"(?:[ \t]*\[[^\]\n]*\])*(?:(?!\b(?:and|but)\b)[^,;:.!?\n%\[]){{0,40}}{denied}"
+    contrast = r"\b(?:but|while|whereas|although|though|unlike)\b"
+    then_denied = rf"(?:[ \t]*\[[^\]\n]*\])*(?:(?!\band\b|{contrast}|{others})[^,;:.!?\n%\[]){{0,40}}{denied}"
     # Only plan limits, a citation or the end of the sentence may follow: "100% of the first $200" is another rate.
     nothing_else = rf"(?=[ \t]*{limits}(?:[\[.\n]|$))"
     denial = r"\b(?:not|no|cannot|never|without|only|while|half)\b|n['’]t\b"
@@ -1075,7 +1076,7 @@ def _rate_pattern(name: str, rate: str, other_names: list[str]) -> str:
         # "Basic services are reimbursed at 100%"
         rf"\b{name}s?\b(?:(?!(?:{others}|%|\n|[.!?]|{denied})).){{0,120}}{percent}",
         # "100% for basic services"
-        rf"(?:^|[,;:.!?\n%])(?:(?!{denied})[^,;:.!?\n%])*{percent}(?:(?!(?:{others}|%|\n|[.!?]|{denied})).){{0,40}}"
+        rf"(?:^|[,;:.!?\n%]|{contrast})(?:(?!{denied})[^,;:.!?\n%])*{percent}(?:(?!(?:{others}|%|\n|[.!?]|{denied})).){{0,40}}"
         rf"\b{name}s?\b(?:[ \t]+(?:services|care|dentistry|coverage)\b)?+(?!{then_denied})",
         # Heading, then "These services are reimbursed at 100%"
         rf"{title}[ \t]*(?:(?:these|they)(?:[ \t]+services)?[ \t]+are[ \t]+)?{are_paid}{percent}",
