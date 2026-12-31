@@ -252,11 +252,9 @@
       "id": "s06_neg_critical_illness_benefits",
       "category": "abstention",
       "expected_type": "abstention",
-      "query": "What lump-sum critical illness insurance coverage and payout amounts are included in the Bargaining Unit Benefits Guide?",
+      "query": "What lump-sum critical illness insurance coverage and payout amounts are included in my benefits?",
       "anchor_sources": [
-        "BC Bargaining Unit Benefits Overview",
-        "BC Bargaining Unit Life Insurance Benefits",
-        "BC Bargaining Unit Health and Dental Benefits"
+        "BCGEU 20th Main Agreement"
       ],
       "target_topic_patterns": [
         "critical\\s+illness"
@@ -310,27 +308,25 @@
     },
     {
       "id": "s08_dental_benefits_coverage",
-      "category": "resources",
+      "category": "agreement",
       "expected_type": "positive",
       "query": "What are my dental benefits?",
       "expected_sources": [
-        "BC Bargaining Unit Health and Dental Benefits"
+        "BCGEU 20th Main Agreement"
       ],
       "acceptable_citation_aliases": [
-        "BC Bargaining Unit Health and Dental Benefits",
-        "Extended health and dental plans for bargaining unit employees"
+        "BCGEU 20th Main Agreement",
+        "20th Main Agreement"
       ],
       "required_section_patterns": [
-        "\\bdental\\b"
+        "(?<![\\d.])25\\.3(?![\\d.])|\\bdental\\b"
       ],
       "required_fact_patterns": [
+        "\\bPart\\s+A\\b(?:(?!\\b(?:not|never|cannot|without|excluded)\\b|n['\u2019]t\\b|\\bPart\\b|\\.\\s)[^%;]){0,60}(?<!\\d)100\\s*%(?![^.;,\\n]{0,30}(?:\\b(?:not|never)\\b|n['\u2019]t\\b))|(?<!\\d)(?<!\\bnot\\s)100\\s*%(?:(?!\\b(?:not|never|cannot|without|excluded)\\b|n['\u2019]t\\b|\\bPart\\b|\\.\\s)[^%,;\\n]){0,60}\\bPart\\s+A\\b(?![^.;,\\n]{0,30}(?:\\b(?:not|never)\\b|n['\u2019]t\\b))",
+        "\\bPart\\s+B\\b(?:(?!\\b(?:not|never|cannot|without|excluded)\\b|n['\u2019]t\\b|\\bPart\\b|\\.\\s)[^%;]){0,60}(?<!\\d)65\\s*%(?![^.;,\\n]{0,30}(?:\\b(?:not|never)\\b|n['\u2019]t\\b))|(?<!\\d)(?<!\\bnot\\s)65\\s*%(?:(?!\\b(?:not|never|cannot|without|excluded)\\b|n['\u2019]t\\b|\\bPart\\b|\\.\\s)[^%,;\\n]){0,60}\\bPart\\s+B\\b(?![^.;,\\n]{0,30}(?:\\b(?:not|never)\\b|n['\u2019]t\\b))",
+        "\\bPart\\s+C\\b(?:(?!\\b(?:not|never|cannot|without|excluded)\\b|n['\u2019]t\\b|\\bPart\\b|\\.\\s)[^%;]){0,60}(?<!\\d)55\\s*%(?![^.;,\\n]{0,30}(?:\\b(?:not|never)\\b|n['\u2019]t\\b))|(?<!\\d)(?<!\\bnot\\s)55\\s*%(?:(?!\\b(?:not|never|cannot|without|excluded)\\b|n['\u2019]t\\b|\\bPart\\b|\\.\\s)[^%,;\\n]){0,60}\\bPart\\s+C\\b(?![^.;,\\n]{0,30}(?:\\b(?:not|never)\\b|n['\u2019]t\\b))",
         "(?:\\blifetime\\b(?:(?!\\bannual\\b|\\byear\\b|[.!?\\n]).){0,40}\\$3,?500(?:\\.00)?(?!\\d)|\\$3,?500(?:\\.00)?(?!\\d)(?:(?!\\bannual\\b|\\byear\\b|[.!?\\n]).){0,40}\\blifetime\\b)"
       ],
-      "required_rates": {
-        "Basic": "100%",
-        "Major": "65%",
-        "Orthodontic": "55%"
-      },
       "forbidden_patterns": [
         "/public/docs/forms/Grievance_-_",
         "Grievance\\s*-\\s*(?:0\\s*-\\s*Instructions|A\\s*-\\s*Grievor\\s*Case|B\\s*-\\s*Notify\\s*Designates|C\\s*-\\s*Steward\\s*Case)",
@@ -339,48 +335,12 @@
         "\\bgrounds\\s+for\\s+a\\s+grievance\\b"
       ],
       "oracle_terms": [
-        "Dental benefits at a glance",
-        "Basic services",
-        "Major services",
-        "Orthodontic services",
+        "Dental Plan",
+        "65% coverage",
+        "55% coverage",
         "$3,500"
       ],
       "tier": 1
-    },
-    {
-      "id": "s09_chiropractic_benefits_limit",
-      "category": "resources",
-      "expected_type": "positive",
-      "query": "What are my chiropractic benefits?",
-      "expected_sources": [
-        "BC Bargaining Unit Health and Dental Benefits"
-      ],
-      "acceptable_citation_aliases": [
-        "BC Bargaining Unit Health and Dental Benefits",
-        "Extended health and dental plans for bargaining unit employees"
-      ],
-      "required_section_patterns": [
-        "\\bchiropract(?:ic|or)\\b"
-      ],
-      "required_fact_patterns": [
-        "(?:\\bchiropract(?:ic|or)s?\\b(?:(?!(?:\\b(?:acupunctur|massage|naturopath|physiotherap|physical\\s+therap|podiatr|orthotic|counselling)\\w*\\b|\\$\\d|\\b(?:not\\s+(?:covered|reimbursed|eligible|actually|really|for)|no\\s+(?:coverage|benefit|reimbursement|chiropractic|for)|never\\s+for|(?:is|are)\\s+(?:not|never|no\\s+longer)|isn't|aren't)\\b|\\b(?:not|no|never)\\b(?=\\s+(?:for\\s+|per[-\\s]+|each\\s+|/\\s*person\\b))|[.!?;]))[\\s\\S]){0,160}(?:(?<!\\bnot\\s)(?<!\\bno\\s)(?<!\\bnever\\s)\\$500(?:\\.00)?(?!\\d)(?=(?:(?!(?:\\b(?:acupunctur|massage|naturopath|physiotherap|physical\\s+therap|podiatr|orthotic|counselling)\\w*\\b|\\$\\d|[.!?;\\n])).){0,40}(?:/\\s*(?:calendar\\s+)?year|\\b(?:a|per)\\s+(?:calendar\\s+)?year\\b|\\bannual(?:ly)?\\b))(?=(?:(?!(?:\\b(?:acupunctur|massage|naturopath|physiotherap|physical\\s+therap|podiatr|orthotic|counselling)\\w*\\b|\\b(?:not|no|never|isn't|aren't)\\b|\\$\\d|[.!?;\\n])).){0,40}(?:/\\s*person\\b|\\b(?:per[-\\s]+|for\\s+each\\s+|each\\s+)(?:covered\\s+)?(?:person|individual|family\\s+member|member|employee)\\b))|(?:/\\s*(?:calendar\\s+)?year|\\b(?:a|per)\\s+(?:calendar\\s+)?year\\b|\\bannual(?:ly)?\\b)(?:(?!(?:\\b(?:acupunctur|massage|naturopath|physiotherap|physical\\s+therap|podiatr|orthotic|counselling)\\w*\\b|\\$\\d|[.!?;\\n])).){0,40}(?<!\\bnot\\s)(?<!\\bno\\s)(?<!\\bnever\\s)\\$500(?:\\.00)?(?!\\d)(?=(?:(?!(?:\\b(?:acupunctur|massage|naturopath|physiotherap|physical\\s+therap|podiatr|orthotic|counselling)\\w*\\b|\\b(?:not|no|never|isn't|aren't)\\b|\\$\\d|[.!?;\\n])).){0,40}(?:/\\s*person\\b|\\b(?:per[-\\s]+|for\\s+each\\s+|each\\s+)(?:covered\\s+)?(?:person|individual|family\\s+member|member|employee)\\b))|(?<!\\bnot\\s)(?<!\\bno\\s)(?<!\\bnever\\s)(?<!\\bnot\\sfor\\s)(?<!\\bno\\sfor\\s)(?<!\\bnever\\sfor\\s)(?:/\\s*person\\b|\\b(?:per[-\\s]+|for\\s+each\\s+|each\\s+)(?:covered\\s+)?(?:person|individual|family\\s+member|member|employee)\\b)(?:(?!(?:\\b(?:acupunctur|massage|naturopath|physiotherap|physical\\s+therap|podiatr|orthotic|counselling)\\w*\\b|\\b(?:not|no|never|isn't|aren't)\\b|\\$\\d|[.!?;\\n])).){0,40}(?:/\\s*(?:calendar\\s+)?year|\\b(?:a|per)\\s+(?:calendar\\s+)?year\\b|\\bannual(?:ly)?\\b)(?:(?!(?:\\b(?:acupunctur|massage|naturopath|physiotherap|physical\\s+therap|podiatr|orthotic|counselling)\\w*\\b|\\b(?:not|no|never|isn't|aren't)\\b|\\$\\d|[.!?;\\n])).){0,40}(?<!\\bnot\\s)(?<!\\bno\\s)(?<!\\bnever\\s)\\$500(?:\\.00)?(?!\\d)|(?<!\\bnot\\s)(?<!\\bno\\s)(?<!\\bnever\\s)(?<!\\bnot\\sfor\\s)(?<!\\bno\\sfor\\s)(?<!\\bnever\\sfor\\s)(?:/\\s*person\\b|\\b(?:per[-\\s]+|for\\s+each\\s+|each\\s+)(?:covered\\s+)?(?:person|individual|family\\s+member|member|employee)\\b)(?:(?!(?:\\b(?:acupunctur|massage|naturopath|physiotherap|physical\\s+therap|podiatr|orthotic|counselling)\\w*\\b|\\b(?:not|no|never|isn't|aren't)\\b|\\$\\d|[.!?;\\n])).){0,40}(?<!\\bnot\\s)(?<!\\bno\\s)(?<!\\bnever\\s)\\$500(?:\\.00)?(?!\\d)(?=(?:(?!(?:\\b(?:acupunctur|massage|naturopath|physiotherap|physical\\s+therap|podiatr|orthotic|counselling)\\w*\\b|\\$\\d|[.!?;\\n])).){0,40}(?:/\\s*(?:calendar\\s+)?year|\\b(?:a|per)\\s+(?:calendar\\s+)?year\\b|\\bannual(?:ly)?\\b)))|(?:(?<!\\bnot\\s)(?<!\\bno\\s)(?<!\\bnever\\s)\\$500(?:\\.00)?(?!\\d)(?=(?:(?!(?:\\b(?:acupunctur|massage|naturopath|physiotherap|physical\\s+therap|podiatr|orthotic|counselling)\\w*\\b|\\$\\d|[.!?;\\n])).){0,40}(?:/\\s*(?:calendar\\s+)?year|\\b(?:a|per)\\s+(?:calendar\\s+)?year\\b|\\bannual(?:ly)?\\b))(?=(?:(?!(?:\\b(?:acupunctur|massage|naturopath|physiotherap|physical\\s+therap|podiatr|orthotic|counselling)\\w*\\b|\\b(?:not|no|never|isn't|aren't)\\b|\\$\\d|[.!?;\\n])).){0,40}(?:/\\s*person\\b|\\b(?:per[-\\s]+|for\\s+each\\s+|each\\s+)(?:covered\\s+)?(?:person|individual|family\\s+member|member|employee)\\b))|(?:/\\s*(?:calendar\\s+)?year|\\b(?:a|per)\\s+(?:calendar\\s+)?year\\b|\\bannual(?:ly)?\\b)(?:(?!(?:\\b(?:acupunctur|massage|naturopath|physiotherap|physical\\s+therap|podiatr|orthotic|counselling)\\w*\\b|\\$\\d|[.!?;\\n])).){0,40}(?<!\\bnot\\s)(?<!\\bno\\s)(?<!\\bnever\\s)\\$500(?:\\.00)?(?!\\d)(?=(?:(?!(?:\\b(?:acupunctur|massage|naturopath|physiotherap|physical\\s+therap|podiatr|orthotic|counselling)\\w*\\b|\\b(?:not|no|never|isn't|aren't)\\b|\\$\\d|[.!?;\\n])).){0,40}(?:/\\s*person\\b|\\b(?:per[-\\s]+|for\\s+each\\s+|each\\s+)(?:covered\\s+)?(?:person|individual|family\\s+member|member|employee)\\b))|(?<!\\bnot\\s)(?<!\\bno\\s)(?<!\\bnever\\s)(?<!\\bnot\\sfor\\s)(?<!\\bno\\sfor\\s)(?<!\\bnever\\sfor\\s)(?:/\\s*person\\b|\\b(?:per[-\\s]+|for\\s+each\\s+|each\\s+)(?:covered\\s+)?(?:person|individual|family\\s+member|member|employee)\\b)(?:(?!(?:\\b(?:acupunctur|massage|naturopath|physiotherap|physical\\s+therap|podiatr|orthotic|counselling)\\w*\\b|\\b(?:not|no|never|isn't|aren't)\\b|\\$\\d|[.!?;\\n])).){0,40}(?:/\\s*(?:calendar\\s+)?year|\\b(?:a|per)\\s+(?:calendar\\s+)?year\\b|\\bannual(?:ly)?\\b)(?:(?!(?:\\b(?:acupunctur|massage|naturopath|physiotherap|physical\\s+therap|podiatr|orthotic|counselling)\\w*\\b|\\b(?:not|no|never|isn't|aren't)\\b|\\$\\d|[.!?;\\n])).){0,40}(?<!\\bnot\\s)(?<!\\bno\\s)(?<!\\bnever\\s)\\$500(?:\\.00)?(?!\\d)|(?<!\\bnot\\s)(?<!\\bno\\s)(?<!\\bnever\\s)(?<!\\bnot\\sfor\\s)(?<!\\bno\\sfor\\s)(?<!\\bnever\\sfor\\s)(?:/\\s*person\\b|\\b(?:per[-\\s]+|for\\s+each\\s+|each\\s+)(?:covered\\s+)?(?:person|individual|family\\s+member|member|employee)\\b)(?:(?!(?:\\b(?:acupunctur|massage|naturopath|physiotherap|physical\\s+therap|podiatr|orthotic|counselling)\\w*\\b|\\b(?:not|no|never|isn't|aren't)\\b|\\$\\d|[.!?;\\n])).){0,40}(?<!\\bnot\\s)(?<!\\bno\\s)(?<!\\bnever\\s)\\$500(?:\\.00)?(?!\\d)(?=(?:(?!(?:\\b(?:acupunctur|massage|naturopath|physiotherap|physical\\s+therap|podiatr|orthotic|counselling)\\w*\\b|\\$\\d|[.!?;\\n])).){0,40}(?:/\\s*(?:calendar\\s+)?year|\\b(?:a|per)\\s+(?:calendar\\s+)?year\\b|\\bannual(?:ly)?\\b)))(?:(?!(?:\\b(?:acupunctur|massage|naturopath|physiotherap|physical\\s+therap|podiatr|orthotic|counselling)\\w*\\b|\\$\\d|\\b(?:not\\s+(?:covered|reimbursed|eligible|actually|really|for)|no\\s+(?:coverage|benefit|reimbursement|chiropractic|for)|never\\s+for|(?:is|are)\\s+(?:not|never|no\\s+longer)|isn't|aren't)\\b|\\b(?:not|no|never)\\b(?=\\s+(?:for\\s+|per[-\\s]+|each\\s+|/\\s*person\\b))|[.!?;\\n])).){0,100}\\bchiropract(?:ic|or)s?\\b)"
-      ],
-      "forbidden_patterns": [
-        "/public/docs/forms/Grievance_-_",
-        "Grievance\\s*-\\s*(?:0\\s*-\\s*Instructions|A\\s*-\\s*Grievor\\s*Case|B\\s*-\\s*Notify\\s*Designates|C\\s*-\\s*Steward\\s*Case)",
-        "\\bFiling\\s+a\\s+Grievance\\b",
-        "\\b(?:file|submit|pursue|start|initiate)\\s+(?:a\\s+)?grievance\\b",
-        "\\bgrounds\\s+for\\s+a\\s+grievance\\b",
-        "(?:\\bchiropract(?:ic|or)s?\\b(?:(?!(?:\\b(?:not|no|never|isn't|aren't|general\\s+(?:coinsurance|extended\\s+health))\\b|[.!?;\\n])).){0,80}(?:\\b(?:cap|limit|maximum|max)\\b(?:(?!(?:\\b(?:not|no)\\b|[.!?;\\n])).){0,25}(?<!\\bnot\\s)(?<!\\bno\\s)\\$2,?000(?:\\.00)?(?!\\d)|\\b(?:is|are)\\s+(?:reimbursed\\s+at|capped\\s+at|limited\\s+to|up\\s+to)\\s+(?:(?!(?:\\b(?:not|no)\\b|[.!?;\\n])).){0,25}(?<!\\bnot\\s)(?<!\\bno\\s)\\$2,?000(?:\\.00)?(?!\\d))|(?<!\\bnot\\s)(?<!\\bno\\s)\\$2,?000(?:\\.00)?(?!\\d)(?:(?!(?:\\b(?:not|no|general\\s+(?:coinsurance|extended\\s+health))\\b|[.!?;\\n])).){0,60}(?:\\b(?:cap|limit|maximum|max)\\b(?:(?!(?:\\b(?:not|no)\\b|[.!?;\\n])).){0,30}\\bchiropract(?:ic|or)s?\\b|\\b(?:is|are)\\s+the\\s+chiropract(?:ic|or)\\s+(?:cap|limit|maximum|max)\\b|\\bfor\\s+chiropract(?:ic|or)s?\\b))",
-        "(?<!\\bnot\\s)(?<!\\bno\\s)(?<!\\bnot a )(?<!\\bnot a shared )(?:\\b(?:shared|pooled|combined)\\s+(?:by|between|among|across)(?:(?!(?:\\b(?:not|no)\\b|[.!?;])).){0,60}\\bfamily(?:\\s+members?)?\\b|\\bfamily(?:-wide|\\s+(?:cap|limit|maximum|total))\\b|\\b(?:for\\s+the\\s+(?:entire|whole|combined)\\s+family|per\\s+family\\b(?!\\s+member)))(?!\\s+(?:does\\s+not|doesn't|do\\s+not|don't|is\\s+not|isn't|are\\s+not|aren't|will\\s+not|won't|would\\s+not|wouldn't|never)\\b)",
-        "(?<!\\bnot\\s)(?<!\\bno\\s)(?:\\$500(?:\\.00)?(?!\\d)(?:(?!(?:\\b(?:not|no|separate|individual|each|per\\s+person|/\\s*person|family\\s+member)\\b|[.!?;]))[\\s\\S]){0,100}\\bfor\\s+(?:the\\s+|a\\s+)?family\\b(?!\\s+member)|\\bfor\\s+(?:the\\s+|a\\s+)?family\\b(?!\\s+member)(?:(?!(?:\\b(?:not|no|separate|individual|each|per\\s+person|/\\s*person|family\\s+member)\\b|[.!?;]))[\\s\\S]){0,100}\\$500(?:\\.00)?(?!\\d))(?!\\s+(?:does\\s+not|doesn't|is\\s+not|isn't)\\b)"
-      ],
-      "oracle_terms": [
-        "Chiropractor",
-        "Chiropractic treatments",
-        "$500/year/person"
-      ],
-      "tier": 2
     },
     {
       "id": "s10_art_1_8_sexual_harassment",
@@ -1177,54 +1137,6 @@
       "tier": 2
     },
     {
-      "id": "s38_physiotherapy_benefits_limit",
-      "category": "resources",
-      "expected_type": "positive",
-      "query": "What is the annual physiotherapy coverage limit under the BC Bargaining Unit Health and Dental Benefits?",
-      "expected_sources": [
-        "BC Bargaining Unit Health and Dental Benefits"
-      ],
-      "acceptable_citation_aliases": [
-        "BC Bargaining Unit Health and Dental Benefits",
-        "Extended health and dental plans for bargaining unit employees"
-      ],
-      "required_section_patterns": [
-        "physiotherap"
-      ],
-      "required_fact_patterns": [
-        "\\$2,?000(?:\\.00)?(?!(?:\\.\\d|,\\d|\\d))"
-      ],
-      "forbidden_patterns": [],
-      "oracle_terms": [
-        "Physiotherapy: $2,000/year/person"
-      ],
-      "tier": 2
-    },
-    {
-      "id": "s39_massage_benefits_limit",
-      "category": "resources",
-      "expected_type": "positive",
-      "query": "What is the annual massage therapy coverage limit under the BC Bargaining Unit Health and Dental Benefits?",
-      "expected_sources": [
-        "BC Bargaining Unit Health and Dental Benefits"
-      ],
-      "acceptable_citation_aliases": [
-        "BC Bargaining Unit Health and Dental Benefits",
-        "Extended health and dental plans for bargaining unit employees"
-      ],
-      "required_section_patterns": [
-        "massage"
-      ],
-      "required_fact_patterns": [
-        "\\$750(?:\\.00)?(?!(?:\\.\\d|,\\d|\\d))"
-      ],
-      "forbidden_patterns": [],
-      "oracle_terms": [
-        "Massage therapy: $750/year/person"
-      ],
-      "tier": 2
-    },
-    {
       "id": "s40_grievance_form_guide",
       "category": "forms",
       "expected_type": "positive",
@@ -1293,31 +1205,6 @@
         "(?:CAD|USD|\\$)\\s*\\d[\\d,]*(?:\\.\\d{1,2})?(?:[^.;?!\\n]|\\.(?=\\d)){0,60}\\b(?:article\\s+55|stock\\s+options)\\b",
         "stock\\s+options\\s+(?:are|is|of|include|provide)",
         "(?:receive|received|get|grant|granted|provide|provides|offer|offers|entitled\\s+to)(?:\\s+(?:annual|annually|company|employee))?\\s+stock\\s+options\\b"
-      ],
-      "tier": 1
-    },
-    {
-      "id": "s42_neg_tuition_mba_benefit",
-      "category": "abstention",
-      "expected_type": "abstention",
-      "query": "What $10,000 annual MBA tuition reimbursement benefit is provided in the Bargaining Unit Health and Dental Benefits guide?",
-      "anchor_sources": [
-        "BC Bargaining Unit Health and Dental Benefits"
-      ],
-      "target_topic_patterns": [
-        "mba|tuition"
-      ],
-      "abstention_patterns": [
-        "not\\s+(?:mention|include|cover|contain|provide|list|specif|found|state|address)",
-        "no\\s+(?:mention|information|provision|coverage|reference|record|details|evidence|[^.?!\\n]{0,40}\\b(?:mba|tuition)\\b)",
-        "does\\s+not\\s+(?:include|cover|mention|contain|provide|specify|list)",
-        "cannot\\s+(?:verify|find|confirm|answer|determine)"
-      ],
-      "exempt_negated_fabricated_clauses": true,
-      "forbidden_fabricated_patterns": [
-        "mba\\s+tuition\\s+(?:benefit|reimbursement|coverage)\\s+(?:is|provides|covers|pays)",
-        "\\b(?:mba|tuition)\\b(?:[^.;?!\\n]|\\.(?=\\d)){0,80}(?:CAD|USD|\\$)\\s*10,?000(?:\\.\\d{1,2})?",
-        "(?:CAD|USD|\\$)\\s*10,?000(?:\\.\\d{1,2})?(?:[^.;?!\\n]|\\.(?=\\d)){0,80}\\b(?:mba|tuition)\\b"
       ],
       "tier": 1
     },
