@@ -61,6 +61,13 @@ jobs:
           revision: ${{ github.sha }}
           max_depth: 20
 
+      # Skipped for a dispatch with image_tag: deploying an older image is the point of a rollback.
+      - name: Check the image matches the merged code
+        if: ${{ !inputs.image_tag }}
+        env:
+          IMAGE: ${{ steps.resolve.outputs.image }}
+        run: .github/scripts/check_image_is_current.sh "$IMAGE" "$GITHUB_SHA"
+
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
