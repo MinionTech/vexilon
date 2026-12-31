@@ -537,10 +537,11 @@ jobs:
   # WARNING: This job acts as the required merge gate for this workflow.
   # If you add a new job to this workflow, you MUST add its ID to the 'needs'
   # array below, otherwise its failure or cancellation will not block the PR!
+  # eval-prompts is left out on purpose: it only measures, and takes up to 30 minutes.
   # ==========================================================================
   results:
     name: PR Results
-    needs: [check, actionlint, prepare-tests, test-unit, analysis, build, test-integration-model, test-integration-app, test-ui-e2e, validate-cache, rehearse-eval-test, eval-prompts, change-class]
+    needs: [check, actionlint, prepare-tests, test-unit, analysis, build, test-integration-model, test-integration-app, test-ui-e2e, validate-cache, rehearse-eval-test, change-class]
     if: always()
     runs-on: ubuntu-slim
     timeout-minutes: 1
