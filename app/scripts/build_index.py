@@ -44,6 +44,7 @@ def usable(saved: Path, key: str) -> bool:
 def discard_unusable_work(key: str) -> None:
     """Remove what an earlier run left in the cache if it no longer matches."""
     if not usable(indexing.CACHE_DIR, key):
+        (indexing.CACHE_DIR / KEY_FILE).unlink(missing_ok=True)
         indexing.MANIFEST_PATH.unlink(missing_ok=True)
         for folder in FOLDERS:
             shutil.rmtree(indexing.CACHE_DIR / folder, ignore_errors=True)

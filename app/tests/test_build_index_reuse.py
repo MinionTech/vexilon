@@ -105,3 +105,11 @@ def test_a_rerun_in_the_same_cache_does_not_keep_work_from_other_code(build):
 def test_a_cache_without_its_folders_is_ignored(build):
     shutil.rmtree(build.root / "previous" / "chunks")
     assert build("next", "previous") == ["first", "second"]
+
+
+def test_a_failed_build_leaves_no_key(build, monkeypatch):
+    (build.root / "app" / "indexing.py").write_text("code 2")
+    monkeypatch.setattr(indexing, "save_index", lambda *_: 1 / 0)
+    with pytest.raises(ZeroDivisionError):
+        build("previous", "missing")
+    assert not (build.root / "previous" / "build_key").exists()
