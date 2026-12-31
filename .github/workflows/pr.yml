@@ -424,15 +424,6 @@ jobs:
       - name: Install eval tools
         run: python -m pip install -r .github/scripts/requirements-eval-test.txt
 
-      - name: TEMPORARY - try the image check on two real images
-        run: |
-          git fetch -q origin 5a19cd2fbd79036343380252f8937953339d8320 76fe1fc363746f349a3c8c2d4cfb825ce4f52c6e
-          repo=ghcr.io/miniontech/vexilon/agnav
-          .github/scripts/check_image_is_current.sh "$repo@sha256:bcf64491222612f538de4cdad2b029e3c9b38d0b24bf9d01d1cfc8db57f58027" 5a19cd2fbd79036343380252f8937953339d8320
-          if .github/scripts/check_image_is_current.sh "$repo@sha256:4955ca04deb78b7d06c17b1ef1a3347a95925dcc361a035b850cf424e0fdc20c" 76fe1fc363746f349a3c8c2d4cfb825ce4f52c6e; then
-            echo "should have been refused"; exit 1
-          fi
-
       - name: Rehearse TEST Suitability Gate (Dry-Run & Break-It)
         run: |
           python .github/scripts/eval_test_space.py \
