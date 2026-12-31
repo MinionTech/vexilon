@@ -771,10 +771,11 @@ _SUBCLAUSE_KEYWORD_RE = re.compile(r"^\s*(?:(?:clause|clauses|section|sections|s
 _CONDUCT_TARGET = "standards of conduct"
 _CONDUCT_NAME_RE = re.compile(rf"\b{_CONDUCT_TARGET}\b(?! for political staff)", re.IGNORECASE)
 _CITATION_RE = re.compile(rf"{_CONDUCT_NAME_RE.pattern}|{_ARTICLE_OR_SECTION_RE.pattern}", re.IGNORECASE)
-# "[BCGEU 20th Main Agreement, 10.8(a)]", the form the answer prompt asks for. The number must stand alone, so
-# that "(0.5 hours)" is not read as a clause.
+# "[BCGEU 20th Main Agreement, 10.8(a)]", the form the answer prompt asks for. A number counts only beside a
+# document's name, so "(0.5 FTE)" or "[Email, 2026.03.14]" is not a clause, and not before a unit ("7.5 hours").
+_CITED_DOCUMENT_RE = re.compile(r"\b(?:agreement|regulation|act|code)\b", re.IGNORECASE)
 _BARE_CLAUSE_RE = re.compile(
-    r"(?:^|[,;]|\band\b|&)\s*(?=\d+(?:\.\d+)+(?:\([A-Za-z0-9]+\)?)*\s*(?:$|[\],;&>:–—-]|and\b|[A-Z]))"
+    r"(?<![\w.$])(?=\d{1,2}(?:\.\d{1,3})+(?!\d)(?:\([A-Za-z0-9]+\)?)*\s*(?:$|[^\sa-z]|(?:and|or|to)\b))"
 )
 _SQUARE_BRACKET_RE = re.compile(r"\[([^\[\]]+)\]")
 _SOURCE_HEADER_RE = re.compile(r"<<<\s*SOURCE:[^>]*>>>", re.IGNORECASE)
@@ -1041,10 +1042,13 @@ def _is_same_or_child_target(target: str, other: str) -> bool:
 
 
 def _name_bare_clauses(citation: str) -> str:
-    """Write "Clause" before the clause numbers of a citation that names no article, section, MOU or appendix."""
-    if _ARTICLE_OR_SECTION_RE.search(citation):
+    """Write "Clause" before the clause numbers of a citation that names a document but no article or other part.
+
+    "BC OHS Regulation - Part 03, 3.12" names a part, so it is left as it is.
+    """
+    if _ARTICLE_OR_SECTION_RE.search(citation) or not _CITED_DOCUMENT_RE.search(citation):
         return citation
-    return _BARE_CLAUSE_RE.sub(lambda m: f"{m.group(0)} Clause ", citation)
+    return _BARE_CLAUSE_RE.sub("Clause ", citation)
 
 
 def _extract_citation_targets(
@@ -1056,7 +1060,7 @@ def _extract_citation_targets(
 ) -> list[str]:
     """Extract ordered normalized citation targets, scoping MOU/Appendix + sub-clause references.
 
-    A bare clause number counts only in a citation: in square brackets, or anywhere if the text is_citation.
+    A bare clause number counts only in a citation: in square brackets, or anywhere if is_citation is set.
     """
     if is_citation:
         text = _name_bare_clauses(text or "")

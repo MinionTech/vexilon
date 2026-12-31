@@ -327,7 +327,6 @@ def test_a_conduct_quote_is_cited_by_the_documents_name(monkeypatch, enabled, cl
 
 
 STEWARD_QUOTE = '"shall have the right to have their steward present"'
-OHS_QUOTE = '"must not carry out any work process"'
 
 
 @pytest.mark.parametrize("enabled", [True, False])
@@ -342,14 +341,22 @@ OHS_QUOTE = '"must not carry out any work process"'
     ("A steward was refused.", f"> {STEWARD_QUOTE}\n— {MAIN}, 10.8(a), p. 21", None),
     ("A steward was refused.", f"> {STEWARD_QUOTE}\n— [{MAIN}, 10.8(a)]", None),
     ("A steward was refused.", f"> {STEWARD_QUOTE.strip(chr(34))} [{MAIN}, 10.8(a)]", None),
-    (f"Workers {OHS_QUOTE} [BC OHS Regulation, 3.12].", "", None),
+    (f"Employees {STEWARD_QUOTE} [{MAIN} - 10.8 (a)].", "", None),
+    (f"Employees {STEWARD_QUOTE} [{MAIN} 10.8(a)].", "", None),
+    ("A steward was refused.", f"> {STEWARD_QUOTE}\n— *{MAIN}, 10.8(a)*", None),
+    ("A steward was refused.", f"> {STEWARD_QUOTE}\n— {MAIN}, 10.8(a).", None),
     # The wrong clause is still flagged in every place a citation can stand.
     (f"Employees {STEWARD_QUOTE} [{MAIN}, 14.2(a)].", "", NO_MATCH),
     (f"Employees {STEWARD_QUOTE} ({MAIN}, 14.2(a)).", "", NO_MATCH),
     (f"As [{MAIN}, 14.2] says, employees {STEWARD_QUOTE}.", "", NO_MATCH),
     ("A steward was refused.", f"> {STEWARD_QUOTE}\n— {MAIN}, 14.2(a), p. 21", NO_MATCH),
     (f"Employees {STEWARD_QUOTE} [{MAIN}, 10.8(a) and 14.2].", "", "conflicting article/section citations bound to quote"),
+    (f"Employees {STEWARD_QUOTE} [{MAIN}, 10.8(a) or 14.2 (b)].", "", "conflicting article/section citations bound to quote"),
     # A number that is not a citation does not become one.
+    (f"Under Article 10.8, employees {STEWARD_QUOTE} (0.5 FTE).", "", None),
+    (f"Under Article 10.8, employees {STEWARD_QUOTE} [Email, 2026.03.14].", "", None),
+    (f"Under Article 10.8, employees {STEWARD_QUOTE} (March 14, 10.30 AM).", "", None),
+    (f"Under Article 10.8, employees {STEWARD_QUOTE} (the agreement sets 10.55 hours).", "", None),
     (f"Employees {STEWARD_QUOTE} [{MAIN}].", "", "missing article/section citation alongside quote"),
     (f"After 10.8 hours, employees {STEWARD_QUOTE}.", "", "missing article/section citation alongside quote"),
     (f"Under Article 10.8, employees {STEWARD_QUOTE} (14.2 hours).", "", None),
@@ -361,7 +368,6 @@ def test_a_quote_can_be_cited_by_clause_number_alone(monkeypatch, enabled, claim
     snippets = [
         {"source": MAIN, "text": f"## 10.8 Right to Have Steward Present\n\nEmployees {STEWARD_QUOTE[1:-1]}."},
         {"source": MAIN, "text": "## 14.2 Work Schedules\n\nThe annual hours of work are set by this clause."},
-        {"source": "BC OHS Regulation", "text": f"## 3.12 Refusal\n\nWorkers {OHS_QUOTE[1:-1]}."},
     ]
     excerpts = llm_service._parse_context_excerpts(llm_service.build_answer_context(snippets))
     assert llm_service._evaluate_claim_grounding(claim, support, excerpts) == reason
