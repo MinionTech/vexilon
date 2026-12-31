@@ -233,7 +233,7 @@ APPENDIX_PART_RE = re.compile(
 )
 # The start of a part in an Act kept in one file: "Part 8 — Arbitration Procedures". A cross-reference
 # ("Part 5 *[Statutory Holidays]*, as that Part applies") does not count.
-DOCUMENT_PART_RE = re.compile(r"^Part (\d+(?:\.\d+)?)(?: —|[ \t]*$)", re.MULTILINE)
+DOCUMENT_PART_RE = re.compile(r"^Part (\d+(?:\.\d+)?)(?: —[ \t]*(.+?))?[ \t]*$", re.MULTILINE)
 # The part comes first, after a section number or after a semicolon. Anywhere else it may belong to another document.
 PART_LOCATOR_RE = re.compile(
     r"(?:^(?:(?:section\s+|s\.\s*)?\d[\d.]*(?:\s*\([a-z0-9]+\))*\s*,?\s*)?|;\s*)Part\s+(\d+(?:\.\d+)?)\b(?!\.\d|\s+of\b)",
@@ -257,11 +257,20 @@ CONTINUED_LOCATOR_RE = re.compile(
     r"\.?\s*(?:\d|\(|[ivxlcdm]+\b|[a-z]\b))",
     re.IGNORECASE,
 )
+# Everything in a locator but the heading: "Section", "12(1)", "and 13", "of the Code".
+LOCATOR_SYNTAX_RE = re.compile(
+    r"\b(?:articles?|art|sections?|ss?|sub-?sections?|clauses?|sub-?clauses?|items?|paragraphs?|paras?|pages?|pp?|parts?|"
+    r"divisions?|schedules?|(?:information\s+)?appendi(?:x|ces)|mous?|memorand(?:um|a|ums)(?:\s+of\s+understanding)?|"
+    r"letters?\s+of\s+understanding|tables?|steps?|notes?|of\s+(?:the|this)\s+(?:act|code|agreement|regulation)|"
+    r"and|or|to|through|[ivxlcdm]+|[a-z]|\d[\d.]*[a-z]?)\b|\(\w{1,4}\)|[^\w\s]",
+    re.IGNORECASE,
+)
 CITATION_LEAD_IN_RE = re.compile(r"\s*(?:the\s+)?", re.IGNORECASE)
 # A name with one of these words is a document's, so part of a heading is not enough to accept it.
 DOCUMENT_WORD_RE = re.compile(
     r"\b(?:acts?|codes?|regulations?|agreements?|handbooks?|guides?|guidelines?|manuals?|polic(?:y|ies)|booklets?|bulletins?|rules)\b"
 )
+LEADING_LOCATOR_RE = re.compile(r"^(?:(?:section|clause|article|part|s\.)\s*)?\d[\d.]*(?:\s*\([a-z0-9]+\))*\s*", re.IGNORECASE)
 # Words that join two places in one bracket. "The" stays: it can start a heading.
 JOINING_WORDS_RE = re.compile(r";\s*(?:(?:and|or|also|see|as\s+well\s+as|including|e\.g\.,?)\s+)+", re.IGNORECASE)
 HEADING_NUMBER_RE = re.compile(r"^(?:article\s+)?\d[\d.]*\s*[-–—]?\s*")
@@ -417,11 +426,13 @@ def load_corpus_metadata(data_dir: Path) -> CorpusMetadata:
         content = file_path.read_text(encoding="utf-8")
         found = [_normalize_text(h) for h in re.findall(r"^#{1,6}[ \t]+(.+?)[ \t]*$", content, re.MULTILINE)]
         headings[_normalize_text(source_name)] = frozenset(found)
-        parts = frozenset(DOCUMENT_PART_RE.findall(content))
+        found_parts = DOCUMENT_PART_RE.findall(content)
+        parts = frozenset(number for number, _ in found_parts)
         # "BC OHS Regulation - Part 03" is one part of a document that has a file for each.
         if parts and " - " not in source_name:
             name = _normalize_text(source_name)
             document_parts[name] = document_parts[name.removeprefix("bc ")] = parts
+            headings[name] |= {_normalize_text(title) for _, title in found_parts if title}
         memoranda[source_name] = {int(m.group(2)) for h in found if (m := BARE_MEMORANDUM_RE.match(h))}
     # Every file, not only the sources: the Prevention Line comes from the app's own safety guidance.
     toll_free = {
@@ -793,7 +804,7 @@ def _split_part_locator(candidate: str, all_valid: set[str], corpus: CorpusMetad
         # Another document's name after the part keeps the bracket whole, so it fails.
         other_document = any(
             _normalize_text(place) in all_valid
-            or (DOCUMENT_WORD_RE.search(place.lower()) and not _is_heading(place, corpus.headings))
+            or not _is_place(place, corpus.headings)
             for place in re.split(r"\s*[,;]\s*|\s[-–—]\s", locator)
         )
         if cited and all_read and not other_document and all(number.lstrip("0") in parts for number in cited):
@@ -822,6 +833,11 @@ def _is_heading(piece: str, headings: dict[str, frozenset[str]]) -> bool:
     )
 
 
+def _is_place(text: str, headings: dict[str, frozenset[str]]) -> bool:
+    """Return True when the text is only locator syntax and headings, with no word left that could be a name."""
+    return not LOCATOR_SYNTAX_RE.sub(" ", text).strip() or _is_heading(LEADING_LOCATOR_RE.sub("", text), headings)
+
+
 def _split_joined_citations(inner: str, all_valid: set[str], corpus: CorpusMetadata | None = None) -> list[str]:
     """Split "Doc A, 25.3; Doc B, Heading" at each semicolon that starts another document.
 
@@ -841,7 +857,7 @@ def _split_joined_citations(inner: str, all_valid: set[str], corpus: CorpusMetad
         if corpus is None:
             return False
         # "99 Fake Act, 3" starts like a clause number but names a document.
-        if CONTINUED_LOCATOR_RE.match(piece) and not DOCUMENT_WORD_RE.search(piece.lower()):
+        if CONTINUED_LOCATOR_RE.match(piece) and _is_place(re.split(r",|\s[-–—]\s", piece)[0], corpus.headings):
             return False
         has_locator = "," in piece or (
             re.search(r"\d", piece) and (CITATION_QUALIFIER_RE.search(piece) or LOCATOR_INDICATOR_RE.search(piece))

@@ -916,6 +916,10 @@ def test_a_wrong_document_in_either_half_still_fails(citation):
         ("BC Labour Relations Code, 84; see also Part 8", True),
         ("BC Labour Relations Code, Part 4 - Parties bound by collective agreement, 49", True),
         ("BC Labour Relations Code, Part 8 - BC Fake Act, 3", False),
+        ("BC Labour Relations Code, Part 8, 84, BC Fake Benefits Plan, 3", False),
+        ("BC Labour Relations Code, Part 2, OHS Reg, 3.12", False),
+        ("BC Labour Relations Code, Part 2, 12(1) of the Code", True),
+        ("BC Labour Relations Code, Part 8, Arbitration Procedures, Sections 84 and 85", True),
         # This code has no parts.
         ("BC Human Rights Code, Part 2, 13", False),
         # A file for each part: the part is in the document's name.
@@ -958,6 +962,8 @@ def test_a_wrong_document_in_either_half_still_fails(citation):
         (f"{_MAIN}, 25.3; 26.1; 20th Fake Agreement, 3", False),
         (f"{_MAIN}, 25.3; 2024 Fake Act, 3", False),
         (f"{_MAIN}, 25.3; 99 Fake Act, 3", False),
+        (f"{_MAIN}, 25.3; 99 Fake Benefits Plan, 3", False),
+        (f"{_MAIN}, 25.3; 20.2 Special Leave, (a)", True),
         (f"{_MAIN}, 25.3; Part A Benefits Guide, 7.4", False),
         (f"{_MAIN}, 25.3; Section 3 of the Agreement, (b)", True),
         (f"{_MAIN}, 25.3; Part Time Benefits Guide, 7.4", False),
