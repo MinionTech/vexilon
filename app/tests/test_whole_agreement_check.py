@@ -304,3 +304,21 @@ async def test_slow_classification_is_given_up(chat, monkeypatch):
 async def test_marked_answers_and_errors_are_not_classified(chat, classify, reply):
     await chat.ask("Can I be relocated?", reply)
     classify.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_classifier_reply_may_lack_a_closing_bracket(chat, classify):
+    classify.return_value = "[[scope:partial]"
+    await chat.ask("Can I be relocated?", "Clause 12.8 covers part of this.")
+    assert chat.scopes == ["partial"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("replies", [["Clause 12.8 covers this."], [NOT_FOUND, "Clause 12.8 covers this."]])
+async def test_stop_while_classifying_keeps_the_turn(chat, classify, replies):
+    classify.side_effect = asyncio.CancelledError()
+    with pytest.raises(asyncio.CancelledError):
+        await chat.ask("Can I be relocated?", *replies)
+    question, answer = chat.store["history"]
+    assert question["content"] == "Can I be relocated?" and answer["content"].strip() == "Clause 12.8 covers this."
+    assert "last_assistant_message" in chat.store

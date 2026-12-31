@@ -155,7 +155,7 @@ _NARROWER_RULE_COUNTS = (
     "When someone claims a rule, limit, right, or obligation and the sources state a narrower or differently worded "
     "one on the same point, do not open by saying that the sources do not show it. Open with what the sources do say, "
     "when it applies and any exception, with its citation, then say which part of the claim they do not show. The "
-    "scope is then \"partial\" or \"answered\". This does not apply to an article, benefit, or payment asked for by name."
+    "scope is then \"partial\" or \"answered\". This does not apply to an article, benefit, payment, or provision asked for by name."
 )
 # For selected articles (#1070): a missing article was not chosen, which says nothing about the agreement.
 _SELECTED_ARTICLES_RULE = (
