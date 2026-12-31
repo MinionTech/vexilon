@@ -10,6 +10,7 @@ import os
 import re
 import sys
 import time
+import unicodedata
 import urllib.error
 import urllib.request
 from dataclasses import asdict, dataclass, field
@@ -228,6 +229,10 @@ BARE_LOCATOR_PREFIX_RE = re.compile(
     r"^(?:(?:article|section|clause|page|part|schedule|appendix)(?:\s+(?:\d+(?:\.\d+)*|(?-i:[IVXLCDM]+)\b|[A-Za-z](?:\b|$))|$)|(?:s|p|pp|art)\.\s*(?:\d|\(|(?-i:[IVXLCDM]+)\b)|\d+\.\d+(?:\([a-z0-9]+\))*(?:\b|$))",
     re.IGNORECASE,
 )
+# A citation that names only the memorandum: "[MEMORANDUM OF UNDERSTANDING 47, 3]".
+BARE_MEMORANDUM_RE = re.compile(r"(MOU|Memorandum\s+of\s+Understanding)\s+(\d+)\b", re.IGNORECASE)
+# Runs to the next space or punctuation, so a stray character stays in the number ("1-888-621-723\ub3c43").
+TOLL_FREE_RE = re.compile(r"(?<![\d-])(?:1[-. ])?\(?8(?:00|33|44|55|66|77|88)\)?[-. ]\d{3}[-. ]\w+")
 ARTICLE_REF_RE = re.compile(r"\bArticle\s+(\d+)\b", re.IGNORECASE)
 SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+|\n+")
 THINK_TAG_RE = re.compile(r"</?think\b[^>]*>", re.IGNORECASE)
@@ -263,6 +268,8 @@ COMMON_DOCUMENT_ALIASES = (
 DEFAULT_MAIN_AGREEMENT_ARTICLES = frozenset(range(1, 38))
 FAILURE_EXCERPT_CHARS = 1200
 MAX_RAW_RESPONSE_CHARS = 12000
+# This many prompts in a row without an answer means the Space is down, not that one answer is slow.
+MAX_UNANSWERED_IN_A_ROW = 3
 
 
 @dataclass(frozen=True)
@@ -272,6 +279,11 @@ class CorpusMetadata:
     source_paths: dict[str, Path]
     known_citation_names: frozenset[str]
     valid_main_agreement_articles: frozenset[int]
+    # Memoranda numbered in the Main Agreement and in no other document, so the number alone finds them.
+    main_agreement_memoranda: frozenset[int] = frozenset()
+    # Normalized document name -> its normalized headings.
+    headings: dict[str, frozenset[str]] = field(default_factory=dict)
+    toll_free_numbers: frozenset[str] = frozenset()
 
 
 @dataclass
@@ -347,10 +359,30 @@ def load_corpus_metadata(data_dir: Path) -> CorpusMetadata:
     if not valid_articles:
         valid_articles = set(DEFAULT_MAIN_AGREEMENT_ARTICLES)
 
+    headings: dict[str, frozenset[str]] = {}
+    memoranda: dict[str, set[int]] = {}
+    for source_name, file_path in source_paths.items():
+        if file_path.suffix != ".md" or not file_path.is_file():
+            continue
+        content = file_path.read_text(encoding="utf-8")
+        found = [_normalize_text(h) for h in re.findall(r"^#{1,6}[ \t]+(.+?)[ \t]*$", content, re.MULTILINE)]
+        headings[_normalize_text(source_name)] = frozenset(found)
+        memoranda[source_name] = {int(m.group(2)) for h in found if (m := BARE_MEMORANDUM_RE.match(h))}
+    # Every file, not only the sources: the Prevention Line comes from the app's own safety guidance.
+    toll_free = {
+        re.sub(r"\D", "", number)
+        for path in data_dir.rglob("*.md")
+        for number in re.findall(r"\b1[-. ]8\d\d[-. ]\d{3}[-. ]\d{4}\b", path.read_text(encoding="utf-8"))
+    }
+    main_memoranda = memoranda.pop(get_source_name(main_agreement_path.stem), set())
+
     return CorpusMetadata(
         source_paths=source_paths,
         known_citation_names=frozenset(known_names),
         valid_main_agreement_articles=frozenset(valid_articles),
+        main_agreement_memoranda=frozenset(main_memoranda.difference(*memoranda.values())),
+        headings=headings,
+        toll_free_numbers=frozenset(toll_free),
     )
 
 
@@ -403,6 +435,11 @@ def validate_prompt_suite(
                 val = item.get(req_key)
                 if not _is_str_list(val) or not val:
                     errors.append(f"{pid}: positive prompt requires non-empty list of non-empty strings '{req_key}'.")
+            rates = item.get("required_rates", {})
+            if not isinstance(rates, dict) or not all(
+                re.fullmatch(r"[A-Z][a-z]+", str(name)) and re.fullmatch(r"\d+%", str(rate)) for name, rate in rates.items()
+            ):
+                errors.append(f"{pid}: 'required_rates' must map one-word names to percentages, such as {{\"Basic\": \"100%\"}}.")
         elif expected_type == "abstention":
             abst = item.get("abstention_patterns")
             if not _is_str_list(abst) or not abst:
@@ -983,10 +1020,71 @@ def _without_rejection_sentences(text: str, prompt_spec: dict[str, Any]) -> str:
     )
 
 
+def _stray_letters(text: str) -> list[str]:
+    """Letters of another alphabet, which no source document has: the model slipped ("723\ub3c43", #1076)."""
+    return sorted({
+        ch
+        for ch in text
+        # Symbols such as \u2139 and \u2122 (U+2100 to U+214F) count as letters in Unicode.
+        if ord(ch) > 0x24F and ch.isalpha() and not 0x2100 <= ord(ch) <= 0x214F
+        and not unicodedata.name(ch, "").startswith(("LATIN", "MODIFIER"))
+    })
+
+
+def _rate_pattern(name: str, rate: str, other_names: list[str]) -> str:
+    """Pattern for an answer that gives this service its own rate, such as Basic at 100%.
+
+    The rate has to belong to the name: no other service or percentage in between, and no denial
+    before or after it. Each layout below is one that real answers have used.
+    """
+    others = "|".join(other.lower() for other in other_names)
+    limits = r"(?:[,(]?[ \t]*(?:up[ \t]+)?to[ \t]+(?:the[ \t]+)?plan[ \t]+limits\)?[ \t]*)?"
+    denied_after = (
+        rf"(?![ \t]*{limits}(?:\[[^\]\n]*\][ \t]*)*"
+        r"(?:(?:does|do|is|are|will)(?:[ \t]+(?:not|never|no longer)\b|n['’]t\b)|[a-z]+n['’]t\b|not\b|never\b|cannot\b))"
+    )
+    percent = rf"(?<!\d){rate}{denied_after}"
+    # Only plan limits, a citation or the end of the sentence may follow: "100% of the first $200" is another rate.
+    nothing_else = rf"(?=[ \t]*{limits}(?:[\[.\n]|$))"
+    denial = r"\b(?:not|no|cannot|never|without|only|while|half)\b|n['’]t\b"
+    heading = r"(?:^|\n)[ \t]*(?:#+[ \t]*)?(?:\d+[.)][ \t]*)?"
+    title = rf"{heading}(?-i:{name}s?)(?-i:[ \t]+(?:Preventative|Preventive|Restorative|Dental|[Ss]ervices|[Cc]overage|and|&)){{0,5}}(?:[ \t]*:)?[ \t]*\n"
+    services_title = rf"{heading}(?-i:{name})[ \t]+services[ \t]*:?[ \t]*\n"
+    are_paid = r"(?:reimbursed|covered|paid)[ \t]+at[ \t]+"
+    layouts = (
+        # "Basic services are reimbursed at 100%"
+        rf"\b{name}s?\b(?:(?!(?:{others}|%|\n|[.!?])).){{0,120}}{percent}",
+        # "100% for basic services"
+        rf"{percent}(?:(?!(?:{others}|%|\n|[.!?])).){{0,40}}\b{name}s?\b",
+        # Heading, then "These services are reimbursed at 100%"
+        rf"{title}[ \t]*(?:(?:these|they)(?:[ \t]+services)?[ \t]+are[ \t]+)?{are_paid}{percent}",
+        # Heading, one line of description, then "Reimbursement: 100%"
+        rf"{services_title}\s*(?:(?:(?!{others}|%|{denial})[^\n]){{0,250}}[.\]][ \t]*\n\s*)?"
+        rf"Reimbursement[ \t]*:[ \t]*{percent}{nothing_else}",
+        # Heading, "Basic dentistry includes ... [citation].", then "These are reimbursed at 100%"
+        rf"{services_title}\s*{name}\b(?:(?!{others}|%|{denial})[^\n.!?]){{0,250}}\.[ \t]+"
+        rf"(?:these|they)(?:[ \t]+services)?[ \t]+are[ \t]+{are_paid}{percent}{nothing_else}",
+        # "Basic dentistry includes ..., reimbursed at 100%"
+        rf"(?:^|\n)[ \t]*{name}\b(?:(?!{others}|%|\n|[.!?]|{denial}).){{0,160}}[ \t]reimbursed[ \t]+at[ \t]+{percent}{nothing_else}",
+    )
+    return "|".join(layouts)
+
+
+def _is_heading_of(doc_part: str, locator_part: str, corpus: CorpusMetadata | None) -> bool:
+    """Return True when the cited document really has this heading, so the citation is not misattributed.
+
+    A numbered locator proves nothing: many documents have a section 12.
+    """
+    if corpus is None or re.search(r"\d", locator_part):
+        return False
+    return _normalize_text(locator_part.split(" > ")[-1]) in corpus.headings.get(_normalize_text(doc_part), ())
+
+
 def _validate_positive_citations(
     answer_body: str,
     citations: list[tuple[str, str]],
     prompt_spec: dict[str, Any],
+    corpus: CorpusMetadata | None = None,
 ) -> list[str]:
     """Require at least one paired (expected_source, required_section) citation and reject misattributions."""
     failures: list[str] = []
@@ -1017,7 +1115,9 @@ def _validate_positive_citations(
                     failures.append(
                         f"misattributed_citation: locator '{locator_part}' attributed to unexpected source '{doc_part}'"
                     )
-            elif any(re.search(pat, locator_part, re.IGNORECASE) for pat in section_patterns):
+            elif any(re.search(pat, locator_part, re.IGNORECASE) for pat in section_patterns) and not _is_heading_of(
+                doc_part, locator_part, corpus
+            ):
                 failures.append(
                     f"misattributed_citation: locator '{locator_part}' attributed to unexpected source '{doc_part}'"
                 )
@@ -1197,8 +1297,23 @@ def evaluate_response(
 
     citations = _extract_bracketed_citations(answer_body, known_names, prompt_aliases)
     for cited_doc, _ in citations:
-        if not _is_known_citation_source(cited_doc, known_names, prompt_aliases):
+        if _is_known_citation_source(cited_doc, known_names, prompt_aliases):
+            continue
+        memorandum = BARE_MEMORANDUM_RE.fullmatch(cited_doc)
+        if memorandum and corpus and int(memorandum.group(2)) in corpus.main_agreement_memoranda:
+            warnings.append(f"citation_omits_document: '[{cited_doc}, ...]' does not name the Main Agreement")
+        else:
             failures.append(f"ungrounded_citation_source: unrecognized citation '[{cited_doc}, ...]'")
+
+    stray = _stray_letters(answer_body)
+    if stray:
+        failures.append(f"stray_character: {' '.join(stray)} is not in the English alphabet")
+
+    if corpus:
+        for number in TOLL_FREE_RE.findall(answer_body):
+            digits = re.sub(r"[-. ()]", "", number)
+            if digits.removeprefix("1") not in {known.removeprefix("1") for known in corpus.toll_free_numbers}:
+                failures.append(f"unknown_phone_number: '{number}' is not in the documents or the app's guidance")
 
     failures.extend(
         _check_invented_articles(answer_body, expected_type, valid_articles, known_names, prompt_spec.get("query", ""))
@@ -1227,7 +1342,7 @@ def evaluate_response(
                     failures.append(f"false_abstention: matched abstention pattern '{pat}'")
                     break
 
-        failures.extend(_validate_positive_citations(answer_body, citations, prompt_spec))
+        failures.extend(_validate_positive_citations(answer_body, citations, prompt_spec, corpus))
 
         if reference_section:
             norm_refs = _normalize_text(reference_section)
@@ -1240,6 +1355,10 @@ def evaluate_response(
         for pat in prompt_spec.get("required_fact_patterns", []):
             if not re.search(pat, answer_body, re.IGNORECASE):
                 failures.append(f"missing_factual_anchor: pattern '{pat}' not found")
+        rates = prompt_spec.get("required_rates") or {}
+        for name, rate in rates.items():
+            if not re.search(_rate_pattern(name, rate, [n for n in rates if n != name]), answer_body, re.IGNORECASE):
+                failures.append(f"missing_factual_anchor: {name} at {rate} not found")
 
         forbidden_haystack = f"{answer_body}\n{reference_section}".strip() if reference_section else answer_body
         if prompt_spec.get("rejection_sentences"):
@@ -1981,8 +2100,18 @@ def run_live_suite(
     else:
         effective_query_fn = lambda url, q, t: _query_chainlit_ui_with_scope(url, q, timeout_seconds=t)
     results: list[EvaluationResult] = []
+    unanswered_in_a_row = 0
     for prompt_spec in suite["prompts"]:
         pid = prompt_spec["id"]
+        if unanswered_in_a_row >= MAX_UNANSWERED_IN_A_ROW:
+            results.append(
+                EvaluationResult(
+                    prompt_id=pid,
+                    passed=False,
+                    failures=[f"not_run: the Space stopped answering ({unanswered_in_a_row} prompts in a row)"],
+                )
+            )
+            continue
         query = prompt_spec["query"]
         raw_response = ""
         scope_marker: str | None = None
@@ -2010,6 +2139,7 @@ def run_live_suite(
                     time.sleep(5)
 
         if transport_error is not None:
+            unanswered_in_a_row += 1
             results.append(
                 EvaluationResult(
                     prompt_id=pid,
@@ -2019,6 +2149,7 @@ def run_live_suite(
             )
             continue
 
+        unanswered_in_a_row = 0
         results.append(
             evaluate_response(
                 prompt_spec,
@@ -2094,6 +2225,9 @@ def _print_results(
 ) -> None:
     passed = sum(1 for r in results if r.passed)
     print(f"[{label}] {passed}/{len(results)} prompts passed.")
+    not_run = sum(1 for r in results if any(f.startswith("not_run:") for f in r.failures))
+    if not_run:
+        print(f"::error::The Space stopped answering, so {not_run} of {len(results)} prompts were not run.")
     if class_summary:
         parts = [f"{cls}={m['passed']}/{m['total']}" for cls, m in class_summary.items()]
         print(f"[{label}] Class breakdown: {', '.join(parts)}")
