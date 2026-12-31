@@ -149,6 +149,14 @@ _WHOLE_DOCUMENTS_RULE = (
     "this does not establish whether that document contains it. In both cases say that it should be confirmed with a "
     "staff representative. Say this first, before any related provisions."
 )
+# Told to say first what the sources do not show, the model opened with "there is no such rule" and marked
+# the answer "not_found", then quoted the clause that does set a two-year limit (#951).
+_NARROWER_RULE_COUNTS = (
+    "When someone claims a rule, limit, right, or obligation and the sources state a narrower or differently worded "
+    "one on the same point, do not open by saying that the sources do not show it. Open with what the sources do say, "
+    "when it applies and any exception, with its citation, then say which part of the claim they do not show. The "
+    "scope is then \"partial\" or \"answered\". This does not apply to an article, benefit, or payment asked for by name."
+)
 # For selected articles (#1070): a missing article was not chosen, which says nothing about the agreement.
 _SELECTED_ARTICLES_RULE = (
     "The context holds the definitions and some articles of the Main Agreement, chosen by search and each complete, "
@@ -174,7 +182,19 @@ WHOLE_DOCUMENTS_REMINDER = (
     "inside the document. Whenever you say that the sources do not show something, also say that it should be confirmed "
     "with a staff representative."
 )
+SCOPE_MARKER_DEFINITIONS = (
+    "- [[scope:answered]] if the requested information is present in and answered from the provided sources\n"
+    "- [[scope:partial]] if the core topic is present in the sources, part of the question is answered from them, and a specific sub-part is missing (do NOT use partial if the requested article, benefit, or provision does not exist in the sources)\n"
+    "- [[scope:not_found]] if the question asks about a right, rule, benefit, pay, or procedure at work, but the requested article, benefit, or provision is not found in the provided sources\n"
+    "- [[scope:out]] if the question is refused or is off topic: it asks for general knowledge or help that no agreement, workplace law, or benefits guide would give, such as medical, scientific, sports, cooking, or programming information, even when the sources mention the subject (a health plan does not make a question about an illness a workplace question); never use it for a workplace question whose answer is not in the sources\n"
+    "- [[scope:refer]] if routing to a safety or legal referral path (OHS, human rights)"
+)
 SCOPE_MARKER_REMINDER = "End the response, however short, with its [[scope:...]] marker on its own final line."
+CLASSIFY_SCOPE_PROMPT = (
+    "Another assistant answered a union member's question and left out the scope marker. Choose the marker from the "
+    "question and the answer alone; do not answer the question. Reply with one marker and nothing else:\n"
+    f"{SCOPE_MARKER_DEFINITIONS}"
+)
 VERIFY_WHOLE_DOCUMENTS_RULE = (
     "The complete documents below are sources too. Check them, as well as the excerpts under CONTEXT, before calling a "
     "quote, clause, or citation missing or unsupported."
@@ -200,11 +220,7 @@ def get_system_prompt(
     )
     scope_instructions = (
         "At the very end of every response, on its own final line, output exactly one scope marker:\n"
-        "- [[scope:answered]] if the requested information is present in and answered from the provided sources\n"
-        "- [[scope:partial]] if the core topic is present in the sources, part of the question is answered from them, and a specific sub-part is missing (do NOT use partial if the requested article, benefit, or provision does not exist in the sources)\n"
-        "- [[scope:not_found]] if the question asks about a right, rule, benefit, pay, or procedure at work, but the requested article, benefit, or provision is not found in the provided sources\n"
-        "- [[scope:out]] if the question is refused or is off topic: it asks for general knowledge or help that no agreement, workplace law, or benefits guide would give, such as medical, scientific, sports, cooking, or programming information, even when the sources mention the subject (a health plan does not make a question about an illness a workplace question); never use it for a workplace question whose answer is not in the sources\n"
-        "- [[scope:refer]] if routing to a safety or legal referral path (OHS, human rights)"
+        f"{SCOPE_MARKER_DEFINITIONS}"
     )
     content = (
         f"You are {AGNAV_APP_NAME}, a professional assistant for union stewards. "
@@ -213,6 +229,7 @@ def get_system_prompt(
         f"{_CITATION_PARTS_RULE} "
         'When abstaining on an out-of-scope or missing topic, state what is missing without claiming or enumerating "the provided text only covers ..." across retrieved excerpts (on partial answers, still answer the supported parts normally).\n\n'
         f"{documents_rule if whole_documents else _SILENCE_IS_NOT_ABSENCE_RULE}\n\n"
+        f"{_NARROWER_RULE_COUNTS}\n\n"
         f"{_NAMED_ITEM_NOT_IN_SOURCES_RULE if whole_documents else _NAMED_ITEM_NOT_SHOWN_RULE}\n\n"
     )
     if include_scope_marker:

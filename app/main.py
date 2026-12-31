@@ -185,7 +185,7 @@ async def _check_whole_agreement(
             fallback += FULL_CHECK_PROVIDER_DOWN_NOTE
         await out.stream_token(fallback, is_sequence=True)
         return fallback, "not_found", context
-    return answer, scope_filter.scope, whole
+    return answer, scope_filter.scope or await classify_missing_scope(message, answer), whole
 
 
 @cl.on_message
@@ -433,6 +433,8 @@ async def on_message(message: cl.Message) -> None:
             if fallback_scope is not None:
                 accumulated = cleaned_accumulated
                 out.content = accumulated
+            if detected_scope is None and not grieve_draft and not is_error_assistant_response(accumulated):
+                detected_scope = await classify_missing_scope(sanitized, accumulated)
 
             if (
                 detected_scope == "not_found"
