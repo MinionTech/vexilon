@@ -202,8 +202,8 @@ def get_system_prompt(
         "At the very end of every response, on its own final line, output exactly one scope marker:\n"
         "- [[scope:answered]] if the requested information is present in and answered from the provided sources\n"
         "- [[scope:partial]] if the core topic is present in the sources, part of the question is answered from them, and a specific sub-part is missing (do NOT use partial if the requested article, benefit, or provision does not exist in the sources)\n"
-        "- [[scope:not_found]] if the question is about work, the agreement, benefits, or workplace law, but the requested article, benefit, or provision is not found in the provided sources\n"
-        "- [[scope:out]] if the question is about something else (off topic), or is refused; never use it for a workplace question whose answer is not in the sources\n"
+        "- [[scope:not_found]] if the question asks about a right, rule, benefit, pay, or procedure at work, but the requested article, benefit, or provision is not found in the provided sources\n"
+        "- [[scope:out]] if the question is refused or is off topic: it asks for general knowledge or help that no agreement, workplace law, or benefits guide would give, such as medical, scientific, sports, cooking, or programming information, even when the sources mention the subject (a health plan does not make a question about an illness a workplace question); never use it for a workplace question whose answer is not in the sources\n"
         "- [[scope:refer]] if routing to a safety or legal referral path (OHS, human rights)"
     )
     content = (

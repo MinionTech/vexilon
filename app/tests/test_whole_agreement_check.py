@@ -189,7 +189,7 @@ async def test_a_list_question_reads_the_whole_agreement_from_the_start(chat):
     "Show me everything the agreement says about vacation",
     "Give me a list of all leaves",
     "What leaves are available? List them all.",
-    "I want all the time limits",
+    "Can you list me all the leave types?",
     "Can I get a list of every allowance?",
     "List the deadlines in the agreement",
     "Could you please show me every premium?",
@@ -207,6 +207,8 @@ def test_recognizes_list_questions(question):
     "How is seniority listed for part-time staff?",
     "My manager won't give me all my vacation",
     "Does my employer have to give every employee a lunch break?",
+    "I need all the details about my layoff",
+    "We need all our vacation paid out",
     "The supervisor did not provide every employee with notice",
 ])
 def test_ordinary_questions_are_not_list_questions(question):

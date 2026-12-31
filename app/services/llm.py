@@ -3318,11 +3318,10 @@ def _selected_articles_block(found: list[dict]) -> str:
 # A question for a complete list. Selected articles can leave items out without the answer
 # looking like "not found", so these read the whole agreement from the start (#1088).
 _ASKS_FOR_EVERYTHING_RE = re.compile(
-    r"\blist\s+(?:out\s+|of\s+)?(?:all|every|each|them|these|those)\b"
+    r"\blist\s+(?:(?:me|us|out|of)\s+)*(?:all|every|each|them|these|those)\b"
     # As a request only: "my manager won't give me all my vacation" is not one.
     r"|(?:^|[.?!,;:]\s*|\b(?:can|could|would|will)\s+you\s+|\bplease\s+)(?:please\s+)?"
     r"(?:name|show|give|tell|find|identify|summari[sz]e|outline|provide)\s+(?:(?:me|us|out|about)\s+)*(?:all|every|each)\b"
-    r"|\b(?:i|we)(?:\s+(?:want|need|would\s+like)|['’]d\s+like)\s+(?:to\s+(?:see|know|find)\s+)?(?:all|every)\b"
     r"|\b(?:what|which)\s+(?:is|are|were)\s+(?:all|every|each)\b"
     r"|\b(?:complete|full|entire|exhaustive|comprehensive)\s+list\b"
     r"|\b(?:all|every|each|list)\s+(?:of\s+)?(?:the\s+)?(?:[\w-]+\s+){1,3}(?:in|throughout|across)\s+"
