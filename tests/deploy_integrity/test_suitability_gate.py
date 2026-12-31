@@ -889,6 +889,60 @@ def test_a_wrong_document_in_either_half_still_fails(citation):
     assert [f for f in failures if f.startswith("misattributed_citation") and _MAIN in f]
 
 
+@pytest.mark.parametrize(
+    "citation, grounded",
+    [
+        # An Act kept in one file: the part is a place in it, and must exist.
+        ("BC Labour Relations Code, Part 8, 84", True),
+        ("Labour Relations Code - Part 8 \u2014 Arbitration Procedures, 84", True),
+        ("BC Labour Relations Code, Section 84, Part 8", True),
+        ("BC Labour Relations Code, Part 4, Parties bound by collective agreement, 49", True),
+        ("BC Employment Standards Act, Part 08, 63", True),
+        ("BC Labour Relations Code, Part 99, 84", False),
+        ("BC Labour Relations Code, Part 8, OHS Regulation, Part 3", False),
+        ("BC Labour Relations Code, Part 8 and OHS Regulation Part 3", False),
+        ("BC Labour Relations Code Part 8, 84", True),
+        ("BC Labour Relations Code Handbook, Part 2, 3", False),
+        ("BC Labour Relations Code-Handbook, Part 2, 3", False),
+        # This code has no parts.
+        ("BC Human Rights Code, Part 2, 13", False),
+        # A file for each part: the part is in the document's name.
+        ("BC OHS Regulation, Part 99", False),
+        ("BC Workers Compensation Act, Part 99", False),
+        ("Collective Agreement, Appendix 4, Part 1", True),
+        (f"{_MAIN}, Appendix 3B, Part 1", True),
+        (f"{_MAIN}, MOU 3, Part 2", True),
+        (f"{_MAIN} - Memorandum of Understanding 3 - Part 2, 4", True),
+        (f"{_MAIN}, Part 99", False),
+        # After a semicolon: another place in the same document, or another known document.
+        (f"{_MAIN}, 25.3; 26.1", True),
+        (f"{_MAIN}, 25.3; see also Article 26", True),
+        (f"{_MAIN}, 25.3; Appendix 4, 1.2", True),
+        (f"{_MAIN}, 25.3; MOU 3, 4", True),
+        (f"{_MAIN}, 25.3; Special Leave, 20.2", True),
+        ("BCGEU Steward Resources, 1; The Duty of Fair Representation, 2", True),
+        (f"{_MAIN}, 25.3; and the BC Labour Relations Code, Part 2, 12", True),
+        ("BC Labour Relations Code - Part 8, 84; BC Employment Standards Act, Part 8, 63", True),
+        # After a semicolon: an unknown name.
+        (f"{_MAIN}, 25.3; BC Fake Benefits Act, 3", False),
+        (f"{_MAIN}, 25.3; BC Fake Benefits Act, Overtime", False),
+        (f"{_MAIN}, 25.3; BC Fake Benefits Act Section 3", False),
+        (f"{_MAIN}, 25.3; BC Fake Benefits Act, 3; BC Labour Relations Code, 12", False),
+        (f"{_MAIN}, 25.3; 26.1; 20th Fake Agreement, 3", False),
+        (f"{_MAIN}, 25.3; 2024 Fake Act, 3", False),
+        (f"{_MAIN}, 25.3; Part Time Benefits Guide, 7.4", False),
+        (f"{_MAIN}, 25.3; BC Labour Relations Code, Part 99", False),
+        ("BC Labour Relations Code - Part 8, 84; BC Fake Act, 3", False),
+        ("BC OHS Regulation - Part 03, 3.12; BC Fake Act, 3", False),
+        (f"{_MAIN} - MOU 3 Part 2, 1; BC Fake Act, 3", False),
+    ],
+)
+def test_part_numbers_and_names_after_a_semicolon(citation, grounded):
+    """#1067"""
+    failures = _corpus_failures("s36_stiip_top_up_pay", f"Claim [{citation}].")
+    assert not any(f.startswith("ungrounded_citation_source") for f in failures) == grounded, failures
+
+
 def test_pr_workflow_wires_rehearse_job_without_notifier():
     pr_text = (REPO_ROOT / ".github" / "workflows" / "pr.yml").read_text()
     assert "workflow-notifier" not in pr_text
