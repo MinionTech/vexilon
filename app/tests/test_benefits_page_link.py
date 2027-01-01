@@ -51,6 +51,7 @@ def test_an_answer_that_cites_a_benefit_plan_clause_gets_the_link(answer):
     ("Who pays meals?", f"See [{MAIN}, 22.4; BC OHS Regulation - Part 25, 25.2]."),
     ("Who pays meals?", f"See [{MAIN}, 22.4; BC OHS Regulation - Part 25, Clause 25.2]."),
     ("Are camps covered?", "Camps must be safe under Clause 25.2(a) of the BC OHS Regulation."),
+    ("Are camps covered?", "Camps must be safe under Clause 25.2 in the BC OHS Regulation."),
     ("How much leave do I get?", "The Main Agreement gives 25.4 hours of leave."),
     ("I am aggrieved by my denied dental claim", f"Dental cover is in [{MAIN}, 25.3]."),
     ("Are camps covered?", "Camps must be safe [BC OHS Regulation - Part 25, Clause 25.2]."),
@@ -70,13 +71,16 @@ def test_only_an_answer_known_not_to_be_a_refusal_gets_the_link(scope, linked):
 
 
 @pytest.mark.parametrize("question", [
-    MASSAGE, "What does my health plan cover?", "Are braces covered?", "Is RMT covered?", "How many massage appointments are covered per year?",
+    MASSAGE, "What does my health plan cover?", "Are braces covered?", "Is RMT covered?",
+    "My coworker said massages are covered. Are they?", "How many massage appointments are covered per year?",
 ])
 def test_an_answer_that_falls_short_gets_the_link_without_a_citation(question):
     answer = "The provided documents do not show this. Confirm with a staff representative."
     assert llm_service.benefits_page_note(question, answer, "not_found") == NOTE
     assert llm_service.benefits_page_note(question, answer, "partial") == NOTE
-    for other in ("Is there a pet allowance?", "My coworker keeps giving me massages"):
+    for other in (
+        "Is there a pet allowance?", "My coworker keeps giving me massages", "Who supplies my prescription safety glasses?"
+    ):
         assert llm_service.benefits_page_note(other, answer, "not_found") == ""
 
 

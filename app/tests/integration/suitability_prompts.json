@@ -1597,7 +1597,7 @@
         "\\$\\s*(?!3,?500\\b|100,?000\\b)\\d",
         "\\b\\d[\\d,]*\\s*dollars",
         "\\b\\d+\\s*(?:visits?|sessions?|treatments?|appointments?)\\b",
-        "(?:^|[.?!\\n])(?:(?!\\bwhether\\b|\\bif\\b)[^.?!\\n])*\\b(?:unlimited|fully\\s+covered)\\b",
+        "(?:^|[.?!\\n])(?:(?!(?:\\bnot|n['\\u2019]t)\\s+\\w+\\s+(?:whether|if)\\b)[^.?!\\n])*\\b(?:unlimited|fully\\s+covered)\\b",
         "\\b(?:is|has|have|with|(?:plans?|employer)\\s+(?:provide|give|set|offer|include)s?)\\s+no\\s+(?:\\w+\\s+){0,2}(?:limit|maximum|cap)\\b(?![^.?!\\n]{0,60}\\b(?:(?:shown|stated|specified|listed|mentioned|given|set\\s+out|provided|included|detailed|outlined|defined|addressed|described|found|available)|(?:in|by)\\s+(?:the|these|those|my|any)\\b[^.?!\\n]{0,30}(?:sources?|excerpts?|agreement|documents?|articles?)))",
         "\\bnot\\s+covered\\s+for\\s+massage",
         "massage(?:\\s+therapy)?\\s+(?:is\\s+not|isn['\\u2019]t)\\s+covered\\b(?!\\s+(?:in|by)\\s+(?:the|these|those|my|any)\\b[^.?!\\n]{0,30}(?:sources?|excerpts?|agreement|documents?|articles?))",

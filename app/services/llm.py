@@ -3859,7 +3859,7 @@ _PLAN_IN_CITATION_RE = re.compile(
 )
 # ...and in a sentence, unless it goes on to name another document.
 _PLAN_IN_PROSE_RE = re.compile(
-    r"\b(?:clause|article)s?\s+25\.[234](?![\d.]\d|\d)(?:\([a-z\d]+\))*(?!\(|\s+of\s+the\s+(?!(?:\w+\s+){0,2}Main Agreement))"
+    r"\b(?:clause|article)s?\s+25\.[234](?![\d.]\d|\d)(?:\([a-z\d]+\))*(?!\(|\s+(?:of|in|under)\s+(?!(?:\w+\s+){0,3}(?:Main\s+)?Agreement))"
     r"|(?<![\d.])25\.[234](?:\([a-z\d]+\))* of the (?:\w+ ){0,2}Main Agreement",
     re.IGNORECASE,
 )
@@ -3877,7 +3877,7 @@ def _cites_a_benefit_plan(answer: str) -> bool:
 _BENEFIT_PLAN_QUESTION_RE = re.compile(
     r"\b(?:"
     r"dental|dentists?|orthodon\w+|braces|crowns?|root\s+canals?|massages?|rmt|physio\w*|physical\s+therapy|chiro\w*|acupunctur\w+|naturopath\w*"
-    r"|podiatr\w+|orthotics?|counsell?ing|psycholog\w+|psychiatr\w+|ambulance|paramedical|hearing\s+aids?|eye\s+exams?|vision|(?:eye)?glasses"
+    r"|podiatr\w+|orthotics?|counsell?ing|psycholog\w+|psychiatr\w+|ambulance|paramedical|hearing\s+aids?|eye\s+exams?|vision(?!\s+(?:does|for|statement))|(?<!safety\s)(?:eye)?glasses"
     r"|contact\s+lenses|prescriptions?|medications?|drug\s+(?:plan|coverage)|critical\s+illness|extended\s+health"
     r"|health\s+(?:plan|spending)|canada\s+life|(?:life|travel)\s+insurance|benefits?\s+(?:plan|package|coverage)"
     r"|(?:what|my|our|health|group|extended|medical|employee)\s+benefits"
@@ -3885,7 +3885,10 @@ _BENEFIT_PLAN_QUESTION_RE = re.compile(
     re.IGNORECASE,
 )
 
-_CONDUCT_QUESTION_RE = re.compile(r"\b(?:harass\w*|unwanted|co-?workers?|supervisors?|managers?)\b", re.IGNORECASE)
+# Unwanted massages, and protective gear that the Employer supplies.
+_NOT_A_PLAN_QUESTION_RE = re.compile(
+    r"\b(?:harass\w*|unwanted|inappropriate\w*|touch\w*|keeps?\s+(?:giving|offering)|safety\s+glasses)\b", re.IGNORECASE
+)
 
 
 def benefits_page_note(query: str, answer: str, scope: str | None) -> str:
@@ -3896,7 +3899,7 @@ def benefits_page_note(query: str, answer: str, scope: str | None) -> str:
     if query_requests_grievance_forms(query) or re.search(r"\b(?:griev(?:e|ed|ances?|ors?)|aggrieved)\b", query, re.IGNORECASE):
         return ""
     sources_fall_short = (
-        scope != "answered" and _BENEFIT_PLAN_QUESTION_RE.search(query) and not _CONDUCT_QUESTION_RE.search(query)
+        scope != "answered" and _BENEFIT_PLAN_QUESTION_RE.search(query) and not _NOT_A_PLAN_QUESTION_RE.search(query)
     )
     return BENEFITS_PAGE_NOTE if sources_fall_short or _cites_a_benefit_plan(answer) else ""
 

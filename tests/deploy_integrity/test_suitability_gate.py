@@ -446,6 +446,7 @@ _PAGE = (
         (f"The sources do not show whether massage is fully covered. {_PLAN}\n\n{_PAGE}", None),
         (f"The sources say nothing about massage limits. {_PLAN}\n\n{_PAGE}", None),
         (f"The sources do not appear to show a massage limit. {_PLAN}\n\n{_PAGE}", None),
+        (f"{_MASSAGE}. If you need massage therapy, it is fully covered. {_PLAN}\n\n{_PAGE}", "fabricated_claim"),
         (f"{_MASSAGE}. The plan provides no annual maximum for massage. {_PLAN}\n\n{_PAGE}", "fabricated_claim"),
         (f"{_MASSAGE}. {_PLAN}", "missing_factual_anchor"),
         (f"{_MASSAGE}. {_PLAN}\n\n{_PAGE_TITLE}(https://example.invalid).", "missing_factual_anchor"),
