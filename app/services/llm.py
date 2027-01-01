@@ -1598,9 +1598,17 @@ def _group_support_blockquotes(
     return groups
 
 
-def _without_main_clauses(targets: list[str]) -> list[str]:
-    """Drop "31.4": prose can name a clause beside a side agreement, but the side agreements have no such numbers."""
-    return [t for t in targets if not re.match(r"\d+\.\d", t)]
+def _without_main_clauses(targets: list[str], claim: str, side_names: list[str]) -> list[str]:
+    """Drop clauses such as "31.4" that the claim's prose names beside a side agreement, which has no such numbers.
+
+    One cited to the side agreement itself stays, so that it fails: "[<name>, Clause 31.4]", "Clause 31.4 of the <name>".
+    """
+    text = claim.lower()
+    cited = [group for group in re.findall(r"\[([^\]]+)\]", text) if any(name.lower() in group for name in side_names)]
+    for name in side_names:
+        cited += re.findall(rf"((?:clause|article|section)\s+[\d.]+\S*)\s+of\s+(?:the\s+)?{re.escape(name.lower())}", text)
+    own = {target for group in cited for target in _extract_citation_targets(group, is_citation=True)}
+    return [t for t in targets if t in own or not re.match(r"\d+\.\d", t)]
 
 
 def _extract_quote_bindings(
@@ -1637,7 +1645,7 @@ def _extract_quote_bindings(
         bound, has_conflict = _merge_bound_targets(post_targets, pre_targets)
         bound_side = _merge_bound_side_names(post_side, pre_side, post_targets, post_main=post_main)
         if bound_side and not post_side:
-            bound = _without_main_clauses(bound)
+            bound = _without_main_clauses(bound, masked_claim, bound_side)
         results.append((quote, bound, has_conflict or main_conflict, bound_side))
 
     bq_groups = _group_support_blockquotes(norm_support.splitlines(), known_side)
@@ -1663,7 +1671,6 @@ def _extract_quote_bindings(
                     combined_attr = list(dict.fromkeys([*line_targets, *group_attr_targets]))
                     secondary = claim_targets if (single_group or not combined_attr) else []
                     attr_conflict = False
-                bound, has_conflict = _merge_bound_targets(combined_attr, secondary)
                 if line_side:
                     bound_side = line_side
                 elif (
@@ -1680,10 +1687,11 @@ def _extract_quote_bindings(
                     bound_side = []
                 elif single_group or not combined_attr:
                     bound_side = claim_side
-                    if claim_side:
-                        bound = _without_main_clauses(bound)  # all from the claim: nothing is cited beside the quote
                 else:
                     bound_side = []
+                if bound_side:
+                    secondary = _without_main_clauses(secondary, masked_claim, bound_side)
+                bound, has_conflict = _merge_bound_targets(combined_attr, secondary)
                 side_main_conflict = (
                     (group_cites_main or cites_main) and bool(group_attr_side) and bound_side == group_attr_side
                 )

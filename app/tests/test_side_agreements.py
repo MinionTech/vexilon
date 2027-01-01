@@ -170,6 +170,13 @@ def test_a_main_agreement_citation_applies_only_to_its_own_quote():
     (f'It says "... {ONE_WEEK}" [{WILDFIRE}, Clause 2].', "", MISMATCH),
     (f"{WILDFIRE} states:", f'> "{ONE_WEEK}" [Clause 99.9]\n— {WILDFIRE}', MISMATCH),
     (f'The {WILDFIRE}, made under Clause 31.4, states "{ONE_WEEK}".', "", None),
+    (f"The {WILDFIRE}, made under Clause 31.4, states:", f'> "{ONE_WEEK}"\n— {WILDFIRE}', None),
+    (f"The {WILDFIRE}, made under Clause 31.4, states:", f"> {ONE_WEEK}\n— {WILDFIRE}", None),
+    (f"The {WILDFIRE}, made under Clause 31.4, states:", f'> "{ONE_WEEK}" [{WILDFIRE}, Clause 3]', None),
+    (f"The {WILDFIRE}, made under Clause 31.4, states:", f'> "{ONE_WEEK}" [{WILDFIRE}, Clause 2]', MISMATCH),
+    (f"They have one week [{WILDFIRE}, Clause 99.9].", f'> "{ONE_WEEK}"\n— {WILDFIRE}', MISMATCH),
+    (f"Clause 99.9 of the {WILDFIRE} states:", f'> "{ONE_WEEK}"\n— {WILDFIRE}', MISMATCH),
+    (f'Clause 99.9 of the {WILDFIRE} states "{ONE_WEEK}".', "", MISMATCH),
     (f'Beside Clause 31.4, the {WILDFIRE} states "{ONE_WEEK}".', "", None),
     # Both agreements are cited for one quote.
     ("It states:", f"> {ONE_WEEK} [BCGEU 20th Main Agreement]\n— {WILDFIRE}", CONFLICT),
