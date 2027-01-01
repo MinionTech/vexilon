@@ -1205,8 +1205,8 @@ class _ExcerptIds(set[str]):
 
 
 _OTHER_COMPONENT_RE = re.compile(
-    r"\b(?:administrative|environment|technical|operations|retail|stores|warehouse|correctional|sheriff)\b"
-    r"[\w\s&,]{0,60}\bcomponent agreement\b"
+    r"\b(?:administrative professionals|environment,? technical|retail stores|correctional|hospital and allied|rs&w|eto)\b"
+    r"[\w\s&,]{0,60}\bcomponent\b(?: agreement\b)?"
 )
 
 
@@ -1220,7 +1220,7 @@ def _agreement_is_named(text: str, document: str) -> bool:
         return "main agreement" in text or "main public service agreement" in text
     if "component agreement" not in name:
         return False
-    if re.search(r"\bsocial\b[\w\s&,]{0,40}\bcomponent\b", text):
+    if re.search(r"\b(?:social|sih)\b[\w\s&,]{0,40}\bcomponent\b", text):
         return True
     return "component agreement" in _OTHER_COMPONENT_RE.sub("", text)
 
