@@ -1204,10 +1204,8 @@ class _ExcerptIds(set[str]):
     document = ""
 
 
-# "RSW Component, Clause 8.5" names an agreement; "the health components of your plan" does not.
-_COMPONENT_RE = re.compile(
-    r"\bcomponents?\b(?:(\s+agreements?\b)|(?<=component)(?=\s*(?:$|[^\w\s]|(?:says|states|provides|reads|requires)\b)))"
-)
+# Any mention can name an agreement except the ordinary uses: "health components", "a technical component of".
+_COMPONENT_RE = re.compile(r"\bcomponents?\b(?:(\s+agreements?\b)|(?<=component)(?!\s+of\b))")
 _OUR_COMPONENT_RE = re.compile(
     r"\bsih\b|\bsocial\b[\s,&]+(?:and\s+)?information\b(?:[\s,&]+(?:and\s+)?health\b(?:\s+services\b)?)?"
 )
