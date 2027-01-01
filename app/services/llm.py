@@ -1509,6 +1509,26 @@ def _merge_bound_side_names(
     return pre_side
 
 
+_MENTIONED_CLAUSE_RE = re.compile(
+    r"\b(?:(?:made|signed|agreed|negotiated|reached|established)\s+(?:under|pursuant\s+to)|beside|besides|unlike|despite|"
+    r"notwithstanding|outside|in\s+addition\s+to|instead\s+of)\s+((?:clause|article|section)\s+\d+\.\d+(?:\(\w+\))*)"
+    r"(?![\d.(])(?!\s+of\b)",
+    re.IGNORECASE,
+)
+
+
+def _without_mentioned_clauses(targets: list[str], prose: str, side_names: list[str]) -> list[str]:
+    """Drop a Main Agreement clause the words before a quote only mention: "The <side agreement>, made under Clause 31.4, says".
+
+    Side agreements have no such numbers, so any other use of one is a wrong citation and must stay to be rejected.
+    """
+    if not side_names:
+        return targets
+    mentioned = {t for clause in _MENTIONED_CLAUSE_RE.findall(prose) for t in _extract_citation_targets(clause, is_citation=True)}
+    cited = _extract_citation_targets(_MENTIONED_CLAUSE_RE.sub(" ", prose), is_citation=True)
+    return [t for t in targets if t not in mentioned or t in cited]
+
+
 def _extract_blockquote_quote_and_targets(
     body: str,
     side_names: set[str] | None = None,
@@ -1524,6 +1544,7 @@ def _extract_blockquote_quote_and_targets(
             quote_text = match.group(1).strip()
             pre_targets = _extract_citations_before(body, masked_body, match.start(), prev_quote_end)
             pre_side = _extract_side_names_before(body, masked_body, match.start(), prev_quote_end, known_side)
+            pre_targets = _without_mentioned_clauses(pre_targets, masked_body[prev_quote_end:match.start()], pre_side)
             post_targets, post_consumed = _extract_trailing_citation_targets(body, match.end())
             post_side = _extract_trailing_citation_side_names(body, match.end(), known_side)
             post_main = _trailing_span_has_main_agreement(body, match.end())
@@ -1598,19 +1619,6 @@ def _group_support_blockquotes(
     return groups
 
 
-def _without_main_clauses(targets: list[str], claim: str, side_names: list[str]) -> list[str]:
-    """Drop clauses such as "31.4" that the claim's prose names beside a side agreement, which has no such numbers.
-
-    One cited to the side agreement itself stays, so that it fails: "[<name>, Clause 31.4]", "Clause 31.4 of the <name>".
-    """
-    text = claim.lower()
-    cited = [group for group in re.findall(r"\[([^\]]+)\]", text) if any(name.lower() in group for name in side_names)]
-    for name in side_names:
-        cited += re.findall(rf"((?:clause|article|section)\s+[\d.]+\S*)\s+of\s+(?:the\s+)?{re.escape(name.lower())}", text)
-    own = {target for group in cited for target in _extract_citation_targets(group, is_citation=True)}
-    return [t for t in targets if t in own or not re.match(r"\d+\.\d", t)]
-
-
 def _extract_quote_bindings(
     claim_text: str,
     support_text: str,
@@ -1637,6 +1645,7 @@ def _extract_quote_bindings(
         quote = match.group(1).strip()
         pre_targets = _extract_citations_before(norm_claim, masked_claim, match.start(), prev_quote_end)
         pre_side = _extract_side_names_before(norm_claim, masked_claim, match.start(), prev_quote_end, known_side)
+        pre_targets = _without_mentioned_clauses(pre_targets, masked_claim[prev_quote_end:match.start()], pre_side)
         post_targets, post_consumed = _extract_trailing_citation_targets(norm_claim, match.end())
         post_side = _extract_trailing_citation_side_names(norm_claim, match.end(), known_side)
         post_main = _trailing_span_has_main_agreement(norm_claim, match.end())
@@ -1644,13 +1653,12 @@ def _extract_quote_bindings(
         prev_quote_end = match.end() + post_consumed
         bound, has_conflict = _merge_bound_targets(post_targets, pre_targets)
         bound_side = _merge_bound_side_names(post_side, pre_side, post_targets, post_main=post_main)
-        if bound_side and not post_side:
-            bound = _without_main_clauses(bound, masked_claim, bound_side)
         results.append((quote, bound, has_conflict or main_conflict, bound_side))
 
     bq_groups = _group_support_blockquotes(norm_support.splitlines(), known_side)
     claim_targets = _extract_citations_before(norm_claim, masked_claim, len(norm_claim), 0)
     claim_side = _extract_side_names_before(norm_claim, masked_claim, len(norm_claim), prev_quote_end, known_side)
+    claim_targets = _without_mentioned_clauses(claim_targets, masked_claim, claim_side)
     single_group = len(bq_groups) == 1
     for bq_lines, group_attr_targets, group_attr_side, group_cites_main in bq_groups:
         for body in bq_lines:
@@ -1689,8 +1697,6 @@ def _extract_quote_bindings(
                     bound_side = claim_side
                 else:
                     bound_side = []
-                if bound_side:
-                    secondary = _without_main_clauses(secondary, masked_claim, bound_side)
                 bound, has_conflict = _merge_bound_targets(combined_attr, secondary)
                 side_main_conflict = (
                     (group_cites_main or cites_main) and bool(group_attr_side) and bound_side == group_attr_side
