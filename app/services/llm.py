@@ -3853,7 +3853,8 @@ BENEFITS_PAGE_NOTE = (
 )
 # The extended health, dental and group life clauses, inside a citation to the Main Agreement...
 _PLAN_CLAUSE_IN_CITATION_RE = re.compile(
-    r"(?<![\d.])25\.[234](?![\d.]\d|\d)|\barticle\s+25(?!\.?\d)(?!.*\b25\.\d)",
+    r"(?<![\d.])25\.[234](?![\d.]\d|\d)"
+    r"|\barticle\s+25(?!\.?\d)(?!\s*[-\u2013\u2014]\s*(?!extended\s+health|dental|(?:group|basic)\s+life)[a-z])",
     re.IGNORECASE,
 )
 _PLAN_TITLE_IN_CITATION_RE = re.compile(
@@ -3862,45 +3863,51 @@ _PLAN_TITLE_IN_CITATION_RE = re.compile(
 )
 _OTHER_CONTAINER_IN_CITATION_RE = re.compile(r"\b(?:mou|memorandum|appendix)\b", re.IGNORECASE)
 _OTHER_DOC_IN_SENTENCE_RE = re.compile(
-    r"\b(?:regulation|act|code|component|wage\s+scales?|standards\s+of\s+conduct|policy)\b",
+    r"\b(?:regulation|act|code|component|wage\s+scales?|standards\s+of\s+conduct)\b",
     re.IGNORECASE,
 )
+_MAIN_AGREEMENT_WAGE_RE = re.compile(r"\bmain\s+agreement(?!\s*[-\u2013\u2014]?\s*wage\b)\b", re.IGNORECASE)
+_SENTENCE_BOUNDARY_RE = re.compile(r"[;!?\n]|(?<!\d)(?<!\b[A-Za-z])\.(?=\s|$)")
 # ...and in a sentence, unless it goes on to name another document.
-_MAIN_AGREEMENT_REF = r"(?:the\s+)?(?:(?:BCGEU\s+)?(?:20th\s+)?Main\s+)?Agreement(?!\s+Wage\b)\b"
-_CLAUSE_LIST_TAIL = r"(?:\s*(?:,|and|&|or)\s*(?:(?:clause|article)s?\s+)?25\.[234](?:\([a-z\d]+\))*)*"
+_MAIN_AGREEMENT_REF = r"(?:the\s+)?(?:BCGEU\s+)?(?:20th\s+)?Main\s+Agreement(?!\s*[-\u2013\u2014]?\s*Wage\b)\b"
+_CLAUSE_LIST_TAIL = r"(?:\s*(?:,\s*(?:and|&|or)|,|and|&|or)\s*(?:(?:clause|article)s?\s+)?25\.[234](?:\([a-z\d]+\))*)*"
 _PLAN_IN_PROSE_RE = re.compile(
     rf"\b(?:clause|article)s?\s+25\.[234](?![\d.]\d|\d)(?:\([a-z\d]+\))*(?>{_CLAUSE_LIST_TAIL})"
-    rf"(?!\(|\s+\([^)]*(?:regulation|act|code|component|wage|policy|standards)\b|\s+(?:of|in|under)\s+(?!{_MAIN_AGREEMENT_REF}))"
-    r"|(?<![\d.])25\.[234](?:\([a-z\d]+\))*\s+of\s+(?:the\s+)?(?:BCGEU\s+)?(?:20th\s+)?Main\s+Agreement(?!\s+Wage\b)\b",
+    rf"(?!\(|\s+\([^)]*(?:regulation|act|code|component|wage|standards)\b|\s+(?:of|in|under)\s+(?!{_MAIN_AGREEMENT_REF}))"
+    r"|(?<![\d.])25\.[234](?:\([a-z\d]+\))*\s+of\s+(?:the\s+)?(?:BCGEU\s+)?(?:20th\s+)?Main\s+Agreement(?!\s*[-\u2013\u2014]?\s*Wage\b)\b",
     re.IGNORECASE,
 )
 
 
 def _is_main_agreement_citation(part: str) -> bool:
-    low = part.lower()
-    return "main agreement" in low and "main agreement wage" not in low
+    return bool(_MAIN_AGREEMENT_WAGE_RE.search(part))
 
 
 def _cites_a_benefit_plan(answer: str) -> bool:
     cited = list(re.finditer(r"\[([^\]\n]+)\]", answer))
-    parts = [part for m in cited for part in m.group(1).split(";")]
-    if any(
-        _is_main_agreement_citation(part)
-        and (
-            _PLAN_TITLE_IN_CITATION_RE.search(part)
-            or (
-                not _OTHER_CONTAINER_IN_CITATION_RE.search(part)
-                and _PLAN_CLAUSE_IN_CITATION_RE.search(part)
-            )
+    for m in cited:
+        group_parts = m.group(1).split(";")
+        has_other_25_clause = any(
+            _is_main_agreement_citation(p) and re.search(r"\b25\.(?![234]\b)\d+", p)
+            for p in group_parts
         )
-        for part in parts
-    ):
-        return True
+        for part in group_parts:
+            if not _is_main_agreement_citation(part):
+                continue
+            if _PLAN_TITLE_IN_CITATION_RE.search(part):
+                return True
+            if _OTHER_CONTAINER_IN_CITATION_RE.search(part):
+                continue
+            if _PLAN_CLAUSE_IN_CITATION_RE.search(part):
+                if has_other_25_clause and not re.search(r"(?<![\d.])25\.[234](?![\d.]\d|\d)", part):
+                    continue
+                return True
     in_citation = [(m.start(), m.end()) for m in cited]
+    boundaries = [b.start() for b in _SENTENCE_BOUNDARY_RE.finditer(answer)]
     for m in _PLAN_IN_PROSE_RE.finditer(answer):
         if any(s <= m.start() < e for s, e in in_citation):
             continue
-        if re.search(r"\bmain\s+agreement\b", m.group(0), re.IGNORECASE) or re.match(
+        if _MAIN_AGREEMENT_WAGE_RE.search(m.group(0)) or re.match(
             rf"\s+(?:of|in|under)\s+{_MAIN_AGREEMENT_REF}", answer[m.end():], re.IGNORECASE
         ):
             return True
@@ -3908,15 +3915,16 @@ def _cites_a_benefit_plan(answer: str) -> bool:
         if follow:
             if any(
                 _is_main_agreement_citation(p)
+                and not _OTHER_CONTAINER_IN_CITATION_RE.search(p)
                 and not re.search(r"\b(?!25\.[234]\b)\d+\.\d+|\barticle\s+(?!25\b)\d+", p, re.IGNORECASE)
                 for p in follow.group(1).split(";")
             ):
                 return True
             continue
-        sent_start = max((answer.rfind(sep, 0, m.start()) for sep in ".!?\n"), default=-1) + 1
-        sent_ends = [pos for sep in ".!?\n" if (pos := answer.find(sep, m.end())) != -1]
-        sentence = answer[sent_start : min(sent_ends) if sent_ends else len(answer)]
-        if _OTHER_DOC_IN_SENTENCE_RE.search(sentence) and not re.search(r"\bmain\s+agreement\b", sentence, re.IGNORECASE):
+        sent_start = max((b + 1 for b in boundaries if b < m.start()), default=0)
+        sent_end = min((b for b in boundaries if b >= m.end()), default=len(answer))
+        sentence = answer[sent_start:sent_end]
+        if _OTHER_DOC_IN_SENTENCE_RE.search(sentence) and not _MAIN_AGREEMENT_WAGE_RE.search(sentence):
             continue
         return True
     return False

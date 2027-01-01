@@ -41,6 +41,7 @@ def chat(monkeypatch):
     "See 25.2 of the BCGEU 20th Main Agreement, and you must apply within 30 days [BCGEU 20th Main Agreement, 8.3].",
     f"The Employer pays the premium [{MAIN}, EXTENDED HEALTH CARE PLAN].",
     f"Basic life is described there [{MAIN}, Information Appendix 1 - Employee Basic Life Insurance].",
+    "Under Clause 25.2, benefits follow the existing policy of the plan.",
 ])
 def test_an_answer_that_cites_a_benefit_plan_clause_gets_the_link(answer):
     assert llm_service.benefits_page_note(MASSAGE, answer, "answered") == NOTE  # the question's words do not count here
@@ -78,6 +79,15 @@ def test_an_answer_that_cites_a_benefit_plan_clause_gets_the_link(answer):
     ("Are camps covered?", f"See [{MAIN}, Appendix 4, 25.2]."),
     ("Are camps covered?", "The BC OHS Regulation, Clause 25.2, applies."),
     ("Are camps covered?", "Clause 25.2, BC OHS Regulation, applies."),
+    ("Are camps covered?", "Clauses 25.2, 25.3, and 25.4 of the BC OHS Regulation apply."),
+    ("How do I top up STIIP?", f"Under Clause 25.2, use banked time [{MAIN}, Appendix 4]."),
+    ("What is in MOU 13?", f"Under Clause 25.2 [{MAIN}, MOU 13]."),
+    ("What is my pay?", "Under Clause 25.2, the BCGEU 20th Main Agreement Wage Scales set the rate."),
+    ("What is my pay?", "See Clause 25.2 of the BCGEU 20th Main Agreement - Wage Scales."),
+    ("Are camps covered?", "Clause 25.2 of the Agreement [BC OHS Regulation - Part 25, 25.2]."),
+    ("Who pays for a medical exam?", f"See [{MAIN}, Article 25; {MAIN}, 25.9]."),
+    ("Who pays for a medical exam?", f"See [{MAIN}, Article 25 - Medical Examination]."),
+    ("Are camps covered?", "The BCGEU 20th Main Agreement covers pay; Clause 25.2, BC OHS Regulation, covers camps."),
 ])
 def test_other_answers_do_not_get_the_link(question, answer):
     assert llm_service.benefits_page_note(question, answer, "answered") == ""
