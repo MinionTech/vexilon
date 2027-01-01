@@ -36,13 +36,26 @@ def test_draft_quotes_are_checked_clause_by_clause(quote, clause, reason):
     assert llm_service._evaluate_claim_grounding(claim, "", excerpts) == reason
 
 
-def test_opening_pages_and_letters_belong_to_no_memorandum_or_appendix():
-    """Main's last part is a memorandum, and the component's letters follow its appendices."""
+def test_opening_pages_belong_to_no_memorandum():
+    """Main's last part is a memorandum."""
     excerpts = llm_service._parse_context_excerpts(llm_service.build_answer_context([STATUTE]))
-    for text in ("# twentieth component agreement", "# letter of intent 2 - security", "# letter of understanding 3 - training"):
-        ids = [ids for body, ids in excerpts if body.startswith(text)]
-        assert len(ids) == 1, text
-        assert not [i for i in ids[0] if i.startswith(("mou ", "appendix "))], text
+    ids = [ids for body, ids in excerpts if body.startswith("# twentieth component agreement")]
+    assert len(ids) == 1 and not [i for i in ids[0] if i.startswith(("mou ", "appendix "))]
+
+
+@pytest.mark.parametrize("letter", [
+    "letter of intent 1", "letter of intent 2", "letter of intent 3",
+    "letter of understanding 1", "letter of understanding 2", "letter of understanding 3",
+])
+def test_a_letter_is_cited_by_its_own_name(letter):
+    """Letter 2 mentions Article 29, and the letters follow the appendices: neither may vouch for its quotes."""
+    excerpts = llm_service._parse_context_excerpts(llm_service.build_answer_context([STATUTE]))
+    bodies = [body for body, ids in excerpts if ids == {letter}]
+    assert len(bodies) == 1 and bodies[0].startswith(f"# {letter}")
+    quote = " ".join(bodies[0].split()[-12:-2]).replace('"', "")
+    for citation, reason in ((letter.title(), None), ("Clause 29.4", NO_MATCH), ("Appendix 3", NO_MATCH)):
+        claim = f'The agreement says "{quote}" [BCGEU 20th Social Information Health Component Agreement, {citation}].'
+        assert llm_service._evaluate_claim_grounding(claim, "", excerpts) == reason, citation
 
 
 def test_the_model_is_told_which_agreement_applies():
@@ -79,6 +92,8 @@ async def test_the_component_line_is_shown_but_not_fact_checked(monkeypatch):
     assert note not in await chat.ask("Can I be relocated?", app.PROVIDER_DOWN_MESSAGE)
 
 
-def test_the_component_line_does_not_steer_the_next_search():
+def test_the_component_line_reaches_neither_the_next_search_nor_the_next_answer():
     history = [{"role": "user", "content": "Overtime?"}, {"role": "assistant", "content": "Yes." + llm_service.COMPONENT_NOTE}]
     assert "Other components" not in llm_service._format_history_for_condense(history)
+    _, messages = llm_service._build_rag_prompt_and_messages("And vacation?", history, context="", queries=[])
+    assert [m["content"] for m in messages] == ["Overtime?", "Yes.", "And vacation?"]

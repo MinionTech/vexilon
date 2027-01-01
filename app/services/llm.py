@@ -743,7 +743,8 @@ def strip_grieve_review_markers(text: str) -> str:
 _EMPTY_WIZARD_VALUES = frozenset({"", "skip", "none", "n/a", "na", "not sure", "unknown"})
 _OPTIONAL_WIZARD_STEPS = frozenset({"articles", "management_response", "witnesses_evidence"})
 _ARTICLE_OR_SECTION_RE = re.compile(
-    r"\b(?:memorandum\s+of\s+understanding|memorandum|mou)\s+(?:\d+(?:\.\d+)*|[a-z](?![a-z]))\b"
+    r"\bletter\s+of\s+(?:understanding|intent)\s+\d+\b"
+    r"|\b(?:memorandum\s+of\s+understanding|memorandum|mou)\s+(?:\d+(?:\.\d+)*|[a-z](?![a-z]))\b"
     r"|\b(?:information\s+appendix|appendix)\s+(?:[ivx]+\b|\d+[a-z]?|[a-z](?![a-z]))"
     r"|\b(?:article|art\.?|clause|clauses|section|sections|sec\.?|part)\s+[A-Za-z0-9]+(?:\.[A-Za-z0-9]+)*"
     r"|\bss?\.\s*\d+(?:\.\d+)*\b",
@@ -766,6 +767,8 @@ _APPENDIX_CITATION_RE = re.compile(
 _CONTAINER_HEADING_RE = re.compile(
     r"^#{1,6}[ \t]+(?:(MEMORANDUM\s+OF\s+UNDERSTANDING|MEMORANDUM|MOU)|(INFORMATION\s+APPENDIX)|(APPENDIX))[ \t]+([A-Z0-9]+(?:\.[A-Z0-9]+)*)\b"
 )
+_LETTER_RE = re.compile(r"\bletter\s+of\s+(understanding|intent)\s+(\d+)\b", re.IGNORECASE)
+_LETTER_HEADING_RE = re.compile(rf"^#{{1,6}}[ \t]+{_LETTER_RE.pattern}", re.IGNORECASE)
 _ARTICLE_HEADING_RE = re.compile(r"^#{1,6}[ \t]+ARTICLE\b")
 _SUBCLAUSE_KEYWORD_RE = re.compile(r"^\s*(?:(?:clause|clauses|section|sections|sec\.?|part)\b|ss?\.)", re.IGNORECASE)
 # The Standards of Conduct has no clause numbers, so a quote from it is cited by the document's name.
@@ -1022,7 +1025,10 @@ _DOCTRINAL_EXPLICIT_NAME_PATTERNS: tuple[tuple[str, tuple[str, ...]], ...] = (
 
 
 def _extract_container_id(text: str) -> str | None:
-    """Return canonical MOU/Appendix/Information Appendix ID if text opens with one."""
+    """Return canonical MOU/Appendix/Information Appendix/Letter ID if text opens with one."""
+    letter = _LETTER_HEADING_RE.match(text or "")
+    if letter:
+        return f"letter of {letter.group(1).lower()} {letter.group(2)}"
     match = _CONTAINER_HEADING_RE.match(text or "")
     if not match:
         return None
@@ -1217,8 +1223,8 @@ def _parse_context_excerpts(context: str) -> list[tuple[str, set[str]]]:
         if position < clause_count:
             container_id = _extract_container_id(chunk)
             heading = _CLAUSE_HEADING_RE.match(chunk)
-            if chunk.startswith(("<<< SOURCE:", "# LETTER OF ")):
-                # A new document or letter is not part of the memorandum or appendix before it.
+            if chunk.startswith("<<< SOURCE:"):
+                # A new document is not part of the memorandum before it.
                 containers = []
             if container_id:
                 containers = _enter_container(containers, chunk, container_id)
@@ -1298,6 +1304,9 @@ def _extract_single_citation_target(citation_text: str) -> str | None:
     raw = (citation_text or "").strip().lower()
     if raw == _CONDUCT_TARGET:
         return _CONDUCT_TARGET
+    letter = _LETTER_RE.search(raw)
+    if letter:
+        return f"letter of {letter.group(1)} {letter.group(2)}"
     mou_m = _MOU_CITATION_RE.search(raw)
     if mou_m:
         return f"mou {mou_m.group(1)}"
@@ -3615,6 +3624,7 @@ async def rag_stream(message: str, history: list[dict]) -> AsyncIterator[tuple[s
         capped = []
         for h in history[-2:]:
             c = h["content"] if isinstance(h["content"], str) else str(h["content"])
+            c = c.replace(COMPONENT_NOTE, "")  # or the model copies it
             capped.append({"role": h["role"], "content": c[:300] + "..." if len(c) > 300 else c})
         messages = capped + [{"role": "user", "content": message}]
 
@@ -3677,6 +3687,7 @@ def _build_rag_prompt_and_messages(
     capped = []
     for h in history[-2:]:
         c = h["content"] if isinstance(h["content"], str) else str(h["content"])
+        c = c.replace(COMPONENT_NOTE, "")  # or the model copies it
         capped.append({"role": h["role"], "content": c[:300] + "..." if len(c) > 300 else c})
     messages = capped + [{"role": "user", "content": message}]
     return system, messages
@@ -3851,9 +3862,9 @@ def query_requests_grievance_forms(query: str) -> bool:
 
 
 # Each component has its own agreement, and only one is sent (#955). A steward helping a member of another
-# component must be able to see that. It names no document: the suitability gate would take that for a source
+# component must be able to see that, and an answer about that member must not seem to be for this one. It names no document: the suitability gate would take that for a source
 # and pass a made-up answer.
-COMPONENT_NOTE = "\n\n*For members in the Social, Information & Health component. Other components may have different rules.*"
+COMPONENT_NOTE = "\n\n*Component rules shown are for Social, Information & Health only. Other components have their own.*"
 
 
 def component_note(scope: str | None) -> str:
