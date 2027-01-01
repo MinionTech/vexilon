@@ -225,6 +225,24 @@ def test_social_information_health_component_agreement_present():
     ), "Hosted SIH component PDF is not the signed agreement from agreements.bcgeu.ca"
 
 
+def test_side_agreements_present():
+    """Each side agreement is indexed, and the drawer links the signed PDF its audit was made from."""
+    import hashlib
+    import json
+    primary = REPO_ROOT / "app" / "data" / "01_primary"
+    audits = sorted(primary.glob("BCGEU_20th_[ML]OA_*.integrity.md"))
+    assert len(audits) == 15
+    sources = json.loads((REPO_ROOT / "app" / "data" / "manifest.json").read_text(encoding="utf-8"))["sources"]
+    chainlit_md = (REPO_ROOT / "app" / "chainlit.md").read_text(encoding="utf-8")
+    for audit in audits:
+        stem = audit.name.removesuffix(".integrity.md")
+        assert f"01_primary/{stem}.md" in sources, stem
+        assert f"](/public/docs/{stem}.pdf)" in chainlit_md, stem
+        hosted_pdf = REPO_ROOT / "app" / "public" / "docs" / f"{stem}.pdf"
+        digest = hashlib.sha256(hosted_pdf.read_bytes()).hexdigest()
+        assert digest in audit.read_text(encoding="utf-8"), f"{stem}.pdf is not the audited PDF"
+
+
 def test_main_agreement_wage_scales_present():
     """The wage scales are indexed and the drawer links the excerpt of the public draft PDF."""
     import hashlib

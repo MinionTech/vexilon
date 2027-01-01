@@ -1,7 +1,67 @@
 {
-  "generated_at": "2026-12-16T05:47:35.306710+00:00",
+  "generated_at": "2027-01-01T01:11:51.661866+00:00",
   "version": "1.0",
   "sources": {
+    "01_primary/BCGEU_20th_LOA_Archived_Vacation.md": {
+      "hash": "84f1b0c156aaf6f9838d05befcd47dda44d6fad030f9a0d1b354b828c76f5a02",
+      "size_bytes": 1485
+    },
+    "01_primary/BCGEU_20th_LOA_Artificial_Intelligence_and_Automated_Work.md": {
+      "hash": "a57c58f4c5403fceedd0d731dbbc02934d1f16a9e2ec0dee7e629e21be82d08c",
+      "size_bytes": 788
+    },
+    "01_primary/BCGEU_20th_LOA_Dedicated_Remote_Position_Assessment.md": {
+      "hash": "46af8aa942e05d4723393f252e71b303796ead07fae2f2c49fd33502b50c148a",
+      "size_bytes": 1584
+    },
+    "01_primary/BCGEU_20th_LOA_Telework_Agreements.md": {
+      "hash": "a30fc5a0b3a7cc6fb29b5c3d9a72357e115e62bf0ec98cf240a5dd0f0cbf824b",
+      "size_bytes": 900
+    },
+    "01_primary/BCGEU_20th_MOA_Agreed_List_of_Arbitrators.md": {
+      "hash": "8acb36050a88618e7f01bc76dae706e46f90ae48ecf3e668302fb1e376c02fc2",
+      "size_bytes": 6375
+    },
+    "01_primary/BCGEU_20th_MOA_Exclusion_Review_Committee.md": {
+      "hash": "1722e9ab3976908373248b50b9ef311d0cf4311f52a49e3607682ad274fa538a",
+      "size_bytes": 5268
+    },
+    "01_primary/BCGEU_20th_MOA_Local_Chairpersons_Leave.md": {
+      "hash": "e0bf7e1fbf18745c161f262f568a7aafbf25b1c3189c18ea4394bddb05a22fda",
+      "size_bytes": 967
+    },
+    "01_primary/BCGEU_20th_MOA_MSDPR_Equity_Internship.md": {
+      "hash": "2bbbaba0432cf600f168f918d17fa1cbb88bc96b6eff68d6bf0999df77bfc9f2",
+      "size_bytes": 3241
+    },
+    "01_primary/BCGEU_20th_MOA_Net_Compensation_Increases.md": {
+      "hash": "c390ab4c3ecb29f37a5ff7a5f59098ea4923a1f33f2889c540519acc34071102",
+      "size_bytes": 5807
+    },
+    "01_primary/BCGEU_20th_MOA_Recruitment_Incentive_Conversion.md": {
+      "hash": "a4e34fbaef4178556f5273afa535c2cabaeeb4a066ea329c3a7f29bed755bdc6",
+      "size_bytes": 1791
+    },
+    "01_primary/BCGEU_20th_MOA_Screen_Breaks_Kamloops_MSDPR_Offices.md": {
+      "hash": "2ea5ecd033fba4ddc065dec2ca3d962155c445bb65750976b9e190e89dc5fe99",
+      "size_bytes": 1281
+    },
+    "01_primary/BCGEU_20th_MOA_Service_BC_As_and_When_Employees.md": {
+      "hash": "4a6c1e4c605e5ea6dd5a708f606bb38e5d3399c816a72234abef1fe3d272e1aa",
+      "size_bytes": 6324
+    },
+    "01_primary/BCGEU_20th_MOA_Temporary_Appointments.md": {
+      "hash": "29973a99d795b535f4bd125bf563e398b078a414f4e1b838aac05704250ec9a6",
+      "size_bytes": 1466
+    },
+    "01_primary/BCGEU_20th_MOA_Vancouver_Island_Court_Clerks.md": {
+      "hash": "e8b61b94fd6ccca84d2d7495430e58a2da4980aeb2744623ffd3864a29e6ac09",
+      "size_bytes": 6388
+    },
+    "01_primary/BCGEU_20th_MOA_Wildfire_Fire_Crew_Leader_Appointments.md": {
+      "hash": "0424092a092a3780f4a60bf476ebda2bc34ff1ae2c6bbf0f5f47b6056e1050ff",
+      "size_bytes": 3235
+    },
     "01_primary/BCGEU_20th_Main_Agreement.md": {
       "hash": "8beabccf025a4aa2cfa2b6ed32a612dcc70099580c829640a6aebc940135b0b1",
       "size_bytes": 616249

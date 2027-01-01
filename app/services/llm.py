@@ -3517,6 +3517,28 @@ def split_full_documents(context: str) -> tuple[str, str]:
     return block, context[len(block):]
 
 
+# Memorandums (MOA) and letters (LOA) of agreement published apart from the Main Agreement (#955).
+_SIDE_AGREEMENT_RE = re.compile(r"BCGEU 20th (?:MOA|LOA) ")
+
+
+def with_whole_side_agreements(snippets: list[dict]) -> list[dict]:
+    """Replace the excerpts of each side agreement with its whole text, where its first excerpt was.
+
+    The longest has about 1,000 words. Many cover only some offices or jobs, and an excerpt can leave out which.
+    """
+    paths = getattr(_get_active_main(), "_source_path_map", _source_path_map)
+    whole: list[dict] = []
+    sent: set[str] = set()
+    for snippet in snippets:
+        source = snippet.get("source", "")
+        if not _SIDE_AGREEMENT_RE.match(source):
+            whole.append(snippet)
+        elif source not in sent:
+            sent.add(source)
+            whole.append({"source": source, "text": paths[source].read_text(encoding="utf-8").strip()})
+    return whole
+
+
 async def get_rag_context(message: str, history: list[dict]) -> tuple[list[str], str, list[dict]]:
     if history and (not IS_DEV or os.getenv("AGNAV_FORCE_CONDENSE") == "true"):
         async with status_step("context synthesis...") as step:
@@ -3559,6 +3581,8 @@ async def get_rag_context(message: str, history: list[dict]) -> tuple[list[str],
                 unique_snippets.extend(select_restated_snippets(restated_res, seen))
 
         logger.info(f"[retrieval-trace] {json.dumps(describe_retrieved_snippets(unique_snippets, restated_start))}")
+        if FULL_AGREEMENT_ENABLED:
+            unique_snippets = await asyncio.to_thread(with_whole_side_agreements, unique_snippets)
         sources_found = set(c.get("source", "Unknown") for c in unique_snippets)
         step.output = f"Retrieved {len(unique_snippets)} matching excerpts from {len(sources_found)} reference documents."
 

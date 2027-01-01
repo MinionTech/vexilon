@@ -1,0 +1,26 @@
+# Vexilon Forensic Integrity Audit: BCGEU 20th LOA Archived Vacation
+
+- **Source PDF:** https://agreements.bcgeu.ca/document/MjRnQWhnUlhGNWs9, committed as `app/public/docs/BCGEU_20th_LOA_Archived_Vacation.pdf`
+- **Source PDF SHA256:** `f9704360ff728598d713506deb2e282e011be490056e40e4acab200c17f9bf52`
+- **Extraction:** `pdftotext -layout`, converted by script. No LLM transcription.
+
+## Changed
+
+- The title is the PDF's "Re:" line with the kind of document after it. The date is the date of the letter, moved to the top.
+- Lines are joined into paragraphs, and each numbered item starts its own.
+
+## Removed
+
+- The `Docusign Envelope ID` stamp, the parties block and the address block, and the signature block.
+
+## Comparison performed
+
+Words (lowercase, punctuation and hyphens removed) in the PDF, read a second time in `pdftotext`'s default order, against the Markdown body plus the removed text.
+
+| Metric | Count |
+|--------|-------|
+| Words in Markdown body | 240 |
+| Words in PDF absent from Markdown and removed text | 0 |
+| Words in Markdown absent from PDF | 0 |
+
+Result: PASS (same words, same counts).
