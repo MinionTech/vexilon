@@ -374,6 +374,12 @@ FAKE_PYTHON = """#!/bin/bash
 echo "python $*" >> "$CALLS"
 [[ "$1" == *eval_test_space.py ]] || exec "$REAL_PYTHON" "$@"
 while [ "$1" != --json-report ]; do shift; done
+# With FAKE_TOGETHER, a pass only answers once every pass has started.
+touch "$2.started"
+if [ -n "${FAKE_TOGETHER:-}" ]; then
+    for _ in $(seq 100); do [ "$(ls "${2%/*}"/*.started | wc -l)" = "$RUNS" ] && break; sleep 0.1; done
+    [ "$(ls "${2%/*}"/*.started | wc -l)" = "$RUNS" ] || exit 1
+fi
 [ -n "${FAKE_NO_REPORT:-}" ] || printf '%s' "$FAKE_REPORT" > "$2"
 printf '%s\n' "  - PASS s06: fine" "      WARN: slow" "  - FAIL s07: bad" "      FAIL: missing_factual_anchor" "      EXCERPT: bad answer"
 exit 1
@@ -414,6 +420,12 @@ def test_eval_prompts_scores_wrong_answers_without_failing(tmp_path):
     assert "--max-error-rate 0.1" in calls
     asked = re.findall(r"--only (.*?) --json-report", calls)  # without it, a run asks all 69
     assert [len(ids.split()) for ids in asked] == [13, 13]
+
+
+def test_eval_prompts_runs_the_passes_at_the_same_time(tmp_path):
+    result, _ = _eval_prompts(tmp_path, FAKE_TOGETHER="1")
+    assert result.returncode == 0, result.stderr
+    assert "2/2 (100.0%)" in (tmp_path / "out" / "table.md").read_text()
 
 
 def test_eval_prompts_shows_failed_answers_and_only_those(tmp_path):
