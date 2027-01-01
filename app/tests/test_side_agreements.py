@@ -74,7 +74,8 @@ def test_missing_or_non_markdown_path_keeps_excerpt(monkeypatch, tmp_path):
 
 
 def test_whole_side_agreement_uses_complete_document_header():
-    found = [{"text": "## Screen breaks\nbreaks", "source": BREAKS, "header": "SCREEN BREAKS", "page": 1}]
+    found = [{"text": "## Who is covered\nbreaks", "source": BREAKS, "header": "SCREEN BREAKS", "page": 1}]
+    assert "Headings in this excerpt:" in llm_service.format_rag_context(found)
     context = llm_service.format_rag_context(llm_service.with_whole_side_agreements(found))
     header = context.split("\n", 1)[0]
     assert "COMPLETE DOCUMENT, not a search excerpt" in header
@@ -165,6 +166,10 @@ def test_a_main_agreement_citation_applies_only_to_its_own_quote():
     (f'It says "{ONE_WEEK}" [{WILDFIRE}, Clause 4].', "", MISMATCH),
     (f'It says "{ONE_WEEK}" [{WILDFIRE}, Clause 31.4].', "", MISMATCH),
     (f'It says "{ONE_WEEK}" [{WILDFIRE}, Appendix Z].', "", MISMATCH),
+    (f'It says "... {ONE_WEEK}" [{WILDFIRE}, Clause 3].', "", None),
+    (f'It says "... {ONE_WEEK}" [{WILDFIRE}, Clause 2].', "", MISMATCH),
+    (f"{WILDFIRE} states:", f'> "{ONE_WEEK}" [Clause 99.9]\n— {WILDFIRE}', MISMATCH),
+    (f'The {WILDFIRE}, made under Clause 31.4, states "{ONE_WEEK}".', "", None),
     (f'Beside Clause 31.4, the {WILDFIRE} states "{ONE_WEEK}".', "", None),
     # Both agreements are cited for one quote.
     ("It states:", f"> {ONE_WEEK} [BCGEU 20th Main Agreement]\n— {WILDFIRE}", CONFLICT),
@@ -190,8 +195,26 @@ def test_a_semicolon_in_a_quote_does_not_end_the_sentence():
 def test_a_side_agreement_named_for_contrast_does_not_claim_the_quote():
     reply = "The employer shall reply at Step 2 within 21 days"
     excerpts = [(reply.lower(), {"8.5"}), ("screen breaks", {BREAKS.lower()})]
-    claim = f'Unlike the {BREAKS}, Article 8.5 says "{reply}".'
-    assert llm_service._evaluate_claim_grounding(claim, "", excerpts) is None
+    for lead in (f"Unlike the {BREAKS}", f"The {BREAKS} came later, and"):
+        claim = f'{lead} Article 8.5 says "{reply}".'
+        assert llm_service._evaluate_claim_grounding(claim, "", excerpts) is None
+
+
+@pytest.mark.parametrize("source", [s for s, p in PATHS.items() if "\n## APPENDIX A" in p.read_text(encoding="utf-8")])
+def test_a_quote_from_an_appendix_can_be_cited_to_it(source):
+    body, appendix = PATHS[source].read_text(encoding="utf-8").split("\n## APPENDIX A", 1)
+    context = llm_service.format_rag_context(llm_service.with_whole_side_agreements([{"text": "x", "source": source}]))
+    excerpts = llm_service._parse_context_excerpts(context)
+
+    def check(quote, cited):
+        return llm_service._evaluate_claim_grounding(f'It says "{quote}" [{source}, {cited}].', "", excerpts)
+
+    def longest(text):
+        return max(re.findall(r"[A-Za-z ,]{20,}", text), key=len).strip(" ,")
+
+    assert check(longest(appendix), "Appendix A") is None
+    assert check(longest(appendix), "Appendix Z") == MISMATCH
+    assert check(longest(body), "Appendix A") == MISMATCH
 
 
 def test_prose_side_agreement_name_overridden_by_main_agreement_bracket():

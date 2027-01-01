@@ -1344,6 +1344,12 @@ _CONTRAST_BEFORE_NAME = (
 _CONTRASTED_MAIN_RE = re.compile(_CONTRAST_BEFORE_NAME + r"(?:bcgeu 20th )?main agreement\b", re.IGNORECASE)
 
 
+# "The MOA came later, and Article 8.5 says ...": a side agreement has no such number, so the quote is not from it.
+_MAIN_CLAUSE_SAYS_RE = re.compile(
+    r"\b(?:article|clause|section)\s+\d+\.\d+(?:\(\w+\))*\s+(?:says|states|provides|reads|requires)\W*$", re.IGNORECASE
+)
+
+
 def _names_main_agreement(text: str, *, parenthetical: bool = False) -> bool:
     """Whether a citation, or the words leading to a quote, cite the Main Agreement and do not just mention it."""
     if parenthetical:
@@ -1413,6 +1419,8 @@ def _extract_side_names_before(
     if not side_names:
         return []
     clause = _clause_slice_before(raw_text, masked_text, pos, min_start)
+    if _MAIN_CLAUSE_SAYS_RE.search(clause):
+        return []
     names = [
         name for name in _extract_side_agreement_targets(clause, side_names)
         if not re.search(_CONTRAST_BEFORE_NAME + re.escape(name), clause, re.IGNORECASE)
@@ -1672,13 +1680,13 @@ def _extract_quote_bindings(
                     bound_side = []
                 elif single_group or not combined_attr:
                     bound_side = claim_side
+                    if claim_side:
+                        bound = _without_main_clauses(bound)  # all from the claim: nothing is cited beside the quote
                 else:
                     bound_side = []
                 side_main_conflict = (
                     (group_cites_main or cites_main) and bool(group_attr_side) and bound_side == group_attr_side
                 )
-                if bound_side and not line_side and bound_side == claim_side:
-                    bound = _without_main_clauses(bound)
                 results.append((
                     quote_text,
                     bound,
@@ -1988,13 +1996,22 @@ def _assertion_supported_by_excerpts(
 
 
 def _quote_is_in_item(quote: str, target: str, norm_text: str) -> bool:
-    """Whether a quote is in the cited item of a side agreement. They have only whole-numbered items ("3.")."""
-    if not target.isdigit():
+    """Whether a quote is in the cited item ("3.") or appendix of a side agreement. They have no "31.4" clauses."""
+    fragments = [_normalize_for_quote_match(f).strip(" \"'.,;:()[]") for f in re.split(r"\.\.\.|…", quote)]
+    start = next((f for f in fragments if f), "")
+    if not start:
         return False
-    start = _normalize_for_quote_match(re.split(r"\.\.\.|…", quote)[0]).strip(" \"'.,;:()[]")
     for found in re.finditer(re.escape(start), norm_text):
         before = norm_text[: found.start() + len(target) + 2]  # the quote may begin with its item's number
-        markers = [int(n) for n in re.findall(r"(?:^|\s)(\d{1,2})\.(?=\s|$)", before)]
+        appendix = None
+        for appendix in re.finditer(r"#+ (appendix \w+)", before):
+            pass
+        if not target.isdigit():
+            if appendix and appendix.group(1) == target:
+                return True
+            continue
+        numbered = before[appendix.end():] if appendix else before
+        markers = [int(n) for n in re.findall(r"(?:^|\s)(\d{1,2})\.(?=\s|$)", numbered)]
         if int(target) in markers:
             since = markers[len(markers) - markers[::-1].index(int(target)):]
             if not {1, int(target) + 1} & set(since):  # 1 when the numbering starts again
