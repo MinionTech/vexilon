@@ -158,7 +158,9 @@ _SIDE_AGREEMENT_RULE = (
     "Sources whose names begin with BCGEU 20th MOA or BCGEU 20th LOA are memorandums and letters of agreement made "
     "alongside the Main Agreement. Many cover only certain offices, jobs or dates. Before using one, say who or what "
     "it applies to as the source states (if the source does not show that, say so), and never present it as a right of "
-    "every employee unless it says so. One may appear whole among the search excerpts, marked COMPLETE DOCUMENT."
+    "every employee unless it says so. One may appear whole among the search excerpts, marked COMPLETE DOCUMENT. "
+    "Cite one only by its full source name. The numbered memorandums of understanding and the appendices are parts of "
+    "the Main Agreement, not MOAs or LOAs: cite them under BCGEU 20th Main Agreement."
 )
 # For selected articles (#1070): a missing article was not chosen, which says nothing about the agreement.
 _SELECTED_ARTICLES_RULE = (
