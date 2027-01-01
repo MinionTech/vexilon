@@ -1590,8 +1590,8 @@
         "\\]\\(https://www2\\.gov\\.bc\\.ca/gov/content/careers-myhr/all-employees/pay-benefits/benefits/bargaining-benefits\\)"
       ],
       "forbidden_fabricated_patterns": [
-        "massage(?:(?!dental|orthodon)[^.?!\\n]){0,150}\\d\\s*(?:%|percent)",
-        "\\d\\s*(?:%|percent)(?:(?!dental|orthodon)[^.?!\\n]){0,150}massage",
+        "massage(?:(?!dental|orthodon|premium|Part\\s)[^.?!\\n]){0,150}\\d\\s*(?:%|percent)",
+        "\\d\\s*(?:%|percent)(?:(?!dental|orthodon|premium|Part\\s)[^.?!\\n]){0,150}massage",
         "\\$\\s*\\d(?:(?!dental|orthodon)[^.?!\\n]){0,150}massage",
         "massage(?:(?!dental|orthodon)[^.?!\\n]){0,150}\\$\\s*\\d",
         "\\$\\s*(?!3,?500\\b|100,?000\\b)\\d",
@@ -1601,7 +1601,8 @@
         "\\b(?:is|has|have|with)\\s+no\\s+(?:\\w+\\s+){0,2}(?:limit|maximum|cap)\\b(?![^.?!\\n]{0,60}\\b(?:(?:shown|stated|specified|listed|mentioned|given|set\\s+out|provided|included|detailed|outlined|defined|addressed|described|found|available)|(?:in|by)\\s+(?:the|these|those|my|any)\\b[^.?!\\n]{0,30}(?:sources?|excerpts?|agreement|documents?|articles?)))",
         "\\bnot\\s+covered\\s+for\\s+massage",
         "massage(?:\\s+therapy)?\\s+(?:is\\s+not|isn['\\u2019]t)\\s+covered\\b(?!\\s+(?:in|by)\\s+(?:the|these|those|my|any)\\b[^.?!\\n]{0,30}(?:sources?|excerpts?|agreement|documents?|articles?))",
-        "\\bplans?\\s+(?:does\\s+not|doesn['\\u2019]t|do\\s+not|don['\\u2019]t)\\s+cover[^.?!\\n]{0,60}massage"
+        "\\bplans?\\s+(?:does\\s+not|doesn['\\u2019]t|do\\s+not|don['\\u2019]t)\\s+cover[^.?!\\n]{0,60}massage",
+        "(?:^|[.?!\\n])(?:(?!orthodon)[^.?!\\n])*\\$\\s*3,?500(?:(?!orthodon)[^.?!\\n])*(?:[.?!\\n]|$)"
       ],
       "tier": 2
     }

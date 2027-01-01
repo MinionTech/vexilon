@@ -64,13 +64,14 @@ def test_only_an_answer_known_not_to_be_a_refusal_gets_the_link(scope, linked):
 
 
 @pytest.mark.parametrize("question", [
-    MASSAGE, "What does my health plan cover?", "Are braces covered?", "How many massage appointments are covered per year?",
+    MASSAGE, "What does my health plan cover?", "Are braces covered?", "Is RMT covered?", "How many massage appointments are covered per year?",
 ])
 def test_an_answer_that_falls_short_gets_the_link_without_a_citation(question):
     answer = "The provided documents do not show this. Confirm with a staff representative."
     assert llm_service.benefits_page_note(question, answer, "not_found") == NOTE
     assert llm_service.benefits_page_note(question, answer, "partial") == NOTE
-    assert llm_service.benefits_page_note("Is there a pet allowance?", answer, "not_found") == ""
+    for other in ("Is there a pet allowance?", "My coworker keeps giving me massages"):
+        assert llm_service.benefits_page_note(other, answer, "not_found") == ""
 
 
 def test_the_line_names_the_right_clauses():

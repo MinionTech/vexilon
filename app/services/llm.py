@@ -3860,17 +3860,19 @@ _BENEFIT_PLAN_CLAUSE_RE = re.compile(
     re.IGNORECASE,
 )
 # Used only when the sources fall short: then the model often cites nothing (2 of 5 massage answers on #1124).
-# On other answers these words also match unwanted massages and time off for the dentist.
+# On other answers these words also match time off for the dentist.
 _BENEFIT_PLAN_QUESTION_RE = re.compile(
     r"\b(?:"
-    r"dental|dentists?|orthodon\w+|braces|root\s+canals?|massages?|physio\w*|chiropract\w+|acupunctur\w+|naturopath\w*"
-    r"|podiatr\w+|orthotics?|counsell?ing|psycholog\w+|paramedical|hearing\s+aids?|eye\s+exams?|vision|(?:eye)?glasses"
+    r"dental|dentists?|orthodon\w+|braces|crowns?|root\s+canals?|massages?|rmt|physio\w*|physical\s+therapy|chiro\w*|acupunctur\w+|naturopath\w*"
+    r"|podiatr\w+|orthotics?|counsell?ing|psycholog\w+|psychiatr\w+|ambulance|paramedical|hearing\s+aids?|eye\s+exams?|vision|(?:eye)?glasses"
     r"|contact\s+lenses|prescriptions?|medications?|drug\s+(?:plan|coverage)|critical\s+illness|extended\s+health"
     r"|health\s+(?:plan|spending)|canada\s+life|(?:life|travel)\s+insurance|benefits?\s+(?:plan|package|coverage)"
     r"|(?:what|my|our|health|group|extended|medical|employee)\s+benefits"
     r")\b",
     re.IGNORECASE,
 )
+
+_CONDUCT_QUESTION_RE = re.compile(r"\b(?:harass\w*|unwanted|co-?workers?|supervisors?|managers?)\b", re.IGNORECASE)
 
 
 def benefits_page_note(query: str, answer: str, scope: str | None) -> str:
@@ -3882,7 +3884,9 @@ def benefits_page_note(query: str, answer: str, scope: str | None) -> str:
         return ""
     answer = re.sub(r"\[(?![^\]\n]*Main Agreement)[^\]\n]*\]", "", answer)  # other documents have a 25.2 too
     cites_a_plan = _BENEFIT_PLAN_CLAUSE_RE.search(answer)
-    sources_fall_short = scope != "answered" and _BENEFIT_PLAN_QUESTION_RE.search(query)
+    sources_fall_short = (
+        scope != "answered" and _BENEFIT_PLAN_QUESTION_RE.search(query) and not _CONDUCT_QUESTION_RE.search(query)
+    )
     return BENEFITS_PAGE_NOTE if cites_a_plan or sources_fall_short else ""
 
 
