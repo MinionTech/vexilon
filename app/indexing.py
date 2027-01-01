@@ -903,8 +903,7 @@ def get_document_tier_weight(source_name: str, path: str = "") -> float:
     # Narrow side agreements (MOAs/LOAs) stay in sources.yaml category=agreement
     # for display under Primary Authority, but use Tier 2 weight (1.0) so they do
     # not outrank the Main Agreement on general questions via TIER1_BOOST.
-    name = (source_lower or stem).replace("_", " ")
-    if cat == "agreement" and is_side_agreement(name):
+    if cat == "agreement" and (is_side_agreement(source_lower) or is_side_agreement(stem)):
         return 1.0
 
     if cat in ("agreement", "conduct"):
@@ -1023,7 +1022,8 @@ class _BM25Index:
             self.avgdl = 0.0
             return
 
-        skip = uncounted if uncounted and len(uncounted) < self.n_docs else set()
+        valid_uncounted = {i for i in uncounted if 0 <= i < self.n_docs} if uncounted else set()
+        skip = valid_uncounted if len(valid_uncounted) < self.n_docs else set()
         counted = self.n_docs - len(skip)
         total_len = 0
         for doc_idx, text in enumerate(texts):

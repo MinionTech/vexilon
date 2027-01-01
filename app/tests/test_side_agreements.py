@@ -501,3 +501,64 @@ def test_arbitrator_groups_are_not_mixed_up():
         "Marli Rusen",
     ]
     assert len(rows) == 13 and rows[-1] == ("", "Jessica Gregory")
+
+
+def test_review_regression_edge_cases():
+    """Guards for mixed parentheticals, attribution conflicts, bare items, quote inheritance, tier weight, and BM25."""
+    found = [{"text": "one week", "source": WILDFIRE}, {"text": "breaks", "source": BREAKS}]
+    context = llm_service.format_rag_context(llm_service.with_whole_side_agreements(found))
+    excerpts = llm_service._parse_context_excerpts(context)
+    conflict = "conflicting article/section citations bound to quote"
+
+    # Mixed parenthetical citations must flag conflicts regardless of order.
+    for paren in (
+        f"(see {WILDFIRE}; BCGEU 20th Main Agreement)",
+        f"(see BCGEU 20th Main Agreement; {WILDFIRE})",
+    ):
+        assert llm_service._evaluate_claim_grounding(f'It says "{ONE_WEEK}" {paren}.', "", excerpts) == conflict
+
+    # Inline side-agreement citation conflicting with Main or another side attribution below.
+    assert llm_service._evaluate_claim_grounding(
+        "It states:", f'> "{ONE_WEEK}" [{WILDFIRE}]\n— BCGEU 20th Main Agreement', excerpts
+    ) == conflict
+    assert llm_service._evaluate_claim_grounding(
+        "It states:", f'> "{ONE_WEEK}" [{WILDFIRE}]\n— {BREAKS}', excerpts
+    ) == conflict
+
+    # _name_bare_items must skip double-quoted spans and not bleed across blank lines or Main Agreement blocks.
+    assert llm_service._name_bare_items(f'The {WILDFIRE} says "see [Item 2] above".', [WILDFIRE]) == (
+        f'The {WILDFIRE} says "see [Item 2] above".'
+    )
+    multi = (
+        f'> "first" (Item 2)\n— {WILDFIRE}\n\n'
+        '> "second" (Item 2)\n— BCGEU 20th Main Agreement\n\n'
+        f'> "third" (Item 2)\n— {BREAKS}'
+    )
+    rewritten = llm_service._name_bare_items(multi, [WILDFIRE, BREAKS])
+    assert f"({WILDFIRE}, Clause 2)" in rewritten
+    assert "(Clause 2)\n— BCGEU 20th Main Agreement" in rewritten
+    assert f"({BREAKS}, Clause 2)" in rewritten
+
+    single = f'Unlike {WILDFIRE}, see:\n\n> "second" (Item 2)\n— BCGEU 20th Main Agreement'
+    assert "(Clause 2)\n— BCGEU 20th Main Agreement" in llm_service._name_bare_items(single, [WILDFIRE])
+
+    # Earlier quote's trailing Main Agreement or clause citation stops side-agreement inheritance.
+    second = "Offers will be made as per the process described in this MOA over no longer than three years"
+    assert llm_service._evaluate_claim_grounding(
+        f'{WILDFIRE} states "{ONE_WEEK}" (see BCGEU 20th Main Agreement) and "{second}".', "", excerpts
+    ) == MISSING
+    clause_claim = f'{WILDFIRE} states "{ONE_WEEK}" [Clause 99.9] and "{second}".'
+    assert llm_service._evaluate_claim_grounding(clause_claim, "", excerpts) == MISMATCH
+    second_pos = clause_claim.index(f'"{second}"')
+    prev_end = clause_claim.index("] ") + 1
+    assert llm_service._extract_side_names_before(
+        clause_claim, llm_service._mask_quoted_spans(clause_claim), second_pos, prev_end, {WILDFIRE.lower()}
+    ) == []
+
+    # Aliased source_name with side-agreement path still gets Tier 2 weight (1.0).
+    indexing.get_document_tier_weight.cache_clear()
+    assert indexing.get_document_tier_weight("Screen Breaks", f"01_primary/{BREAKS.replace(' ', '_')}.md") == 1.0
+
+    # Out-of-range indices in BM25 uncounted must not corrupt IDF.
+    idx = indexing._BM25Index(["alpha beta", "alpha gamma", "delta", "epsilon", "zeta"], uncounted={0, 1, 2, 99})
+    assert all(score >= 0.0 for score in idx.idf.values())
