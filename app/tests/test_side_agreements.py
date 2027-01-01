@@ -345,6 +345,33 @@ def test_side_agreements_never_take_the_place_of_another_result(monkeypatch):
     assert extras and BREAKS in {c["source"] for c in after[-2]}
 
 
+@pytest.mark.asyncio
+async def test_a_restated_question_shares_the_side_agreement_limit(monkeypatch):
+    names = list(PATHS)
+    other = lambda n: {"text": f"statute {n}", "source": "Employment Standards Act"}  # noqa: E731
+    side = lambda n: {"text": f"side {n}", "source": names[n]}  # noqa: E731
+
+    def search(index, chunks, queries, top_ks):
+        if queries == ["restated"]:
+            return [[side(2), side(3), side(4), other(1), other(2), other(3)]]
+        return [[other(0), side(0), side(1)] for _ in queries]
+
+    async def restate(query, existing):
+        return ["restated"]
+
+    monkeypatch.setenv("AGNAV_FORCE_RESTATE", "true")
+    monkeypatch.setattr(llm_service, "restate_query", restate)
+    monkeypatch.setattr(llm_service, "FULL_AGREEMENT_ENABLED", False)
+    monkeypatch.setattr(llm_service, "SELECTED_ARTICLES_ENABLED", False)
+    monkeypatch.setattr(app, "_index", MagicMock())
+    monkeypatch.setattr(app, "_chunks", [])
+    monkeypatch.setattr(app, "search_index_batch", search)
+    _, _, snippets = await llm_service.get_rag_context("Who is covered?", [])
+    assert [s["text"] for s in snippets] == [
+        "statute 0", "side 0", "side 1", "statute 1", "statute 2", "statute 3", "side 2",
+    ]
+
+
 def test_side_agreements_use_tier_2_weight():
     indexing.get_document_tier_weight.cache_clear()
     assert indexing.get_document_tier_weight(BREAKS, f"01_primary/{BREAKS.replace(' ', '_')}.md") == 1.0

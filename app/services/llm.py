@@ -3537,6 +3537,23 @@ async def restate_query(query: str, existing: list[str]) -> list[str]:
     return restated
 
 
+def add_restated_snippets(snippets: list[dict], restated_results: list[list[dict]]) -> list[dict]:
+    """Add the restated queries' excerpts after the original ones, which stay as they are.
+
+    Side agreements do not use up the places for other excerpts, and both searches together bring
+    at most MAX_SIDE_AGREEMENT_RESULTS of them.
+    """
+    seen = {c["text"] for c in snippets}
+    side_left = MAX_SIDE_AGREEMENT_RESULTS - sum(is_side_agreement(c.get("source", "")) for c in snippets)
+    other_res = [[c for c in res if not is_side_agreement(c.get("source", ""))] for res in restated_results]
+    side_res = [[c for c in res if is_side_agreement(c.get("source", ""))] for res in restated_results]
+    return [
+        *snippets,
+        *select_restated_snippets(other_res, seen),
+        *select_restated_snippets(side_res, seen, limit=side_left),
+    ]
+
+
 def select_restated_snippets(
     restated_results: list[list[dict]],
     seen_texts: set[str],
@@ -3863,8 +3880,7 @@ async def get_rag_context(message: str, history: list[dict]) -> tuple[list[str],
             except Exception as exc:
                 logger.warning(f"[query-restatement] restated retrieval failed; keeping the original excerpts: {exc}")
             else:
-                seen = {c["text"] for c in unique_snippets}
-                unique_snippets.extend(select_restated_snippets(restated_res, seen))
+                unique_snippets = add_restated_snippets(unique_snippets, restated_res)
 
         logger.info(f"[retrieval-trace] {json.dumps(describe_retrieved_snippets(unique_snippets, restated_start))}")
         if FULL_AGREEMENT_ENABLED:
