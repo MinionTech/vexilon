@@ -1511,7 +1511,8 @@ def _extract_blockquote_quote_and_targets(
             inner_trail, known_side, citation_span=True, parenthetical=is_paren
         )
         has_main = "main agreement" in inner_trail.lower()
-        main_conflict = has_main and (bool(line_side) or not is_paren)
+        # A numbered Main Agreement citation is checked like any other.
+        main_conflict = has_main and (bool(line_side) or not is_paren and not line_targets)
         if line_targets or line_side:
             body = body[: trail_m.start()]
     return [(body.strip().strip('"').strip(), line_targets, main_conflict, line_side)]
