@@ -2058,6 +2058,25 @@ _BARE_ITEM_CITATION_RE = re.compile(
 )
 
 
+def _name_bare_items(text: str, named: list[str]) -> str:
+    """Put the side agreement's name into "[Item 2]" when it stands elsewhere.
+
+    With several, it is the last one before it on its line, else the next one below it, as in an
+    attribution. With none of those the item keeps no name, and the quote is rejected.
+    """
+    names = re.compile("|".join(re.escape(n) for n in sorted(named, key=len, reverse=True)), re.IGNORECASE)
+
+    def named_item(m: re.Match[str]) -> str:
+        if len(named) == 1:
+            return f"{m.group(1)}{named[0]}, Clause "
+        same_line = names.findall(text, text.rfind("\n", 0, m.start()) + 1, m.start())
+        below = names.search(text, m.end())
+        name = same_line[-1] if same_line else below.group(0) if below else ""
+        return f"{m.group(1)}{name}, Clause " if name else f"{m.group(1)}Clause "
+
+    return _BARE_ITEM_CITATION_RE.sub(named_item, text)
+
+
 def _evaluate_claim_grounding(
     claim_text: str,
     support_text: str,
@@ -2067,12 +2086,10 @@ def _evaluate_claim_grounding(
     side_names = {
         name for _, ids in excerpts for name in ids if _SIDE_AGREEMENT_RE.match(name)
     }
-    named = set(_extract_side_agreement_targets(f"{claim_text}\n{support_text}", side_names))
-    if named:  # "[Item 2]" can stand apart from the name; with one name it can only be that agreement's item
-        item_of = f"{next(iter(named))}, Clause " if len(named) == 1 else "Clause "
-        claim_text, support_text = (
-            _BARE_ITEM_CITATION_RE.sub(lambda m: m.group(1) + item_of, text or "") for text in (claim_text, support_text)
-        )
+    named = _extract_side_agreement_targets(f"{claim_text}\n{support_text}", side_names)
+    if named:
+        claim_text = _name_bare_items(claim_text or "", named)
+        support_text = _name_bare_items(support_text or "", named)
     bound_quotes = _extract_quote_bindings(claim_text, support_text, side_names)
     if not excerpts:
         return "no retrieved context available to verify quote"
@@ -3696,7 +3713,10 @@ _FULL_DOCUMENT_EXCERPT_RE = re.compile(
 @functools.lru_cache
 def _read_full_document(source: str, path: Path) -> str:
     """Read once: the file ships in the image, and each question needs it several times."""
-    return format_full_document(source, path.read_text(encoding="utf-8")) + "\n\n"
+    text = path.read_text(encoding="utf-8")
+    if source == FULL_AGREEMENT_SOURCE:
+        text = _with_memorandum_citation(text)
+    return format_full_document(source, text) + "\n\n"
 
 
 def _full_documents_block() -> str:
@@ -3780,16 +3800,16 @@ def _parts_in_excerpt(excerpt: str, path: Path) -> frozenset[int]:
     return unique or frozenset(numbers[0] for numbers in found if numbers)
 
 
-def _with_memorandum_citation(part: str) -> str:
+def _with_memorandum_citation(text: str) -> str:
     """Say under a memorandum's heading how to cite it: nothing near it names the agreement.
 
     Without this the model cited some as separate side agreements, by number or by title.
     """
     return re.sub(
-        r"\A## MEMORANDUM OF UNDERSTANDING (\d+)\b.*",
+        r"(?m)^## MEMORANDUM OF UNDERSTANDING (\d+)\b.*",
         lambda m: f"{m.group(0)}\n\n(This memorandum is part of the {FULL_AGREEMENT_SOURCE}. Cite it, and any appendix in it, "
         f"as [{FULL_AGREEMENT_SOURCE}, Memorandum of Understanding {m.group(1)}].)",
-        part,
+        text,
     )
 
 

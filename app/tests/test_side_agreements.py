@@ -229,6 +229,19 @@ def test_citing_a_document_is_not_the_same_as_mentioning_it(claim, support, reas
     assert llm_service._evaluate_claim_grounding(claim, support, llm_service._parse_context_excerpts(context)) == reason
 
 
+@pytest.mark.parametrize(("wildfire", "breaks", "reason"), [(3, 2, None), (2, 2, MISMATCH), (3, 99, MISMATCH)])
+def test_an_item_number_goes_with_the_nearest_of_two_agreements(wildfire, breaks, reason):
+    breaks_quote = "631 Seymour Street, Kamloops"
+    found = [{"text": "one week", "source": WILDFIRE}, {"text": "breaks", "source": BREAKS}]
+    context = llm_service.format_rag_context(llm_service.with_whole_side_agreements(found))
+    excerpts = llm_service._parse_context_excerpts(context)
+    for claim, support in (
+        (f'The {WILDFIRE} states "{ONE_WEEK}" [Item {wildfire}] and the {BREAKS} states "{breaks_quote}" [Item {breaks}].', ""),
+        ("They state:", f'> "{ONE_WEEK}" [Item {wildfire}]\n— {WILDFIRE}\n\n> "{breaks_quote}" [Item {breaks}]\n— {BREAKS}'),
+    ):
+        assert llm_service._evaluate_claim_grounding(claim, support, excerpts) == reason
+
+
 def test_a_semicolon_in_a_quote_does_not_end_the_sentence():
     bindings = llm_service._extract_quote_bindings(
         f'{WILDFIRE} states "first passage; with a semicolon" and "second passage".', "", {WILDFIRE.lower()})

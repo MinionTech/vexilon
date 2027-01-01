@@ -1,5 +1,6 @@
 """Only the Main Agreement articles that search points to, each whole (#1070)."""
 
+import re
 import subprocess
 import sys
 from unittest.mock import MagicMock
@@ -81,6 +82,10 @@ def test_a_memorandum_says_how_to_cite_it():
     # The note adds no clause number that a quote could pass with.
     excerpts = [ids for body, ids in llm_service._parse_context_excerpts(context) if "this memorandum is part of" in body]
     assert excerpts == [{"mou 35"}]
+    # Also when a question needs the whole agreement.
+    whole = llm_service.with_whole_agreement(context)
+    headings = len(re.findall(r"(?m)^## MEMORANDUM OF UNDERSTANDING \d", text))
+    assert whole.count("(This memorandum is part of") == headings > 30
 
 
 def test_search_can_choose_every_part():
