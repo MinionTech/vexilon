@@ -39,10 +39,13 @@ x-service-defaults: &service-defaults
 x-twin: &twin
   profiles: [twin]
   attach: false # keep app logs out of the results
-  environment:
+  environment: &twin-env
     HF_TOKEN: ${HF_TOKEN:-}
     SPACE_ID: twin # production mode: restatement, verification and PROD_TOP_K
-    AGNAV_HF_PROVIDER: ${TWIN_PROVIDER:-deepinfra} # one provider, so routing is not compared
+    # PROD's settings from .github/space.toml; test_twin_eval.py fails if they differ.
+    AGNAV_FULL_AGREEMENT: "true"
+    AGNAV_SELECTED_ARTICLES: "true"
+    AGNAV_HF_PROVIDER: ${TWIN_PROVIDER:-primeintellect} # one provider, so routing is not compared
     RATE_LIMIT_PER_MINUTE: "999999"
     RATE_LIMIT_PER_HOUR: "999999"
   mem_limit: 2g

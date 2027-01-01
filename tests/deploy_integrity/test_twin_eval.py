@@ -3,7 +3,9 @@
 
 import json
 import os
+import re
 import subprocess
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -56,3 +58,14 @@ def test_compose_twins_differ_only_by_image():
     assert a["environment"] == b["environment"]
     assert a["environment"]["SPACE_ID"]  # production mode
     assert "ports" not in a and "ports" not in b
+
+
+def test_compose_twins_run_with_prod_settings():
+    """Otherwise the comparison measures answers no member gets (#1066)."""
+    spaces = tomllib.loads((REPO_ROOT / ".github" / "space.toml").read_text())["spaces"]
+    prod = {k: v for k, v in spaces["bcgeu/navigator"]["variables"].items() if k.startswith("AGNAV_")}
+    assert prod
+    twin = yaml.safe_load((REPO_ROOT / "compose.yml").read_text())["services"]["twin-a"]["environment"]
+    # "${NAME:-default}" is what compose uses when NAME is not set.
+    defaults = {k: re.sub(r"^\$\{\w+:-(.*)\}$", r"\1", v) for k, v in twin.items() if k.startswith("AGNAV_")}
+    assert defaults == prod
