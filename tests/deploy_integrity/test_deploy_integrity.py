@@ -541,6 +541,7 @@ def test_pr_workflow_selects_jobs_by_changed_files():
     assert filters["prompts"] == [
         "app/prompts/**",
         "app/services/prompts.py",
+        "app/tests/integration/suitability_prompts.json",
         ".github/scripts/eval_pr_prompts.sh",
     ]
     assert "!app/data/sources.yaml" in filters["container"]

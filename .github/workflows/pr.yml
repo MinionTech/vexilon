@@ -74,6 +74,7 @@ jobs:
             prompts:
               - app/prompts/**
               - app/services/prompts.py
+              - app/tests/integration/suitability_prompts.json
               - .github/scripts/eval_pr_prompts.sh
 
   actionlint:

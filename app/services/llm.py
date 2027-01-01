@@ -3853,9 +3853,10 @@ BENEFITS_PAGE_NOTE = (
 # The extended health, dental and group life clauses. The answer's own citations decide: words in the question
 # cannot tell "how much massage is covered" from unwanted massages, or dental cover from time off for the dentist.
 _BENEFIT_PLAN_CLAUSE_RE = re.compile(
-    r"Main Agreement[^\]\n]{0,60}(?<![\d.])25\.[234](?![\d.]\d|\d)"
-    r"|\bclause\s+25\.[234](?!\d)"
-    r"|\barticle\s+25(?:\.[234])?(?!\.?\d)",
+    r"Main Agreement[^\];\n]{0,60}(?:(?<![\d.])25\.[234](?![\d.]\d|\d)|extended health|dental plan|(?:group|basic) life)"
+    r"|(?<![\d.])25\.[234](?:\([a-z\d]+\))* of the (?:BCGEU )?(?:20th )?Main Agreement"
+    r"|\b(?:clause|article)s?\s+25\.[234](?!\d)"
+    r"|\barticle\s+25(?!\.?\d)(?![^\];\n]{0,60}\b25\.\d)",
     re.IGNORECASE,
 )
 
@@ -3865,8 +3866,9 @@ def benefits_page_note(query: str, answer: str, scope: str | None) -> str:
     if scope not in ("answered", "partial", "not_found"):
         return ""
     # A grievance over a refused claim needs the grievance steps, not the plan's limits.
-    if query_requests_grievance_forms(query) or re.search(r"\bgriev", query, re.IGNORECASE):
+    if query_requests_grievance_forms(query) or re.search(r"\bgriev(?:e|ed|ances?)\b", query, re.IGNORECASE):
         return ""
+    answer = re.sub(r"\[(?![^\]\n]*Main Agreement)[^\]\n]*\]", "", answer)  # other documents have a 25.2 too
     return BENEFITS_PAGE_NOTE if _BENEFIT_PLAN_CLAUSE_RE.search(answer) else ""
 
 

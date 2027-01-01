@@ -29,6 +29,10 @@ def chat(monkeypatch):
     f"Both plans are listed [{MAIN}, 25.1, 25.2].",
     f"The premiums are paid by the Employer [{MAIN}, Article 25].",
     "Under Clause 25.2, the Employer pays the premium.",
+    "Clauses 25.2 and 25.3 cover this.",
+    "See 25.2 of the BCGEU 20th Main Agreement.",
+    f"The Employer pays the premium [{MAIN}, EXTENDED HEALTH CARE PLAN].",
+    f"Basic life is described there [{MAIN}, Information Appendix 1 - Employee Basic Life Insurance].",
 ])
 def test_an_answer_that_cites_a_benefit_plan_clause_gets_the_link(answer):
     assert llm_service.benefits_page_note(MASSAGE, answer, "partial") == NOTE
@@ -39,6 +43,9 @@ def test_an_answer_that_cites_a_benefit_plan_clause_gets_the_link(answer):
     ("Can I take time off to go to the dentist?", f"Yes, up to two hours [{MAIN}, 20.11]."),
     ("Who pays for a medical exam?", f"The Employer does [{MAIN}, 25.7]."),
     ("How do I reach EFAP?", f"Call the program [{MAIN}, 25.9]."),
+    ("How do I reach EFAP?", f"Call the program [{MAIN}, Article 25, 25.9]."),
+    ("Who pays meals?", f"See [{MAIN}, 22.4; BC OHS Regulation - Part 25, 25.2]."),
+    ("Are camps covered?", "Camps must be safe [BC OHS Regulation - Part 25, Clause 25.2]."),
     ("What is in the camp rules?", "Camps must be safe [BC OHS Regulation - Part 25, 25.2]."),
     ("How do I top up STIIP?", f"Use banked time [{MAIN}, Appendix 4, 1.25]."),
     ("My dental claim was denied, can I grieve it?", f"Dental cover is in [{MAIN}, 25.3]."),
@@ -52,6 +59,11 @@ def test_other_answers_do_not_get_the_link(question, answer):
 ])
 def test_only_an_answer_known_not_to_be_a_refusal_gets_the_link(scope, linked):
     assert bool(llm_service.benefits_page_note(MASSAGE, NOT_SHOWN, scope)) == linked
+
+
+def test_grieving_a_death_is_not_a_grievance():
+    question = "My spouse died and I am grieving. What life insurance is paid?"
+    assert llm_service.benefits_page_note(question, f"Group life [{MAIN}, 25.4].", "answered") == NOTE
 
 
 async def test_the_link_is_shown_but_not_fact_checked(chat):
