@@ -3852,9 +3852,17 @@ BENEFITS_PAGE_NOTE = (
     "(https://www2.gov.bc.ca/gov/content/careers-myhr/all-employees/pay-benefits/benefits/bargaining-benefits)."
 )
 # The extended health, dental and group life clauses, inside a citation to the Main Agreement...
-_PLAN_IN_CITATION_RE = re.compile(
-    r"(?<![\d.])25\.[234](?![\d.]\d|\d)|extended health|dental plan|(?:group|basic) life"
-    r"|\barticle\s+25(?!\.?\d)(?!.*\b25\.\d)",
+_PLAN_CLAUSE_IN_CITATION_RE = re.compile(
+    r"(?<![\d.])25\.[234](?![\d.]\d|\d)|\barticle\s+25(?!\.?\d)(?!.*\b25\.\d)",
+    re.IGNORECASE,
+)
+_PLAN_TITLE_IN_CITATION_RE = re.compile(
+    r"extended health|dental plan|(?:group|basic) life",
+    re.IGNORECASE,
+)
+_OTHER_CONTAINER_IN_CITATION_RE = re.compile(r"\b(?:mou|memorandum|appendix)\b", re.IGNORECASE)
+_OTHER_DOC_IN_SENTENCE_RE = re.compile(
+    r"\b(?:regulation|act|code|component|wage\s+scales?|standards\s+of\s+conduct|policy)\b",
     re.IGNORECASE,
 )
 # ...and in a sentence, unless it goes on to name another document.
@@ -3876,7 +3884,17 @@ def _is_main_agreement_citation(part: str) -> bool:
 def _cites_a_benefit_plan(answer: str) -> bool:
     cited = list(re.finditer(r"\[([^\]\n]+)\]", answer))
     parts = [part for m in cited for part in m.group(1).split(";")]
-    if any(_is_main_agreement_citation(part) and _PLAN_IN_CITATION_RE.search(part) for part in parts):
+    if any(
+        _is_main_agreement_citation(part)
+        and (
+            _PLAN_TITLE_IN_CITATION_RE.search(part)
+            or (
+                not _OTHER_CONTAINER_IN_CITATION_RE.search(part)
+                and _PLAN_CLAUSE_IN_CITATION_RE.search(part)
+            )
+        )
+        for part in parts
+    ):
         return True
     in_citation = [(m.start(), m.end()) for m in cited]
     for m in _PLAN_IN_PROSE_RE.finditer(answer):
@@ -3894,6 +3912,11 @@ def _cites_a_benefit_plan(answer: str) -> bool:
                 for p in follow.group(1).split(";")
             ):
                 return True
+            continue
+        sent_start = max((answer.rfind(sep, 0, m.start()) for sep in ".!?\n"), default=-1) + 1
+        sent_ends = [pos for sep in ".!?\n" if (pos := answer.find(sep, m.end())) != -1]
+        sentence = answer[sent_start : min(sent_ends) if sent_ends else len(answer)]
+        if _OTHER_DOC_IN_SENTENCE_RE.search(sentence) and not re.search(r"\bmain\s+agreement\b", sentence, re.IGNORECASE):
             continue
         return True
     return False

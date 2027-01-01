@@ -75,6 +75,9 @@ def test_an_answer_that_cites_a_benefit_plan_clause_gets_the_link(answer):
     ("Are camps covered?", "Camps must be safe under Clause 25.2 (BC OHS Regulation)."),
     ("How do I top up STIIP?", f"Use banked time [{MAIN}, Appendix 4, 1.25]."),
     ("My dental claim was denied, can I grieve it?", f"Dental cover is in [{MAIN}, 25.3]."),
+    ("Are camps covered?", f"See [{MAIN}, Appendix 4, 25.2]."),
+    ("Are camps covered?", "The BC OHS Regulation, Clause 25.2, applies."),
+    ("Are camps covered?", "Clause 25.2, BC OHS Regulation, applies."),
 ])
 def test_other_answers_do_not_get_the_link(question, answer):
     assert llm_service.benefits_page_note(question, answer, "answered") == ""
