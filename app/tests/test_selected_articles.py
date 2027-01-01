@@ -68,6 +68,21 @@ def test_parts_together_are_the_whole_agreement_after_the_cover_pages():
     assert joined == " ".join(text[text.index("# DEFINITIONS") :].split())
 
 
+def test_a_memorandum_says_how_to_cite_it():
+    text = AGREEMENT.read_text(encoding="utf-8")
+    start = text.index("## MEMORANDUM OF UNDERSTANDING 35\n")
+    words = text[start : start + 400].split("\n\n", 1)[1]
+    context = llm_service.build_answer_context([{"text": words, "source": MAIN}])
+    assert (
+        "## MEMORANDUM OF UNDERSTANDING 35\n\n(This memorandum is part of the BCGEU 20th Main Agreement. Cite it, and "
+        "any appendix in it, as [BCGEU 20th Main Agreement, Memorandum of Understanding 35].)\n\nRe: Seasonal"
+    ) in context
+    assert context.count("(This memorandum is part of") == 1
+    # The note adds no clause number that a quote could pass with.
+    excerpts = [ids for body, ids in llm_service._parse_context_excerpts(context) if "this memorandum is part of" in body]
+    assert excerpts == [{"mou 35"}]
+
+
 def test_search_can_choose_every_part():
     """Short memorandums share a search excerpt; picking one part per excerpt made seven unreachable."""
     chunks = indexing.load_md_chunks(AGREEMENT)

@@ -3780,6 +3780,19 @@ def _parts_in_excerpt(excerpt: str, path: Path) -> frozenset[int]:
     return unique or frozenset(numbers[0] for numbers in found if numbers)
 
 
+def _with_memorandum_citation(part: str) -> str:
+    """Say under a memorandum's heading how to cite it: nothing near it names the agreement.
+
+    Without this the model cited some as separate side agreements, by number or by title.
+    """
+    return re.sub(
+        r"\A## MEMORANDUM OF UNDERSTANDING (\d+)\b.*",
+        lambda m: f"{m.group(0)}\n\n(This memorandum is part of the {FULL_AGREEMENT_SOURCE}. Cite it, and any appendix in it, "
+        f"as [{FULL_AGREEMENT_SOURCE}, Memorandum of Understanding {m.group(1)}].)",
+        part,
+    )
+
+
 def _selected_articles_block(found: list[dict]) -> str:
     """The agreement's parts that search results came from, each whole, then the Standards of Conduct."""
     paths = getattr(_get_active_main(), "_source_path_map", _source_path_map)
@@ -3797,7 +3810,7 @@ def _selected_articles_block(found: list[dict]) -> str:
     agreement = format_selected_articles(
         FULL_AGREEMENT_SOURCE,
         [_part_title(text) for text, _ in parts],
-        [parts[number][0] for number in sorted(picked)],
+        [_with_memorandum_citation(parts[number][0]) for number in sorted(picked)],
     )
     return f"{agreement}\n\n{_read_full_document(FULL_CONDUCT_SOURCE, paths[FULL_CONDUCT_SOURCE])}{_DOCUMENTS_END}"
 
