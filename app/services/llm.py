@@ -1204,10 +1204,27 @@ class _ExcerptIds(set[str]):
     document = ""
 
 
-_OTHER_COMPONENT_RE = re.compile(
-    r"\b(?:administrative professionals|environment,? technical|retail stores|correctional|hospital and allied|rs&w|eto)\b"
-    r"[\w\s&,]{0,60}\bcomponent\b(?: agreement\b)?"
+_COMPONENT_RE = re.compile(r"(?:([\w&]+),?\s+)?\bcomponent\b(\s+agreement\b)?")
+_NOT_A_COMPONENT_NAME = frozenset(
+    "the this that our your their its a an and or of in to by from under per see main bcgeu 20th applicable relevant".split()
 )
+
+
+def _components_named(text: str) -> set[str]:
+    """Whether lowercase text names "ours" (Social, Information & Health, or just "the component agreement") or an "other".
+
+    Other components are spelled many ways ("RS&W", "Environmental, Technical"), so any other name counts as one.
+    """
+    found = set()
+    for match in _COMPONENT_RE.finditer(text):
+        qualifier, agreement = match.groups()
+        if re.search(r"\b(?:social|sih)\b[\w\s&,]{0,60}$", text[:match.end()]):
+            found.add("ours")
+        elif qualifier and qualifier not in _NOT_A_COMPONENT_NAME:
+            found.add("other")
+        elif agreement:
+            found.add("ours")
+    return found
 
 
 def _agreement_is_named(text: str, document: str) -> bool:
@@ -1218,11 +1235,7 @@ def _agreement_is_named(text: str, document: str) -> bool:
     if "main agreement" in name:
         # The wage scales are part of the Main Agreement. It prints its own name the second way.
         return "main agreement" in text or "main public service agreement" in text
-    if "component agreement" not in name:
-        return False
-    if re.search(r"\b(?:social|sih)\b[\w\s&,]{0,40}\bcomponent\b", text):
-        return True
-    return "component agreement" in _OTHER_COMPONENT_RE.sub("", text)
+    return "component agreement" in name and "ours" in _components_named(text)
 
 
 def _citation_of_quote(quote: str, claim_text: str, support_text: str) -> str:
@@ -1256,7 +1269,7 @@ def _without_other_agreements(
     """Drop candidates from a BCGEU agreement other than the cited one, if one is cited: they reuse clause numbers."""
     agreements = {d for _, ids in candidates if (d := getattr(ids, "document", "")).startswith("BCGEU ")}
     named = {d for d in agreements | {FULL_AGREEMENT_SOURCE, FULL_COMPONENT_SOURCE} if _agreement_is_named(cited, d)}
-    if not named and not _OTHER_COMPONENT_RE.search(cited):
+    if not named and "other" not in _components_named(cited):
         return candidates
     return [(t, ids) for t, ids in candidates if getattr(ids, "document", "") not in agreements - named]
 
