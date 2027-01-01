@@ -203,6 +203,13 @@ def test_a_main_agreement_citation_applies_only_to_its_own_quote():
     (f'It says "{ONE_WEEK}" [{WILDFIRE}, Item 2].', "", MISMATCH),
     (f'It says "{ONE_WEEK}" [{WILDFIRE}, paragraph 3].', "", None),
     (f'The {WILDFIRE}, Item 2, states "{ONE_WEEK}".', "", MISMATCH),
+    # The name is apart from the item number.
+    *[case for number, reason in ((2, MISMATCH), (99, MISMATCH), (3, None)) for case in (
+        ("It states:", f'> "{ONE_WEEK}" [Item {number}]\n— {WILDFIRE}', reason),
+        ("It states:", f"> {ONE_WEEK} (Item {number})\n— {WILDFIRE}", reason),
+        (f'The {WILDFIRE} states "{ONE_WEEK}" [Item {number}].', "", reason),
+        (f'The {WILDFIRE} states "{ONE_WEEK}" (paragraph {number}) for everyone.', "", reason),
+    )],
     (f'It says "Offers will be accepted ... within one week of the offer" [{WILDFIRE}, Clause 3].', "", None),
     # The sentence before the quote's own is about the Main Agreement.
     ("It states:", f'> The Main Agreement is a separate document. The {WILDFIRE} states "{ONE_WEEK}"\n— {WILDFIRE}', None),

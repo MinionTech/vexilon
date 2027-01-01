@@ -2052,6 +2052,12 @@ def _quote_is_in_item(quote: str, target: str, norm_text: str) -> bool:
     return False
 
 
+# "[Item 2]" anywhere; "(Item 2)" only after a quote or at the end of a line, so that no quoted words change.
+_BARE_ITEM_CITATION_RE = re.compile(
+    r"(\[\s*|(?<=[\"\u201d] )\(\s*|\((?=[^()\n]*\)[.,;]?[ \t]*$))(?:item|paragraph)\s+(?=\d)", re.IGNORECASE | re.MULTILINE
+)
+
+
 def _evaluate_claim_grounding(
     claim_text: str,
     support_text: str,
@@ -2061,6 +2067,12 @@ def _evaluate_claim_grounding(
     side_names = {
         name for _, ids in excerpts for name in ids if _SIDE_AGREEMENT_RE.match(name)
     }
+    named = set(_extract_side_agreement_targets(f"{claim_text}\n{support_text}", side_names))
+    if named:  # "[Item 2]" can stand apart from the name; with one name it can only be that agreement's item
+        item_of = f"{next(iter(named))}, Clause " if len(named) == 1 else "Clause "
+        claim_text, support_text = (
+            _BARE_ITEM_CITATION_RE.sub(lambda m: m.group(1) + item_of, text or "") for text in (claim_text, support_text)
+        )
     bound_quotes = _extract_quote_bindings(claim_text, support_text, side_names)
     if not excerpts:
         return "no retrieved context available to verify quote"
