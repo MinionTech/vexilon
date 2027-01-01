@@ -67,6 +67,7 @@ def test_compose_twins_run_with_prod_settings():
     del prod["GOATCOUNTER_CODE"]  # analytics: the twins must not be counted as members
     assert prod
     twin = yaml.safe_load((REPO_ROOT / "compose.yml").read_text())["services"]["twin-a"]["environment"]
+    assert "GOATCOUNTER_CODE" not in twin
     # "${NAME:-default}" is what compose uses when NAME is not set.
     defaults = {k: re.sub(r"^\$\{\w+:-(.*)\}$", r"\1", v) for k, v in twin.items() if k in prod or k.startswith("AGNAV_")}
     assert defaults == prod
