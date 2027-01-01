@@ -1224,6 +1224,10 @@ _OTHER_COMPONENT_RE = re.compile(
     r"\b(?:other|another|different|all|every|each|non|css\b|correction|sheriff|hospital|allied|health|indigenous|retail|warehouse|rs\s?&?\s?w\b|community|admin|ap\b|education|scientific|"
     r"technical|environment|eto\b|operation|general\s+service)"
 )
+# One of its general words alone, as in "the health component is". A longer name is always an agreement's.
+_ORDINARY_COMPONENT_NAME_RE = re.compile(
+    r"\s*(?:(?:an?|its|this|that|one|our|your)\s+)?(?:health|community|education(?:al)?|scientific|technical|environmental|operational)\s*"
+)
 _ORDINARY_COMPONENT_AFTER_RE = re.compile(
     r"\s+(?:of|in|under|is|was|are|were|that|which|for|to|at|from|with|has|have)\b"
 )
@@ -1242,7 +1246,8 @@ def _components_named(text: str) -> set[str]:
         name = re.split(r"[^\w\s&,'()/-]|\b(?:of|in|under|by|to|from|with|says|the)\b", text[start:match.start()])[-1]
         start = match.end()
         if not match.group(2):
-            if "health and safety" in name or _ORDINARY_COMPONENT_AFTER_RE.match(text[match.end() :]):
+            ordinary = _ORDINARY_COMPONENT_NAME_RE.fullmatch(name) and _ORDINARY_COMPONENT_AFTER_RE.match(text, match.end())
+            if ordinary or "health and safety" in name:
                 continue
         ours_m = _OUR_COMPONENT_RE.search(name)
         negated_ours = bool(ours_m and re.search(r"\bnon[\s-]+$", name[: ours_m.start()]))
