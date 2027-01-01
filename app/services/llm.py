@@ -56,6 +56,8 @@ from indexing import (
     get_integrity_report,
     load_precomputed_index,
     positive_int_env,
+    MAX_SIDE_AGREEMENT_RESULTS,
+    is_side_agreement,
     search_index_batch,
     _fetch_pdf_cache_if_missing,
 )
@@ -3591,7 +3593,8 @@ def assemble_rag_snippets(
     """Retrieve each sub-query and round-robin merge unique chunks into the answer context.
 
     Shared by the live RAG path and offline retrieval evaluation so both measure
-    the exact excerpts the model receives.
+    the exact excerpts the model receives. Side agreements come last, in addition to the limit,
+    so that they never take the place of another document.
     """
     if not queries:
         return []
@@ -3601,6 +3604,13 @@ def assemble_rag_snippets(
         else top_k_count + min(len(queries) - 1, _MAX_EXTRA_COMPOUND_SNIPPETS)
     )
     all_res = search_fn(index, chunks, queries, [top_k_count] * len(queries))
+    side_res = [[c for c in res if is_side_agreement(c.get("source", ""))] for res in all_res]
+    other_res = [[c for c in res if not is_side_agreement(c.get("source", ""))] for res in all_res]
+    return _round_robin(other_res, max_snippets) + _round_robin(side_res, MAX_SIDE_AGREEMENT_RESULTS)
+
+
+def _round_robin(all_res: list[list[dict]], max_snippets: int) -> list[dict]:
+    """Merge the results of each query by rank, without repeats."""
     seen: set[str] = set()
     unique_snippets: list[dict] = []
     max_len = max((len(res_list) for res_list in all_res), default=0)

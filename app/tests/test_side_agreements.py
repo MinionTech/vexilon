@@ -1,10 +1,13 @@
 """Memorandums and letters of agreement published apart from the Main Agreement (#955)."""
 
+import json
 import re
+import zlib
 from collections import Counter
 from pathlib import Path
 from unittest.mock import MagicMock
 
+import numpy as np
 import pymupdf
 import pytest
 
@@ -54,7 +57,8 @@ async def test_it_reaches_the_answer(monkeypatch, enabled, selected):
     assert ("No other employees, positions or locations" in context) == enabled
     header = next(line for line in context.splitlines() if f"SOURCE: {BREAKS}" in line)
     assert ("COMPLETE DOCUMENT, not a search excerpt" in header) == enabled
-    assert context.endswith("statute excerpt")
+    # After what the search found elsewhere, so that it never takes the place of another result.
+    assert context.index("statute excerpt") < context.index("two additional 10-minute rest breaks")
 
 
 def test_missing_or_non_markdown_path_keeps_excerpt(monkeypatch, tmp_path):
@@ -300,6 +304,45 @@ def test_conflicting_and_non_citation_side_agreement_spans():
         f"> {ONE_WEEK}.\n— Gov BC Standards of Conduct",
         excerpts,
     ) == MISMATCH
+
+
+def test_side_agreements_never_take_the_place_of_another_result(monkeypatch):
+    """A telework letter once pushed Article 29 out of the five results for a two-year posting question."""
+    def vectors(texts):
+        rows = [np.random.default_rng(zlib.crc32(t.encode())).standard_normal(indexing.EMBED_DIM) for t in texts]
+        return np.array(rows, dtype=np.float32)
+
+    monkeypatch.setattr(indexing, "embed_texts", vectors)
+    chunks = [
+        {"text": part, "source": source, "path": f"{path.parent.name}/{path.name}", "header": part.split("\n", 1)[0]}
+        for source, path in ALL_PATHS.items()
+        for part in re.split(r"(?m)^(?=## )", path.read_text(encoding="utf-8"))
+        if part.strip()
+    ]
+    others = [c for c in chunks if c["source"] not in PATHS]
+    assert len(others) < len(chunks)
+    suite = json.loads((APP / "tests/integration/suitability_prompts.json").read_text(encoding="utf-8"))["prompts"]
+    questions = [q for p in suite for q in (p["query"], *(v["query"] for v in p.get("paraphrase_variants") or []))]
+    questions += ["How many screen breaks do Kamloops MSDPR offices get?", "Does the telework letter of agreement apply?"]
+
+    indexes = {id(found_in): indexing.build_index(found_in) for found_in in (chunks, others)}
+
+    def context(question, found_in):
+        queries = llm_service.split_retrieval_queries(question) or [question]
+        search = indexing.search_index_batch
+        return llm_service.assemble_rag_snippets(queries, indexes[id(found_in)], found_in, search, 5)
+
+    # One set at a time: the word index is kept only for the last set searched.
+    before = [context(question, others) for question in questions]
+    after = [context(question, chunks) for question in questions]
+    extras = 0
+    for question, without, found in zip(questions, before, after):
+        assert [c["text"] for c in found[: len(without)]] == [c["text"] for c in without], question
+        extra = found[len(without):]
+        assert len(extra) <= indexing.MAX_SIDE_AGREEMENT_RESULTS
+        assert all(indexing.is_side_agreement(c["source"]) for c in extra)
+        extras += len(extra)
+    assert extras and BREAKS in {c["source"] for c in after[-2]}
 
 
 def test_side_agreements_use_tier_2_weight():
