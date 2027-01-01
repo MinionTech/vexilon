@@ -84,6 +84,7 @@ def test_whole_side_agreement_uses_complete_document_header():
 WILDFIRE = "BCGEU 20th MOA Wildfire Fire Crew Leader Appointments"
 ONE_WEEK = "Offers will be accepted or declined in writing within one week of the offer being made"
 MISMATCH = "quoted text does not match the cited article/section in retrieved context"
+CONFLICT = "conflicting article/section citations bound to quote"
 MISSING = "missing article/section citation alongside quote"
 
 
@@ -158,6 +159,18 @@ def test_a_main_agreement_citation_applies_only_to_its_own_quote():
     # The item number beside the quote, the agreement's name below it.
     ("It states:", f'> "{ONE_WEEK}" [Clause 3]\n— {WILDFIRE}', None),
     ("It states:", f'> "{ONE_WEEK}" [Clause 99.9]\n— {WILDFIRE}', MISMATCH),
+    # In item 3, not item 2. Item 5 only mentions the Main Agreement's Clause 31.4.
+    (f'It says "{ONE_WEEK}" [{WILDFIRE}, Clause 3].', "", None),
+    (f'It says "{ONE_WEEK}" [{WILDFIRE}, Clause 2].', "", MISMATCH),
+    (f'It says "{ONE_WEEK}" [{WILDFIRE}, Clause 4].', "", MISMATCH),
+    (f'It says "{ONE_WEEK}" [{WILDFIRE}, Clause 31.4].', "", MISMATCH),
+    (f'It says "{ONE_WEEK}" [{WILDFIRE}, Appendix Z].', "", MISMATCH),
+    (f'Beside Clause 31.4, the {WILDFIRE} states "{ONE_WEEK}".', "", None),
+    # Both agreements are cited for one quote.
+    ("It states:", f"> {ONE_WEEK} [BCGEU 20th Main Agreement]\n— {WILDFIRE}", CONFLICT),
+    ("It states:", f'> "{ONE_WEEK}" [Clause 3] and "within one week of the offer" [Clause 3]\n— {WILDFIRE}', None),
+    (f"{WILDFIRE} states:", f"> {ONE_WEEK}\n— consistent with the Main Agreement", None),
+    ("It states:", f"> {ONE_WEEK}\n— {WILDFIRE} (consistent with the Main Agreement)", None),
     # One name covers every quote in its sentence, until something else is cited.
     (f'{WILDFIRE} states "{ONE_WEEK}" and "within one week of the offer".', "", None),
     (f'{WILDFIRE} states "{ONE_WEEK}" and the Main Agreement states "within one week of the offer".', "", MISSING),
@@ -166,6 +179,12 @@ def test_a_main_agreement_citation_applies_only_to_its_own_quote():
 def test_citing_a_document_is_not_the_same_as_mentioning_it(claim, support, reason):
     context = llm_service.format_rag_context(llm_service.with_whole_side_agreements([{"text": "one week", "source": WILDFIRE}]))
     assert llm_service._evaluate_claim_grounding(claim, support, llm_service._parse_context_excerpts(context)) == reason
+
+
+def test_a_semicolon_in_a_quote_does_not_end_the_sentence():
+    bindings = llm_service._extract_quote_bindings(
+        f'{WILDFIRE} states "first passage; with a semicolon" and "second passage".', "", {WILDFIRE.lower()})
+    assert [side for _, _, _, side in bindings] == [[WILDFIRE.lower()]] * 2
 
 
 def test_a_side_agreement_named_for_contrast_does_not_claim_the_quote():

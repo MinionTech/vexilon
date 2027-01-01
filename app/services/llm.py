@@ -1422,7 +1422,7 @@ def _extract_side_names_before(
     without_quotes = re.sub(  # nor the citations that follow them
         r'"[^"\n]*"(?:\s*[.,;:!?]?\s*(?:\[[^\]]*\]|\([^)]*\)))?', lambda m: " " * len(m.group(0)), raw_text
     )
-    return _extract_side_names_before(raw_text, without_quotes, pos, 0, side_names)
+    return _extract_side_names_before(without_quotes, without_quotes, pos, 0, side_names)
 
 
 def _extract_trailing_citation_targets(text: str, pos: int) -> tuple[list[str], int]:
@@ -1573,7 +1573,7 @@ def _group_support_blockquotes(
                 for s in _extract_side_agreement_targets(support_lines[idx], known_side, citation_span=True):
                     if s not in attr_side:
                         attr_side.append(s)
-                if "main agreement" in support_lines[idx].lower():
+                if _names_main_agreement(support_lines[idx]):
                     attr_saw_main = True
                 idx += 1
             elif not cur:
@@ -1588,6 +1588,11 @@ def _group_support_blockquotes(
                 break
         groups.append((bq_lines, attr_targets, attr_side, attr_saw_main))
     return groups
+
+
+def _without_main_clauses(targets: list[str]) -> list[str]:
+    """Drop "31.4": prose can name a clause beside a side agreement, but the side agreements have no such numbers."""
+    return [t for t in targets if not re.match(r"\d+\.\d", t)]
 
 
 def _extract_quote_bindings(
@@ -1623,6 +1628,8 @@ def _extract_quote_bindings(
         prev_quote_end = match.end() + post_consumed
         bound, has_conflict = _merge_bound_targets(post_targets, pre_targets)
         bound_side = _merge_bound_side_names(post_side, pre_side, post_targets, post_main=post_main)
+        if bound_side and not post_side:
+            bound = _without_main_clauses(bound)
         results.append((quote, bound, has_conflict or main_conflict, bound_side))
 
     bq_groups = _group_support_blockquotes(norm_support.splitlines(), known_side)
@@ -1651,7 +1658,10 @@ def _extract_quote_bindings(
                 bound, has_conflict = _merge_bound_targets(combined_attr, secondary)
                 if line_side:
                     bound_side = line_side
-                elif group_attr_side and not (multi_on_line or cites_main or _CONDUCT_TARGET in line_targets):
+                elif (
+                    group_attr_side and not cites_main and _CONDUCT_TARGET not in line_targets
+                    and (not multi_on_line or all(t.isdigit() for t in line_targets))
+                ):
                     bound_side = group_attr_side  # "[Clause 3]" beside the quote, the agreement's name below it
                 elif line_targets:
                     bound_side = []
@@ -1664,7 +1674,11 @@ def _extract_quote_bindings(
                     bound_side = claim_side
                 else:
                     bound_side = []
-                side_main_conflict = group_cites_main and bool(group_attr_side) and bound_side == group_attr_side
+                side_main_conflict = (
+                    (group_cites_main or cites_main) and bool(group_attr_side) and bound_side == group_attr_side
+                )
+                if bound_side and not line_side and bound_side == claim_side:
+                    bound = _without_main_clauses(bound)
                 results.append((
                     quote_text,
                     bound,
@@ -1973,10 +1987,19 @@ def _assertion_supported_by_excerpts(
     return True
 
 
-def _number_is_in_text(target: str, norm_text: str) -> bool:
-    """Whether a cited clause number appears in a side agreement, whose items have no clause headings to check."""
-    numbers = re.findall(r"\d+(?:\.\d+)*", target)
-    return not numbers or bool(re.search(rf"(?<![\w.]){re.escape(numbers[-1])}(?!\w|\.\d)", norm_text))
+def _quote_is_in_item(quote: str, target: str, norm_text: str) -> bool:
+    """Whether a quote is in the cited item of a side agreement. They have only whole-numbered items ("3.")."""
+    if not target.isdigit():
+        return False
+    start = _normalize_for_quote_match(re.split(r"\.\.\.|…", quote)[0]).strip(" \"'.,;:()[]")
+    for found in re.finditer(re.escape(start), norm_text):
+        before = norm_text[: found.start() + len(target) + 2]  # the quote may begin with its item's number
+        markers = [int(n) for n in re.findall(r"(?:^|\s)(\d{1,2})\.(?=\s|$)", before)]
+        if int(target) in markers:
+            since = markers[len(markers) - markers[::-1].index(int(target)):]
+            if not {1, int(target) + 1} & set(since):  # 1 when the numbering starts again
+                return True
+    return False
 
 
 def _evaluate_claim_grounding(
@@ -2012,7 +2035,7 @@ def _evaluate_claim_grounding(
                 (text, ids)
                 for text, ids in matching_excerpts
                 if any(name in ids for name in local_side)
-                and all(_number_is_in_text(target, text) for target in local_targets)
+                and all(_quote_is_in_item(quote, target, text) for target in local_targets)
             ]
             if not side:
                 return "quoted text does not match the cited article/section in retrieved context"
