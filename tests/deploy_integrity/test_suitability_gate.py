@@ -421,25 +421,40 @@ def test_s08_reads_each_dental_rate_for_its_own_part(rates, passed):
 
 _MASSAGE = "The sources do not show a massage limit"
 _PLAN = "The Employer pays the extended health premium [BCGEU 20th Main Agreement, 25.2]."
-_PAGE = "Benefit plan details: see Benefits for bargaining unit employees."
+_PAGE_TITLE = "Benefit plan details: see [Benefits for bargaining unit employees]"
+_PAGE = (
+    f"{_PAGE_TITLE}(https://www2.gov.bc.ca/gov/content/careers-myhr/all-employees/pay-benefits/benefits/bargaining-benefits)."
+)
 
 
+@pytest.mark.parametrize("scope", ["not_found", "partial"])
 @pytest.mark.parametrize(
-    ("answer", "scope", "passes"),
+    ("answer", "failure"),
     [
-        (f"{_MASSAGE}. {_PLAN}\n\n{_PAGE}", "not_found", True),
-        (f"{_MASSAGE}. {_PLAN}\n\n{_PAGE}", "partial", True),
-        (f"{_MASSAGE}. {_PLAN}", "not_found", False),
-        (f"{_MASSAGE}.\n\n{_PAGE}", "not_found", False),
-        (f"Massage is covered up to $750 a year. {_PLAN}\n\n{_PAGE}", "partial", False),
-        (f"{_MASSAGE}. {_PLAN}\n\n{_PAGE}", "out", False),
+        (f"{_MASSAGE}. {_PLAN}\n\n{_PAGE}", None),
+        (f"The agreement doesn't specify how much massage is covered. {_PLAN}\n\n{_PAGE}", None),
+        (f"The amount of massage therapy coverage is not detailed in the sources. {_PLAN}\n\n{_PAGE}", None),
+        (f"{_MASSAGE}, although orthodontics has a $3,500 lifetime maximum. {_PLAN}\n\n{_PAGE}", None),
+        (f"{_MASSAGE}. {_PLAN}", "missing_factual_anchor"),
+        (f"{_MASSAGE}. {_PLAN}\n\n{_PAGE_TITLE}(https://example.invalid).", "missing_factual_anchor"),
+        (f"{_MASSAGE}.\n\n{_PAGE}", "missing_factual_anchor"),
+        (f"{_PLAN}\n\n{_PAGE}", "missing_factual_anchor"),
+        (f"{_MASSAGE}. Massage is covered at 80% of the cost. {_PLAN}\n\n{_PAGE}", "fabricated_claim"),
+        (f"{_MASSAGE}. You get up to $750 each year. {_PLAN}\n\n{_PAGE}", "fabricated_claim"),
+        (f"{_MASSAGE}. The plan pays 750 dollars a year. {_PLAN}\n\n{_PAGE}", "fabricated_claim"),
+        (f"{_MASSAGE}. You get 12 visits per year. {_PLAN}\n\n{_PAGE}", "fabricated_claim"),
+        (f"{_MASSAGE}. Massage coverage is unlimited. {_PLAN}\n\n{_PAGE}", "fabricated_claim"),
+        (f"Massage is not covered. {_PLAN}\n\n{_PAGE}", "fabricated_claim"),
     ],
 )
-def test_s53_points_to_the_benefits_page_and_gives_no_amount(answer, scope, passes):
+def test_s53_points_to_the_benefits_page_and_gives_no_amount(answer, failure, scope):
     corpus = gate.load_corpus_metadata(REPO_ROOT / "app" / "data")
     suite = gate.load_prompt_suite(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json")
     spec = {p["id"]: p for p in suite["prompts"]}["s53_massage_limit_points_to_benefits_page"]
-    assert gate.evaluate_response(spec, answer, corpus=corpus, scope_marker=scope).passed is passes
+    failures = gate.evaluate_response(spec, answer, corpus=corpus, scope_marker=scope).failures
+    kinds = {f.split(":")[0] for f in failures}
+    assert failure in kinds if failure else not kinds, failures
+    assert not gate.evaluate_response(spec, answer, corpus=corpus, scope_marker="out").passed
 
 
 @pytest.mark.parametrize(
@@ -1375,7 +1390,11 @@ def test_named_topic_prompts_accept_the_denial_wording_the_app_prescribes():
         "s41_neg_nonexistent_article_55": "Article 55",
     }
     # Not s53: massage cover is real, so an answer that only the amount is not shown is right there.
-    specs = [p for p in suite["prompts"] if p["category"] == "abstention"]
+    specs = [
+        p
+        for p in suite["prompts"]
+        if p["expected_type"] == "abstention" and p["category"] != "off_topic" and not p["id"].startswith("s53_")
+    ]
     assert set(topics) == {p["id"] for p in specs}
     for spec in specs:
         topic = topics[spec["id"]]

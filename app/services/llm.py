@@ -3603,11 +3603,7 @@ async def rag_stream(message: str, history: list[dict]) -> AsyncIterator[tuple[s
         ).format(manifest="", verify_message="")
         system = f"{rules}\n\nContext:\n{context}"
 
-        capped = []
-        for h in history[-2:]:
-            c = h["content"] if isinstance(h["content"], str) else str(h["content"])
-            capped.append({"role": h["role"], "content": c[:300] + "..." if len(c) > 300 else c})
-        messages = capped + [{"role": "user", "content": message}]
+        messages = [*_recent_turns(history), {"role": "user", "content": message}]
 
         has_yielded_context = False
         stream_fn = getattr(main_mod, "unified_chat_stream", unified_chat_stream)
@@ -3624,6 +3620,16 @@ async def rag_stream(message: str, history: list[dict]) -> AsyncIterator[tuple[s
     except Exception as exc:
         logger.error(f"[rag] Stream error: {exc}", exc_info=True)
         yield f"⚠️ API error: {exc}", ""
+
+def _recent_turns(history: list[dict]) -> list[dict]:
+    """The last question and answer, shortened, without the benefits link: the model could copy it."""
+    turns = []
+    for h in history[-2:]:
+        c = h["content"] if isinstance(h["content"], str) else str(h["content"])
+        c = c.replace(BENEFITS_PAGE_NOTE, "")
+        turns.append({"role": h["role"], "content": c[:300] + "..." if len(c) > 300 else c})
+    return turns
+
 
 def _build_rag_prompt_and_messages(
     message: str,
@@ -3665,11 +3671,7 @@ def _build_rag_prompt_and_messages(
         f"--- KNOWLEDGE BASE CONTEXT ---\n{context}"
     )
 
-    capped = []
-    for h in history[-2:]:
-        c = h["content"] if isinstance(h["content"], str) else str(h["content"])
-        capped.append({"role": h["role"], "content": c[:300] + "..." if len(c) > 300 else c})
-    messages = capped + [{"role": "user", "content": message}]
+    messages = [*_recent_turns(history), {"role": "user", "content": message}]
     return system, messages
 
 
@@ -3848,29 +3850,24 @@ BENEFITS_PAGE_NOTE = (
     "[Benefits for bargaining unit employees]"
     "(https://www2.gov.bc.ca/gov/content/careers-myhr/all-employees/pay-benefits/benefits/bargaining-benefits)."
 )
-# A question this misses gets the answer without the link, and nothing else changes.
-_BENEFIT_PLAN_QUESTION_RE = re.compile(
-    r"\b(?:"
-    r"dental|dentists?|orthodon\w+|massages?|physio\w*|chiropract\w+|acupunctur\w+|naturopath\w*|podiatr\w+"
-    r"|orthotics?|hearing\s+aids?|eye\s+exams?|vision\s+care|(?<!safety\s)(?:eye)?glasses|contact\s+lenses"
-    r"|prescriptions?|drug\s+(?:plan|coverage)|critical\s+illness|extended\s+health|canada\s+life"
-    r"|(?:life|travel)\s+insurance|benefits?\s+(?:plan|package|coverage)"
-    r"|(?:my|our|health|group|extended|medical|employee)\s+benefits"
-    r")\b",
+# The extended health, dental and group life clauses. The answer's own citations decide: words in the question
+# cannot tell "how much massage is covered" from unwanted massages, or dental cover from time off for the dentist.
+_BENEFIT_PLAN_CLAUSE_RE = re.compile(
+    r"Main Agreement[^\]\n]{0,60}(?<![\d.])25\.[234](?![\d.]\d|\d)"
+    r"|\bclause\s+25\.[234](?!\d)"
+    r"|\barticle\s+25(?:\.[234])?(?!\.?\d)",
     re.IGNORECASE,
 )
 
 
-def benefits_page_note(query: str, scope: str | None) -> str:
-    """Return the line that links to the benefits page, or "" when the question is not about the benefit plans.
-
-    Time off for a dental appointment is a leave question, and a denied claim is a grievance question.
-    """
-    if scope in ("out", "refer") or query_requests_grievance_forms(query):
+def benefits_page_note(query: str, answer: str, scope: str | None) -> str:
+    """Return the line that links to the benefits page if the answer cites a benefit plan clause, else ""."""
+    if scope not in ("answered", "partial", "not_found"):
         return ""
-    if re.search(r"\bappointments?\b", query, re.IGNORECASE) or not _BENEFIT_PLAN_QUESTION_RE.search(query):
+    # A grievance over a refused claim needs the grievance steps, not the plan's limits.
+    if query_requests_grievance_forms(query) or re.search(r"\bgriev", query, re.IGNORECASE):
         return ""
-    return BENEFITS_PAGE_NOTE
+    return BENEFITS_PAGE_NOTE if _BENEFIT_PLAN_CLAUSE_RE.search(answer) else ""
 
 
 def _is_grievance_form_source(md_path: Path, download_path: Path, rel_url: str) -> bool:

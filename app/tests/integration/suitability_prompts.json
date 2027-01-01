@@ -1574,17 +1574,19 @@
         "massage"
       ],
       "abstention_patterns": [
-        "not\\s+(?:mention|include|contain|provide|list|specif|found|state|address|show|give|set)",
-        "no\\s+(?:mention|information|provision|reference|record|details|specific)",
-        "cannot\\s+(?:verify|find|confirm|answer|determine)"
+        "(?:\\b(?:not|no|cannot)\\b|n['\\u2019]t\\b)"
       ],
       "required_fact_patterns": [
-        "(?<![\\d.])25\\.2(?![\\d.])",
-        "Benefits\\s+for\\s+bargaining\\s+unit\\s+employees"
+        "(?:\\b(?:not|no|cannot)\\b|n['\\u2019]t\\b)[^.?!\\n]{0,120}\\bmassage|\\bmassage[^.?!\\n]{0,120}(?:\\b(?:not|no|cannot)\\b|n['\\u2019]t\\b)",
+        "(?<![\\d.])25\\.2(?![\\d.]\\d|\\d)",
+        "\\]\\(https://www2\\.gov\\.bc\\.ca/gov/content/careers-myhr/all-employees/pay-benefits/benefits/bargaining-benefits\\)"
       ],
       "forbidden_fabricated_patterns": [
-        "massage[^.?!\\n]{0,80}\\$\\s*\\d",
-        "\\$\\s*\\d[\\d,]*[^.?!\\n]{0,80}massage"
+        "massage(?:\\s+therapy)?\\s+(?:is|(?:coverage|cover)\\s+is)\\s+(?!not\\b)[^.?!,;\\n]{0,30}\\d",
+        "massage(?:\\s+therapy)?\\s+(?:is|(?:coverage|cover)\\s+is)\\s+(?:unlimited|not\\s+covered)",
+        "\\$\\s*(?!3,?500\\b|100,?000\\b)\\d",
+        "\\b\\d[\\d,]*\\s*dollars",
+        "\\b\\d+\\s*(?:visits?|sessions?|treatments?|appointments?)\\b"
       ],
       "tier": 2
     }

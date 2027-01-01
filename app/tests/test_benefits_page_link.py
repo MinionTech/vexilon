@@ -1,79 +1,73 @@
-"""A question about the benefit plans gets a link to the government benefits page (#1120)."""
-
-import json
-from pathlib import Path
+"""An answer that cites the benefit plan clauses links to the government benefits page (#1120)."""
 
 import pytest
 
 import main as app
 from services import llm as llm_service
+from test_full_agreement import MAIN, PATHS
 from test_whole_agreement_check import Chat
 
 NOTE = llm_service.BENEFITS_PAGE_NOTE
 MASSAGE = "How much massage am I covered for?"
-NOT_SHOWN = "The sources do not show a massage limit [BCGEU 20th Main Agreement, 25.2].\n[[scope:partial]]"
-SUITE = Path(__file__).parent / "integration" / "suitability_prompts.json"
+NOT_SHOWN = f"The sources do not show a massage limit. The Employer pays the premium [{MAIN}, 25.2]."
 
 
 @pytest.fixture
 def chat(monkeypatch):
-    return Chat(monkeypatch)
+    chat = Chat(monkeypatch)
+    monkeypatch.setattr(app, "_source_path_map", PATHS, raising=False)
+    monkeypatch.setattr(
+        app, "search_index_batch", lambda *_: [[{"text": "## 25.2 Extended Health Care Plan", "source": MAIN}]]
+    )
+    return chat
 
 
-@pytest.mark.parametrize("question", [
-    MASSAGE,
-    "What are my dental benefits?",
-    "How often can I get new glasses?",
-    "What is the annual physiotherapy limit?",
-    "What happens to my benefits while I am on leave?",
-    "Does the drug plan cover this?",
+@pytest.mark.parametrize("answer", [
+    NOT_SHOWN,
+    f"Part A is covered at 100% [{MAIN}, 25.3(a)(1)].",
+    f"Coverage continues during the leave [{MAIN}, 21.7; {MAIN}, 25.4].",
+    f"Both plans are listed [{MAIN}, 25.1, 25.2].",
+    f"The premiums are paid by the Employer [{MAIN}, Article 25].",
+    "Under Clause 25.2, the Employer pays the premium.",
 ])
-def test_a_benefit_plan_question_gets_the_link(question):
-    assert llm_service.benefits_page_note(question, "partial") == NOTE
+def test_an_answer_that_cites_a_benefit_plan_clause_gets_the_link(answer):
+    assert llm_service.benefits_page_note(MASSAGE, answer, "partial") == NOTE
 
 
-@pytest.mark.parametrize("question", [
-    "Can I have time off for a dental appointment?",
-    "How can I challenge my employer's denial of dental coverage?",
-    "Who supplies my safety glasses?",
-    "How do I top up STIIP benefits to 100% of regular pay?",
-    "Can my employer make me take a drug test?",
-    "What does Article 8 say about time limits?",
+@pytest.mark.parametrize("question, answer", [
+    ("My supervisor gives me unwanted shoulder massages. Is that harassment?", f"Yes [{MAIN}, 1.7]."),
+    ("Can I take time off to go to the dentist?", f"Yes, up to two hours [{MAIN}, 20.11]."),
+    ("Who pays for a medical exam?", f"The Employer does [{MAIN}, 25.7]."),
+    ("How do I reach EFAP?", f"Call the program [{MAIN}, 25.9]."),
+    ("What is in the camp rules?", "Camps must be safe [BC OHS Regulation - Part 25, 25.2]."),
+    ("How do I top up STIIP?", f"Use banked time [{MAIN}, Appendix 4, 1.25]."),
+    ("My dental claim was denied, can I grieve it?", f"Dental cover is in [{MAIN}, 25.3]."),
 ])
-def test_other_questions_do_not_get_the_link(question):
-    assert llm_service.benefits_page_note(question, "answered") == ""
+def test_other_answers_do_not_get_the_link(question, answer):
+    assert llm_service.benefits_page_note(question, answer, "answered") == ""
 
 
 @pytest.mark.parametrize("scope, linked", [
-    ("answered", True), ("partial", True), ("not_found", True), (None, True), ("out", False), ("refer", False),
+    ("answered", True), ("partial", True), ("not_found", True), ("out", False), ("refer", False), (None, False),
 ])
-def test_a_refused_or_referred_question_does_not_get_the_link(scope, linked):
-    assert bool(llm_service.benefits_page_note(MASSAGE, scope)) == linked
-
-
-def test_only_the_benefit_questions_of_the_suitability_suite_get_the_link():
-    prompts = json.loads(SUITE.read_text(encoding="utf-8"))["prompts"]
-    questions = {
-        p["id"][:3]: [p["query"], *(v["query"] for v in p.get("paraphrase_variants") or [])] for p in prompts
-    }
-    linked = {pid for pid, asked in questions.items() if any(llm_service.benefits_page_note(q, "answered") for q in asked)}
-    assert linked == {"s06", "s08", "s53"}
+def test_only_an_answer_known_not_to_be_a_refusal_gets_the_link(scope, linked):
+    assert bool(llm_service.benefits_page_note(MASSAGE, NOT_SHOWN, scope)) == linked
 
 
 async def test_the_link_is_shown_but_not_fact_checked(chat):
-    screen = await chat.ask(MASSAGE, NOT_SHOWN)
+    screen = await chat.ask(MASSAGE, f"{NOT_SHOWN}\n[[scope:partial]]")
     assert screen.count(NOTE) == 1
-    assert screen.startswith("The sources do not show a massage limit")
-    if "Reference Documents" in screen:
-        assert screen.index(NOTE) < screen.index("Reference Documents")
+    assert screen.index(NOT_SHOWN) < screen.index(NOTE) < screen.index("Reference Documents")
     checked = chat.verify.await_args.args[0]
-    assert "gov.bc.ca" not in checked and checked.startswith("The sources do not show a massage limit")
+    assert NOT_SHOWN in checked and "gov.bc.ca" not in checked
 
 
 async def test_an_error_does_not_get_the_link(chat):
     assert NOTE not in await chat.ask(MASSAGE, app.PROVIDER_DOWN_MESSAGE)
 
 
-def test_the_link_does_not_steer_the_next_search():
+def test_the_model_does_not_see_the_link_on_the_next_turn():
     history = [{"role": "user", "content": MASSAGE}, {"role": "assistant", "content": "Not shown." + NOTE}]
+    assert llm_service._recent_turns(history)[1]["content"] == "Not shown."
     assert "Benefit plan details" not in llm_service._format_history_for_condense(history)
+    assert history[1]["content"].endswith(NOTE)  # a download still has it
