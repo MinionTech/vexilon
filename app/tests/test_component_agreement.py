@@ -79,6 +79,22 @@ COMPONENT = "BCGEU 20th Social Information Health Component Agreement"
     (f'"{CLAUSE_8_5["text"]}" [{MAIN}, Clause 8.5] and "{VACATION}" [{MAIN}, Clause 8.5]', NO_MATCH),
     (f'"{CLAUSE_8_5["text"]}" [{MAIN}, Clause 8.5]', None),
     (f'"{CLAUSE_8_5["text"]}" [{COMPONENT}, Clause 8.5]', NO_MATCH),
+    (f'"{VACATION}" [the other component agreement, Clause 8.5]', NO_MATCH),
+    (f'"{VACATION}" [another component agreement, Clause 8.5]', NO_MATCH),
+    (f'"{VACATION}" [a different component agreement, Clause 8.5]', NO_MATCH),
+    (f'"{VACATION}" [Component 12, Clause 8.5]', NO_MATCH),
+    (f'"{VACATION}" [Component 12 agreement, Clause 8.5]', NO_MATCH),
+    (f'"{VACATION}" [Component 1 agreement, Clause 8.5]', NO_MATCH),
+    (f'"{VACATION}" [Component 6, Clause 8.5]', None),
+    (f'"{VACATION}" [Social, Info & Health Component Agreement, Clause 8.5]', None),
+    (f'The health component under clause 8.5 says "{VACATION}".', None),
+    (f'The technical component is that clause 8.5 says "{VACATION}".', None),
+    (f'The health component in clause 8.5 says "{VACATION}".', None),
+    (f'The health and safety component says "{VACATION}" [Clause 8.5].', None),
+    (f'*"{VACATION}"* [{MAIN}, Clause 8.5]', NO_MATCH),
+    (f'**"{VACATION}"** [{MAIN}, Clause 8.5]', NO_MATCH),
+    (f'"{VACATION} " [{MAIN}, Clause 8.5]', NO_MATCH),
+    (f'SIH Clause 8.5 says "{VACATION}" (not in the Main Agreement).', None),
 ])
 def test_a_quote_must_be_from_the_agreement_it_is_cited_to(claim, reason):
     """Clause 8.5 is vacation in the component agreement, and the grievance reply time limit in the Main Agreement."""
@@ -94,6 +110,10 @@ def test_every_other_component_in_the_steward_guide_is_recognized():
         expected = {"ours"} if name.startswith("Social, Information") else {"other"}
         assert llm_service._components_named(f"{name} component agreement".lower()) == expected, name
     assert llm_service._components_named("the sih and rsw component agreements") == {"ours", "other"}
+    assert not llm_service._agreement_is_named(
+        "sih component agreement", "BCGEU 20th Administrative Professionals Component Agreement"
+    )
+    assert llm_service._agreement_is_named("sih component agreement", COMPONENT)
 
 
 @pytest.mark.parametrize("agreement, reason", [(MAIN, NO_MATCH), (COMPONENT, None)])
@@ -153,6 +173,11 @@ def test_a_letter_is_cited_by_its_own_name(letter):
 
 @pytest.mark.parametrize("text, targets", [
     ("MOU 36 replaces Letter of Understanding 2 of the Administrative Professionals Component", ["mou 36"]),
+    ("Letter of Understanding 2 of the Administrative Professionals' Component", []),
+    ("Letter of Understanding 2 of the Environmental, Technical and Operational (ETO) Component", []),
+    ("Letter of Understanding 2 of Component 12", []),
+    ("Letter of Understanding 2 of the SIH Component", ["letter of understanding 2"]),
+    ("Letter of Understanding 2 of the BCGEU 20th Social, Information & Health Component", ["letter of understanding 2"]),
     ("Letter of Understanding 2 of the Social, Information & Health Component", ["letter of understanding 2"]),
     ("Letter of Understanding 2 of the 20th Social, Information & Health Component Agreement", ["letter of understanding 2"]),
     ("Letter of Intent 2 of the Component Agreement", ["letter of intent 2"]),

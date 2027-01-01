@@ -744,8 +744,7 @@ _EMPTY_WIZARD_VALUES = frozenset({"", "skip", "none", "n/a", "na", "not sure", "
 _OPTIONAL_WIZARD_STEPS = frozenset({"articles", "management_response", "witnesses_evidence"})
 # Not a letter of another component, which memorandum 36 mentions, and not "a letter of intent 2 weeks before".
 _ARTICLE_OR_SECTION_RE = re.compile(
-    r"\bletter\s+of\s+(?:understanding|intent)\s+\d+\b"
-    r"(?!\s+(?:of\s+the\s+(?!(?:\d+th\s+)?social\b)(?:[\w&,]+\s+){1,6}component\b|(?:day|week|month|year)s?\b))"
+    r"\bletter\s+of\s+(?:understanding|intent)\s+\d+\b(?!\s+(?:day|week|month|year)s?\b)"
     r"|\b(?:memorandum\s+of\s+understanding|memorandum|mou)\s+(?:\d+(?:\.\d+)*|[a-z](?![a-z]))\b"
     r"|\b(?:information\s+appendix|appendix)\s+(?:[ivx]+\b|\d+[a-z]?|[a-z](?![a-z]))"
     r"|\b(?:article|art\.?|clause|clauses|section|sections|sec\.?|part)\s+[A-Za-z0-9]+(?:\.[A-Za-z0-9]+)*"
@@ -1086,6 +1085,15 @@ def _extract_citation_targets(
         if not cur:
             idx += 1
             continue
+        if cur.startswith("letter of "):
+            comp_m = re.match(
+                r"\s+of\s+(?:the\s+)?([^.;:\n\]]*?\bcomponent(?:\s+\d+)?\b)",
+                (text or "")[m.end() :],
+                re.IGNORECASE,
+            )
+            if comp_m and "other" in _components_named(comp_m.group(0).lower()):
+                idx += 1
+                continue
         if cur.startswith(("mou ", "appendix ", "information appendix ", "letter of ")) and idx + 1 < len(matches):
             nxt_m = matches[idx + 1]
             between = (text or "")[m.end() : nxt_m.start()]
@@ -1205,14 +1213,19 @@ class _ExcerptIds(set[str]):
 
 
 # Any mention can name an agreement except the ordinary uses: "health components", "a technical component of".
-_COMPONENT_RE = re.compile(r"\bcomponents?\b(?:(\s+agreements?\b)|(?<=component)(?!\s+of\b))")
+_COMPONENT_RE = re.compile(
+    r"\bcomponent\s+(\d+)\b|\bcomponents?\b(?:(\s+agreements?\b)|(?<=component)(?!\s+of\b))"
+)
 _OUR_COMPONENT_RE = re.compile(
-    r"\bsih\b|\bsocial\b[\s,&]+(?:and\s+)?information\b(?:[\s,&]+(?:and\s+)?health\b(?:\s+services\b)?)?"
+    r"\bsih\b|\bsocial\b[\s,&]+(?:and\s+)?info(?:rmation)?\b(?:[\s,&]+(?:and\s+)?health\b(?:\s+services\b)?)?"
 )
 # A word from the name of each other component in BCGEU_Steward_Resources.md, or its short form.
 _OTHER_COMPONENT_RE = re.compile(
-    r"\b(?:correction|sheriff|hospital|allied|health|indigenous|retail|warehouse|rs\s?&?\s?w\b|community|admin|ap\b|education|scientific|"
+    r"\b(?:other|another|different|correction|sheriff|hospital|allied|health|indigenous|retail|warehouse|rs\s?&?\s?w\b|community|admin|ap\b|education|scientific|"
     r"technical|environment|eto\b|operation|general\s+service)"
+)
+_ORDINARY_COMPONENT_AFTER_RE = re.compile(
+    r"\s+(?:of|in|under|is|was|are|were|that|which|for|to|at|from|with|has|have)\b"
 )
 
 
@@ -1221,13 +1234,20 @@ def _components_named(text: str) -> set[str]:
     found = set()
     start = 0
     for match in _COMPONENT_RE.finditer(text):
+        if match.group(1):
+            found.add("ours" if match.group(1) == "6" else "other")
+            start = match.end()
+            continue
         # Only the name right before "component": "technical staff in the component agreement" names none.
         name = re.split(r"[^\w\s&,'()/-]|\b(?:of|in|under|by|to|from|with|says|the)\b", text[start:match.start()])[-1]
         start = match.end()
+        if not match.group(2):
+            if "health and safety" in name or _ORDINARY_COMPONENT_AFTER_RE.match(text[match.end() :]):
+                continue
         ours, other = _OUR_COMPONENT_RE.search(name), _OTHER_COMPONENT_RE.search(_OUR_COMPONENT_RE.sub("", name))
         if other:
             found.add("other")
-        if ours or (match.group(1) and not other):
+        if ours or (match.group(2) and not other):
             found.add("ours")
     return found
 
@@ -1240,7 +1260,7 @@ def _agreement_is_named(text: str, document: str) -> bool:
     if "main agreement" in name:
         # The wage scales are part of the Main Agreement. It prints its own name the second way.
         return "main agreement" in text or "main public service agreement" in text
-    return "component agreement" in name and "ours" in _components_named(text)
+    return document == FULL_COMPONENT_SOURCE and "ours" in _components_named(text)
 
 
 def _citation_of_quote(quote: str, claim_text: str, support_text: str) -> str:
@@ -1253,16 +1273,20 @@ def _citation_of_quote(quote: str, claim_text: str, support_text: str) -> str:
         if not match:
             continue
         start = match.start(1)
-        after = text[start + len(quote):].lstrip('"')
+        after = text[start + len(quote):].lstrip('*" \t')
         trailing = re.match(r"\s*[.,;:!?]?\s*(?:\[([^\]]+)\]|\(((?:[^()]|\([^()]*\))+)\))", after)
+        is_paren = trailing is not None and trailing.group(1) is None
         cited = (trailing.group(1) or trailing.group(2)).lower() if trailing else ""
+        negated_paren = is_paren and bool(
+            re.match(r"\s*(?:not|unlike|rather\s+than|instead\s+of|except|without|contrary\s+to)\b", cited)
+        )
         attribution = re.match(r"[^\n]*\n(?:\s*(?:>[^\n]*)?\n)*\s*—([^\n]*)", after)
         # Other words in parentheses are not a citation.
-        if "agreement" in cited or _extract_citation_targets(cited, is_citation=True):
+        if not negated_paren and ("agreement" in cited or _extract_citation_targets(cited, is_citation=True)):
             found.append(cited)
         elif attribution:
             found.append(attribution.group(1).lower())
-        elif text[:start].rsplit("\n", 1)[-1].strip(' >"'):
+        elif text[:start].rsplit("\n", 1)[-1].strip(' >"*'):
             found.append(_mask_quoted_spans(text[:start].rsplit("\n", 1)[-1].rstrip('"')).lower())
     # A quote may be in the claim with a bare clause number, and again below with the agreement's name.
     return next((f for f in found if "agreement" in f), found[0] if found else _mask_quoted_spans(claim_text or "").lower())
@@ -1443,7 +1467,7 @@ def _extract_citations_before(
 
 def _extract_trailing_citation_targets(text: str, pos: int) -> tuple[list[str], int]:
     """Extract citation identifiers and consumed offset from an immediate post-quote [...] or (...) annotation."""
-    match = re.match(r"^\s*[.,;:!?]?\s*(?:\[([^\]]+)\]|\(((?:[^()]|\([^()]*\))+)\))", text[pos:])
+    match = re.match(r"^[\s*]*[.,;:!?]?[\s*]*(?:\[([^\]]+)\]|\(((?:[^()]|\([^()]*\))+)\))", text[pos:])
     if not match:
         return [], 0
     inner = match.group(1) if match.group(1) is not None else match.group(2)
