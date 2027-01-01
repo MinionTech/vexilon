@@ -1512,7 +1512,7 @@ def _merge_bound_side_names(
 _MENTIONED_CLAUSE_RE = re.compile(
     r"\b(?:(?:made|signed|agreed|negotiated|reached|established)\s+(?:under|pursuant\s+to)|beside|besides|unlike|despite|"
     r"notwithstanding|outside|in\s+addition\s+to|instead\s+of)\s+((?:clause|article|section)\s+\d+\.\d+(?:\(\w+\))*)"
-    r"(?![\d.(])(?!\s+of\b)",
+    r"(?!\.?\d|\()(?!\s+of\b)",
     re.IGNORECASE,
 )
 
@@ -1596,10 +1596,12 @@ def _group_support_blockquotes(
         while idx < len(support_lines):
             cur = support_lines[idx].strip()
             if cur.startswith("—"):
-                for t in _extract_citation_targets(support_lines[idx], is_citation=True):
+                line_side = _extract_side_agreement_targets(support_lines[idx], known_side, citation_span=True)
+                line_targets = _extract_citation_targets(support_lines[idx], is_citation=True)
+                for t in _without_mentioned_clauses(line_targets, support_lines[idx], line_side):
                     if t not in attr_targets:
                         attr_targets.append(t)
-                for s in _extract_side_agreement_targets(support_lines[idx], known_side, citation_span=True):
+                for s in line_side:
                     if s not in attr_side:
                         attr_side.append(s)
                 if _names_main_agreement(support_lines[idx]):
