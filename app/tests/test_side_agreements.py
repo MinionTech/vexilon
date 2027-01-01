@@ -5,7 +5,7 @@ import re
 import zlib
 from collections import Counter
 from pathlib import Path
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import numpy as np
 import pymupdf
@@ -382,6 +382,53 @@ async def test_a_restated_question_shares_the_side_agreement_limit(monkeypatch):
     assert [s["text"] for s in snippets] == [
         "statute 0", "side 0", "side 1", "statute 1", "statute 2", "statute 3", "side 2",
     ]
+
+
+@pytest.mark.parametrize(("cited", "shown"), [
+    ("[BCGEU 20th MOA 35, Appendix A]", "[BCGEU 20th Main Agreement, Memorandum of Understanding 35, Appendix A]"),
+    ("[BCGEU 20th MOA Memorandum of Understanding 35, 3]", "[BCGEU 20th Main Agreement, Memorandum of Understanding 35, 3]"),
+    ("[BCGEU 20th MOA 36, 4; BCGEU 20th MOU 35]",
+     "[BCGEU 20th Main Agreement, Memorandum of Understanding 36, 4; BCGEU 20th Main Agreement, Memorandum of Understanding 35]"),
+    # The Main Agreement has no Memorandum of Understanding 34 or 99.
+    ("[BCGEU 20th MOA 34, 1]", "[BCGEU 20th MOA 34, 1]"),
+    ("[BCGEU 20th MOA 99, 1]", "[BCGEU 20th MOA 99, 1]"),
+    (f"[{WILDFIRE}, Item 3]", f"[{WILDFIRE}, Item 3]"),
+    ("[BCGEU 20th Main Agreement, 35.1]", "[BCGEU 20th Main Agreement, 35.1]"),
+])
+def test_a_numbered_memorandum_is_named_as_part_of_the_main_agreement(cited, shown):
+    assert llm_service.name_main_agreement_memorandums(f"Not prorated {cited}.") == f"Not prorated {shown}."
+
+
+@pytest.mark.asyncio
+async def test_the_shown_and_checked_answer_has_the_corrected_name(monkeypatch):
+    """Two of five real dental answers cited a "BCGEU 20th MOA 35", with and without an instruction not to."""
+    async def stream(*args, **kwargs):
+        for part in ("Dental is not prorated [BCGEU 20th M", "OA 35, Appendix A].", " [[scope:answered]]"):
+            yield part
+
+    async def add(token, is_sequence=False):
+        out.content = token if is_sequence else out.content + token
+
+    session = {"history": []}
+    out = MagicMock(content="", actions=[], send=AsyncMock(), update=AsyncMock(), stream_token=add)
+    verify = AsyncMock()
+    monkeypatch.setattr(app, "_ensure_startup", AsyncMock())
+    monkeypatch.setattr(app, "_rate_limiter", MagicMock(is_allowed=MagicMock(return_value=(True, ""))))
+    monkeypatch.setattr(app, "sanitize_input", lambda text: (text, False))
+    monkeypatch.setattr(app, "get_rag_context", AsyncMock(return_value=(["dental"], "context", [STATUTE])))
+    monkeypatch.setattr(app, "rag_review_stream", stream)
+    monkeypatch.setattr(app, "trigger_verification_task", verify)
+    monkeypatch.setattr(app, "clear_active_status_steps", AsyncMock())
+    monkeypatch.setattr(app, "has_chainlit_context", lambda: False)
+    monkeypatch.setattr("chainlit.user_session.set", session.__setitem__)
+    monkeypatch.setattr("chainlit.user_session.get", lambda key, default=None: session.get(key, default))
+    monkeypatch.setattr("chainlit.Message", MagicMock(return_value=out))
+
+    await app.on_message(MagicMock(content="What are my dental benefits?"))
+
+    right = "Dental is not prorated [BCGEU 20th Main Agreement, Memorandum of Understanding 35, Appendix A]."
+    for text in (out.content, verify.await_args.args[0], session["history"][-1]["content"]):
+        assert right in text and "MOA 35" not in text
 
 
 def test_side_agreements_use_tier_2_weight():

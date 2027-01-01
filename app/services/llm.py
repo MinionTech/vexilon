@@ -3714,6 +3714,31 @@ def _agreement_parts(path: Path) -> tuple[tuple[str, str], ...]:
     return tuple((part.strip(), " ".join(part.split())) for part in parts)
 
 
+_NUMBERED_MOA_RE = re.compile(
+    r"\bBCGEU 20th (?:MOA|MOU)\s+(?:(?:Memorandum of Understanding|MOU)\s+)?#?(\d+)\b(?!\.\d)", re.IGNORECASE
+)
+
+
+def name_main_agreement_memorandums(answer: str) -> str:
+    """Correct "BCGEU 20th MOA 35" to Memorandum of Understanding 35 of the Main Agreement.
+
+    The model sometimes names those memorandums like the side agreements, even when told not to. No
+    side agreement is known by a number. A number the Main Agreement does not have stays as it is.
+    """
+    if not _NUMBERED_MOA_RE.search(answer):
+        return answer
+    path = getattr(_get_active_main(), "_source_path_map", _source_path_map).get(FULL_AGREEMENT_SOURCE)
+    if path is None:
+        return answer
+    headings = re.findall(r"(?m)^## MEMORANDUM OF UNDERSTANDING (\d+)\b", "\n".join(text for text, _ in _agreement_parts(path)))
+    return _NUMBERED_MOA_RE.sub(
+        lambda m: f"{FULL_AGREEMENT_SOURCE}, Memorandum of Understanding {m.group(1)}"
+        if m.group(1) in headings
+        else m.group(0),
+        answer,
+    )
+
+
 def _part_title(text: str) -> str:
     """The heading; an appendix or memorandum is headed only by a number, so add the line below it."""
     lines = [line.strip("# ").strip() for line in text.splitlines() if line.strip()]
