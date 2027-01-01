@@ -396,7 +396,7 @@ def _eval_prompts(tmp_path, failures=(), **extra):
     env = {
         **os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", "CALLS": str(tmp_path / "calls"), "REAL_PYTHON": sys.executable,
         "FAKE_REPORT": json.dumps(report), "OUT": str(tmp_path / "out"), "IMAGE": "img@sha256:1", "HF_TOKEN": "secret",
-        "RUNS": "2", "POLL_SECONDS": "0", **extra,
+        "RUNS": "2", "POLL_SECONDS": "0", "PASS_GAP_SECONDS": "0", **extra,
     }
     result = subprocess.run([str(SCRIPT)], cwd=REPO_ROOT, env=env, capture_output=True, text=True, timeout=60)
     calls = (tmp_path / "calls").read_text() if (tmp_path / "calls").exists() else ""
@@ -422,10 +422,16 @@ def test_eval_prompts_scores_wrong_answers_without_failing(tmp_path):
     assert [len(ids.split()) for ids in asked] == [13, 13]
 
 
-def test_eval_prompts_runs_the_passes_at_the_same_time(tmp_path):
+def test_eval_prompts_overlaps_the_passes(tmp_path):
     result, _ = _eval_prompts(tmp_path, FAKE_TOGETHER="1")
     assert result.returncode == 0, result.stderr
     assert "2/2 (100.0%)" in (tmp_path / "out" / "table.md").read_text()
+
+
+def test_eval_prompts_starts_the_passes_apart(tmp_path):
+    started = [tmp_path / "out" / f"{run}.json.started" for run in (1, 2)]
+    _eval_prompts(tmp_path, PASS_GAP_SECONDS="1")
+    assert started[1].stat().st_mtime - started[0].stat().st_mtime > 0.5
 
 
 def test_eval_prompts_shows_failed_answers_and_only_those(tmp_path):

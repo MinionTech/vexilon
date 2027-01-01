@@ -72,10 +72,12 @@ until curl -fsS --max-time 10 "http://127.0.0.1:$PORT/api/health" > /dev/null 2>
     sleep "${POLL_SECONDS:-5}"
 done
 
-# All passes at once: one after another, they ran past the job's 30 minutes (#1121).
-echo "Asking ${#QUESTIONS[@]} questions in $RUNS passes at once"
+# The passes overlap: one after another, they ran past the job's 30 minutes (#1121). They start a minute apart
+# because five first readings of the whole agreement at once took longer than the app waits for an answer (#1124).
+echo "Asking ${#QUESTIONS[@]} questions in $RUNS overlapping passes"
 for run in $(seq 1 "$RUNS"); do
     {
+        sleep $(((run - 1) * ${PASS_GAP_SECONDS:-60}))
         # A wrong answer exits 1 and still writes the report: that is the measurement.
         python .github/scripts/eval_test_space.py --prompts "$PROMPTS" --data-dir app/data \
             --url "http://127.0.0.1:$PORT" --only "${QUESTIONS[@]}" \
