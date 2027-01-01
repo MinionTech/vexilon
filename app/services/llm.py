@@ -1204,25 +1204,29 @@ class _ExcerptIds(set[str]):
     document = ""
 
 
-_COMPONENT_RE = re.compile(r"(?:([\w&]+),?\s+)?\bcomponent\b(\s+agreement\b)?")
-_NOT_A_COMPONENT_NAME = frozenset(
-    "the this that our your their its a an and or of in to by from under per see main bcgeu 20th applicable relevant".split()
+_COMPONENT_RE = re.compile(r"\bcomponents?\b(\s+agreements?\b)?")
+_OUR_COMPONENT_RE = re.compile(
+    r"\bsih\b|\bsocial\b[\s,&]+(?:and\s+)?information\b(?:[\s,&]+(?:and\s+)?health\b(?:\s+services\b)?)?"
+)
+# A word from the name of each other component in BCGEU_Steward_Resources.md, or its short form.
+_OTHER_COMPONENT_RE = re.compile(
+    r"\b(?:correction|sheriff|hospital|allied|health|indigenous|retail|warehouse|rs\s?&?\s?w\b|community|admin|ap\b|education|scientific|"
+    r"technical|environment|eto\b|operation|general\s+service)"
 )
 
 
 def _components_named(text: str) -> set[str]:
-    """Whether lowercase text names "ours" (Social, Information & Health, or just "the component agreement") or an "other".
-
-    Other components are spelled many ways ("RS&W", "Environmental, Technical"), so any other name counts as one.
-    """
+    """Whether lowercase text names "ours" (Social, Information & Health, or just "the component agreement") or an "other"."""
     found = set()
+    start = 0
     for match in _COMPONENT_RE.finditer(text):
-        qualifier, agreement = match.groups()
-        if re.search(r"\b(?:social|sih)\b[\w\s&,]{0,60}$", text[:match.end()]):
-            found.add("ours")
-        elif qualifier and qualifier not in _NOT_A_COMPONENT_NAME:
+        # Only the name right before "component": "technical staff in the component agreement" names none.
+        name = re.split(r"[^\w\s&,'()/-]|\b(?:of|in|under|by|to|from|with|says|the)\b", text[start:match.start()])[-1]
+        start = match.end()
+        ours, other = _OUR_COMPONENT_RE.search(name), _OTHER_COMPONENT_RE.search(_OUR_COMPONENT_RE.sub("", name))
+        if other:
             found.add("other")
-        elif agreement:
+        if ours or (match.group(1) and not other):
             found.add("ours")
     return found
 

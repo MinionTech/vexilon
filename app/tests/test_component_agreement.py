@@ -1,5 +1,8 @@
 """The Social, Information & Health component agreement is sent whole with every question (#955)."""
 
+import re
+from pathlib import Path
+
 import pytest
 
 import main as app
@@ -56,6 +59,12 @@ COMPONENT = "BCGEU 20th Social Information Health Component Agreement"
     (f'"{VACATION}" [Hospital & Allied Services Component Agreement, Clause 8.5]', NO_MATCH),
     (f'"{VACATION}" [RSW Component, Clause 8.5]', NO_MATCH),
     (f'"{VACATION}" [the Component Agreement, Clause 8.5]', None),
+    (f'"{VACATION}" [BCGEU 20th Administrative Professionals\' Component Agreement, Clause 8.5]', NO_MATCH),
+    (f'"{VACATION}" [Environmental, Technical and Operational (ETO) Component Agreement, Clause 8.5]', NO_MATCH),
+    (f'"{VACATION}" [Community Social Services Component Agreement, Clause 8.5]', NO_MATCH),
+    (f'Clause 8.5 of both component agreements says "{VACATION}".', None),
+    (f'Clause 8.5 is a key component of the SIH agreement: "{VACATION}".', None),
+    (f'For technical staff in the component agreement, Clause 8.5 says "{VACATION}".', None),
     (f'"{VACATION}" [20th Social, Information and Health Services Component Agreement, Clause 8.5]', None),
     (f'"{VACATION}" [20th Social, Information & Health Component, Clause 8.5]', None),
     (f'"{CLAUSE_8_5["text"]}" [20th Social, Information & Health Component, Clause 8.5]', NO_MATCH),
@@ -69,6 +78,16 @@ def test_a_quote_must_be_from_the_agreement_it_is_cited_to(claim, reason):
     """Clause 8.5 is vacation in the component agreement, and the grievance reply time limit in the Main Agreement."""
     excerpts = llm_service._parse_context_excerpts(llm_service.build_answer_context([CLAUSE_8_5]))
     assert llm_service._evaluate_claim_grounding(claim, "", excerpts) == reason
+
+
+def test_every_other_component_in_the_steward_guide_is_recognized():
+    guide = (Path(llm_service.__file__).parents[1] / "data/03_resources/BCGEU_Steward_Resources.md").read_text("utf-8")
+    names = re.findall(r"(?m)^\*\*\d+ — (.+)\*\*", guide)
+    assert len(names) > 5
+    for name in names:
+        expected = {"ours"} if name.startswith("Social, Information") else {"other"}
+        assert llm_service._components_named(f"{name} component agreement".lower()) == expected, name
+    assert llm_service._components_named("the sih and rsw component agreements") == {"ours", "other"}
 
 
 @pytest.mark.parametrize("agreement, reason", [(MAIN, NO_MATCH), (COMPONENT, None)])
