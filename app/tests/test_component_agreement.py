@@ -110,6 +110,13 @@ COMPONENT = "BCGEU 20th Social Information Health Component Agreement"
     (f'"{VACATION}" [all component agreements, Clause 8.5]', NO_MATCH),
     (f'"{VACATION}" [Component 06, Clause 8.5]', None),
     (f'"{VACATION}" [the CSS component agreement, Clause 8.5]', NO_MATCH),
+    (f'**"{VACATION}".** [{MAIN}, Clause 8.5] and "{CLAUSE_8_5["text"]}" [{COMPONENT}, Clause 8.5]', NO_MATCH),
+    (f'Unlike the Main Agreement, **"{CLAUSE_8_5["text"]}".** [{COMPONENT}, Clause 8.5]', NO_MATCH),
+    (f'Clause 8.5 of the Main Agreement, not the SIH Component, says "{VACATION}".', NO_MATCH),
+    (f'"{VACATION}" [Social/Information/Health Component, Clause 8.5]', None),
+    (f'"{VACATION}" [Social-Information-Health Component, Clause 8.5]', None),
+    (f'"{VACATION}" (unlike Clause 12.1) [{COMPONENT}, Clause 8.5]', None),
+    (f'"{VACATION}" (unlike Clause 12.1) [{MAIN}, Clause 8.5]', NO_MATCH),
 ])
 def test_a_quote_must_be_from_the_agreement_it_is_cited_to(claim, reason):
     """Clause 8.5 is vacation in the component agreement, and the grievance reply time limit in the Main Agreement."""
@@ -209,6 +216,12 @@ def test_a_letter_is_cited_by_its_own_name(letter):
     ("Letter of Understanding 2 (Administrative Professionals Component)", []),
     ("Letter of Understanding 2, Administrative Professionals Component", []),
     ("Letter of Understanding 2, of the Administrative Professionals Component", []),
+    ("Letter of Understanding 2, section 3 of the AP Component", []),
+    ("Letter of Understanding 2 of the SIH and AP Components", []),
+    ("Letter of Understanding 2 - Administrative Professionals Component", []),
+    ("Letter of Understanding 2 from the AP Component", []),
+    ("Letter of Understanding 2 in the AP Component", []),
+    ("Letter of Understanding 2 of the Social-Information-Health Component", ["letter of understanding 2"]),
     ("Letter of Understanding 2 of the Social, Information & Health Component", ["letter of understanding 2"]),
     ("Letter of Understanding 2 of the 20th Social, Information & Health Component Agreement", ["letter of understanding 2"]),
     ("Letter of Intent 2 of the Component Agreement", ["letter of intent 2"]),

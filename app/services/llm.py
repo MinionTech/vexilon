@@ -1087,12 +1087,17 @@ def _extract_citation_targets(
             continue
         if cur.startswith("letter of "):
             comp_m = re.match(
-                r"(?:\s*,?\s+of\s+(?:the\s+)?|\s*[,(]\s*(?:the\s+)?)((?:(?!\b(?:agreement|letter|memorandum|mou)\b)[^.;:\n\]])*?\bcomponent(?:\s+\d+)?\b)",
+                r"(?:\s*,?\s+(?:of|from|in)\s+(?:the\s+)?|\s*[,(\-\u2013\u2014]\s*(?:the\s+)?)((?:(?!\b(?:agreement|letter|memorandum|mou)\b)[^.;:\n\]])*?\bcomponents?(?:\s+\d+)?\b)",
                 (text or "")[m.end() :],
                 re.IGNORECASE,
             )
-            if comp_m and "other" in _components_named(comp_m.group(1).lower()):
+            if comp_m and "other" in _components_named(
+                re.sub(r"\bcomponents\b", "component", comp_m.group(1).lower())
+            ):
+                skip_until = m.end() + comp_m.end()
                 idx += 1
+                while idx < len(matches) and matches[idx].end() <= skip_until:
+                    idx += 1
                 continue
         if cur.startswith(("mou ", "appendix ", "information appendix ", "letter of ")) and idx + 1 < len(matches):
             nxt_m = matches[idx + 1]
@@ -1217,7 +1222,14 @@ _COMPONENT_RE = re.compile(
     r"\bcomponent(?:\s+agreements?)?\s+(\d+)\b|\bcomponents?\b(?:(\s+agreements?\b)|(?<=component)(?!\s+of\b))"
 )
 _OUR_COMPONENT_RE = re.compile(
-    r"\bsih\b|\bsocial\b[\s,&]+(?:and\s+)?info(?:rmation)?\b(?:[\s,&]+(?:and\s+)?health\b(?:\s+services\b)?)?"
+    r"\bsih\b|\bsocial\b[\s,&/-]+(?:and\s+)?info(?:rmation)?\b(?:[\s,&/-]+(?:and\s+)?health\b(?:\s+services\b)?)?"
+)
+_NEGATED_AGREEMENT_RE = re.compile(
+    r"\b(?:not|unlike|rather\s+than|instead\s+of|except|without|contrary\s+to)\s+(?:in\s+)?(?:the\s+)?"
+    r"(?:(?:bcgeu\s+)?(?:20th\s+)?(?:main\s+(?:public\s+service\s+)?agreement|sih\s+component(?:\s+agreement)?|"
+    r"social[\s,&/-]+(?:and\s+)?info(?:rmation)?[\s,&/-]+(?:and\s+)?health(?:\s+services)?\s+component(?:\s+agreement)?|"
+    r"component\s+agreement))\b",
+    re.IGNORECASE,
 )
 # A word from the name of each other component in BCGEU_Steward_Resources.md, or its short form.
 _OTHER_COMPONENT_RE = re.compile(
@@ -1235,6 +1247,7 @@ _ORDINARY_COMPONENT_AFTER_RE = re.compile(
 
 def _components_named(text: str) -> set[str]:
     """Whether lowercase text names "ours" (Social, Information & Health, or just "the component agreement") or an "other"."""
+    text = _NEGATED_AGREEMENT_RE.sub(" ", text)
     found = set()
     start = 0
     for match in _COMPONENT_RE.finditer(text):
@@ -1284,7 +1297,7 @@ def _citation_of_quote(quote: str, claim_text: str, support_text: str) -> str:
         after = text[start + len(quote):].lstrip('*" \t')
         cited = ""
         cursor = after
-        while trailing := re.match(r"\s*[.,;:!?]?\s*(?:\[([^\]]+)\]|\(((?:[^()]|\([^()]*\))+)\))", cursor):
+        while trailing := re.match(r"[\s*]*[.,;:!?]?[\s*]*(?:\[([^\]]+)\]|\(((?:[^()]|\([^()]*\))+)\))", cursor):
             is_paren = trailing.group(1) is None
             cand = (trailing.group(1) or trailing.group(2)).lower()
             negated_paren = is_paren and bool(
@@ -1327,8 +1340,9 @@ def _without_other_agreements(
         if (d := getattr(ids, "document", "")) in (FULL_AGREEMENT_SOURCE, FULL_COMPONENT_SOURCE)
         or (d.startswith("BCGEU ") and "agreement" in d.lower())
     }
-    named = {d for d in agreements | {FULL_AGREEMENT_SOURCE, FULL_COMPONENT_SOURCE} if _agreement_is_named(cited, d)}
-    if not named and "other" not in _components_named(cited):
+    unnegated = _NEGATED_AGREEMENT_RE.sub(" ", cited)
+    named = {d for d in agreements | {FULL_AGREEMENT_SOURCE, FULL_COMPONENT_SOURCE} if _agreement_is_named(unnegated, d)}
+    if not named and "other" not in _components_named(unnegated):
         return candidates
     return [(t, ids) for t, ids in candidates if getattr(ids, "document", "") not in agreements - named]
 
@@ -1505,10 +1519,14 @@ def _extract_trailing_citation_targets(text: str, pos: int) -> tuple[list[str], 
         consumed += match.end()
         cursor += match.end()
         targets = _extract_citation_targets(inner, is_citation=True)
+        negated_paren = is_paren and bool(
+            re.match(r"\s*(?:not|unlike|rather\s+than|instead\s+of|except|without|contrary\s+to)\b", inner, re.IGNORECASE)
+        )
+        if negated_paren:
+            continue
         if targets:
             return targets, consumed
-        if not (is_paren and re.match(r"\s*(?:not|unlike|rather\s+than|instead\s+of|except|without|contrary\s+to)\b", inner, re.IGNORECASE)):
-            return [], consumed
+        return [], consumed
     return [], 0
 
 
