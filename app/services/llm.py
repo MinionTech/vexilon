@@ -1551,7 +1551,13 @@ def _extract_blockquote_quote_and_targets(
             post_side = _extract_trailing_citation_side_names(body, match.end(), known_side)
             post_main = _trailing_span_has_main_agreement(body, match.end())
             main_conflict = bool(post_side) and post_main
-            cites_main = post_main or _names_main_agreement(masked_body[prev_quote_end:match.start()])
+            # A side agreement named in the quote's own sentence outweighs a sentence before it about the Main Agreement.
+            lead = (
+                _clause_slice_before(body, masked_body, match.start(), prev_quote_end)
+                if pre_side
+                else masked_body[prev_quote_end:match.start()]
+            )
+            cites_main = post_main or _names_main_agreement(lead)
             prev_quote_end = match.end() + post_consumed
             line_targets, line_conflict = _merge_bound_targets(post_targets, pre_targets)
             line_side = _merge_bound_side_names(post_side, pre_side, post_targets, post_main=post_main)
@@ -2014,13 +2020,20 @@ def _assertion_supported_by_excerpts(
 
 
 def _quote_is_in_item(quote: str, target: str, norm_text: str) -> bool:
-    """Whether a quote is in the cited item ("3.") or appendix of a side agreement. They have no "31.4" clauses."""
+    """Whether all of a quote is in the cited item ("3.") or appendix of a side agreement. They have no "31.4" clauses."""
     fragments = [_normalize_for_quote_match(f).strip(" \"'.,;:()[]") for f in re.split(r"\.\.\.|…", quote)]
     start = next((f for f in fragments if f), "")
     if not start:
         return False
     for found in re.finditer(re.escape(start), norm_text):
-        before = norm_text[: found.start() + len(target) + 2]  # the quote may begin with its item's number
+        own_number = found.start() + len(target) + 2  # the quote may begin with its item's number
+        before = norm_text[:own_number]
+        next_part = r"#+ appendix \w+"
+        if target.isdigit():
+            next_part += rf"|(?:^|\s)(?:1|{int(target) + 1})\.(?=\s|$)"
+        after = re.compile(next_part).search(norm_text, own_number)
+        if not _quote_matches_excerpt_ordered(quote, norm_text[found.start() : after.start() if after else None]):
+            continue
         appendix = None
         for appendix in re.finditer(r"#+ (appendix \w+)", before):
             pass

@@ -88,6 +88,7 @@ def test_whole_side_agreement_uses_complete_document_header():
 
 WILDFIRE = "BCGEU 20th MOA Wildfire Fire Crew Leader Appointments"
 ONE_WEEK = "Offers will be accepted or declined in writing within one week of the offer being made"
+ITEM_4 = "offers will be made in the subsequent two years"
 MISMATCH = "quoted text does not match the cited article/section in retrieved context"
 CONFLICT = "conflicting article/section citations bound to quote"
 MISSING = "missing article/section citation alongside quote"
@@ -195,6 +196,13 @@ def test_a_main_agreement_citation_applies_only_to_its_own_quote():
     ("It states:", f'> The {WILDFIRE}, Clause 99.9, states "{ONE_WEEK}".', MISMATCH),
     (f'The {WILDFIRE}, made under Clause 31.4 of the Main Agreement, states "{ONE_WEEK}".', "", MISMATCH),
     (f'Beside Clause 31.4, the {WILDFIRE} states "{ONE_WEEK}".', "", None),
+    # It starts in item 3 and goes on in item 4.
+    (f'It says "{ONE_WEEK} ... {ITEM_4}" [{WILDFIRE}, Clause 3].', "", MISMATCH),
+    (f'It says "{ONE_WEEK} ... {ITEM_4}" [{WILDFIRE}].', "", None),
+    (f'It says "Offers will be accepted ... within one week of the offer" [{WILDFIRE}, Clause 3].', "", None),
+    # The sentence before the quote's own is about the Main Agreement.
+    ("It states:", f'> The Main Agreement is a separate document. The {WILDFIRE} states "{ONE_WEEK}"\n— {WILDFIRE}', None),
+    (f"{WILDFIRE} states:", f'> The Main Agreement covers this. It says "{ONE_WEEK}"', MISSING),
     # Both agreements are cited for one quote.
     ("It states:", f"> {ONE_WEEK} [BCGEU 20th Main Agreement]\n— {WILDFIRE}", CONFLICT),
     ("It states:", f'> "{ONE_WEEK}" [Clause 3] and "within one week of the offer" [Clause 3]\n— {WILDFIRE}', None),
