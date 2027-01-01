@@ -1329,9 +1329,26 @@ def _extract_citations_before(
 
 _TRAILING_CITATION_SPAN_RE = re.compile(r"^\s*[.,;:!?]?\s*(?:\[([^\]]+)\]|\(((?:[^()]|\([^()]*\))+)\))")
 _PAREN_SIDE_CITATION_PREFIX_RE = re.compile(
-    r"^\s*(?:(?:see|per|from|under|cf\.)\s+)?bcgeu 20th (?:moa|loa) ",
+    r"^\s*(?:(?:see|see also|as per|per|from|under|cf\.)\s+)?(?:the\s+)?bcgeu 20th (?:moa|loa) ",
     re.IGNORECASE,
 )
+_PAREN_MAIN_CITATION_RE = re.compile(
+    r"^\s*(?:(?:see|see also|as per|per|from|under|cf\.)\s+)?(?:the\s+)?(?:bcgeu 20th )?main agreement\b",
+    re.IGNORECASE,
+)
+# "Unlike the Main Agreement, ..." names a document without citing it.
+_CONTRAST_BEFORE_NAME = (
+    r"\b(?:unlike|contrary to|in contrast to|compared (?:to|with)|rather than|instead of|consistent with|in addition to)"
+    r"\s+(?:the\s+)?"
+)
+_CONTRASTED_MAIN_RE = re.compile(_CONTRAST_BEFORE_NAME + r"(?:bcgeu 20th )?main agreement\b", re.IGNORECASE)
+
+
+def _names_main_agreement(text: str, *, parenthetical: bool = False) -> bool:
+    """Whether a citation, or the words leading to a quote, cite the Main Agreement and do not just mention it."""
+    if parenthetical:
+        return bool(_PAREN_MAIN_CITATION_RE.match(text))
+    return "main agreement" in _CONTRASTED_MAIN_RE.sub(" ", text).lower()
 
 
 def _extract_side_agreement_targets(
@@ -1392,10 +1409,11 @@ def _extract_side_names_before(
     """Return side-agreement names cited before pos in the current sentence/clause."""
     if not side_names:
         return []
-    return _extract_side_agreement_targets(
-        _clause_slice_before(raw_text, masked_text, pos, min_start),
-        side_names,
-    )
+    clause = _clause_slice_before(raw_text, masked_text, pos, min_start)
+    return [
+        name for name in _extract_side_agreement_targets(clause, side_names)
+        if not re.search(_CONTRAST_BEFORE_NAME + re.escape(name), clause, re.IGNORECASE)
+    ]
 
 
 def _extract_trailing_citation_targets(text: str, pos: int) -> tuple[list[str], int]:
@@ -1424,8 +1442,8 @@ def _trailing_span_has_main_agreement(text: str, pos: int) -> bool:
     match = _TRAILING_CITATION_SPAN_RE.match(text[pos:])
     if not match:
         return False
-    inner = match.group(1) if match.group(1) is not None else match.group(2)
-    return "main agreement" in inner.lower()
+    is_paren = match.group(1) is None
+    return _names_main_agreement(match.group(2) if is_paren else match.group(1), parenthetical=is_paren)
 
 
 def _merge_bound_targets(
@@ -1496,7 +1514,7 @@ def _extract_blockquote_quote_and_targets(
             before = masked_body[prev_quote_end:match.start()]
             if prev_quote_end:
                 before = re.sub(r"^\s*[.,;:!?]?\s*(?:\[[^\]]*\]|\([^)]*\))", "", before)  # the last quote's citation
-            cites_main = post_main or "main agreement" in before.lower()
+            cites_main = post_main or _names_main_agreement(before)
             prev_quote_end = match.end() + post_consumed
             line_targets, line_conflict = _merge_bound_targets(post_targets, pre_targets)
             line_side = _merge_bound_side_names(post_side, pre_side, post_targets, post_main=post_main)
@@ -1505,7 +1523,7 @@ def _extract_blockquote_quote_and_targets(
 
     line_targets: list[str] = []
     line_side: list[str] = []
-    main_conflict = False
+    cites_main = False
     trail_m = re.search(r"\s*[.,;:!?]?\s*(?:\[([^\]]+)\]|\(((?:[^()]|\([^()]*\))+)\))\s*$", body)
     if trail_m:
         is_paren = trail_m.group(1) is None
@@ -1514,12 +1532,10 @@ def _extract_blockquote_quote_and_targets(
         line_side = _extract_side_agreement_targets(
             inner_trail, known_side, citation_span=True, parenthetical=is_paren
         )
-        has_main = "main agreement" in inner_trail.lower()
-        # A numbered Main Agreement citation is checked like any other.
-        main_conflict = has_main and (bool(line_side) or not is_paren and not line_targets)
-        if line_targets or line_side:
+        cites_main = _names_main_agreement(inner_trail, parenthetical=is_paren)
+        if line_targets or line_side or cites_main:
             body = body[: trail_m.start()]
-    return [(body.strip().strip('"').strip(), line_targets, main_conflict, line_side, False)]
+    return [(body.strip().strip('"').strip(), line_targets, cites_main and bool(line_side), line_side, cites_main)]
 
 
 def _group_support_blockquotes(
@@ -1564,7 +1580,7 @@ def _group_support_blockquotes(
                     break
             else:
                 break
-        groups.append((bq_lines, attr_targets, attr_side, bool(attr_side) and attr_saw_main))
+        groups.append((bq_lines, attr_targets, attr_side, attr_saw_main))
     return groups
 
 
@@ -1607,7 +1623,7 @@ def _extract_quote_bindings(
     claim_targets = _extract_citations_before(norm_claim, masked_claim, len(norm_claim), 0)
     claim_side = _extract_side_names_before(norm_claim, masked_claim, len(norm_claim), prev_quote_end, known_side)
     single_group = len(bq_groups) == 1
-    for bq_lines, group_attr_targets, group_attr_side, group_main_conflict in bq_groups:
+    for bq_lines, group_attr_targets, group_attr_side, group_cites_main in bq_groups:
         for body in bq_lines:
             bq_items = _extract_blockquote_quote_and_targets(body, known_side)
             multi_on_line = len(bq_items) > 1
@@ -1633,14 +1649,14 @@ def _extract_quote_bindings(
                     bound_side = []
                 elif group_attr_side:
                     bound_side = group_attr_side
-                elif group_attr_targets or cites_main:
+                elif group_attr_targets or cites_main or group_cites_main:
                     # Cited to the Main Agreement, so not to a side agreement the claim names.
                     bound_side = []
                 elif single_group or not combined_attr:
                     bound_side = claim_side
                 else:
                     bound_side = []
-                side_main_conflict = group_main_conflict and bound_side == group_attr_side
+                side_main_conflict = group_cites_main and bool(group_attr_side) and bound_side == group_attr_side
                 results.append((
                     quote_text,
                     bound,
@@ -1949,6 +1965,12 @@ def _assertion_supported_by_excerpts(
     return True
 
 
+def _number_is_in_text(target: str, norm_text: str) -> bool:
+    """Whether a cited clause number appears in a side agreement, whose items have no clause headings to check."""
+    numbers = re.findall(r"\d+(?:\.\d+)*", target)
+    return not numbers or bool(re.search(rf"(?<![\w.]){re.escape(numbers[-1])}(?!\w|\.\d)", norm_text))
+
+
 def _evaluate_claim_grounding(
     claim_text: str,
     support_text: str,
@@ -1982,6 +2004,7 @@ def _evaluate_claim_grounding(
                 (text, ids)
                 for text, ids in matching_excerpts
                 if any(name in ids for name in local_side)
+                and all(_number_is_in_text(target, text) for target in local_targets)
             ]
             if not side:
                 return "quoted text does not match the cited article/section in retrieved context"

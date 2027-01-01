@@ -53,8 +53,8 @@
 #       MISMATCH: local 12,856 words vs upstream 14,612 words (42-page PDF does not
 #       yet match the committed Markdown word for word).
 #   - app/data/01_primary/BCGEU_20th_[ML]OA_*.md (15 side agreements, added 2027-01-01)
-#       Expected MISMATCH under --shadow-verify: each intentionally drops DocuSign,
-#       parties, address, and signature blocks, recorded in its sibling .integrity.md.
+#       Expected MISMATCH under --shadow-verify: each intentionally drops the signature and
+#       parties blocks and any DocuSign stamp or address, recorded in its sibling .integrity.md.
 # =============================================================================
 
 sources:

@@ -52,7 +52,8 @@ async def test_it_reaches_the_answer(monkeypatch, enabled, selected):
     _, context, _ = await llm_service.get_rag_context("Do I get screen breaks?", [])
     assert "two additional 10-minute rest breaks" in context
     assert ("No other employees, positions or locations" in context) == enabled
-    assert ("COMPLETE DOCUMENT, not a search excerpt" in context) == enabled
+    header = next(line for line in context.splitlines() if f"SOURCE: {BREAKS}" in line)
+    assert ("COMPLETE DOCUMENT, not a search excerpt" in header) == enabled
     assert context.endswith("statute excerpt")
 
 
@@ -73,7 +74,7 @@ def test_missing_or_non_markdown_path_keeps_excerpt(monkeypatch, tmp_path):
 
 
 def test_whole_side_agreement_uses_complete_document_header():
-    found = [{"text": "breaks", "source": BREAKS, "header": "SCREEN BREAKS", "page": 1}]
+    found = [{"text": "## Screen breaks\nbreaks", "source": BREAKS, "header": "SCREEN BREAKS", "page": 1}]
     context = llm_service.format_rag_context(llm_service.with_whole_side_agreements(found))
     header = context.split("\n", 1)[0]
     assert "COMPLETE DOCUMENT, not a search excerpt" in header
@@ -139,6 +140,32 @@ def test_a_main_agreement_citation_applies_only_to_its_own_quote():
     assert sides(f'> "another quoted passage" {main} and "{ONE_WEEK}"') == [[], [WILDFIRE.lower()]]
     assert sides(f'> The Main Agreement says "{ONE_WEEK}"') == [[]]
     assert sides("> Employees keep their rights under the Main Agreement while appointed") == [[WILDFIRE.lower()]]
+
+
+@pytest.mark.parametrize(("claim", "support", "reason"), [
+    # A clause number the side agreement does not contain.
+    (f'It says "{ONE_WEEK}" [{WILDFIRE}, Clause 99.9].', "", MISMATCH),
+    # Attributed to the Main Agreement under the block quote.
+    (f"{WILDFIRE} states:", f"> {ONE_WEEK}\n— BCGEU 20th Main Agreement", MISSING),
+    (f"{WILDFIRE} states:", f"> {ONE_WEEK} [BCGEU 20th Main Agreement]", MISSING),
+    (f"{WILDFIRE} states:", f"> {ONE_WEEK} (BCGEU 20th Main Agreement)", MISSING),
+    # The Main Agreement is mentioned, not cited.
+    (f'{WILDFIRE} states "{ONE_WEEK}" (consistent with the Main Agreement).', "", None),
+    (f"{WILDFIRE} states:", f'> Unlike the Main Agreement, "{ONE_WEEK}"', None),
+    (f'It says "{ONE_WEEK}" (see also {WILDFIRE}).', "", None),
+    (f'It says "{ONE_WEEK}" (as per the {WILDFIRE}).', "", None),
+    (f'It says "{ONE_WEEK}" (unlike {WILDFIRE}).', "", MISSING),
+])
+def test_citing_a_document_is_not_the_same_as_mentioning_it(claim, support, reason):
+    context = llm_service.format_rag_context(llm_service.with_whole_side_agreements([{"text": "one week", "source": WILDFIRE}]))
+    assert llm_service._evaluate_claim_grounding(claim, support, llm_service._parse_context_excerpts(context)) == reason
+
+
+def test_a_side_agreement_named_for_contrast_does_not_claim_the_quote():
+    reply = "The employer shall reply at Step 2 within 21 days"
+    excerpts = [(reply.lower(), {"8.5"}), ("screen breaks", {BREAKS.lower()})]
+    claim = f'Unlike the {BREAKS}, Article 8.5 says "{reply}".'
+    assert llm_service._evaluate_claim_grounding(claim, "", excerpts) is None
 
 
 def test_prose_side_agreement_name_overridden_by_main_agreement_bracket():
@@ -209,6 +236,9 @@ def test_conflicting_and_non_citation_side_agreement_spans():
 def test_side_agreements_use_tier_2_weight():
     indexing.get_document_tier_weight.cache_clear()
     assert indexing.get_document_tier_weight(BREAKS, f"01_primary/{BREAKS.replace(' ', '_')}.md") == 1.0
+    assert indexing.get_document_tier_weight(BREAKS) == 1.0
+    assert indexing.get_document_tier_weight(BREAKS.replace(" ", "_")) == 1.0
+    assert indexing.get_document_tier_weight("", f"01_primary/{BREAKS.replace(' ', '_')}.md") == 1.0
     assert indexing.get_document_tier_weight(
         "Summary of BCGEU 20th MOA Telework", "03_resources/summary_of_bcgeu_20th_moa_telework.md"
     ) == indexing.TIER3_BOOST
@@ -228,6 +258,7 @@ def test_every_word_is_in_the_signed_pdf(path):
     raw_body = text.split("\n", 3)[3]
     audit = path.with_name(f"{path.stem}.integrity.md").read_text(encoding="utf-8")
     assert "Result: PASS" in audit
+    assert re.search(r"\|\s*Words in PDF absent from Markdown and removed text\s*\|\s*0\s*\|", audit)
     audited_count = int(re.search(r"\|\s*Words in Markdown body\s*\|\s*(\d+)\s*\|", audit).group(1))
     assert sum(words(raw_body).values()) == audited_count
     extra = words(raw_body) - signed

@@ -903,9 +903,8 @@ def get_document_tier_weight(source_name: str, path: str = "") -> float:
     # Narrow side agreements (MOAs/LOAs) stay in sources.yaml category=agreement
     # for display under Primary Authority, but use Tier 2 weight (1.0) so they do
     # not outrank the Main Agreement on general questions via TIER1_BOOST.
-    if source_lower.startswith(("bcgeu 20th moa ", "bcgeu 20th loa ")) or stem.startswith(
-        ("bcgeu_20th_moa_", "bcgeu_20th_loa_")
-    ):
+    name = (source_lower or stem).replace("_", " ")
+    if cat == "agreement" and name.startswith(("bcgeu 20th moa ", "bcgeu 20th loa ")):
         return 1.0
 
     if cat in ("agreement", "conduct"):
