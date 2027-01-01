@@ -64,6 +64,13 @@ def test_an_answer_that_cites_a_benefit_plan_clause_gets_the_link(answer):
     ("Are gloves provided?", "Clause 25.2 of the Component Agreement requires protective equipment."),
     ("Are gloves provided?", "Clause 25.2 of the Social, Information & Health Component Agreement requires protective equipment."),
     ("What is my pay?", "Clause 25.2 of the BCGEU 20th Main Agreement Wage Scales lists the rate."),
+    ("What is my pay?", "See [BCGEU 20th Main Agreement Wage Scales, 25.2]."),
+    ("What is my pay?", "Clause 25.2 [BCGEU 20th Main Agreement Wage Scales]."),
+    ("Are camps covered?", "Camps must be safe under Clauses 25.2 and 25.3 of the BC OHS Regulation."),
+    ("Are camps covered?", "Camps must be safe under Clause 25.2, 25.3 of the BC OHS Regulation."),
+    ("Are camps covered?", "Camps must be safe under Clause 25.2 and Article 25.3 [BC OHS Regulation - Part 25, 25.2, 25.3]."),
+    ("Are camps covered?", "Under Clause 25.2, camps must be safe [BC OHS Regulation - Part 25, 25.2]."),
+    ("Are camps covered?", "Camps must be safe under Clause 25.2 (BC OHS Regulation)."),
     ("How do I top up STIIP?", f"Use banked time [{MAIN}, Appendix 4, 1.25]."),
     ("My dental claim was denied, can I grieve it?", f"Dental cover is in [{MAIN}, 25.3]."),
 ])
@@ -82,6 +89,7 @@ def test_only_an_answer_known_not_to_be_a_refusal_gets_the_link(scope, linked):
     MASSAGE, "What does my health plan cover?", "Are braces covered?", "Is RMT covered?",
     "My coworker said massages are covered. Are they?", "How many massage appointments are covered per year?",
     "How do I get in touch with Canada Life about my massage claim?",
+    "My manager wants to touch base about my dental coverage",
     "Is vision for dependents covered?",
 ])
 def test_an_answer_that_falls_short_gets_the_link_without_a_citation(question):
@@ -94,6 +102,8 @@ def test_an_answer_that_falls_short_gets_the_link_without_a_citation(question):
         "Who supplies my prescription safety glasses?",
         "What is the vision for the future?",
         "What is the union's vision statement?",
+        "What is the employer's vision and mission?",
+        "What is our vision for remote work?",
         "My supervisor touched me during a massage comment",
     ):
         assert llm_service.benefits_page_note(other, answer, "not_found") == ""
