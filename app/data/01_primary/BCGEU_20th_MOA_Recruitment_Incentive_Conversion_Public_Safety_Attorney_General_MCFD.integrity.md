@@ -1,12 +1,12 @@
-# Vexilon Forensic Integrity Audit: BCGEU 20th MOA Recruitment Incentive Conversion
+# Vexilon Forensic Integrity Audit: BCGEU 20th MOA Recruitment Incentive Conversion Public Safety Attorney General MCFD
 
-- **Source PDF:** https://agreements.bcgeu.ca/document/YnNVLzNYVFBhY1U9, committed as `app/public/docs/BCGEU_20th_MOA_Recruitment_Incentive_Conversion.pdf`
+- **Source PDF:** https://agreements.bcgeu.ca/document/YnNVLzNYVFBhY1U9, committed as `app/public/docs/BCGEU_20th_MOA_Recruitment_Incentive_Conversion_Public_Safety_Attorney_General_MCFD.pdf`
 - **Source PDF SHA256:** `f8d30fb782dc5e94d5ed3ef17f57d44b706ddab3362e1003ddff2c901c27ed9c`
 - **Extraction:** `pdftotext -layout`, converted by script. No LLM transcription.
 
 ## Changed
 
-- The title is the PDF's "Re:" line with the kind of document after it. The date is the "Agreed to Date", moved to the top.
+- The title is the PDF's "Respecting" line with the kind of document after it. The date is the "Agreed to Date", moved to the top.
 - Lines are joined into paragraphs, and each numbered item starts its own.
 
 ## Removed

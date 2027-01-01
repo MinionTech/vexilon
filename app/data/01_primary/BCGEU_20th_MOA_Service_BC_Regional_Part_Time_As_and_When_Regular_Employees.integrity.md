@@ -1,7 +1,7 @@
-# Vexilon Forensic Integrity Audit: BCGEU 20th MOA Vancouver Island Court Clerks
+# Vexilon Forensic Integrity Audit: BCGEU 20th MOA Service BC Regional Part Time As and When Regular Employees
 
-- **Source PDF:** https://agreements.bcgeu.ca/document/YUdQTWUrSFBhU2s9, committed as `app/public/docs/BCGEU_20th_MOA_Vancouver_Island_Court_Clerks.pdf`
-- **Source PDF SHA256:** `1ee5ae498d65930beb65cad3a1e760d0073b808e48200d6247d770126a2b8808`
+- **Source PDF:** https://agreements.bcgeu.ca/document/YmdCSnN1aldmM0E9, committed as `app/public/docs/BCGEU_20th_MOA_Service_BC_Regional_Part_Time_As_and_When_Regular_Employees.pdf`
+- **Source PDF SHA256:** `fd37f7db09b211b3a17918aef2e2b20934b6a73f37fe9220a9506a59e841bfb9`
 - **Extraction:** `pdftotext -layout`, converted by script. No LLM transcription.
 
 ## Changed
@@ -19,7 +19,7 @@ Words (lowercase, punctuation and hyphens removed) in the PDF, read a second tim
 
 | Metric | Count |
 |--------|-------|
-| Words in Markdown body | 992 |
+| Words in Markdown body | 1017 |
 | Words in PDF absent from Markdown and removed text | 0 |
 | Words in Markdown absent from PDF | 0 |
 

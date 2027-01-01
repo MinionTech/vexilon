@@ -4,7 +4,9 @@ Agreed to Date: November 24, 2026
 
 In the
 
-Ministry of Public Safety and Solicitor General Ministry of Attorney General Ministry of Children and Family Development
+- Ministry of Public Safety and Solicitor General
+- Ministry of Attorney General
+- Ministry of Children and Family Development
 
 The parties recognize the enhanced benefit of recruitment and retention incentives that are included in base pay calculations. Therefore, the parties agree that the following incentives will be replaced with bi-weekly payments as per MOU 22 – Re: Market Adjustments:
 

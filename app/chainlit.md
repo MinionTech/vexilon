@@ -17,11 +17,11 @@ For more information about our zero-storage model, see our [Privacy Policy](http
 * [BCGEU 20th MOA Local Chairpersons Leave](/public/docs/BCGEU_20th_MOA_Local_Chairpersons_Leave.pdf) — Ingested: 2027-01-01 | Upstream last-modified: unknown
 * [BCGEU 20th MOA MSDPR Equity Internship](/public/docs/BCGEU_20th_MOA_MSDPR_Equity_Internship.pdf) — Ingested: 2027-01-01 | Upstream last-modified: unknown
 * [BCGEU 20th MOA Net Compensation Increases](/public/docs/BCGEU_20th_MOA_Net_Compensation_Increases.pdf) — Ingested: 2027-01-01 | Upstream last-modified: unknown
-* [BCGEU 20th MOA Recruitment Incentive Conversion](/public/docs/BCGEU_20th_MOA_Recruitment_Incentive_Conversion.pdf) — Ingested: 2027-01-01 | Upstream last-modified: unknown
+* [BCGEU 20th MOA Recruitment Incentive Conversion Public Safety Attorney General MCFD](/public/docs/BCGEU_20th_MOA_Recruitment_Incentive_Conversion_Public_Safety_Attorney_General_MCFD.pdf) — Ingested: 2027-01-01 | Upstream last-modified: unknown
 * [BCGEU 20th MOA Screen Breaks Kamloops MSDPR Offices](/public/docs/BCGEU_20th_MOA_Screen_Breaks_Kamloops_MSDPR_Offices.pdf) — Ingested: 2027-01-01 | Upstream last-modified: unknown
-* [BCGEU 20th MOA Service BC As and When Employees](/public/docs/BCGEU_20th_MOA_Service_BC_As_and_When_Employees.pdf) — Ingested: 2027-01-01 | Upstream last-modified: unknown
+* [BCGEU 20th MOA Service BC Regional Part Time As and When Regular Employees](/public/docs/BCGEU_20th_MOA_Service_BC_Regional_Part_Time_As_and_When_Regular_Employees.pdf) — Ingested: 2027-01-01 | Upstream last-modified: unknown
 * [BCGEU 20th MOA Temporary Appointments](/public/docs/BCGEU_20th_MOA_Temporary_Appointments.pdf) — Ingested: 2027-01-01 | Upstream last-modified: unknown
-* [BCGEU 20th MOA Vancouver Island Court Clerks](/public/docs/BCGEU_20th_MOA_Vancouver_Island_Court_Clerks.pdf) — Ingested: 2027-01-01 | Upstream last-modified: unknown
+* [BCGEU 20th MOA Vancouver Island Part Time Plus Registry and Court Clerks](/public/docs/BCGEU_20th_MOA_Vancouver_Island_Part_Time_Plus_Registry_and_Court_Clerks.pdf) — Ingested: 2027-01-01 | Upstream last-modified: unknown
 * [BCGEU 20th MOA Wildfire Fire Crew Leader Appointments](/public/docs/BCGEU_20th_MOA_Wildfire_Fire_Crew_Leader_Appointments.pdf) — Ingested: 2027-01-01 | Upstream last-modified: unknown
 * [BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf) — Ingested: 2026-12-16 | Upstream last-modified: unknown
 * [BCGEU 20th Main Agreement Wage Scales](/public/docs/BCGEU_20th_Main_Agreement_Wage_Scales.pdf) — Ingested: 2026-11-20 | Upstream last-modified: unknown

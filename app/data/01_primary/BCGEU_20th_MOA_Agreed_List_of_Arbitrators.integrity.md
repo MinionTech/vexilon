@@ -24,3 +24,7 @@ Words (lowercase, punctuation and hyphens removed) in the PDF, read a second tim
 | Words in Markdown absent from PDF | 0 |
 
 Result: PASS (same words, same counts).
+
+## Gaps in the source
+
+Arne Peltz is in Group Two but not in the alphabetical list at the end. The PDF prints two names beside "Classification Referee: Formal"; the Markdown repeats the label for the second.

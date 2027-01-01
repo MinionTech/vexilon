@@ -11,7 +11,7 @@
 
 ## Removed
 
-- The `Docusign Envelope ID` stamp, the parties block and the address block, and the signature block.
+- The parties block and the address block, and the signature block with the page footer after it.
 
 ## Comparison performed
 

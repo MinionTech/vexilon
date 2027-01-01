@@ -87,7 +87,9 @@ Hours of Work Arbitrator: Agree on case by case basis from agreed to list
 - Ken Saunders
 - Chris Sullivan
 
-Classification Referee: Formal: Julie Nichols Vicki Averill
+Classification Referee: Formal: Julie Nichols
+
+Classification Referee: Formal: Vicki Averill
 
 Clause 1.7 Adjudicator: Agree on a case by case basis from agreed to list
 

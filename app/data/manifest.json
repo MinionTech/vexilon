@@ -1,5 +1,5 @@
 {
-  "generated_at": "2027-01-01T01:11:51.661866+00:00",
+  "generated_at": "2027-01-01T01:19:42.776768+00:00",
   "version": "1.0",
   "sources": {
     "01_primary/BCGEU_20th_LOA_Archived_Vacation.md": {
@@ -19,8 +19,8 @@
       "size_bytes": 900
     },
     "01_primary/BCGEU_20th_MOA_Agreed_List_of_Arbitrators.md": {
-      "hash": "8acb36050a88618e7f01bc76dae706e46f90ae48ecf3e668302fb1e376c02fc2",
-      "size_bytes": 6375
+      "hash": "866d41cbd6fdf814daed6856b2ef19caf22e1b85e5a28fd6fe0d9d7c1c7011df",
+      "size_bytes": 6408
     },
     "01_primary/BCGEU_20th_MOA_Exclusion_Review_Committee.md": {
       "hash": "1722e9ab3976908373248b50b9ef311d0cf4311f52a49e3607682ad274fa538a",
@@ -38,15 +38,15 @@
       "hash": "c390ab4c3ecb29f37a5ff7a5f59098ea4923a1f33f2889c540519acc34071102",
       "size_bytes": 5807
     },
-    "01_primary/BCGEU_20th_MOA_Recruitment_Incentive_Conversion.md": {
-      "hash": "a4e34fbaef4178556f5273afa535c2cabaeeb4a066ea329c3a7f29bed755bdc6",
-      "size_bytes": 1791
+    "01_primary/BCGEU_20th_MOA_Recruitment_Incentive_Conversion_Public_Safety_Attorney_General_MCFD.md": {
+      "hash": "e438d4a9ce9486bac7721be401b4551c202a1e1c4d19d5222c47e15bf4b9090b",
+      "size_bytes": 1797
     },
     "01_primary/BCGEU_20th_MOA_Screen_Breaks_Kamloops_MSDPR_Offices.md": {
       "hash": "2ea5ecd033fba4ddc065dec2ca3d962155c445bb65750976b9e190e89dc5fe99",
       "size_bytes": 1281
     },
-    "01_primary/BCGEU_20th_MOA_Service_BC_As_and_When_Employees.md": {
+    "01_primary/BCGEU_20th_MOA_Service_BC_Regional_Part_Time_As_and_When_Regular_Employees.md": {
       "hash": "4a6c1e4c605e5ea6dd5a708f606bb38e5d3399c816a72234abef1fe3d272e1aa",
       "size_bytes": 6324
     },
@@ -54,7 +54,7 @@
       "hash": "29973a99d795b535f4bd125bf563e398b078a414f4e1b838aac05704250ec9a6",
       "size_bytes": 1466
     },
-    "01_primary/BCGEU_20th_MOA_Vancouver_Island_Court_Clerks.md": {
+    "01_primary/BCGEU_20th_MOA_Vancouver_Island_Part_Time_Plus_Registry_and_Court_Clerks.md": {
       "hash": "e8b61b94fd6ccca84d2d7495430e58a2da4980aeb2744623ffd3864a29e6ac09",
       "size_bytes": 6388
     },

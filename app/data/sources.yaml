@@ -101,7 +101,7 @@ sources:
   url: https://agreements.bcgeu.ca/document/Ky9ydGU0Mk5HNjA9
   type: manual
   category: agreement
-  content_hash: ab144714b2f639e81c893d4c37d66ed9872337664cce94c69d1a89cd00cbe473
+  content_hash: 73b5083fee66580fcaa9c0e03e36241dcb123bd35387fc9d28b499a3ec128055
   last_synced: '2027-01-01'
 - path: app/data/01_primary/BCGEU_20th_MOA_Exclusion_Review_Committee.md
   url: https://agreements.bcgeu.ca/document/TnJHb3JTa2ZTM2s9
@@ -127,11 +127,11 @@ sources:
   category: agreement
   content_hash: d295dba966e84de9a0b54cdc57fd996d72caadf1946130132349ac48f43de5f4
   last_synced: '2027-01-01'
-- path: app/data/01_primary/BCGEU_20th_MOA_Recruitment_Incentive_Conversion.md
+- path: app/data/01_primary/BCGEU_20th_MOA_Recruitment_Incentive_Conversion_Public_Safety_Attorney_General_MCFD.md
   url: https://agreements.bcgeu.ca/document/YnNVLzNYVFBhY1U9
   type: manual
   category: agreement
-  content_hash: a1332787f31bf022fd3e9adc26f81a7ef63a1efa43bc70e708fdd9ceb81654ec
+  content_hash: 6241e3f0a21191b0424f866fd2ef3bfc35395c8a2e61f7b81a17a8c875a9d0b5
   last_synced: '2027-01-01'
 - path: app/data/01_primary/BCGEU_20th_MOA_Screen_Breaks_Kamloops_MSDPR_Offices.md
   url: https://agreements.bcgeu.ca/document/Tm5oMGEvS25EQmM9
@@ -139,7 +139,7 @@ sources:
   category: agreement
   content_hash: 4544b113b5e68811117136c8acacdf9b8a2de2b5ae2704feffdd7950e11a0414
   last_synced: '2027-01-01'
-- path: app/data/01_primary/BCGEU_20th_MOA_Service_BC_As_and_When_Employees.md
+- path: app/data/01_primary/BCGEU_20th_MOA_Service_BC_Regional_Part_Time_As_and_When_Regular_Employees.md
   url: https://agreements.bcgeu.ca/document/YmdCSnN1aldmM0E9
   type: manual
   category: agreement
@@ -151,7 +151,7 @@ sources:
   category: agreement
   content_hash: 078e13d648d94d0df976d40f69deab667c5a683bf24e1a2946737c8ec5a1906d
   last_synced: '2027-01-01'
-- path: app/data/01_primary/BCGEU_20th_MOA_Vancouver_Island_Court_Clerks.md
+- path: app/data/01_primary/BCGEU_20th_MOA_Vancouver_Island_Part_Time_Plus_Registry_and_Court_Clerks.md
   url: https://agreements.bcgeu.ca/document/YUdQTWUrSFBhU2s9
   type: manual
   category: agreement
