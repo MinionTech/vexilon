@@ -1629,7 +1629,8 @@ def _extract_quote_bindings(
                     bound_side = []
                 elif group_attr_side:
                     bound_side = group_attr_side
-                elif group_attr_targets:
+                elif group_attr_targets or "main agreement" in _mask_quoted_spans(body).lower():
+                    # Cited to the Main Agreement, so not to a side agreement the claim names.
                     bound_side = []
                 elif single_group or not combined_attr:
                     bound_side = claim_side

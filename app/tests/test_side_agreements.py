@@ -140,6 +140,10 @@ def test_prose_side_agreement_name_overridden_by_main_agreement_bracket():
         f'{WILDFIRE} states "{ONE_WEEK}" [BCGEU 20th Main Agreement].', "", excerpts
     ) == MISSING
     assert llm_service._evaluate_claim_grounding(
+        f"{WILDFIRE} states:", f'> "{ONE_WEEK}" [BCGEU 20th Main Agreement]', excerpts
+    ) == MISSING
+    assert llm_service._evaluate_claim_grounding(f"{WILDFIRE} states:", f'> "{ONE_WEEK}"', excerpts) is None
+    assert llm_service._evaluate_claim_grounding(
         "It states:",
         f"> {ONE_WEEK}.\n— BCGEU 20th Main Agreement, 31.4\n— {WILDFIRE}",
         excerpts,
