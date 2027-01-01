@@ -50,13 +50,40 @@ async def test_it_reaches_the_answer(monkeypatch, enabled, selected):
     monkeypatch.setattr(app, "_chunks", [])
     monkeypatch.setattr(app, "search_index_batch", lambda i, c, queries, k: [[dict(f) for f in found] for _ in queries])
     _, context, _ = await llm_service.get_rag_context("Do I get screen breaks?", [])
+    assert "two additional 10-minute rest breaks" in context
     assert ("No other employees, positions or locations" in context) == enabled
+    assert ("COMPLETE DOCUMENT, not a search excerpt" in context) == enabled
     assert context.endswith("statute excerpt")
+
+
+def test_missing_or_non_markdown_path_keeps_excerpt(monkeypatch, tmp_path):
+    excerpt = {"text": "two additional 10-minute rest breaks", "source": BREAKS}
+    monkeypatch.setattr(app, "_source_path_map", {}, raising=False)
+    assert llm_service.with_whole_side_agreements([excerpt]) == [excerpt]
+
+    pdf_path = tmp_path / "breaks.pdf"
+    pdf_path.write_bytes(b"%PDF-1.4")
+    monkeypatch.setattr(app, "_source_path_map", {BREAKS: pdf_path}, raising=False)
+    assert llm_service.with_whole_side_agreements([excerpt]) == [excerpt]
+
+    bad_utf8 = tmp_path / "breaks.md"
+    bad_utf8.write_bytes(b"\xff\xfe")
+    monkeypatch.setattr(app, "_source_path_map", {BREAKS: bad_utf8}, raising=False)
+    assert llm_service.with_whole_side_agreements([excerpt]) == [excerpt]
+
+
+def test_whole_side_agreement_uses_complete_document_header():
+    found = [{"text": "breaks", "source": BREAKS, "header": "SCREEN BREAKS", "page": 1}]
+    context = llm_service.format_rag_context(llm_service.with_whole_side_agreements(found))
+    header = context.split("\n", 1)[0]
+    assert "COMPLETE DOCUMENT, not a search excerpt" in header
+    assert "Headings in this excerpt:" not in header
 
 
 WILDFIRE = "BCGEU 20th MOA Wildfire Fire Crew Leader Appointments"
 ONE_WEEK = "Offers will be accepted or declined in writing within one week of the offer being made"
 MISMATCH = "quoted text does not match the cited article/section in retrieved context"
+MISSING = "missing article/section citation alongside quote"
 
 
 @pytest.mark.parametrize(("citation", "reason"), [
@@ -64,13 +91,114 @@ MISMATCH = "quoted text does not match the cited article/section in retrieved co
     (f"[{WILDFIRE}, Item 3]", None),
     ("[BCGEU 20th Main Agreement, 31.4]", MISMATCH),  # its text mentions Clause 31.4
     (f"[{BREAKS}, Clause 31.4]", MISMATCH),
-    ("", "missing article/section citation alongside quote"),
+    ("", MISSING),
 ])
 def test_a_draft_quote_must_name_the_side_agreement(citation, reason):
     found = [{"text": "one week", "source": WILDFIRE}, {"text": "breaks", "source": BREAKS}]
     context = llm_service.format_rag_context(llm_service.with_whole_side_agreements(found))
     excerpts = llm_service._parse_context_excerpts(context)
     assert llm_service._evaluate_claim_grounding(f'It says "{ONE_WEEK}" {citation}.', "", excerpts) == reason
+
+
+def test_main_agreement_quote_cannot_cite_a_side_agreement():
+    main_text = "The employer shall reply at Step 2 within 21 days of receiving the grievance."
+    excerpts = [
+        (llm_service._normalize_for_quote_match(main_text), {"8.5"}),
+        (llm_service._normalize_for_quote_match("two additional 10-minute rest breaks"), {BREAKS.lower()}),
+    ]
+    assert llm_service._evaluate_claim_grounding(
+        f'It says "{main_text}" [{BREAKS}, Clause 8.5].', "", excerpts
+    ) == MISMATCH
+    assert llm_service._evaluate_claim_grounding(
+        f'It says "{main_text}" [BCGEU 20th MOA Unknown Agreement, Clause 8.5].', "", excerpts
+    ) == MISMATCH
+
+
+def test_prose_side_agreement_name_survives_ordinary_parenthetical_and_blockquote_label():
+    exclusion = "BCGEU 20th MOA Exclusion Review Committee"
+    found = [{"text": "one week", "source": WILDFIRE}, {"text": "joint committee", "source": exclusion}]
+    context = llm_service.format_rag_context(llm_service.with_whole_side_agreements(found))
+    excerpts = llm_service._parse_context_excerpts(context)
+    assert llm_service._evaluate_claim_grounding(
+        f'{WILDFIRE} states "{ONE_WEEK}" (for eligible employees).', "", excerpts
+    ) is None
+    assert llm_service._evaluate_claim_grounding(
+        f"{exclusion} explains this rule:",
+        "> (a) The Parties agree to establish a joint committee to review all positions",
+        excerpts,
+    ) is None
+
+
+def test_prose_side_agreement_name_overridden_by_main_agreement_bracket():
+    found = [{"text": "one week", "source": WILDFIRE}]
+    context = llm_service.format_rag_context(llm_service.with_whole_side_agreements(found))
+    excerpts = llm_service._parse_context_excerpts(context)
+    assert llm_service._evaluate_claim_grounding(
+        f'{WILDFIRE} states "{ONE_WEEK}" [BCGEU 20th Main Agreement, 31.4].', "", excerpts
+    ) == MISMATCH
+    assert llm_service._evaluate_claim_grounding(
+        f'{WILDFIRE} states "{ONE_WEEK}" [BCGEU 20th Main Agreement].', "", excerpts
+    ) == MISSING
+    assert llm_service._evaluate_claim_grounding(
+        "It states:",
+        f"> {ONE_WEEK}.\n— BCGEU 20th Main Agreement, 31.4\n— {WILDFIRE}",
+        excerpts,
+    ) == "conflicting article/section citations bound to quote"
+
+
+def test_second_uncited_side_agreement_quote_is_rejected():
+    found = [{"text": "one week", "source": WILDFIRE}]
+    context = llm_service.format_rag_context(llm_service.with_whole_side_agreements(found))
+    excerpts = llm_service._parse_context_excerpts(context)
+    second = "Offers will be made as per the process described in this MOA over no longer than three years"
+    assert llm_service._evaluate_claim_grounding(
+        f'It says "{ONE_WEEK}" [{WILDFIRE}] and also "{second}".', "", excerpts
+    ) == MISSING
+    assert llm_service._evaluate_claim_grounding(
+        "It states:",
+        f"> {ONE_WEEK}.\n> {second}.\n— {WILDFIRE}",
+        excerpts,
+    ) is None
+    assert llm_service._evaluate_claim_grounding(
+        f'It says "{ONE_WEEK}" [{WILDFIRE}] and also:',
+        f"> {second}.",
+        excerpts,
+    ) == MISSING
+
+
+def test_conflicting_and_non_citation_side_agreement_spans():
+    found = [{"text": "one week", "source": WILDFIRE}, {"text": "breaks", "source": BREAKS}]
+    context = llm_service.format_rag_context(llm_service.with_whole_side_agreements(found))
+    excerpts = llm_service._parse_context_excerpts(context)
+    conflict = "conflicting article/section citations bound to quote"
+    assert llm_service._evaluate_claim_grounding(
+        f'It says "{ONE_WEEK}" [{WILDFIRE}; {BREAKS}].', "", excerpts
+    ) == conflict
+    assert llm_service._evaluate_claim_grounding(
+        f'It says "{ONE_WEEK}" [{WILDFIRE}, BCGEU 20th Main Agreement, 31.4].', "", excerpts
+    ) == conflict
+    assert llm_service._evaluate_claim_grounding(
+        f'It says "{ONE_WEEK}" [{WILDFIRE}; BCGEU 20th MOA Unknown Agreement].', "", excerpts
+    ) == conflict
+    assert llm_service._evaluate_claim_grounding(
+        f'{WILDFIRE} states "{ONE_WEEK}" (unlike {BREAKS}).', "", excerpts
+    ) is None
+    assert llm_service._evaluate_claim_grounding(
+        f"{WILDFIRE} states:",
+        f"> {ONE_WEEK}.\n— Gov BC Standards of Conduct",
+        excerpts,
+    ) == MISMATCH
+
+
+def test_side_agreements_use_tier_2_weight():
+    indexing.get_document_tier_weight.cache_clear()
+    assert indexing.get_document_tier_weight(BREAKS, f"01_primary/{BREAKS.replace(' ', '_')}.md") == 1.0
+    assert indexing.get_document_tier_weight(
+        "Summary of BCGEU 20th MOA Telework", "03_resources/summary_of_bcgeu_20th_moa_telework.md"
+    ) == indexing.TIER3_BOOST
+    assert indexing.get_document_tier_weight(
+        "BCGEU 20th Main Agreement", "01_primary/BCGEU_20th_Main_Agreement.md"
+    ) == indexing.TIER1_BOOST
 
 
 @pytest.mark.parametrize("path", FILES, ids=lambda p: p.stem)
@@ -81,12 +209,22 @@ def test_every_word_is_in_the_signed_pdf(path):
     with pymupdf.open(APP / "public" / "docs" / f"{path.stem}.pdf") as pdf:
         signed = words("\n".join(page.get_text() for page in pdf))
     text = path.read_text(encoding="utf-8")
-    body = text.split("\n", 3)[3].replace("Classification Referee: Formal: Vicki", "Vicki")
-    assert not words(body) - signed
+    raw_body = text.split("\n", 3)[3]
+    audit = path.with_name(f"{path.stem}.integrity.md").read_text(encoding="utf-8")
+    assert "Result: PASS" in audit
+    audited_count = int(re.search(r"\|\s*Words in Markdown body\s*\|\s*(\d+)\s*\|", audit).group(1))
+    assert sum(words(raw_body).values()) == audited_count
+    extra = words(raw_body) - signed
+    if path.stem == "BCGEU_20th_MOA_Agreed_List_of_Arbitrators":
+        assert extra == Counter({"classification": 1, "referee": 1, "formal": 1})
+    else:
+        assert not extra
 
 
 def test_the_model_is_told_to_say_who_one_covers():
-    assert "Before using one, say who it covers" in llm_service.get_system_prompt()
+    prompt = llm_service.get_system_prompt()
+    assert "BCGEU 20th MOA or BCGEU 20th LOA" in prompt
+    assert "Before using one, say who or what it applies to as the source states" in prompt
 
 
 def test_arbitrator_groups_are_not_mixed_up():

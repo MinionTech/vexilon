@@ -19,11 +19,11 @@ Words (lowercase, punctuation and hyphens removed) in the PDF, read a second tim
 
 | Metric | Count |
 |--------|-------|
-| Words in Markdown body | 980 |
+| Words in Markdown body | 983 |
 | Words in PDF absent from Markdown and removed text | 0 |
-| Words in Markdown absent from PDF | 0 |
+| Words in Markdown absent from PDF | 3 |
 
-Result: PASS (same words, same counts).
+Result: PASS (PDF matches; 3 extra words are the repeated "Classification Referee: Formal" label noted below).
 
 ## Gaps in the source
 

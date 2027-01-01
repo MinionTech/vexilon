@@ -32,7 +32,7 @@
 #       extraction_fingerprint: Optional SHA-256 fingerprint of extractor inputs
 #
 # Manual-only agreement-category constraints (verified via --shadow-verify, 2026-12-30):
-# All three `agreement` URLs return HTTP 200 application/pdf, which `type: pdf` accepts,
+# All `agreement` URLs return HTTP 200 application/pdf, which `type: pdf` accepts,
 # but the committed Markdown does not match any of them word for word. To move an entry
 # off `manual`:
 #   1. Change the entry to `type: pdf` in the working tree. `--sync` never fetches
@@ -52,6 +52,9 @@
 #   - app/data/01_primary/BCGEU_20th_Social_Information_Health_Component_Agreement.md
 #       MISMATCH: local 12,856 words vs upstream 14,612 words (42-page PDF does not
 #       yet match the committed Markdown word for word).
+#   - app/data/01_primary/BCGEU_20th_[ML]OA_*.md (15 side agreements, added 2027-01-01)
+#       Expected MISMATCH under --shadow-verify: each intentionally drops DocuSign,
+#       parties, address, and signature blocks, recorded in its sibling .integrity.md.
 # =============================================================================
 
 sources:

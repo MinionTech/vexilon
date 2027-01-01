@@ -230,17 +230,23 @@ def test_side_agreements_present():
     import hashlib
     import json
     primary = REPO_ROOT / "app" / "data" / "01_primary"
-    audits = sorted(primary.glob("BCGEU_20th_[ML]OA_*.integrity.md"))
-    assert len(audits) == 15
+    md_files = sorted(
+        p for p in primary.glob("BCGEU_20th_[ML]OA_*.md") if not p.name.endswith(".integrity.md")
+    )
+    assert len(md_files) == 15
     sources = json.loads((REPO_ROOT / "app" / "data" / "manifest.json").read_text(encoding="utf-8"))["sources"]
     chainlit_md = (REPO_ROOT / "app" / "chainlit.md").read_text(encoding="utf-8")
-    for audit in audits:
-        stem = audit.name.removesuffix(".integrity.md")
+    for md_file in md_files:
+        stem = md_file.stem
+        audit = primary / f"{stem}.integrity.md"
+        assert audit.is_file(), f"Missing integrity audit for {stem}"
         assert f"01_primary/{stem}.md" in sources, stem
         assert f"](/public/docs/{stem}.pdf)" in chainlit_md, stem
         hosted_pdf = REPO_ROOT / "app" / "public" / "docs" / f"{stem}.pdf"
         digest = hashlib.sha256(hosted_pdf.read_bytes()).hexdigest()
-        assert digest in audit.read_text(encoding="utf-8"), f"{stem}.pdf is not the audited PDF"
+        match = re.search(r"\*\*Source PDF SHA256:\*\*\s*`([0-9a-f]{64})`", audit.read_text(encoding="utf-8"))
+        assert match, f"Missing Source PDF SHA256 field in {audit.name}"
+        assert digest == match.group(1), f"{stem}.pdf is not the audited PDF"
 
 
 def test_main_agreement_wage_scales_present():

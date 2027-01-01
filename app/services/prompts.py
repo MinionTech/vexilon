@@ -155,9 +155,10 @@ _NARROWER_RULE_COUNTS = (
 )
 # Sent whole when search finds one (#955). "Extra screen breaks" is a right at three offices, not everywhere.
 _SIDE_AGREEMENT_RULE = (
-    "Sources whose names contain MOA or LOA are memorandums and letters of agreement made alongside the Main Agreement. "
-    "Many cover only certain offices, jobs or dates. Before using one, say who it covers, and never present it as a "
-    "right of every employee unless it says so."
+    "Sources whose names begin with BCGEU 20th MOA or BCGEU 20th LOA are memorandums and letters of agreement made "
+    "alongside the Main Agreement. Many cover only certain offices, jobs or dates. Before using one, say who or what "
+    "it applies to as the source states (if the source does not show that, say so), and never present it as a right of "
+    "every employee unless it says so."
 )
 # For selected articles (#1070): a missing article was not chosen, which says nothing about the agreement.
 _SELECTED_ARTICLES_RULE = (
@@ -284,6 +285,8 @@ def _format_context_part(chunk: dict) -> str:
     another agreement's label did say 8.5 (#1034). When the label leaves a heading out, the
     header lists every heading in the excerpt.
     """
+    if chunk.get("complete"):
+        return format_full_document(chunk.get("source", "Unknown"), chunk["text"])
     fields = [f"SOURCE: {chunk.get('source', 'Unknown')}"]
     if chunk.get("page") is not None:
         fields.append(f"Page: {chunk['page']}")

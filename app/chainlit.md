@@ -8,6 +8,7 @@ For more information about our zero-storage model, see our [Privacy Policy](http
 
 ### Primary Authority
 
+* [BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf) — Ingested: 2026-12-16 | Upstream last-modified: unknown
 * [BCGEU 20th LOA Archived Vacation](/public/docs/BCGEU_20th_LOA_Archived_Vacation.pdf) — Ingested: 2027-01-01 | Upstream last-modified: unknown
 * [BCGEU 20th LOA Artificial Intelligence and Automated Work](/public/docs/BCGEU_20th_LOA_Artificial_Intelligence_and_Automated_Work.pdf) — Ingested: 2027-01-01 | Upstream last-modified: unknown
 * [BCGEU 20th LOA Dedicated Remote Position Assessment](/public/docs/BCGEU_20th_LOA_Dedicated_Remote_Position_Assessment.pdf) — Ingested: 2027-01-01 | Upstream last-modified: unknown
@@ -23,7 +24,6 @@ For more information about our zero-storage model, see our [Privacy Policy](http
 * [BCGEU 20th MOA Temporary Appointments](/public/docs/BCGEU_20th_MOA_Temporary_Appointments.pdf) — Ingested: 2027-01-01 | Upstream last-modified: unknown
 * [BCGEU 20th MOA Vancouver Island Part Time Plus Registry and Court Clerks](/public/docs/BCGEU_20th_MOA_Vancouver_Island_Part_Time_Plus_Registry_and_Court_Clerks.pdf) — Ingested: 2027-01-01 | Upstream last-modified: unknown
 * [BCGEU 20th MOA Wildfire Fire Crew Leader Appointments](/public/docs/BCGEU_20th_MOA_Wildfire_Fire_Crew_Leader_Appointments.pdf) — Ingested: 2027-01-01 | Upstream last-modified: unknown
-* [BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf) — Ingested: 2026-12-16 | Upstream last-modified: unknown
 * [BCGEU 20th Main Agreement Wage Scales](/public/docs/BCGEU_20th_Main_Agreement_Wage_Scales.pdf) — Ingested: 2026-11-20 | Upstream last-modified: unknown
 * [BCGEU 20th Social Information Health Component Agreement](/public/docs/BCGEU_20th_Social_Information_Health_Component_Agreement.pdf) — Ingested: 2026-11-20 | Upstream last-modified: unknown
 
