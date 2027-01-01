@@ -374,6 +374,12 @@ FAKE_PYTHON = """#!/bin/bash
 echo "python $*" >> "$CALLS"
 [[ "$1" == *eval_test_space.py ]] || exec "$REAL_PYTHON" "$@"
 while [ "$1" != --json-report ]; do shift; done
+# With FAKE_TOGETHER, a pass only answers once every pass has started.
+touch "$2.started"
+if [ -n "${FAKE_TOGETHER:-}" ]; then
+    for _ in $(seq 100); do [ "$(ls "${2%/*}"/*.started | wc -l)" = "$RUNS" ] && break; sleep 0.1; done
+    [ "$(ls "${2%/*}"/*.started | wc -l)" = "$RUNS" ] || exit 1
+fi
 [ -n "${FAKE_NO_REPORT:-}" ] || printf '%s' "$FAKE_REPORT" > "$2"
 printf '%s\n' "  - PASS s06: fine" "      WARN: slow" "  - FAIL s07: bad" "      FAIL: missing_factual_anchor" "      EXCERPT: bad answer"
 exit 1
@@ -390,7 +396,7 @@ def _eval_prompts(tmp_path, failures=(), **extra):
     env = {
         **os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", "CALLS": str(tmp_path / "calls"), "REAL_PYTHON": sys.executable,
         "FAKE_REPORT": json.dumps(report), "OUT": str(tmp_path / "out"), "IMAGE": "img@sha256:1", "HF_TOKEN": "secret",
-        "RUNS": "2", "POLL_SECONDS": "0", **extra,
+        "RUNS": "2", "POLL_SECONDS": "0", "PASS_GAP_SECONDS": "0", **extra,
     }
     result = subprocess.run([str(SCRIPT)], cwd=REPO_ROOT, env=env, capture_output=True, text=True, timeout=60)
     calls = (tmp_path / "calls").read_text() if (tmp_path / "calls").exists() else ""
@@ -414,6 +420,18 @@ def test_eval_prompts_scores_wrong_answers_without_failing(tmp_path):
     assert "--max-error-rate 0.1" in calls
     asked = re.findall(r"--only (.*?) --json-report", calls)  # without it, a run asks all 69
     assert [len(ids.split()) for ids in asked] == [13, 13]
+
+
+def test_eval_prompts_overlaps_the_passes(tmp_path):
+    result, _ = _eval_prompts(tmp_path, FAKE_TOGETHER="1")
+    assert result.returncode == 0, result.stderr
+    assert "2/2 (100.0%)" in (tmp_path / "out" / "table.md").read_text()
+
+
+def test_eval_prompts_starts_the_passes_apart(tmp_path):
+    started = [tmp_path / "out" / f"{run}.json.started" for run in (1, 2)]
+    _eval_prompts(tmp_path, PASS_GAP_SECONDS="1")
+    assert started[1].stat().st_mtime - started[0].stat().st_mtime > 0.5
 
 
 def test_eval_prompts_shows_failed_answers_and_only_those(tmp_path):
