@@ -72,9 +72,19 @@ def test_a_letter_is_cited_by_its_own_name(letter):
     bodies = [body for body, ids in excerpts if ids == {letter}]
     assert len(bodies) == 1 and bodies[0].startswith(f"# {letter}")
     quote = " ".join(bodies[0].split()[-12:-2]).replace('"', "")
-    for citation, reason in ((letter.title(), None), ("Clause 29.4", NO_MATCH), ("Appendix 3", NO_MATCH)):
+    for citation, reason in ((letter.title(), None), (f"{letter.title()}, section 2", None), ("Clause 29.4", NO_MATCH), ("Appendix 3", NO_MATCH)):
         claim = f'The agreement says "{quote}" [BCGEU 20th Social Information Health Component Agreement, {citation}].'
         assert llm_service._evaluate_claim_grounding(claim, "", excerpts) == reason, citation
+
+
+@pytest.mark.parametrize("text, targets", [
+    ("MOU 36 replaces Letter of Understanding 2 of the Administrative Professionals Component", ["mou 36"]),
+    ("Letter of Understanding 2 of the Social, Information & Health Component", ["letter of understanding 2"]),
+    ("Letter of Intent 2 of the Component Agreement", ["letter of intent 2"]),
+    ("a letter of intent 2 weeks before, Clause 8.5", ["8.5"]),
+])
+def test_only_this_components_letters_are_citations(text, targets):
+    assert llm_service._extract_citation_targets(text) == targets
 
 
 def test_the_model_is_told_which_agreement_applies():

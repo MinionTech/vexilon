@@ -742,8 +742,10 @@ def strip_grieve_review_markers(text: str) -> str:
 
 _EMPTY_WIZARD_VALUES = frozenset({"", "skip", "none", "n/a", "na", "not sure", "unknown"})
 _OPTIONAL_WIZARD_STEPS = frozenset({"articles", "management_response", "witnesses_evidence"})
+# Not a letter of another component, which memorandum 36 mentions, and not "a letter of intent 2 weeks before".
 _ARTICLE_OR_SECTION_RE = re.compile(
     r"\bletter\s+of\s+(?:understanding|intent)\s+\d+\b"
+    r"(?!\s+(?:of\s+the\s+(?!social\b)(?:[\w&,]+\s+){1,6}component\b|(?:day|week|month|year)s?\b))"
     r"|\b(?:memorandum\s+of\s+understanding|memorandum|mou)\s+(?:\d+(?:\.\d+)*|[a-z](?![a-z]))\b"
     r"|\b(?:information\s+appendix|appendix)\s+(?:[ivx]+\b|\d+[a-z]?|[a-z](?![a-z]))"
     r"|\b(?:article|art\.?|clause|clauses|section|sections|sec\.?|part)\s+[A-Za-z0-9]+(?:\.[A-Za-z0-9]+)*"
@@ -1084,7 +1086,7 @@ def _extract_citation_targets(
         if not cur:
             idx += 1
             continue
-        if cur.startswith(("mou ", "appendix ", "information appendix ")) and idx + 1 < len(matches):
+        if cur.startswith(("mou ", "appendix ", "information appendix ", "letter of ")) and idx + 1 < len(matches):
             nxt_m = matches[idx + 1]
             between = (text or "")[m.end() : nxt_m.start()]
             nxt = _extract_single_citation_target(nxt_m.group(0))
@@ -1096,7 +1098,8 @@ def _extract_citation_targets(
                 and "\n" not in between
                 and len(between) <= 6
             ):
-                scoped = f"{cur} {nxt}"
+                # A letter is checked as one excerpt, so its section number adds nothing.
+                scoped = cur if cur.startswith("letter of ") else f"{cur} {nxt}"
                 if not dedupe or scoped not in targets:
                     targets.append(scoped)
                 idx += 2
