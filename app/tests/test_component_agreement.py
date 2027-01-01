@@ -46,6 +46,11 @@ COMPONENT = "BCGEU 20th Social Information Health Component Agreement"
     (f'"{VACATION}" [{MAIN}, Clause 8.5]', NO_MATCH),
     (f'Main Agreement Clause 8.5 says "{VACATION}".', NO_MATCH),
     (f'Unlike the Main Agreement, "{VACATION}" [{COMPONENT}, Clause 8.5]', None),
+    (f'"{VACATION}" [Main Public Service Agreement, Clause 8.5]', NO_MATCH),
+    (f'Unlike the Main Agreement, "{VACATION}" [Clause 8.5]', None),
+    (f'Main Agreement Clause 8.5 says "{VACATION}" (for everyone).', NO_MATCH),
+    (f'"{CLAUSE_8_5["text"]}" [{MAIN}, Clause 8.5] but "{VACATION}" [{COMPONENT}, Clause 8.5]', None),
+    (f'"{CLAUSE_8_5["text"]}" [{MAIN}, Clause 8.5] and "{VACATION}" [{MAIN}, Clause 8.5]', NO_MATCH),
     (f'"{CLAUSE_8_5["text"]}" [{MAIN}, Clause 8.5]', None),
     (f'"{CLAUSE_8_5["text"]}" [{COMPONENT}, Clause 8.5]', NO_MATCH),
 ])
@@ -53,6 +58,22 @@ def test_a_quote_must_be_from_the_agreement_it_is_cited_to(claim, reason):
     """Clause 8.5 is vacation in the component agreement, and the grievance reply time limit in the Main Agreement."""
     excerpts = llm_service._parse_context_excerpts(llm_service.build_answer_context([CLAUSE_8_5]))
     assert llm_service._evaluate_claim_grounding(claim, "", excerpts) == reason
+
+
+@pytest.mark.parametrize("agreement, reason", [(MAIN, NO_MATCH), (COMPONENT, None)])
+def test_a_block_quote_is_checked_against_its_own_attribution(agreement, reason):
+    excerpts = llm_service._parse_context_excerpts(llm_service.build_answer_context([CLAUSE_8_5]))
+    support = f'> "{CLAUSE_8_5["text"]}"\n— {MAIN}, Clause 8.5\n\n> "{VACATION}"\n— {agreement}, Clause 8.5'
+    assert llm_service._evaluate_claim_grounding("The rules differ.", support, excerpts) == reason
+
+
+def test_the_cited_agreement_need_not_be_among_the_excerpts(monkeypatch):
+    monkeypatch.setattr(llm_service, "SELECTED_ARTICLES_ENABLED", False)
+    monkeypatch.setattr(llm_service, "FULL_AGREEMENT_ENABLED", False)
+    context = llm_service.format_rag_context([{"text": f"## 8.5 Preference in Vacation\n\n{VACATION}", "source": COMPONENT}])
+    excerpts = llm_service._parse_context_excerpts(context)
+    for agreement, reason in ((COMPONENT, None), (MAIN, NO_MATCH)):
+        assert llm_service._evaluate_claim_grounding(f'"{VACATION}" [{agreement}, Clause 8.5]', "", excerpts) == reason
 
 
 def test_opening_pages_belong_to_no_memorandum():
@@ -71,8 +92,11 @@ def test_a_letter_is_cited_by_its_own_name(letter):
     excerpts = llm_service._parse_context_excerpts(llm_service.build_answer_context([STATUTE]))
     bodies = [body for body, ids in excerpts if ids == {letter}]
     assert len(bodies) == 1 and bodies[0].startswith(f"# {letter}")
-    quote = " ".join(bodies[0].split()[-12:-2]).replace('"', "")
-    for citation, reason in ((letter.title(), None), (f"{letter.title()}, section 2", None), ("Clause 29.4", NO_MATCH), ("Appendix 3", NO_MATCH)):
+    words = bodies[0].replace('"', "").split()
+    quotes = (" ".join(words[i : i + 10]) for i in range(8, len(words) - 10))
+    quote = next(q for q in quotes if sum(q in body for body, _ in excerpts) == 1)
+    other = "Letter of Intent 1" if letter != "letter of intent 1" else "Letter of Understanding 1"
+    for citation, reason in ((letter.title(), None), (f"{letter.title()}, section 2", None), (other, NO_MATCH), ("Clause 29.4", NO_MATCH), ("Appendix 3", NO_MATCH)):
         claim = f'The agreement says "{quote}" [BCGEU 20th Social Information Health Component Agreement, {citation}].'
         assert llm_service._evaluate_claim_grounding(claim, "", excerpts) == reason, citation
 
@@ -80,6 +104,7 @@ def test_a_letter_is_cited_by_its_own_name(letter):
 @pytest.mark.parametrize("text, targets", [
     ("MOU 36 replaces Letter of Understanding 2 of the Administrative Professionals Component", ["mou 36"]),
     ("Letter of Understanding 2 of the Social, Information & Health Component", ["letter of understanding 2"]),
+    ("Letter of Understanding 2 of the 20th Social, Information & Health Component Agreement", ["letter of understanding 2"]),
     ("Letter of Intent 2 of the Component Agreement", ["letter of intent 2"]),
     ("a letter of intent 2 weeks before, Clause 8.5", ["8.5"]),
 ])

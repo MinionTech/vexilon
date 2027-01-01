@@ -745,7 +745,7 @@ _OPTIONAL_WIZARD_STEPS = frozenset({"articles", "management_response", "witnesse
 # Not a letter of another component, which memorandum 36 mentions, and not "a letter of intent 2 weeks before".
 _ARTICLE_OR_SECTION_RE = re.compile(
     r"\bletter\s+of\s+(?:understanding|intent)\s+\d+\b"
-    r"(?!\s+(?:of\s+the\s+(?!social\b)(?:[\w&,]+\s+){1,6}component\b|(?:day|week|month|year)s?\b))"
+    r"(?!\s+(?:of\s+the\s+(?!(?:\d+th\s+)?social\b)(?:[\w&,]+\s+){1,6}component\b|(?:day|week|month|year)s?\b))"
     r"|\b(?:memorandum\s+of\s+understanding|memorandum|mou)\s+(?:\d+(?:\.\d+)*|[a-z](?![a-z]))\b"
     r"|\b(?:information\s+appendix|appendix)\s+(?:[ivx]+\b|\d+[a-z]?|[a-z](?![a-z]))"
     r"|\b(?:article|art\.?|clause|clauses|section|sections|sec\.?|part)\s+[A-Za-z0-9]+(?:\.[A-Za-z0-9]+)*"
@@ -1207,23 +1207,41 @@ class _ExcerptIds(set[str]):
 def _agreement_is_named(text: str, document: str) -> bool:
     """Whether lowercase text names this agreement, in full or as the Main or component agreement."""
     name = document.lower()
-    # The wage scales are part of the Main Agreement.
-    short = "main agreement" if "main agreement" in name else "component agreement"
-    return name in text or (short in name and short in text)
+    # The wage scales are part of the Main Agreement. It prints its own name the second way.
+    shorts = ("main agreement", "main public service agreement") if "main agreement" in name else ("component agreement",)
+    return name in text or (shorts[0] in name and any(short in text for short in shorts))
+
+
+def _citation_of_quote(quote: str, claim_text: str, support_text: str) -> str:
+    """Lowercase text that says where this quote is from: what follows it, its attribution, or the words before it."""
+    for text in (claim_text, support_text):
+        text = re.sub("[\u201c\u201d]", '"', text or "").replace("\u2018", "'").replace("\u2019", "'")
+        start = text.find(quote)
+        if start == -1:
+            continue
+        after = text[start + len(quote):].lstrip('"')
+        trailing = re.match(r"\s*[.,;:!?]?\s*(?:\[([^\]]+)\]|\(((?:[^()]|\([^()]*\))+)\))", after)
+        cited = (trailing.group(1) or trailing.group(2)).lower() if trailing else ""
+        # Other words in parentheses are not a citation.
+        if "agreement" in cited or _extract_citation_targets(cited, is_citation=True):
+            return cited
+        attribution = re.match(r"[^\n]*\n(?:\s*(?:>[^\n]*)?\n)*\s*—([^\n]*)", after)
+        if attribution:
+            return attribution.group(1).lower()
+        if text[:start].rsplit("\n", 1)[-1].strip(' >"'):
+            return _mask_quoted_spans(text[:start].rsplit("\n", 1)[-1].rstrip('"')).lower()
+    return _mask_quoted_spans(claim_text or "").lower()
 
 
 def _without_other_agreements(
-    claim_text: str, excerpts: list[tuple[str, set[str]]], candidates: list[tuple[str, set[str]]]
+    cited: str, candidates: list[tuple[str, set[str]]]
 ) -> list[tuple[str, set[str]]]:
-    """Drop candidates from a BCGEU agreement the claim does not cite, if it cites one: they reuse clause numbers."""
-    text = _mask_quoted_spans(claim_text.replace("\u201c", '"').replace("\u201d", '"')).lower()
-    agreements = {d for _, ids in excerpts if (d := getattr(ids, "document", "")).startswith("BCGEU ")}
-    # The citation itself decides; the sentence around it may mention another agreement.
-    for cited in (" ".join(re.findall(r"\[[^\]]*\]|\([^)]*\)|(?m:^\s*—.*$)", text)), text):
-        named = {d for d in agreements if _agreement_is_named(cited, d)}
-        if named:
-            return [(t, ids) for t, ids in candidates if getattr(ids, "document", "") not in agreements - named]
-    return candidates
+    """Drop candidates from a BCGEU agreement other than the cited one, if one is cited: they reuse clause numbers."""
+    agreements = {d for _, ids in candidates if (d := getattr(ids, "document", "")).startswith("BCGEU ")}
+    named = {d for d in agreements | {FULL_AGREEMENT_SOURCE, FULL_COMPONENT_SOURCE} if _agreement_is_named(cited, d)}
+    if not named:
+        return candidates
+    return [(t, ids) for t, ids in candidates if getattr(ids, "document", "") not in agreements - named]
 
 
 def _parse_context_excerpts(context: str) -> list[tuple[str, set[str]]]:
@@ -1857,7 +1875,9 @@ def _evaluate_claim_grounding(
             return "quoted text not found verbatim in retrieved context"
         if not local_targets:
             return "missing article/section citation alongside quote"
-        matching_excerpts = _without_other_agreements(f"{claim_text}\n{support_text}", excerpts, matching_excerpts)
+        matching_excerpts = _without_other_agreements(
+            _citation_of_quote(quote, claim_text, support_text), matching_excerpts
+        )
         if _CONDUCT_TARGET in local_targets:
             if any(_CONDUCT_TARGET in ids for _, ids in matching_excerpts):
                 cited = [(text, ids) for text, ids in matching_excerpts if _citation_matches_excerpt(local_targets, ids)]
