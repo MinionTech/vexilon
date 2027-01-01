@@ -1069,7 +1069,12 @@ def _extract_citation_targets(
     """
     if is_citation:
         if _SIDE_AGREEMENT_RE.search(text or ""):  # their parts are numbered items, not clauses
-            text = re.sub(r"\b(?:item|paragraph)\s+(?=\d)", "clause ", text, flags=re.IGNORECASE)
+            text = re.sub(
+                r"\b(?:item|paragraph)\s+(\d+(?:\s*,\s*\d+)*)",
+                lambda m: ", ".join(f"clause {n.strip()}" for n in m.group(1).split(",")),
+                text,
+                flags=re.IGNORECASE,
+            )
         text = _name_bare_clauses(text or "")
     else:
         text = _SQUARE_BRACKET_RE.sub(
@@ -1081,7 +1086,11 @@ def _extract_citation_targets(
             text or "",
         )
         if _SIDE_AGREEMENT_RE.search(text):
-            text = re.sub(r"(,\s*)(?:item|paragraph)\s+(?=\d+\s*[,.;:])", r"\1clause ", text, flags=re.IGNORECASE)
+            text = re.sub(
+                r"((?i:bcgeu 20th (?:moa|loa) )(?:[A-Z0-9][A-Za-z0-9&-]*)(?:\s+(?:[A-Z0-9][A-Za-z0-9&-]*|of|the|and|for|in|as|to|at|by))*,\s*)(?i:item|paragraph)\s+(?=\d+\s*[,.;:])",
+                r"\1clause ",
+                text,
+            )
     pattern = _CITATION_RE if include_conduct else _ARTICLE_OR_SECTION_RE
     matches = list(pattern.finditer(text or ""))
     targets: list[str] = []
@@ -1436,7 +1445,11 @@ def _extract_side_names_before(
         return []
     names = [
         name for name in _extract_side_agreement_targets(clause, side_names)
-        if not re.search(_CONTRAST_BEFORE_NAME + re.escape(name), clause, re.IGNORECASE)
+        if re.search(
+            rf"{re.escape(name)}(?![a-z0-9])",
+            re.sub(_CONTRAST_BEFORE_NAME + re.escape(name), " ", clause, flags=re.IGNORECASE),
+            re.IGNORECASE,
+        )
     ]
     if names:
         last_end = max(
@@ -1450,7 +1463,8 @@ def _extract_side_names_before(
     if not min_start or _names_main_agreement(clause) or _extract_citation_targets(clause):
         return names
     # Stop inheritance if an earlier quote in the same sentence/clause has its own trailing citation.
-    sent_slice = _clause_slice_before(raw_text, raw_text, pos, 0)
+    raw_masked = _mask_quoted_spans(raw_text)
+    sent_slice = _clause_slice_before(raw_masked, raw_masked, pos, 0)
     sent_start = pos - len(sent_slice)
     for qm in re.finditer(r'"[^"\n]*"', raw_text[sent_start:pos]):
         trail = _TRAILING_CITATION_SPAN_RE.match(raw_text[sent_start + qm.end() : pos])
@@ -1729,7 +1743,7 @@ def _extract_quote_bindings(
                     bound_side = line_side
                 elif (
                     group_attr_side and not cites_main and _CONDUCT_TARGET not in line_targets
-                    and (not multi_on_line or all(t.isdigit() for t in line_targets))
+                    and (not multi_on_line or all(t.isdigit() or t.startswith("appendix ") for t in line_targets))
                 ):
                     bound_side = group_attr_side  # "[Clause 3]" beside the quote, the agreement's name below it
                 elif line_targets:
@@ -2070,7 +2084,9 @@ def _quote_is_in_item(quote: str, target: str, norm_text: str) -> bool:
     start = next((f for f in fragments if f), "")
     if not start:
         return False
-    for found in re.finditer(re.escape(start), norm_text):
+    prefix_b = r"(?<![a-z0-9])" if start[0].isalnum() else ""
+    suffix_b = r"(?![a-z0-9])" if start[-1].isalnum() else ""
+    for found in re.finditer(f"{prefix_b}{re.escape(start)}{suffix_b}", norm_text):
         before = norm_text[: found.start() + len(target) + 2]  # the quote may begin with its item's number
         next_part = r"#+ appendix \w+"
         if target.isdigit():
@@ -2087,7 +2103,12 @@ def _quote_is_in_item(quote: str, target: str, norm_text: str) -> bool:
                 return True
             continue
         numbered = before[appendix.end():] if appendix else before
-        markers = [int(n) for n in re.findall(r"(?:^|\s)(\d{1,2})\.(?=\s|$)", numbered)]
+        markers = [
+            int(mm.group(1))
+            for mm in re.finditer(r"(?:^|\s)(\d{1,2})\.(?=\s|$)", numbered)
+            if (numbered[: mm.start()].rstrip().rsplit(None, 1)[-1:] or [""])[0]
+            not in {"appendix", "paragraph", "item", "clause", "section", "article", "mou"}
+        ]
         if int(target) in markers:
             since = markers[len(markers) - markers[::-1].index(int(target)):]
             if not {1, int(target) + 1} & set(since):  # 1 when the numbering starts again
@@ -2123,14 +2144,17 @@ def _name_bare_items(text: str, named: list[str]) -> str:
         if any(s <= m.start() < e for s, e in quoted_spans):
             return m.group(0)
         line_start = text.rfind("\n", 0, m.start()) + 1
-        same_line = [
-            sm.group(0)
+        same_line_matches = [
+            sm
             for sm in names.finditer(text, line_start, m.start())
             if not re.search(_CONTRAST_BEFORE_NAME + r"$", text[line_start : sm.start()], re.IGNORECASE)
         ]
-        if same_line:
-            return f"{m.group(1)}{same_line[-1]}, Clause "
         same_line_text = text[line_start : m.start()]
+        if same_line_matches:
+            tail = text[same_line_matches[-1].end() : m.start()]
+            if _names_main_agreement(tail) or _CONDUCT_NAME_RE.search(tail):
+                return f"{m.group(1)}Clause "
+            return f"{m.group(1)}{same_line_matches[-1].group(0)}, Clause "
         if _names_main_agreement(same_line_text) or _CONDUCT_NAME_RE.search(same_line_text):
             return f"{m.group(1)}Clause "
         attr = _block_attr(m.end())
@@ -2144,7 +2168,21 @@ def _name_bare_items(text: str, named: list[str]) -> str:
         name = below.group(0) if below else ""
         return f"{m.group(1)}{name}, Clause " if name else f"{m.group(1)}Clause "
 
-    return _BARE_ITEM_CITATION_RE.sub(named_item, text)
+    text = _BARE_ITEM_CITATION_RE.sub(named_item, text)
+    # Also rewrite "; Item N" inside a bracket that already got a side-agreement name from named_item.
+    def _name_semicolon_items(bm: re.Match[str]) -> str:
+        inner = bm.group(1)
+        first = names.search(inner)
+        if not first:
+            return bm.group(0)
+        return "[" + re.sub(
+            r"(;\s*)(?:item|paragraph)\s+(?=\d)",
+            lambda sm: f"{sm.group(1)}{first.group(0)}, Clause ",
+            inner,
+            flags=re.IGNORECASE,
+        ) + "]"
+
+    return _SQUARE_BRACKET_RE.sub(_name_semicolon_items, text)
 
 
 def _evaluate_claim_grounding(

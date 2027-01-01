@@ -620,3 +620,58 @@ def test_review_regression_edge_cases():
     assert llm_service._evaluate_claim_grounding(
         f'The {WILDFIRE} was raised in item 2 of the meeting and says "{ONE_WEEK}".', "", excerpts
     ) is None
+    assert llm_service._evaluate_claim_grounding(
+        f'The {WILDFIRE} was discussed, paragraph 2, and says "{ONE_WEEK}".', "", excerpts
+    ) is None
+
+    # Contrasted-then-cited mention of the same side agreement still binds it.
+    assert llm_service._evaluate_claim_grounding(
+        f'Unlike the {WILDFIRE}, the {WILDFIRE} says "{ONE_WEEK}".', "", excerpts
+    ) is None
+
+    # Same-line Main Agreement after a side-agreement name blocks rewriting [Item 2] to the side agreement.
+    assert "[Clause 2]" in llm_service._name_bare_items(
+        f'The {WILDFIRE} applies to crews, while the Main Agreement says "foo" [Item 2].', [WILDFIRE]
+    )
+
+    # Semicolon-joined bare items inside brackets both get named.
+    assert llm_service._name_bare_items(
+        f'The {WILDFIRE} says "{ONE_WEEK}" [Item 2; Item 3].', [WILDFIRE]
+    ) == f'The {WILDFIRE} says "{ONE_WEEK}" [{WILDFIRE}, Clause 2; {WILDFIRE}, Clause 3].'
+
+    # Comma-separated item numbers are all checked.
+    assert llm_service._evaluate_claim_grounding(
+        f'It says "{ONE_WEEK}" [{WILDFIRE}, Item 3, 2].', "", excerpts
+    ) == MISMATCH
+
+    # Semicolon inside an earlier quote must not hide its trailing Main Agreement citation.
+    net = "BCGEU 20th MOA Net Compensation Increases"
+    net_ex = llm_service._parse_context_excerpts(
+        llm_service.format_rag_context(llm_service.with_whole_side_agreements([{"text": "arbitration", "source": net}]))
+    )
+    net_claim = (
+        f'{net} states "policy funding that is not directly tied to a collective agreement; increases resulting from an employer" '
+        f'[BCGEU 20th Main Agreement, 31.4] and "increases awarded through binding interest arbitration".'
+    )
+    assert llm_service._evaluate_claim_grounding(net_claim, "", net_ex) == MISMATCH
+    nq2 = net_claim.index('"increases awarded')
+    nprev = net_claim.index("] and") + 1
+    assert llm_service._extract_side_names_before(
+        net_claim, llm_service._mask_quoted_spans(net_claim), nq2, nprev, {net.lower()}
+    ) == []
+
+    # Prose "Appendix 4." inside Service BC MOA must not act as an Item 4 marker; Appendix A on multi-quote line works.
+    sbc = "BCGEU 20th MOA Service BC Regional Part Time As and When Regular Employees"
+    sbc_ex = llm_service._parse_context_excerpts(
+        llm_service.format_rag_context(llm_service.with_whole_side_agreements([{"text": "RPTAW", "source": sbc}]))
+    )
+    assert llm_service._evaluate_claim_grounding(
+        f'It says "RPTAW employees will make every effort to schedule medical and dental appointments outside of scheduled shift hours." [{sbc}, Item 4].',
+        "",
+        sbc_ex,
+    ) == MISMATCH
+    assert llm_service._evaluate_claim_grounding(
+        "It states:",
+        f'> "RPTAW employees have an annual guarantee" [Clause 1] and "Basic Medical Insurance" [Appendix A]\n— {sbc}',
+        sbc_ex,
+    ) is None
