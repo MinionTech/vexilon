@@ -1406,14 +1406,23 @@ def _extract_side_names_before(
     min_start: int,
     side_names: set[str],
 ) -> list[str]:
-    """Return side-agreement names cited before pos in the current sentence/clause."""
+    """Return side-agreement names cited before pos in the current sentence/clause.
+
+    A name given before an earlier quote still covers this one, unless something else is cited in between.
+    """
     if not side_names:
         return []
     clause = _clause_slice_before(raw_text, masked_text, pos, min_start)
-    return [
+    names = [
         name for name in _extract_side_agreement_targets(clause, side_names)
         if not re.search(_CONTRAST_BEFORE_NAME + re.escape(name), clause, re.IGNORECASE)
     ]
+    if names or not min_start or _names_main_agreement(clause) or _extract_citation_targets(clause):
+        return names
+    without_quotes = re.sub(  # nor the citations that follow them
+        r'"[^"\n]*"(?:\s*[.,;:!?]?\s*(?:\[[^\]]*\]|\([^)]*\)))?', lambda m: " " * len(m.group(0)), raw_text
+    )
+    return _extract_side_names_before(raw_text, without_quotes, pos, 0, side_names)
 
 
 def _extract_trailing_citation_targets(text: str, pos: int) -> tuple[list[str], int]:
@@ -1511,10 +1520,7 @@ def _extract_blockquote_quote_and_targets(
             post_side = _extract_trailing_citation_side_names(body, match.end(), known_side)
             post_main = _trailing_span_has_main_agreement(body, match.end())
             main_conflict = bool(post_side) and post_main
-            before = masked_body[prev_quote_end:match.start()]
-            if prev_quote_end:
-                before = re.sub(r"^\s*[.,;:!?]?\s*(?:\[[^\]]*\]|\([^)]*\))", "", before)  # the last quote's citation
-            cites_main = post_main or _names_main_agreement(before)
+            cites_main = post_main or _names_main_agreement(masked_body[prev_quote_end:match.start()])
             prev_quote_end = match.end() + post_consumed
             line_targets, line_conflict = _merge_bound_targets(post_targets, pre_targets)
             line_side = _merge_bound_side_names(post_side, pre_side, post_targets, post_main=post_main)
@@ -1645,6 +1651,8 @@ def _extract_quote_bindings(
                 bound, has_conflict = _merge_bound_targets(combined_attr, secondary)
                 if line_side:
                     bound_side = line_side
+                elif group_attr_side and not (multi_on_line or cites_main or _CONDUCT_TARGET in line_targets):
+                    bound_side = group_attr_side  # "[Clause 3]" beside the quote, the agreement's name below it
                 elif line_targets:
                     bound_side = []
                 elif group_attr_side:

@@ -155,6 +155,13 @@ def test_a_main_agreement_citation_applies_only_to_its_own_quote():
     (f'It says "{ONE_WEEK}" (see also {WILDFIRE}).', "", None),
     (f'It says "{ONE_WEEK}" (as per the {WILDFIRE}).', "", None),
     (f'It says "{ONE_WEEK}" (unlike {WILDFIRE}).', "", MISSING),
+    # The item number beside the quote, the agreement's name below it.
+    ("It states:", f'> "{ONE_WEEK}" [Clause 3]\n— {WILDFIRE}', None),
+    ("It states:", f'> "{ONE_WEEK}" [Clause 99.9]\n— {WILDFIRE}', MISMATCH),
+    # One name covers every quote in its sentence, until something else is cited.
+    (f'{WILDFIRE} states "{ONE_WEEK}" and "within one week of the offer".', "", None),
+    (f'{WILDFIRE} states "{ONE_WEEK}" and the Main Agreement states "within one week of the offer".', "", MISSING),
+    (f'It states "{ONE_WEEK}" [{WILDFIRE}] and "within one week of the offer".', "", MISSING),
 ])
 def test_citing_a_document_is_not_the_same_as_mentioning_it(claim, support, reason):
     context = llm_service.format_rag_context(llm_service.with_whole_side_agreements([{"text": "one week", "source": WILDFIRE}]))
