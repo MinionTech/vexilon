@@ -25,7 +25,9 @@ def selected(request, monkeypatch):
 def test_what_every_question_shares_comes_first(selected):
     """Providers cache a prompt by its opening text, so the chosen articles must not come before the fixed documents."""
     first, second = (llm_service.build_answer_context([snippet]) for snippet in (CLAUSE_8_5, STATUTE))
-    shared = llm_service._full_documents_block(llm_service.FULL_DOCUMENT_SOURCES[1:] if selected else PATHS)
+    shared = llm_service._full_documents_block(
+        llm_service.FULL_DOCUMENT_SOURCES[1:] if selected else llm_service.FULL_DOCUMENT_SOURCES
+    )
     assert first.startswith(shared) and second.startswith(shared)
 
 
@@ -95,6 +97,15 @@ COMPONENT = "BCGEU 20th Social Information Health Component Agreement"
     (f'**"{VACATION}"** [{MAIN}, Clause 8.5]', NO_MATCH),
     (f'"{VACATION} " [{MAIN}, Clause 8.5]', NO_MATCH),
     (f'SIH Clause 8.5 says "{VACATION}" (not in the Main Agreement).', None),
+    (f'"{VACATION}" (not the Main Agreement) [{COMPONENT}, Clause 8.5]', None),
+    (f'"{VACATION}" (not the SIH Component) [{MAIN}, Clause 8.5]', NO_MATCH),
+    (f'It says "{VACATION}" [BCGEU 20th Social, Information & Health Component, 8.5].', None),
+    (f'It says "{CLAUSE_8_5["text"]}" [BCGEU 20th Social, Information & Health Component, 8.5].', NO_MATCH),
+    (f'"{VACATION}" [non-SIH component agreement, Clause 8.5]', NO_MATCH),
+    (f'"{VACATION}" [component agreement 12, Clause 8.5]', NO_MATCH),
+    (f'"{VACATION}" [all component agreements, Clause 8.5]', NO_MATCH),
+    (f'"{VACATION}" [Component 06, Clause 8.5]', None),
+    (f'"{VACATION}" [the CSS component agreement, Clause 8.5]', NO_MATCH),
 ])
 def test_a_quote_must_be_from_the_agreement_it_is_cited_to(claim, reason):
     """Clause 8.5 is vacation in the component agreement, and the grievance reply time limit in the Main Agreement."""
@@ -128,6 +139,18 @@ def test_an_attribution_naming_an_agreement_outranks_a_bare_clause_number():
     claim, support = f'It says "{VACATION}" [Clause 8.5].', f'> "{VACATION}"\n— {{}}, Clause 8.5'
     assert llm_service._evaluate_claim_grounding(claim, support.format(MAIN), excerpts) == NO_MATCH
     assert llm_service._evaluate_claim_grounding(claim, support.format(COMPONENT), excerpts) is None
+    assert llm_service._evaluate_claim_grounding(
+        f'Unlike the Main Agreement, Clause 8.5 says "{VACATION}"', support.format(COMPONENT), excerpts
+    ) is None
+    assert llm_service._evaluate_claim_grounding(
+        f'"{VACATION}" [SIH Component, Clause 8.5]', support.format(COMPONENT), excerpts
+    ) is None
+    assert llm_service._evaluate_claim_grounding(
+        f'"{VACATION}" [SIH Component, Clause 8.5]', f'> "{VACATION}"\n— {MAIN}, Clause 8.5', excerpts
+    ) is None
+    assert llm_service._evaluate_claim_grounding(
+        f'"{CLAUSE_8_5["text"]}" [SIH Component, Clause 8.5]', f'> "{CLAUSE_8_5["text"]}"\n— {MAIN}, Clause 8.5', excerpts
+    ) == NO_MATCH
 
 
 def test_the_same_words_outside_quotation_marks_are_not_the_quote():
@@ -178,6 +201,10 @@ def test_a_letter_is_cited_by_its_own_name(letter):
     ("Letter of Understanding 2 of Component 12", []),
     ("Letter of Understanding 2 of the SIH Component", ["letter of understanding 2"]),
     ("Letter of Understanding 2 of the BCGEU 20th Social, Information & Health Component", ["letter of understanding 2"]),
+    ("Letter of Understanding 2 of the SIH agreement and Letter of Understanding 3 of the AP Component", ["letter of understanding 2"]),
+    ("Letter of Understanding 2 (Administrative Professionals Component)", []),
+    ("Letter of Understanding 2, Administrative Professionals Component", []),
+    ("Letter of Understanding 2, of the Administrative Professionals Component", []),
     ("Letter of Understanding 2 of the Social, Information & Health Component", ["letter of understanding 2"]),
     ("Letter of Understanding 2 of the 20th Social, Information & Health Component Agreement", ["letter of understanding 2"]),
     ("Letter of Intent 2 of the Component Agreement", ["letter of intent 2"]),
