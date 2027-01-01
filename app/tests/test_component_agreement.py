@@ -36,6 +36,25 @@ def test_draft_quotes_are_checked_clause_by_clause(quote, clause, reason):
     assert llm_service._evaluate_claim_grounding(claim, "", excerpts) == reason
 
 
+VACATION = "Vacations shall be granted on the basis of service seniority within a"
+COMPONENT = "BCGEU 20th Social Information Health Component Agreement"
+
+
+@pytest.mark.parametrize("claim, reason", [
+    (f'"{VACATION}" [{COMPONENT}, Clause 8.5]', None),
+    (f'"{VACATION}" [Clause 8.5]', None),
+    (f'"{VACATION}" [{MAIN}, Clause 8.5]', NO_MATCH),
+    (f'Main Agreement Clause 8.5 says "{VACATION}".', NO_MATCH),
+    (f'Unlike the Main Agreement, "{VACATION}" [{COMPONENT}, Clause 8.5]', None),
+    (f'"{CLAUSE_8_5["text"]}" [{MAIN}, Clause 8.5]', None),
+    (f'"{CLAUSE_8_5["text"]}" [{COMPONENT}, Clause 8.5]', NO_MATCH),
+])
+def test_a_quote_must_be_from_the_agreement_it_is_cited_to(claim, reason):
+    """Clause 8.5 is vacation in the component agreement, and the grievance reply time limit in the Main Agreement."""
+    excerpts = llm_service._parse_context_excerpts(llm_service.build_answer_context([CLAUSE_8_5]))
+    assert llm_service._evaluate_claim_grounding(claim, "", excerpts) == reason
+
+
 def test_opening_pages_belong_to_no_memorandum():
     """Main's last part is a memorandum."""
     excerpts = llm_service._parse_context_excerpts(llm_service.build_answer_context([STATUTE]))
@@ -89,11 +108,16 @@ async def test_the_component_line_is_shown_but_not_fact_checked(monkeypatch):
     screen = await chat.ask("Can I be relocated?", answer)
     assert screen.count(note) == 1 and screen.index(note) < screen.index("Reference Documents")
     assert note not in chat.verify.await_args.args[0]
-    assert note not in await chat.ask("Can I be relocated?", app.PROVIDER_DOWN_MESSAGE)
+
+
+@pytest.mark.asyncio
+async def test_an_error_message_has_no_component_line(monkeypatch):
+    screen = await Chat(monkeypatch).ask("Can I be relocated?", app.PROVIDER_DOWN_MESSAGE)
+    assert app.PROVIDER_DOWN_MESSAGE in screen and llm_service.COMPONENT_NOTE not in screen
 
 
 def test_the_component_line_reaches_neither_the_next_search_nor_the_next_answer():
     history = [{"role": "user", "content": "Overtime?"}, {"role": "assistant", "content": "Yes." + llm_service.COMPONENT_NOTE}]
-    assert "Other components" not in llm_service._format_history_for_condense(history)
+    assert llm_service.COMPONENT_NOTE.strip() not in llm_service._format_history_for_condense(history)
     _, messages = llm_service._build_rag_prompt_and_messages("And vacation?", history, context="", queries=[])
     assert [m["content"] for m in messages] == ["Overtime?", "Yes.", "And vacation?"]

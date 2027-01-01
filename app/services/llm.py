@@ -1195,6 +1195,34 @@ _AGREEMENT_SECTION_RE = re.compile(
 _CLAUSE_HEADING_RE = re.compile(r"#{1,6}[ \t]+(\d+(?:\.\d+)+)")
 
 
+class _ExcerptIds(set[str]):
+    """The provision identifiers of an excerpt, and the name of the document it is from."""
+
+    document = ""
+
+
+def _agreement_is_named(text: str, document: str) -> bool:
+    """Whether lowercase text names this agreement, in full or as the Main or component agreement."""
+    name = document.lower()
+    # The wage scales are part of the Main Agreement.
+    short = "main agreement" if "main agreement" in name else "component agreement"
+    return name in text or (short in name and short in text)
+
+
+def _without_other_agreements(
+    claim_text: str, excerpts: list[tuple[str, set[str]]], candidates: list[tuple[str, set[str]]]
+) -> list[tuple[str, set[str]]]:
+    """Drop candidates from a BCGEU agreement the claim does not cite, if it cites one: they reuse clause numbers."""
+    text = _mask_quoted_spans(claim_text.replace("\u201c", '"').replace("\u201d", '"')).lower()
+    agreements = {d for _, ids in excerpts if (d := getattr(ids, "document", "")).startswith("BCGEU ")}
+    # The citation itself decides; the sentence around it may mention another agreement.
+    for cited in (" ".join(re.findall(r"\[[^\]]*\]|\([^)]*\)|(?m:^\s*—.*$)", text)), text):
+        named = {d for d in agreements if _agreement_is_named(cited, d)}
+        if named:
+            return [(t, ids) for t, ids in candidates if getattr(ids, "document", "") not in agreements - named]
+    return candidates
+
+
 def _parse_context_excerpts(context: str) -> list[tuple[str, set[str]]]:
     """Split retrieved context into (normalized_text, provision_identifiers) excerpts."""
     # One entry per clause: as a single excerpt the whole agreement holds every clause number,
@@ -1213,10 +1241,14 @@ def _parse_context_excerpts(context: str) -> list[tuple[str, set[str]]]:
     parts += found
     excerpts: list[tuple[str, set[str]]] = []
     containers: list[str] = []
+    document = ""
     for position, part in enumerate(parts):
         chunk = part.strip()
         if not chunk:
             continue
+        source = re.match(r"<<<\s*SOURCE:\s*([^|>]+)", chunk, re.IGNORECASE)
+        if source:
+            document = source.group(1).strip()
         norm_text = _normalize_for_quote_match(chunk)
         if not norm_text:
             continue
@@ -1247,6 +1279,8 @@ def _parse_context_excerpts(context: str) -> list[tuple[str, set[str]]]:
             identifiers = {_CONDUCT_TARGET}
         else:
             identifiers = _extract_raw_excerpt_identifiers(chunk)
+        identifiers = _ExcerptIds(identifiers)
+        identifiers.document = document
         excerpts.append((norm_text, identifiers))
     return excerpts
 
@@ -1820,6 +1854,7 @@ def _evaluate_claim_grounding(
             return "quoted text not found verbatim in retrieved context"
         if not local_targets:
             return "missing article/section citation alongside quote"
+        matching_excerpts = _without_other_agreements(f"{claim_text}\n{support_text}", excerpts, matching_excerpts)
         if _CONDUCT_TARGET in local_targets:
             if any(_CONDUCT_TARGET in ids for _, ids in matching_excerpts):
                 cited = [(text, ids) for text, ids in matching_excerpts if _citation_matches_excerpt(local_targets, ids)]
