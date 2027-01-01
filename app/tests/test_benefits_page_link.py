@@ -32,12 +32,14 @@ def chat(monkeypatch):
     f"The premiums are paid by the Employer [{MAIN}, Article 25].",
     "Under Clause 25.2, the Employer pays the premium.",
     "Clauses 25.2 and 25.3 cover this.",
+    "Clause 25.3(a) of the BCGEU 20th Main Agreement covers this.",
+    "The Employer pays [bcgeu 20th main agreement, 25.4].",
     "See 25.2 of the BCGEU 20th Main Agreement.",
     f"The Employer pays the premium [{MAIN}, EXTENDED HEALTH CARE PLAN].",
     f"Basic life is described there [{MAIN}, Information Appendix 1 - Employee Basic Life Insurance].",
 ])
 def test_an_answer_that_cites_a_benefit_plan_clause_gets_the_link(answer):
-    assert llm_service.benefits_page_note(MASSAGE, answer, "partial") == NOTE
+    assert llm_service.benefits_page_note(MASSAGE, answer, "answered") == NOTE  # the question's words do not count here
 
 
 @pytest.mark.parametrize("question, answer", [
@@ -47,6 +49,10 @@ def test_an_answer_that_cites_a_benefit_plan_clause_gets_the_link(answer):
     ("How do I reach EFAP?", f"Call the program [{MAIN}, 25.9]."),
     ("How do I reach EFAP?", f"Call the program [{MAIN}, Article 25, 25.9]."),
     ("Who pays meals?", f"See [{MAIN}, 22.4; BC OHS Regulation - Part 25, 25.2]."),
+    ("Who pays meals?", f"See [{MAIN}, 22.4; BC OHS Regulation - Part 25, Clause 25.2]."),
+    ("Are camps covered?", "Camps must be safe under Clause 25.2(a) of the BC OHS Regulation."),
+    ("How much leave do I get?", "The Main Agreement gives 25.4 hours of leave."),
+    ("I am aggrieved by my denied dental claim", f"Dental cover is in [{MAIN}, 25.3]."),
     ("Are camps covered?", "Camps must be safe [BC OHS Regulation - Part 25, Clause 25.2]."),
     ("What is in the camp rules?", "Camps must be safe [BC OHS Regulation - Part 25, 25.2]."),
     ("How do I top up STIIP?", f"Use banked time [{MAIN}, Appendix 4, 1.25]."),
@@ -78,6 +84,7 @@ def test_the_line_names_the_right_clauses():
     agreement = PATHS[MAIN][0] if isinstance(PATHS[MAIN], tuple) else PATHS[MAIN]
     text = Path(agreement).read_text(encoding="utf-8")
     assert "## 25.2 Extended Health Care Plan" in text and "## 25.3 Dental Plan" in text
+    assert "extended health care plan is Clause 25.2 and its dental plan is Clause 25.3" in NOTE
 
 
 def test_grieving_a_death_is_not_a_grievance():

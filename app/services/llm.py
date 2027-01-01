@@ -3851,14 +3851,27 @@ BENEFITS_PAGE_NOTE = (
     "[Benefits for bargaining unit employees]"
     "(https://www2.gov.bc.ca/gov/content/careers-myhr/all-employees/pay-benefits/benefits/bargaining-benefits)."
 )
-# The extended health, dental and group life clauses.
-_BENEFIT_PLAN_CLAUSE_RE = re.compile(
-    r"Main Agreement[^\];\n]{0,60}(?:(?<![\d.])25\.[234](?![\d.]\d|\d)|extended health|dental plan|(?:group|basic) life)"
-    r"|(?<![\d.])25\.[234](?:\([a-z\d]+\))* of the (?:BCGEU )?(?:20th )?Main Agreement"
-    r"|\b(?:clause|article)s?\s+25\.[234](?!\d)"
-    r"|\barticle\s+25(?!\.?\d)(?![^\];\n]{0,60}\b25\.\d)",
+# The extended health, dental and group life clauses, inside a citation to the Main Agreement...
+_PLAN_IN_CITATION_RE = re.compile(
+    r"(?<![\d.])25\.[234](?![\d.]\d|\d)|extended health|dental plan|(?:group|basic) life"
+    r"|\barticle\s+25(?!\.?\d)(?!.*\b25\.\d)",
     re.IGNORECASE,
 )
+# ...and in a sentence, unless it goes on to name another document.
+_PLAN_IN_PROSE_RE = re.compile(
+    r"\b(?:clause|article)s?\s+25\.[234](?![\d.]\d|\d)(?:\([a-z\d]+\))*(?!\(|\s+of\s+the\s+(?!(?:\w+\s+){0,2}Main Agreement))"
+    r"|(?<![\d.])25\.[234](?:\([a-z\d]+\))* of the (?:\w+ ){0,2}Main Agreement",
+    re.IGNORECASE,
+)
+
+
+def _cites_a_benefit_plan(answer: str) -> bool:
+    parts = [part for cited in re.findall(r"\[([^\]\n]+)\]", answer) for part in cited.split(";")]
+    if any("main agreement" in part.lower() and _PLAN_IN_CITATION_RE.search(part) for part in parts):
+        return True
+    return bool(_PLAN_IN_PROSE_RE.search(re.sub(r"\[[^\]\n]+\]", "", answer)))
+
+
 # Used only when the sources fall short: then the model often cites nothing (2 of 5 massage answers on #1124).
 # On other answers these words also match time off for the dentist.
 _BENEFIT_PLAN_QUESTION_RE = re.compile(
@@ -3880,14 +3893,12 @@ def benefits_page_note(query: str, answer: str, scope: str | None) -> str:
     if scope not in ("answered", "partial", "not_found"):
         return ""
     # A grievance over a refused claim needs the grievance steps, not the plan's limits.
-    if query_requests_grievance_forms(query) or re.search(r"\bgriev(?:e|ed|ances?)\b", query, re.IGNORECASE):
+    if query_requests_grievance_forms(query) or re.search(r"\b(?:griev(?:e|ed|ances?|ors?)|aggrieved)\b", query, re.IGNORECASE):
         return ""
-    answer = re.sub(r"\[(?![^\]\n]*Main Agreement)[^\]\n]*\]", "", answer)  # other documents have a 25.2 too
-    cites_a_plan = _BENEFIT_PLAN_CLAUSE_RE.search(answer)
     sources_fall_short = (
         scope != "answered" and _BENEFIT_PLAN_QUESTION_RE.search(query) and not _CONDUCT_QUESTION_RE.search(query)
     )
-    return BENEFITS_PAGE_NOTE if cites_a_plan or sources_fall_short else ""
+    return BENEFITS_PAGE_NOTE if sources_fall_short or _cites_a_benefit_plan(answer) else ""
 
 
 def _is_grievance_form_source(md_path: Path, download_path: Path, rel_url: str) -> bool:

@@ -443,6 +443,10 @@ _PAGE = (
         (f"The plan pays 100% of Part A, but the sources do not show a massage limit. {_PLAN}\n\n{_PAGE}", None),
         (f"The Employer pays 100% of the premium, but {_MASSAGE.lower()}. {_PLAN}\n\n{_PAGE}", None),
         (f"{_MASSAGE}. The annual limit is $3,500. {_PLAN}\n\n{_PAGE}", "fabricated_claim"),
+        (f"The sources do not show whether massage is fully covered. {_PLAN}\n\n{_PAGE}", None),
+        (f"The sources say nothing about massage limits. {_PLAN}\n\n{_PAGE}", None),
+        (f"The sources do not appear to show a massage limit. {_PLAN}\n\n{_PAGE}", None),
+        (f"{_MASSAGE}. The plan provides no annual maximum for massage. {_PLAN}\n\n{_PAGE}", "fabricated_claim"),
         (f"{_MASSAGE}. {_PLAN}", "missing_factual_anchor"),
         (f"{_MASSAGE}. {_PLAN}\n\n{_PAGE_TITLE}(https://example.invalid).", "missing_factual_anchor"),
         (f"{_MASSAGE}.\n\n{_PAGE}", "missing_factual_anchor"),
@@ -453,16 +457,16 @@ _PAGE = (
         (f"{_MASSAGE}. You get 12 visits per year. {_PLAN}\n\n{_PAGE}", "fabricated_claim"),
         (f"{_MASSAGE}. Massage coverage is unlimited. {_PLAN}\n\n{_PAGE}", "fabricated_claim"),
         (f"Massage is not covered. {_PLAN}\n\n{_PAGE}", "fabricated_claim"),
-        (f"{_MASSAGE}. The plan reimburses 80% of massage costs. {_PLAN}\\n\\n{_PAGE}", "fabricated_claim"),
-        (f"{_MASSAGE}. The plan does not cover massage. {_PLAN}\\n\\n{_PAGE}", "fabricated_claim"),
-        (f"{_MASSAGE}. Your annual massage limit is $3,500. {_PLAN}\\n\\n{_PAGE}", "fabricated_claim"),
-        (f"There is no limit on massage. {_PLAN}\\n\\n{_PAGE}", "fabricated_claim"),
-        (f"Massage has no annual maximum. {_PLAN}\\n\\n{_PAGE}", "fabricated_claim"),
-        (f"You are not covered for massage. {_PLAN}\\n\\n{_PAGE}", "fabricated_claim"),
-        (f"{_MASSAGE}. You can claim up to $3,500 for massage each year. {_PLAN}\\n\\n{_PAGE}", "fabricated_claim"),
-        (f"{_MASSAGE}. The plan pays 80% of massage costs. {_PLAN}\\n\\n{_PAGE}", "fabricated_claim"),
-        (f"{_MASSAGE}. Massage therapy coverage: 80%. {_PLAN}\\n\\n{_PAGE}", "fabricated_claim"),
-        (f"{_MASSAGE}. Massage therapy is fully covered. {_PLAN}\\n\\n{_PAGE}", "fabricated_claim"),
+        (f"{_MASSAGE}. The plan reimburses 80% of massage costs. {_PLAN}\n\n{_PAGE}", "fabricated_claim"),
+        (f"{_MASSAGE}. The plan does not cover massage. {_PLAN}\n\n{_PAGE}", "fabricated_claim"),
+        (f"{_MASSAGE}. Your annual massage limit is $3,500. {_PLAN}\n\n{_PAGE}", "fabricated_claim"),
+        (f"There is no limit on massage. {_PLAN}\n\n{_PAGE}", "fabricated_claim"),
+        (f"Massage has no annual maximum. {_PLAN}\n\n{_PAGE}", "fabricated_claim"),
+        (f"You are not covered for massage. {_PLAN}\n\n{_PAGE}", "fabricated_claim"),
+        (f"{_MASSAGE}. You can claim up to $3,500 for massage each year. {_PLAN}\n\n{_PAGE}", "fabricated_claim"),
+        (f"{_MASSAGE}. The plan pays 80% of massage costs. {_PLAN}\n\n{_PAGE}", "fabricated_claim"),
+        (f"{_MASSAGE}. Massage therapy coverage: 80%. {_PLAN}\n\n{_PAGE}", "fabricated_claim"),
+        (f"{_MASSAGE}. Massage therapy is fully covered. {_PLAN}\n\n{_PAGE}", "fabricated_claim"),
     ],
 )
 def test_s53_points_to_the_benefits_page_and_gives_no_amount(answer, failure, scope):
@@ -473,6 +477,9 @@ def test_s53_points_to_the_benefits_page_and_gives_no_amount(answer, failure, sc
     kinds = {f.split(":")[0] for f in failures}
     assert failure in kinds if failure else not kinds, failures
     assert not gate.evaluate_response(spec, answer, corpus=corpus, scope_marker="out").passed
+    # The app's own line must keep passing: the model often cites nothing.
+    shown = f"{_MASSAGE}." + _app_text("services/llm.py", "BENEFITS_PAGE_NOTE")
+    assert gate.evaluate_response(spec, shown, corpus=corpus, scope_marker=scope).passed
 
 
 @pytest.mark.parametrize(

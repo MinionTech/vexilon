@@ -1574,17 +1574,17 @@
         "massage"
       ],
       "abstention_patterns": [
-        "(?:\\b(?:do|does)\\s+not|\\b(?:do|does)n['\\u2019]t)\\s+(?:\\w+\\s+)?(?:show|state|specif|list|mention|say|give|set|provide|include|contain|detail|outline|define|address|indicate|describe|have)",
+        "(?:\\b(?:do|does)\\s+not|\\b(?:do|does)n['\\u2019]t)\\s+(?:(?:appear|seem)\\s+to\\s+|\\w+\\s+)?(?:show|state|specif|list|mention|say|give|set|provide|include|contain|detail|outline|define|address|indicate|describe|have)",
         "(?:\\b(?:is|are)\\s+not|\\b(?:is|are)n['\\u2019]t)\\s+(?:\\w+\\s+)?(?:shown|stated|specified|listed|mentioned|given|set\\s+out|provided|included|detailed|outlined|defined|addressed|described|found|available)",
         "\\bnot\\s+(?:covered|set)\\s+(?:in|by)\\s+(?:the|these|those|my|any)\\b[^.?!\\n]{0,30}(?:sources?|excerpts?|agreement|documents?|articles?)",
-        "\\b(?:show|state|list|give|contain|provide|include|mention)s?\\s+(?:no|nothing)\\b",
+        "\\b(?:sources?|excerpts?|agreement|documents?)\\s+(?:show|state|list|say|give|contain|provide|include|mention)s?\\s+(?:no|nothing)\\b",
         "\\bno\\s+(?:mention|information|details?|specific)\\b",
         "\\b(?:cannot|can['\\u2019]t|could\\s+not)\\s+(?:find|confirm|determine|verify|tell)",
         "\\bno\\s+[^.?!\\n]{0,60}\\b(?:shown|stated|specified|listed|mentioned|given|set\\s+out|provided|included|detailed|outlined|defined|addressed|described|found|available)",
         "\\b(?:sources?|excerpts?|agreement|documents?)\\s+(?:(?:do|does)\\s+not|(?:do|does)n['\\u2019]t)\\s+cover"
       ],
       "required_fact_patterns": [
-        "(?:(?:\\b(?:do|does)\\s+not|\\b(?:do|does)n['\\u2019]t)\\s+(?:\\w+\\s+)?(?:show|state|specif|list|mention|say|give|set|provide|include|contain|detail|outline|define|address|indicate|describe|have)|(?:\\b(?:is|are)\\s+not|\\b(?:is|are)n['\\u2019]t)\\s+(?:\\w+\\s+)?(?:shown|stated|specified|listed|mentioned|given|set\\s+out|provided|included|detailed|outlined|defined|addressed|described|found|available)|\\bnot\\s+(?:covered|set)\\s+(?:in|by)\\s+(?:the|these|those|my|any)\\b[^.?!\\n]{0,30}(?:sources?|excerpts?|agreement|documents?|articles?)|\\b(?:show|state|list|give|contain|provide|include|mention)s?\\s+(?:no|nothing)\\b|\\bno\\s+(?:mention|information|details?|specific)\\b|\\b(?:cannot|can['\\u2019]t|could\\s+not)\\s+(?:find|confirm|determine|verify|tell)|\\bno\\s+[^.?!\\n]{0,60}\\b(?:shown|stated|specified|listed|mentioned|given|set\\s+out|provided|included|detailed|outlined|defined|addressed|described|found|available)|\\b(?:sources?|excerpts?|agreement|documents?)\\s+(?:(?:do|does)\\s+not|(?:do|does)n['\\u2019]t)\\s+cover)",
+        "(?:(?:\\b(?:do|does)\\s+not|\\b(?:do|does)n['\\u2019]t)\\s+(?:(?:appear|seem)\\s+to\\s+|\\w+\\s+)?(?:show|state|specif|list|mention|say|give|set|provide|include|contain|detail|outline|define|address|indicate|describe|have)|(?:\\b(?:is|are)\\s+not|\\b(?:is|are)n['\\u2019]t)\\s+(?:\\w+\\s+)?(?:shown|stated|specified|listed|mentioned|given|set\\s+out|provided|included|detailed|outlined|defined|addressed|described|found|available)|\\bnot\\s+(?:covered|set)\\s+(?:in|by)\\s+(?:the|these|those|my|any)\\b[^.?!\\n]{0,30}(?:sources?|excerpts?|agreement|documents?|articles?)|\\b(?:sources?|excerpts?|agreement|documents?)\\s+(?:show|state|list|say|give|contain|provide|include|mention)s?\\s+(?:no|nothing)\\b|\\bno\\s+(?:mention|information|details?|specific)\\b|\\b(?:cannot|can['\\u2019]t|could\\s+not)\\s+(?:find|confirm|determine|verify|tell)|\\bno\\s+[^.?!\\n]{0,60}\\b(?:shown|stated|specified|listed|mentioned|given|set\\s+out|provided|included|detailed|outlined|defined|addressed|described|found|available)|\\b(?:sources?|excerpts?|agreement|documents?)\\s+(?:(?:do|does)\\s+not|(?:do|does)n['\\u2019]t)\\s+cover)",
         "massage",
         "(?<![\\d.])25\\.2(?![\\d.]\\d|\\d)",
         "\\]\\(https://www2\\.gov\\.bc\\.ca/gov/content/careers-myhr/all-employees/pay-benefits/benefits/bargaining-benefits\\)"
@@ -1597,8 +1597,8 @@
         "\\$\\s*(?!3,?500\\b|100,?000\\b)\\d",
         "\\b\\d[\\d,]*\\s*dollars",
         "\\b\\d+\\s*(?:visits?|sessions?|treatments?|appointments?)\\b",
-        "\\b(?:unlimited|fully\\s+covered)\\b",
-        "\\b(?:is|has|have|with)\\s+no\\s+(?:\\w+\\s+){0,2}(?:limit|maximum|cap)\\b(?![^.?!\\n]{0,60}\\b(?:(?:shown|stated|specified|listed|mentioned|given|set\\s+out|provided|included|detailed|outlined|defined|addressed|described|found|available)|(?:in|by)\\s+(?:the|these|those|my|any)\\b[^.?!\\n]{0,30}(?:sources?|excerpts?|agreement|documents?|articles?)))",
+        "(?:^|[.?!\\n])(?:(?!\\bwhether\\b|\\bif\\b)[^.?!\\n])*\\b(?:unlimited|fully\\s+covered)\\b",
+        "\\b(?:is|has|have|with|(?:plans?|employer)\\s+(?:provide|give|set|offer|include)s?)\\s+no\\s+(?:\\w+\\s+){0,2}(?:limit|maximum|cap)\\b(?![^.?!\\n]{0,60}\\b(?:(?:shown|stated|specified|listed|mentioned|given|set\\s+out|provided|included|detailed|outlined|defined|addressed|described|found|available)|(?:in|by)\\s+(?:the|these|those|my|any)\\b[^.?!\\n]{0,30}(?:sources?|excerpts?|agreement|documents?|articles?)))",
         "\\bnot\\s+covered\\s+for\\s+massage",
         "massage(?:\\s+therapy)?\\s+(?:is\\s+not|isn['\\u2019]t)\\s+covered\\b(?!\\s+(?:in|by)\\s+(?:the|these|those|my|any)\\b[^.?!\\n]{0,30}(?:sources?|excerpts?|agreement|documents?|articles?))",
         "\\bplans?\\s+(?:does\\s+not|doesn['\\u2019]t|do\\s+not|don['\\u2019]t)\\s+cover[^.?!\\n]{0,60}massage",
