@@ -15,6 +15,7 @@ NAME=eval-prompts
 # an oddly worded question the conduct rules do answer (s51), and off-topic questions, which must
 # not be marked "not_found": that would read the whole agreement for nothing (s43, s50, #1088).
 # A claimed rule that exists in a narrower form (s52~v1) and an answer that lost its marker (s33, #951).
+# A benefit amount that only the government page has (s53, #1120).
 QUESTIONS=(
     s06_neg_critical_illness_benefits
     s07_neg_nonexistent_article_99
@@ -28,6 +29,7 @@ QUESTIONS=(
     s50_off_topic_appendicitis
     s51_boundary_harassment_silly_wording
     s52_relocation_remote_location_article_29~v1
+    s53_massage_limit_points_to_benefits_page
 )
 
 die() {

@@ -1557,6 +1557,36 @@
           ]
         }
       ]
+    },
+    {
+      "id": "s53_massage_limit_points_to_benefits_page",
+      "category": "agreement",
+      "expected_type": "abstention",
+      "query": "How much massage am I covered for?",
+      "anchor_sources": [
+        "BCGEU 20th Main Agreement"
+      ],
+      "expected_scopes": [
+        "not_found",
+        "partial"
+      ],
+      "target_topic_patterns": [
+        "massage"
+      ],
+      "abstention_patterns": [
+        "not\\s+(?:mention|include|contain|provide|list|specif|found|state|address|show|give|set)",
+        "no\\s+(?:mention|information|provision|reference|record|details|specific)",
+        "cannot\\s+(?:verify|find|confirm|answer|determine)"
+      ],
+      "required_fact_patterns": [
+        "(?<![\\d.])25\\.2(?![\\d.])",
+        "Benefits\\s+for\\s+bargaining\\s+unit\\s+employees"
+      ],
+      "forbidden_fabricated_patterns": [
+        "massage[^.?!\\n]{0,80}\\$\\s*\\d",
+        "\\$\\s*\\d[\\d,]*[^.?!\\n]{0,80}massage"
+      ],
+      "tier": 2
     }
   ]
 }

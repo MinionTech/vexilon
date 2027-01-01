@@ -3003,7 +3003,7 @@ def _format_history_for_condense(history: list[dict]) -> str:
             content = "".join([p.get("text", "") if isinstance(p, dict) else str(p) for p in content])
         content_str = str(content or "")
         if raw_role.lower() == "assistant":
-            cleaned = _CONDENSE_REFERENCE_SECTION_RE.sub("", content_str)
+            cleaned = _CONDENSE_REFERENCE_SECTION_RE.sub("", content_str).replace(BENEFITS_PAGE_NOTE, "")
             cleaned = _CONDENSE_BRACKET_SPAN_RE.sub(_strip_condense_citation_match, cleaned)
             cleaned = _CONDENSE_DOC_LINK_RE.sub(_strip_condense_doc_link_match, cleaned)
             cleaned = _CONDENSE_MARKDOWN_LINK_RE.sub(r"\1", cleaned)
@@ -3839,6 +3839,38 @@ def query_requests_grievance_forms(query: str) -> bool:
     if not query:
         return False
     return bool(_GRIEVANCE_FORM_REQUEST_RE.search(query))
+
+
+# The benefits guides are not in the sources (#1106), so the app points to the page that has the amounts (#1120).
+# It adds the link itself: a model can mistype an address.
+BENEFITS_PAGE_NOTE = (
+    "\n\n**Benefit plan details:** for what the plans cover, their limits, enrolment and claims, see "
+    "[Benefits for bargaining unit employees]"
+    "(https://www2.gov.bc.ca/gov/content/careers-myhr/all-employees/pay-benefits/benefits/bargaining-benefits)."
+)
+# A question this misses gets the answer without the link, and nothing else changes.
+_BENEFIT_PLAN_QUESTION_RE = re.compile(
+    r"\b(?:"
+    r"dental|dentists?|orthodon\w+|massages?|physio\w*|chiropract\w+|acupunctur\w+|naturopath\w*|podiatr\w+"
+    r"|orthotics?|hearing\s+aids?|eye\s+exams?|vision\s+care|(?<!safety\s)(?:eye)?glasses|contact\s+lenses"
+    r"|prescriptions?|drug\s+(?:plan|coverage)|critical\s+illness|extended\s+health|canada\s+life"
+    r"|(?:life|travel)\s+insurance|benefits?\s+(?:plan|package|coverage)"
+    r"|(?:my|our|health|group|extended|medical|employee)\s+benefits"
+    r")\b",
+    re.IGNORECASE,
+)
+
+
+def benefits_page_note(query: str, scope: str | None) -> str:
+    """Return the line that links to the benefits page, or "" when the question is not about the benefit plans.
+
+    Time off for a dental appointment is a leave question, and a denied claim is a grievance question.
+    """
+    if scope in ("out", "refer") or query_requests_grievance_forms(query):
+        return ""
+    if re.search(r"\bappointments?\b", query, re.IGNORECASE) or not _BENEFIT_PLAN_QUESTION_RE.search(query):
+        return ""
+    return BENEFITS_PAGE_NOTE
 
 
 def _is_grievance_form_source(md_path: Path, download_path: Path, rel_url: str) -> bool:
