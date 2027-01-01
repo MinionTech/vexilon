@@ -63,9 +63,10 @@ def test_compose_twins_differ_only_by_image():
 def test_compose_twins_run_with_prod_settings():
     """Otherwise the comparison measures answers no member gets (#1066)."""
     spaces = tomllib.loads((REPO_ROOT / ".github" / "space.toml").read_text())["spaces"]
-    prod = {k: v for k, v in spaces["bcgeu/navigator"]["variables"].items() if k.startswith("AGNAV_")}
+    prod = dict(spaces["bcgeu/navigator"]["variables"])
+    del prod["GOATCOUNTER_CODE"]  # analytics: the twins must not be counted as members
     assert prod
     twin = yaml.safe_load((REPO_ROOT / "compose.yml").read_text())["services"]["twin-a"]["environment"]
     # "${NAME:-default}" is what compose uses when NAME is not set.
-    defaults = {k: re.sub(r"^\$\{\w+:-(.*)\}$", r"\1", v) for k, v in twin.items() if k.startswith("AGNAV_")}
+    defaults = {k: re.sub(r"^\$\{\w+:-(.*)\}$", r"\1", v) for k, v in twin.items() if k in prod or k.startswith("AGNAV_")}
     assert defaults == prod

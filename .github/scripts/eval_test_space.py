@@ -2375,7 +2375,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    raw_cost = args.cost_per_query_usd if args.cost_per_query_usd is not None else (os.environ.get("EVAL_COST_PER_QUERY_USD") or "").strip() or "0.002"
+    raw_cost = args.cost_per_query_usd if args.cost_per_query_usd is not None else (os.environ.get("EVAL_COST_PER_QUERY_USD") or "").strip() or "0.01"
     try:
         cost_per_query_usd = float(raw_cost)
     except ValueError:
