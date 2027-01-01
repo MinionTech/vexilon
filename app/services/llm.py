@@ -1477,14 +1477,14 @@ def _merge_bound_side_names(
 def _extract_blockquote_quote_and_targets(
     body: str,
     side_names: set[str] | None = None,
-) -> list[tuple[str, list[str], bool, list[str]]]:
-    """Extract every quote (or full unquoted body) and its bound citation targets and side-agreement names."""
+) -> list[tuple[str, list[str], bool, list[str], bool]]:
+    """Extract every quote (or full unquoted body), its citation targets, side names, and if it cites the Main Agreement."""
     known_side = side_names or set()
     inline_matches = list(_INLINE_QUOTE_RE.finditer(body))
     if inline_matches:
         masked_body = _mask_quoted_spans(body)
         prev_quote_end = 0
-        extracted: list[tuple[str, list[str], bool, list[str]]] = []
+        extracted: list[tuple[str, list[str], bool, list[str], bool]] = []
         for match in inline_matches:
             quote_text = match.group(1).strip()
             pre_targets = _extract_citations_before(body, masked_body, match.start(), prev_quote_end)
@@ -1493,10 +1493,14 @@ def _extract_blockquote_quote_and_targets(
             post_side = _extract_trailing_citation_side_names(body, match.end(), known_side)
             post_main = _trailing_span_has_main_agreement(body, match.end())
             main_conflict = bool(post_side) and post_main
+            before = masked_body[prev_quote_end:match.start()]
+            if prev_quote_end:
+                before = re.sub(r"^\s*[.,;:!?]?\s*(?:\[[^\]]*\]|\([^)]*\))", "", before)  # the last quote's citation
+            cites_main = post_main or "main agreement" in before.lower()
             prev_quote_end = match.end() + post_consumed
             line_targets, line_conflict = _merge_bound_targets(post_targets, pre_targets)
             line_side = _merge_bound_side_names(post_side, pre_side, post_targets, post_main=post_main)
-            extracted.append((quote_text, line_targets, line_conflict or main_conflict, line_side))
+            extracted.append((quote_text, line_targets, line_conflict or main_conflict, line_side, cites_main))
         return extracted
 
     line_targets: list[str] = []
@@ -1515,7 +1519,7 @@ def _extract_blockquote_quote_and_targets(
         main_conflict = has_main and (bool(line_side) or not is_paren and not line_targets)
         if line_targets or line_side:
             body = body[: trail_m.start()]
-    return [(body.strip().strip('"').strip(), line_targets, main_conflict, line_side)]
+    return [(body.strip().strip('"').strip(), line_targets, main_conflict, line_side, False)]
 
 
 def _group_support_blockquotes(
@@ -1607,7 +1611,7 @@ def _extract_quote_bindings(
         for body in bq_lines:
             bq_items = _extract_blockquote_quote_and_targets(body, known_side)
             multi_on_line = len(bq_items) > 1
-            for quote_text, line_targets, line_conflict, line_side in bq_items:
+            for quote_text, line_targets, line_conflict, line_side, cites_main in bq_items:
                 if len(quote_text) < 8:
                     continue
                 if multi_on_line and any(t != _CONDUCT_TARGET for t in line_targets):
@@ -1629,7 +1633,7 @@ def _extract_quote_bindings(
                     bound_side = []
                 elif group_attr_side:
                     bound_side = group_attr_side
-                elif group_attr_targets or "main agreement" in _mask_quoted_spans(body).lower():
+                elif group_attr_targets or cites_main:
                     # Cited to the Main Agreement, so not to a side agreement the claim names.
                     bound_side = []
                 elif single_group or not combined_attr:

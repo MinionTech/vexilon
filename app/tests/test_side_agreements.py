@@ -129,6 +129,18 @@ def test_prose_side_agreement_name_survives_ordinary_parenthetical_and_blockquot
     ) is None
 
 
+def test_a_main_agreement_citation_applies_only_to_its_own_quote():
+    def sides(support):
+        bindings = llm_service._extract_quote_bindings(f"{WILDFIRE} states:", support, {WILDFIRE.lower()})
+        return [side for _, _, _, side in bindings]
+
+    main = "[BCGEU 20th Main Agreement]"
+    assert sides(f'> "{ONE_WEEK}" and "another quoted passage" {main}') == [[WILDFIRE.lower()], []]
+    assert sides(f'> "another quoted passage" {main} and "{ONE_WEEK}"') == [[], [WILDFIRE.lower()]]
+    assert sides(f'> The Main Agreement says "{ONE_WEEK}"') == [[]]
+    assert sides("> Employees keep their rights under the Main Agreement while appointed") == [[WILDFIRE.lower()]]
+
+
 def test_prose_side_agreement_name_overridden_by_main_agreement_bracket():
     found = [{"text": "one week", "source": WILDFIRE}]
     context = llm_service.format_rag_context(llm_service.with_whole_side_agreements(found))
