@@ -1,4 +1,6 @@
-"""An answer that cites the benefit plan clauses links to the government benefits page (#1120)."""
+"""Answers about the benefit plans link to the government benefits page (#1120)."""
+
+from pathlib import Path
 
 import pytest
 
@@ -59,6 +61,22 @@ def test_other_answers_do_not_get_the_link(question, answer):
 ])
 def test_only_an_answer_known_not_to_be_a_refusal_gets_the_link(scope, linked):
     assert bool(llm_service.benefits_page_note(MASSAGE, NOT_SHOWN, scope)) == linked
+
+
+@pytest.mark.parametrize("question", [
+    MASSAGE, "What does my health plan cover?", "Are braces covered?", "How many massage appointments are covered per year?",
+])
+def test_an_answer_that_falls_short_gets_the_link_without_a_citation(question):
+    answer = "The provided documents do not show this. Confirm with a staff representative."
+    assert llm_service.benefits_page_note(question, answer, "not_found") == NOTE
+    assert llm_service.benefits_page_note(question, answer, "partial") == NOTE
+    assert llm_service.benefits_page_note("Is there a pet allowance?", answer, "not_found") == ""
+
+
+def test_the_line_names_the_right_clauses():
+    agreement = PATHS[MAIN][0] if isinstance(PATHS[MAIN], tuple) else PATHS[MAIN]
+    text = Path(agreement).read_text(encoding="utf-8")
+    assert "## 25.2 Extended Health Care Plan" in text and "## 25.3 Dental Plan" in text
 
 
 def test_grieving_a_death_is_not_a_grievance():

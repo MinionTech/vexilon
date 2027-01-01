@@ -3846,12 +3846,12 @@ def query_requests_grievance_forms(query: str) -> bool:
 # The benefits guides are not in the sources (#1106), so the app points to the page that has the amounts (#1120).
 # It adds the link itself: a model can mistype an address.
 BENEFITS_PAGE_NOTE = (
-    "\n\n**Benefit plan details:** for what the plans cover, their limits, enrolment and claims, see "
+    "\n\n**Benefit plan details:** the agreement's extended health care plan is Clause 25.2 and its dental plan is "
+    "Clause 25.3. For what the plans cover, their limits, enrolment and claims, see "
     "[Benefits for bargaining unit employees]"
     "(https://www2.gov.bc.ca/gov/content/careers-myhr/all-employees/pay-benefits/benefits/bargaining-benefits)."
 )
-# The extended health, dental and group life clauses. The answer's own citations decide: words in the question
-# cannot tell "how much massage is covered" from unwanted massages, or dental cover from time off for the dentist.
+# The extended health, dental and group life clauses.
 _BENEFIT_PLAN_CLAUSE_RE = re.compile(
     r"Main Agreement[^\];\n]{0,60}(?:(?<![\d.])25\.[234](?![\d.]\d|\d)|extended health|dental plan|(?:group|basic) life)"
     r"|(?<![\d.])25\.[234](?:\([a-z\d]+\))* of the (?:BCGEU )?(?:20th )?Main Agreement"
@@ -3859,17 +3859,31 @@ _BENEFIT_PLAN_CLAUSE_RE = re.compile(
     r"|\barticle\s+25(?!\.?\d)(?![^\];\n]{0,60}\b25\.\d)",
     re.IGNORECASE,
 )
+# Used only when the sources fall short: then the model often cites nothing (2 of 5 massage answers on #1124).
+# On other answers these words also match unwanted massages and time off for the dentist.
+_BENEFIT_PLAN_QUESTION_RE = re.compile(
+    r"\b(?:"
+    r"dental|dentists?|orthodon\w+|braces|root\s+canals?|massages?|physio\w*|chiropract\w+|acupunctur\w+|naturopath\w*"
+    r"|podiatr\w+|orthotics?|counsell?ing|psycholog\w+|paramedical|hearing\s+aids?|eye\s+exams?|vision|(?:eye)?glasses"
+    r"|contact\s+lenses|prescriptions?|medications?|drug\s+(?:plan|coverage)|critical\s+illness|extended\s+health"
+    r"|health\s+(?:plan|spending)|canada\s+life|(?:life|travel)\s+insurance|benefits?\s+(?:plan|package|coverage)"
+    r"|(?:what|my|our|health|group|extended|medical|employee)\s+benefits"
+    r")\b",
+    re.IGNORECASE,
+)
 
 
 def benefits_page_note(query: str, answer: str, scope: str | None) -> str:
-    """Return the line that links to the benefits page if the answer cites a benefit plan clause, else ""."""
+    """Return the line that links to the benefits page, or "" when the answer is not about the benefit plans."""
     if scope not in ("answered", "partial", "not_found"):
         return ""
     # A grievance over a refused claim needs the grievance steps, not the plan's limits.
     if query_requests_grievance_forms(query) or re.search(r"\bgriev(?:e|ed|ances?)\b", query, re.IGNORECASE):
         return ""
     answer = re.sub(r"\[(?![^\]\n]*Main Agreement)[^\]\n]*\]", "", answer)  # other documents have a 25.2 too
-    return BENEFITS_PAGE_NOTE if _BENEFIT_PLAN_CLAUSE_RE.search(answer) else ""
+    cites_a_plan = _BENEFIT_PLAN_CLAUSE_RE.search(answer)
+    sources_fall_short = scope != "answered" and _BENEFIT_PLAN_QUESTION_RE.search(query)
+    return BENEFITS_PAGE_NOTE if cites_a_plan or sources_fall_short else ""
 
 
 def _is_grievance_form_source(md_path: Path, download_path: Path, rel_url: str) -> bool:
