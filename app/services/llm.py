@@ -1067,12 +1067,21 @@ def _extract_citation_targets(
 
     A bare clause number counts only in a citation: in square brackets, or anywhere if is_citation is set.
     """
-    if _SIDE_AGREEMENT_RE.search(text or ""):  # their parts are numbered items, not clauses
-        text = re.sub(r"\b(?:item|paragraph)\s+(?=\d)", "clause ", text, flags=re.IGNORECASE)
     if is_citation:
+        if _SIDE_AGREEMENT_RE.search(text or ""):  # their parts are numbered items, not clauses
+            text = re.sub(r"\b(?:item|paragraph)\s+(?=\d)", "clause ", text, flags=re.IGNORECASE)
         text = _name_bare_clauses(text or "")
     else:
-        text = _SQUARE_BRACKET_RE.sub(lambda m: f"[{_name_bare_clauses(m.group(1))}]", text or "")
+        text = _SQUARE_BRACKET_RE.sub(
+            lambda m: "[" + _name_bare_clauses(
+                re.sub(r"\b(?:item|paragraph)\s+(?=\d)", "clause ", m.group(1), flags=re.IGNORECASE)
+                if _SIDE_AGREEMENT_RE.search(m.group(1))
+                else m.group(1)
+            ) + "]",
+            text or "",
+        )
+        if _SIDE_AGREEMENT_RE.search(text):
+            text = re.sub(r"(,\s*)(?:item|paragraph)\s+(?=\d+\s*[,.;:])", r"\1clause ", text, flags=re.IGNORECASE)
     pattern = _CITATION_RE if include_conduct else _ARTICLE_OR_SECTION_RE
     matches = list(pattern.finditer(text or ""))
     targets: list[str] = []
@@ -1429,19 +1438,35 @@ def _extract_side_names_before(
         name for name in _extract_side_agreement_targets(clause, side_names)
         if not re.search(_CONTRAST_BEFORE_NAME + re.escape(name), clause, re.IGNORECASE)
     ]
-    if names or not min_start or _names_main_agreement(clause) or _extract_citation_targets(clause):
+    if names:
+        last_end = max(
+            (m.end() for n in names for m in re.finditer(re.escape(n), clause, re.IGNORECASE)),
+            default=0,
+        )
+        tail = clause[last_end:]
+        if _names_main_agreement(tail) or _extract_citation_targets(_MENTIONED_CLAUSE_RE.sub(" ", tail)):
+            return []
         return names
-    # Stop inheritance if an earlier quote's own trailing citation names Main Agreement or a numbered clause.
-    for qm in re.finditer(r'"[^"\n]*"', raw_text[:pos]):
-        trail = _TRAILING_CITATION_SPAN_RE.match(raw_text[qm.end() : pos])
+    if not min_start or _names_main_agreement(clause) or _extract_citation_targets(clause):
+        return names
+    # Stop inheritance if an earlier quote in the same sentence/clause has its own trailing citation.
+    sent_slice = _clause_slice_before(raw_text, raw_text, pos, 0)
+    sent_start = pos - len(sent_slice)
+    for qm in re.finditer(r'"[^"\n]*"', raw_text[sent_start:pos]):
+        trail = _TRAILING_CITATION_SPAN_RE.match(raw_text[sent_start + qm.end() : pos])
         if not trail:
             continue
         is_paren = trail.group(1) is None
         inner = trail.group(2) if is_paren else trail.group(1)
-        if _names_main_agreement(inner, parenthetical=is_paren) or _extract_citation_targets(inner, is_citation=True):
+        if (
+            _names_main_agreement(inner, parenthetical=is_paren)
+            or _extract_citation_targets(inner, is_citation=True)
+            or _extract_side_agreement_targets(inner, side_names, citation_span=True, parenthetical=is_paren)
+        ):
             return []
+    trail_no_nl = _TRAILING_CITATION_SPAN_RE.pattern[1:].replace(r"\s*", r"[ \t]*")
     without_quotes = re.sub(  # nor the citations that follow them
-        rf'"[^"\n]*"(?:{_TRAILING_CITATION_SPAN_RE.pattern[1:]})?', lambda m: " " * len(m.group(0)), raw_text
+        rf'"[^"\n]*"(?:{trail_no_nl})?', lambda m: " " * len(m.group(0)), raw_text
     )
     return _extract_side_names_before(without_quotes, without_quotes, pos, 0, side_names)
 
@@ -1722,10 +1747,15 @@ def _extract_quote_bindings(
                 side_attr_conflict = bool(
                     line_side and group_attr_side and set(line_side) != set(group_attr_side)
                 )
-                side_main_conflict = bool(bound_side) and (
-                    ((group_cites_main or cites_main) and bool(group_attr_side) and bound_side == group_attr_side)
-                    or (bool(line_side) and group_cites_main)
+                side_main_conflict = (
+                    (bool(bound_side) and (
+                        ((group_cites_main or cites_main) and bool(group_attr_side) and bound_side == group_attr_side)
+                        or (bool(line_side) and group_cites_main)
+                    ))
+                    or (bool(group_attr_side) and (group_cites_main or cites_main))
                 )
+                if side_main_conflict and not bound_side:
+                    bound_side = group_attr_side
                 results.append((
                     quote_text,
                     bound,
@@ -2079,7 +2109,7 @@ def _name_bare_items(text: str, named: list[str]) -> str:
     or Standards of Conduct without a side agreement name.
     """
     names = re.compile("|".join(re.escape(n) for n in sorted(named, key=len, reverse=True)), re.IGNORECASE)
-    quoted_spans = [(q.start(), q.end()) for q in re.finditer(r'"[^"\n]*"', text)]
+    quoted_spans = [(q.start(), q.end()) for q in re.finditer(r'["\u201c][^"\u201d\n]*["\u201d]', text)]
 
     def _block_attr(pos: int) -> str:
         end_m = re.search(r"\n[ \t]*\n", text[pos:])
@@ -2087,15 +2117,17 @@ def _name_bare_items(text: str, named: list[str]) -> str:
         return "\n".join(re.findall(r"(?m)^[ \t]*—([^\n]*)", block))
 
     def _block_is_non_side(attr: str) -> bool:
-        return bool(attr) and not names.search(attr) and (
-            _names_main_agreement(attr) or bool(_CONDUCT_NAME_RE.search(attr))
-        )
+        return bool(attr) and not names.search(attr)
 
     def named_item(m: re.Match[str]) -> str:
         if any(s <= m.start() < e for s, e in quoted_spans):
             return m.group(0)
         line_start = text.rfind("\n", 0, m.start()) + 1
-        same_line = names.findall(text, line_start, m.start())
+        same_line = [
+            sm.group(0)
+            for sm in names.finditer(text, line_start, m.start())
+            if not re.search(_CONTRAST_BEFORE_NAME + r"$", text[line_start : sm.start()], re.IGNORECASE)
+        ]
         if same_line:
             return f"{m.group(1)}{same_line[-1]}, Clause "
         same_line_text = text[line_start : m.start()]

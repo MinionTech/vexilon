@@ -562,3 +562,61 @@ def test_review_regression_edge_cases():
     # Out-of-range indices in BM25 uncounted must not corrupt IDF.
     idx = indexing._BM25Index(["alpha beta", "alpha gamma", "delta", "epsilon", "zeta"], uncounted={0, 1, 2, 99})
     assert all(score >= 0.0 for score in idx.idf.values())
+
+    # Blockquote with Main Agreement prose + [Clause 3] must conflict with — WILDFIRE attribution.
+    main_excerpts = excerpts + [
+        (llm_service._normalize_for_quote_match("The employer shall reply at Step 2 within 21 days"), {"3"})
+    ]
+    assert llm_service._evaluate_claim_grounding(
+        "It states:",
+        f'> The Main Agreement says "The employer shall reply at Step 2 within 21 days" [Clause 3]\n— {WILDFIRE}',
+        main_excerpts,
+    ) == conflict
+
+    # Switching to another side agreement (without item number) stops inheritance for the next quote.
+    assert llm_service._evaluate_claim_grounding(
+        f'{WILDFIRE} states "631 Seymour Street, Kamloops" [{BREAKS}] and "{second}".', "", excerpts
+    ) == MISSING
+    assert llm_service._evaluate_claim_grounding(
+        f'{WILDFIRE} states "631 Seymour Street, Kamloops" (see {BREAKS}) and "{second}".', "", excerpts
+    ) == MISSING
+
+    # A prior sentence's Main Agreement citation must not block inheritance in the next sentence.
+    assert llm_service._evaluate_claim_grounding(
+        f'{WILDFIRE} states "{ONE_WEEK}" [BCGEU 20th Main Agreement, 31.4]. '
+        f'{WILDFIRE} states "within one week of the offer" and "{second}".',
+        "",
+        excerpts,
+    ) == MISMATCH  # fails on sentence 1's wrong citation, not sentence 3 inheritance
+    multi_sent = (
+        f'{WILDFIRE} states "{ONE_WEEK}" [BCGEU 20th Main Agreement, 31.4]. '
+        f'{WILDFIRE} states "within one week of the offer" and "{second}".'
+    )
+    q3_pos = multi_sent.index(f'"{second}"')
+    q2_end = multi_sent.index("of the offer\"") + len("of the offer\"")
+    assert llm_service._extract_side_names_before(
+        multi_sent, llm_service._mask_quoted_spans(multi_sent), q3_pos, q2_end, {WILDFIRE.lower()}
+    ) == [WILDFIRE.lower()]
+
+    # Intervening Article citation blocks inheriting earlier side agreement.
+    intervening = f'{WILDFIRE} states "{ONE_WEEK}" and Article 12.1 states "within one week of the offer" and "{second}".'
+    iq3 = intervening.index(f'"{second}"')
+    iq2_end = intervening.index("of the offer\"") + len("of the offer\"")
+    assert llm_service._extract_side_names_before(
+        intervening, llm_service._mask_quoted_spans(intervening), iq3, iq2_end, {WILDFIRE.lower()}
+    ) == []
+
+    # _name_bare_items skips curly quotes, contrasted same-line mentions, and non-side attributions.
+    curly = f'The {WILDFIRE} says \u201csee [Item 2] above\u201d.'
+    assert llm_service._name_bare_items(curly, [WILDFIRE]) == curly
+    assert "[Clause 2]" in llm_service._name_bare_items(
+        f'Unlike the {WILDFIRE}, the Main Agreement says "foo" [Item 2].', [WILDFIRE]
+    )
+    assert "[Clause 3]" in llm_service._name_bare_items(
+        f'> "{ONE_WEEK}" [Item 3]\n— Employment Standards Act', [WILDFIRE]
+    )
+
+    # Prose "item 2 of the meeting" beside a side agreement name must not become a phantom clause citation.
+    assert llm_service._evaluate_claim_grounding(
+        f'The {WILDFIRE} was raised in item 2 of the meeting and says "{ONE_WEEK}".', "", excerpts
+    ) is None
