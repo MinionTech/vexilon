@@ -54,6 +54,25 @@ async def test_it_reaches_the_answer(monkeypatch, enabled, selected):
     assert context.endswith("statute excerpt")
 
 
+WILDFIRE = "BCGEU 20th MOA Wildfire Fire Crew Leader Appointments"
+ONE_WEEK = "Offers will be accepted or declined in writing within one week of the offer being made"
+MISMATCH = "quoted text does not match the cited article/section in retrieved context"
+
+
+@pytest.mark.parametrize(("citation", "reason"), [
+    (f"[{WILDFIRE}]", None),
+    (f"[{WILDFIRE}, Item 3]", None),
+    ("[BCGEU 20th Main Agreement, 31.4]", MISMATCH),  # its text mentions Clause 31.4
+    (f"[{BREAKS}, Clause 31.4]", MISMATCH),
+    ("", "missing article/section citation alongside quote"),
+])
+def test_a_draft_quote_must_name_the_side_agreement(citation, reason):
+    found = [{"text": "one week", "source": WILDFIRE}, {"text": "breaks", "source": BREAKS}]
+    context = llm_service.format_rag_context(llm_service.with_whole_side_agreements(found))
+    excerpts = llm_service._parse_context_excerpts(context)
+    assert llm_service._evaluate_claim_grounding(f'It says "{ONE_WEEK}" {citation}.', "", excerpts) == reason
+
+
 @pytest.mark.parametrize("path", FILES, ids=lambda p: p.stem)
 def test_every_word_is_in_the_signed_pdf(path):
     def words(text):

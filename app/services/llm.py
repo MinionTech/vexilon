@@ -769,6 +769,8 @@ _ARTICLE_HEADING_RE = re.compile(r"^#{1,6}[ \t]+ARTICLE\b")
 _SUBCLAUSE_KEYWORD_RE = re.compile(r"^\s*(?:(?:clause|clauses|section|sections|sec\.?|part)\b|ss?\.)", re.IGNORECASE)
 # The Standards of Conduct has no clause numbers, so a quote from it is cited by the document's name.
 _CONDUCT_TARGET = "standards of conduct"
+# Memorandums (MOA) and letters (LOA) of agreement published apart from the Main Agreement (#955).
+_SIDE_AGREEMENT_RE = re.compile(r"BCGEU 20th (?:MOA|LOA) ", re.IGNORECASE)
 _CONDUCT_NAME_RE = re.compile(rf"\b{_CONDUCT_TARGET}\b(?! for political staff)", re.IGNORECASE)
 _CITATION_RE = re.compile(rf"{_CONDUCT_NAME_RE.pattern}|{_ARTICLE_OR_SECTION_RE.pattern}", re.IGNORECASE)
 # "[BCGEU 20th Main Agreement, 10.8(a)]", the form the answer prompt asks for. A number counts only beside a
@@ -1235,6 +1237,9 @@ def _parse_context_excerpts(context: str) -> list[tuple[str, set[str]]]:
         elif _CONDUCT_SOURCE_RE.match(chunk):
             # It has no numbered clauses; the numbers in its text are the agreement's.
             identifiers = {_CONDUCT_TARGET}
+        elif side := re.match(rf"<<<\s*SOURCE:\s*({_SIDE_AGREEMENT_RE.pattern}[^|>]*)", chunk, re.IGNORECASE):
+            # Cited by name: the clause numbers in its text are mostly the Main Agreement's.
+            identifiers = {side.group(1).strip().lower()}
         else:
             identifiers = _extract_raw_excerpt_identifiers(chunk)
         excerpts.append((norm_text, identifiers))
@@ -1785,6 +1790,13 @@ def _assertion_supported_by_excerpts(
     return True
 
 
+def _cites_side_agreement(claim_text: str, excerpt_ids: set[str]) -> bool:
+    """Whether the claim's citation (or, without one, its sentence) names the side agreement the excerpt is from."""
+    text = _mask_quoted_spans(claim_text.replace("\u201c", '"').replace("\u201d", '"')).lower()
+    cited = " ".join(re.findall(r"\[[^\]]*\]|\([^)]*\)|(?m:^\s*—.*$)", text)) or text
+    return any(_SIDE_AGREEMENT_RE.match(name) and name in cited for name in excerpt_ids)
+
+
 def _evaluate_claim_grounding(
     claim_text: str,
     support_text: str,
@@ -1805,6 +1817,10 @@ def _evaluate_claim_grounding(
         ]
         if not matching_excerpts:
             return "quoted text not found verbatim in retrieved context"
+        side = [(text, ids) for text, ids in matching_excerpts if _cites_side_agreement(f"{claim_text}\n{support_text}", ids)]
+        if side:
+            matched_quotes_and_excerpts.append((quote, side))
+            continue
         if not local_targets:
             return "missing article/section citation alongside quote"
         if _CONDUCT_TARGET in local_targets:
@@ -3515,10 +3531,6 @@ def split_full_documents(context: str) -> tuple[str, str]:
     if not context.startswith(block):
         return "", context
     return block, context[len(block):]
-
-
-# Memorandums (MOA) and letters (LOA) of agreement published apart from the Main Agreement (#955).
-_SIDE_AGREEMENT_RE = re.compile(r"BCGEU 20th (?:MOA|LOA) ")
 
 
 def with_whole_side_agreements(snippets: list[dict]) -> list[dict]:
