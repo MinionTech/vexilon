@@ -72,6 +72,7 @@ from services.prompts import (
     format_full_document,
     format_selected_articles,
     ARTICLE_TITLES_END,
+    ARTICLE_TITLES_START,
     format_rag_context,
     get_role_prompt,
     get_system_prompt,
@@ -1181,7 +1182,7 @@ def _extract_raw_excerpt_identifiers(chunk: str) -> set[str]:
     return _extract_provision_identifiers(chunk)
 
 
-# Where a whole document starts, or a clause, article, appendix or memorandum of the Main Agreement.
+# Where a whole document starts, or a clause, article, appendix, memorandum or letter of an agreement.
 _AGREEMENT_SECTION_RE = re.compile(
     r"(?m)^(?=<<< SOURCE:|#{1,6}[ \t]+(?:\d+\.\d|ARTICLE\b|APPENDIX\b|MEMORANDUM\b|INFORMATION\b|LETTER\b))"
 )
@@ -1195,7 +1196,8 @@ def _parse_context_excerpts(context: str) -> list[tuple[str, set[str]]]:
     documents, raw = split_full_documents(context or "")
     if SELECTED_ARTICLES_ENABLED:
         # The list of titles names every article, so a quote found there would pass with any citation.
-        documents = documents.split(ARTICLE_TITLES_END, 1)[-1]
+        before, _, rest = documents.partition(ARTICLE_TITLES_START)
+        documents = before + rest.partition(ARTICLE_TITLES_END)[2]
     parts = _AGREEMENT_SECTION_RE.split(documents)
     found = re.split(r"(?=<<<\s*SOURCE:[^>]*>>>)", raw.strip(), flags=re.IGNORECASE)
     if documents:
@@ -1215,6 +1217,9 @@ def _parse_context_excerpts(context: str) -> list[tuple[str, set[str]]]:
         if position < clause_count:
             container_id = _extract_container_id(chunk)
             heading = _CLAUSE_HEADING_RE.match(chunk)
+            if chunk.startswith(("<<< SOURCE:", "# LETTER OF ")):
+                # A new document or letter is not part of the memorandum or appendix before it.
+                containers = []
             if container_id:
                 containers = _enter_container(containers, chunk, container_id)
                 identifiers = set(containers)
@@ -1225,7 +1230,6 @@ def _parse_context_excerpts(context: str) -> list[tuple[str, set[str]]]:
                 num = heading.group(1).lower()
                 identifiers = _scoped_clause_ids(containers, num)
             elif _CONDUCT_SOURCE_RE.match(chunk):
-                containers = []
                 # It has no numbered clauses; the numbers in its text are the agreement's.
                 identifiers = {_CONDUCT_TARGET}
             elif containers:
@@ -3003,7 +3007,7 @@ def _format_history_for_condense(history: list[dict]) -> str:
             content = "".join([p.get("text", "") if isinstance(p, dict) else str(p) for p in content])
         content_str = str(content or "")
         if raw_role.lower() == "assistant":
-            cleaned = _CONDENSE_REFERENCE_SECTION_RE.sub("", content_str).replace(BENEFITS_PAGE_NOTE, "")
+            cleaned = _CONDENSE_REFERENCE_SECTION_RE.sub("", content_str).replace(BENEFITS_PAGE_NOTE, "").replace(COMPONENT_NOTE, "")
             cleaned = _CONDENSE_BRACKET_SPAN_RE.sub(_strip_condense_citation_match, cleaned)
             cleaned = _CONDENSE_DOC_LINK_RE.sub(_strip_condense_doc_link_match, cleaned)
             cleaned = _CONDENSE_MARKDOWN_LINK_RE.sub(r"\1", cleaned)
@@ -3362,8 +3366,10 @@ _DOCUMENTS_END = "<<< END OF ARTICLES AND DOCUMENTS >>>\n\n"
 # of a sentence.
 _AGREEMENT_PART_RE = re.compile(r"(?m)^(?=# DEFINITIONS\b|# ARTICLE \d|## (?:INFORMATION )?APPENDIX\b|## MEMORANDUM\b)")
 FULL_AGREEMENT_SOURCE = "BCGEU 20th Main Agreement"
+# Nearly all of the stewards who use the app are in this component (#955).
+FULL_COMPONENT_SOURCE = "BCGEU 20th Social Information Health Component Agreement"
 FULL_CONDUCT_SOURCE = "Gov BC Standards of Conduct"
-FULL_DOCUMENT_SOURCES = (FULL_AGREEMENT_SOURCE, FULL_CONDUCT_SOURCE)
+FULL_DOCUMENT_SOURCES = (FULL_AGREEMENT_SOURCE, FULL_COMPONENT_SOURCE, FULL_CONDUCT_SOURCE)
 _CONDUCT_SOURCE_RE = re.compile(rf"<<<\s*SOURCE:\s*{re.escape(FULL_CONDUCT_SOURCE)}\s*(?:\||>>>)")
 _FULL_DOCUMENT_EXCERPT_RE = re.compile(
     rf"<<<\s*SOURCE:\s*(?:{'|'.join(map(re.escape, FULL_DOCUMENT_SOURCES))})\s*(?:\||>>>)"
@@ -3376,12 +3382,12 @@ def _read_full_document(source: str, path: Path) -> str:
     return format_full_document(source, path.read_text(encoding="utf-8")) + "\n\n"
 
 
-def _full_documents_block() -> str:
+def _full_documents_block(sources: tuple[str, ...] = FULL_DOCUMENT_SOURCES) -> str:
     paths = getattr(_get_active_main(), "_source_path_map", _source_path_map)
-    missing = [source for source in FULL_DOCUMENT_SOURCES if source not in paths]
+    missing = [source for source in sources if source not in paths]
     if missing:
         raise RuntimeError(f"AGNAV_FULL_AGREEMENT is on but {missing} not in the knowledge base")
-    return "".join(_read_full_document(source, paths[source]) for source in FULL_DOCUMENT_SOURCES)
+    return "".join(_read_full_document(source, paths[source]) for source in sources)
 
 
 @functools.lru_cache
@@ -3433,7 +3439,10 @@ def _parts_in_excerpt(excerpt: str, path: Path) -> frozenset[int]:
 
 
 def _selected_articles_block(found: list[dict]) -> str:
-    """The agreement's parts that search results came from, each whole, then the Standards of Conduct."""
+    """The component agreement and Standards of Conduct, then the Main Agreement's parts that search results came from.
+
+    The two whole documents go first because they are the same for every question, so the provider can cache them.
+    """
     paths = getattr(_get_active_main(), "_source_path_map", _source_path_map)
     path = paths[FULL_AGREEMENT_SOURCE]
     parts = _agreement_parts(path)
@@ -3451,7 +3460,7 @@ def _selected_articles_block(found: list[dict]) -> str:
         [_part_title(text) for text, _ in parts],
         [parts[number][0] for number in sorted(picked)],
     )
-    return f"{agreement}\n\n{_read_full_document(FULL_CONDUCT_SOURCE, paths[FULL_CONDUCT_SOURCE])}{_DOCUMENTS_END}"
+    return f"{_full_documents_block(FULL_DOCUMENT_SOURCES[1:])}{agreement}\n\n{_DOCUMENTS_END}"
 
 
 # A question for a complete list. Selected articles can leave items out without the answer
@@ -3839,6 +3848,17 @@ def query_requests_grievance_forms(query: str) -> bool:
     if not query:
         return False
     return bool(_GRIEVANCE_FORM_REQUEST_RE.search(query))
+
+
+# Each component has its own agreement, and only one is sent (#955). A steward helping a member of another
+# component must be able to see that. It names no document: the suitability gate would take that for a source
+# and pass a made-up answer.
+COMPONENT_NOTE = "\n\n*For members in the Social, Information & Health component. Other components may have different rules.*"
+
+
+def component_note(scope: str | None) -> str:
+    """Return the line that says which component an answer is for, or "" when that does not matter."""
+    return COMPONENT_NOTE if FULL_AGREEMENT_ENABLED and scope not in ("out", "refer") else ""
 
 
 # The benefits guides are not in the sources (#1106), so the app points to the page that has the amounts (#1120).

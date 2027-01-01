@@ -104,7 +104,7 @@ async def test_not_found_is_replaced_by_an_answer_from_the_whole_agreement(chat)
     assert chat.scopes == ["answered"]
     answer, context = chat.verify.await_args.args[:2]
     assert answer.startswith("Yes, see") and CLAUSE_12_1 in context
-    assert chat.store["history"][-1]["content"] == answer
+    assert chat.store["history"][-1]["content"].replace(llm_service.COMPONENT_NOTE, "") == answer
 
 
 @pytest.mark.asyncio

@@ -1,0 +1,84 @@
+"""The Social, Information & Health component agreement is sent whole with every question (#955)."""
+
+import pytest
+
+import main as app
+from services import llm as llm_service
+from test_full_agreement import MAIN, NO_MATCH, PATHS
+from test_whole_agreement_check import Chat
+
+CLAUSE_8_5 = {"text": "shall reply in writing to an employee's grievance within 30 days", "source": MAIN}
+STATUTE = {"text": "statute excerpt", "source": "Employment Standards Act"}
+
+
+@pytest.fixture(autouse=True, params=[True, False], ids=["selected", "whole"])
+def selected(request, monkeypatch):
+    monkeypatch.setattr(llm_service, "FULL_AGREEMENT_ENABLED", True)
+    monkeypatch.setattr(llm_service, "SELECTED_ARTICLES_ENABLED", request.param)
+    monkeypatch.setattr(app, "_source_path_map", PATHS, raising=False)
+    return request.param
+
+
+def test_what_every_question_shares_comes_first(selected):
+    """Providers cache a prompt by its opening text, so the chosen articles must not come before the fixed documents."""
+    first, second = (llm_service.build_answer_context([snippet]) for snippet in (CLAUSE_8_5, STATUTE))
+    shared = llm_service._full_documents_block(llm_service.FULL_DOCUMENT_SOURCES[1:] if selected else PATHS)
+    assert first.startswith(shared) and second.startswith(shared)
+
+
+@pytest.mark.parametrize("quote, clause, reason", [
+    ("reasonable time for a designated representative of the Union on the agenda", "2.2", None),
+    ("reasonable time for a designated representative of the Union on the agenda", "3.1", NO_MATCH),
+])
+def test_draft_quotes_are_checked_clause_by_clause(quote, clause, reason):
+    excerpts = llm_service._parse_context_excerpts(llm_service.build_answer_context([STATUTE]))
+    claim = f'The agreement says "{quote}" [Clause {clause}].'
+    assert llm_service._evaluate_claim_grounding(claim, "", excerpts) == reason
+
+
+def test_opening_pages_and_letters_belong_to_no_memorandum_or_appendix():
+    """Main's last part is a memorandum, and the component's letters follow its appendices."""
+    excerpts = llm_service._parse_context_excerpts(llm_service.build_answer_context([STATUTE]))
+    for text in ("# twentieth component agreement", "# letter of intent 2 - security", "# letter of understanding 3 - training"):
+        ids = [ids for body, ids in excerpts if body.startswith(text)]
+        assert len(ids) == 1, text
+        assert not [i for i in ids[0] if i.startswith(("mou ", "appendix "))], text
+
+
+def test_the_model_is_told_which_agreement_applies():
+    system, _ = llm_service._build_rag_prompt_and_messages(
+        "Overtime?", [], context=llm_service.build_answer_context([STATUTE]), queries=[]
+    )
+    assert "Where the two agreements conflict, the Main Agreement applies" in system
+    assert "do not apply it to them; say that their own component agreement is not in the sources" in system
+
+
+@pytest.mark.parametrize("scope, shown", [
+    ("answered", True), ("partial", True), ("not_found", True), (None, True), ("out", False), ("refer", False),
+])
+def test_answers_say_which_component_they_are_for(monkeypatch, scope, shown):
+    assert bool(llm_service.component_note(scope)) == shown
+    monkeypatch.setattr(llm_service, "FULL_AGREEMENT_ENABLED", False)
+    assert llm_service.component_note(scope) == ""
+
+
+def test_the_standards_of_conduct_still_vouches_for_no_clause():
+    excerpts = llm_service._parse_context_excerpts(llm_service.build_answer_context([STATUTE]))
+    conduct = [ids for _, ids in excerpts if ids == {llm_service._CONDUCT_TARGET}]
+    assert len(conduct) == 1
+
+
+@pytest.mark.asyncio
+async def test_the_component_line_is_shown_but_not_fact_checked(monkeypatch):
+    chat = Chat(monkeypatch)
+    note = llm_service.COMPONENT_NOTE
+    answer = "Yes, see [BCGEU 20th Main Agreement, 12.1(e)].\n[[scope:answered]]"
+    screen = await chat.ask("Can I be relocated?", answer)
+    assert screen.count(note) == 1 and screen.index(note) < screen.index("Reference Documents")
+    assert note not in chat.verify.await_args.args[0]
+    assert note not in await chat.ask("Can I be relocated?", app.PROVIDER_DOWN_MESSAGE)
+
+
+def test_the_component_line_does_not_steer_the_next_search():
+    history = [{"role": "user", "content": "Overtime?"}, {"role": "assistant", "content": "Yes." + llm_service.COMPONENT_NOTE}]
+    assert "Other components" not in llm_service._format_history_for_condense(history)
