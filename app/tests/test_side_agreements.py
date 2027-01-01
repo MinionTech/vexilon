@@ -199,6 +199,10 @@ def test_a_main_agreement_citation_applies_only_to_its_own_quote():
     # It starts in item 3 and goes on in item 4.
     (f'It says "{ONE_WEEK} ... {ITEM_4}" [{WILDFIRE}, Clause 3].', "", MISMATCH),
     (f'It says "{ONE_WEEK} ... {ITEM_4}" [{WILDFIRE}].', "", None),
+    (f'It says "s ... {ITEM_4}" [{WILDFIRE}, Clause 3].', "", MISMATCH),
+    (f'It says "{ONE_WEEK}" [{WILDFIRE}, Item 2].', "", MISMATCH),
+    (f'It says "{ONE_WEEK}" [{WILDFIRE}, paragraph 3].', "", None),
+    (f'The {WILDFIRE}, Item 2, states "{ONE_WEEK}".', "", MISMATCH),
     (f'It says "Offers will be accepted ... within one week of the offer" [{WILDFIRE}, Clause 3].', "", None),
     # The sentence before the quote's own is about the Main Agreement.
     ("It states:", f'> The Main Agreement is a separate document. The {WILDFIRE} states "{ONE_WEEK}"\n— {WILDFIRE}', None),

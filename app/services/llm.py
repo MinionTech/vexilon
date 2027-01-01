@@ -1067,6 +1067,8 @@ def _extract_citation_targets(
 
     A bare clause number counts only in a citation: in square brackets, or anywhere if is_citation is set.
     """
+    if _SIDE_AGREEMENT_RE.search(text or ""):  # their parts are numbered items, not clauses
+        text = re.sub(r"\b(?:item|paragraph)\s+(?=\d)", "clause ", text, flags=re.IGNORECASE)
     if is_citation:
         text = _name_bare_clauses(text or "")
     else:
@@ -2026,12 +2028,12 @@ def _quote_is_in_item(quote: str, target: str, norm_text: str) -> bool:
     if not start:
         return False
     for found in re.finditer(re.escape(start), norm_text):
-        own_number = found.start() + len(target) + 2  # the quote may begin with its item's number
-        before = norm_text[:own_number]
+        before = norm_text[: found.start() + len(target) + 2]  # the quote may begin with its item's number
         next_part = r"#+ appendix \w+"
         if target.isdigit():
             next_part += rf"|(?:^|\s)(?:1|{int(target) + 1})\.(?=\s|$)"
-        after = re.compile(next_part).search(norm_text, own_number)
+        own_number = len(target) + 1 if norm_text.startswith(f"{target}.", found.start()) else 0
+        after = re.compile(next_part).search(norm_text, found.start() + own_number)
         if not _quote_matches_excerpt_ordered(quote, norm_text[found.start() : after.start() if after else None]):
             continue
         appendix = None
