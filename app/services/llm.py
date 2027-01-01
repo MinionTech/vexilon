@@ -3858,18 +3858,38 @@ _PLAN_IN_CITATION_RE = re.compile(
     re.IGNORECASE,
 )
 # ...and in a sentence, unless it goes on to name another document.
+_MAIN_AGREEMENT_REF = r"(?:the\s+)?(?:(?:BCGEU\s+)?(?:20th\s+)?Main\s+)?Agreement(?!\s+Wage\b)\b"
 _PLAN_IN_PROSE_RE = re.compile(
-    r"\b(?:clause|article)s?\s+25\.[234](?![\d.]\d|\d)(?:\([a-z\d]+\))*(?!\(|\s+(?:of|in|under)\s+(?!(?:\w+\s+){0,3}(?:Main\s+)?Agreement))"
-    r"|(?<![\d.])25\.[234](?:\([a-z\d]+\))* of the (?:\w+ ){0,2}Main Agreement",
+    rf"\b(?:clause|article)s?\s+25\.[234](?![\d.]\d|\d)(?:\([a-z\d]+\))*(?!\(|\s+(?:of|in|under)\s+(?!{_MAIN_AGREEMENT_REF}))"
+    r"|(?<![\d.])25\.[234](?:\([a-z\d]+\))*\s+of\s+(?:the\s+)?(?:BCGEU\s+)?(?:20th\s+)?Main\s+Agreement(?!\s+Wage\b)\b",
     re.IGNORECASE,
 )
 
 
 def _cites_a_benefit_plan(answer: str) -> bool:
-    parts = [part for cited in re.findall(r"\[([^\]\n]+)\]", answer) for part in cited.split(";")]
+    cited = list(re.finditer(r"\[([^\]\n]+)\]", answer))
+    parts = [part for m in cited for part in m.group(1).split(";")]
     if any("main agreement" in part.lower() and _PLAN_IN_CITATION_RE.search(part) for part in parts):
         return True
-    return bool(_PLAN_IN_PROSE_RE.search(re.sub(r"\[[^\]\n]+\]", "", answer)))
+    in_citation = [(m.start(), m.end()) for m in cited]
+    for m in _PLAN_IN_PROSE_RE.finditer(answer):
+        if any(s <= m.start() < e for s, e in in_citation):
+            continue
+        follow = re.match(
+            r"(?:\s*(?:,|and|&|or)\s*(?:clauses?\s+)?25\.[234](?:\([a-z\d]+\))*)*\s*\[([^\]\n]+)\]",
+            answer[m.end():],
+            re.IGNORECASE,
+        )
+        if follow:
+            if any(
+                "main agreement" in p.lower()
+                and not re.search(r"\b(?!25\.[234]\b)\d+\.\d+|\barticle\s+(?!25\b)\d+", p, re.IGNORECASE)
+                for p in follow.group(1).split(";")
+            ):
+                return True
+            continue
+        return True
+    return False
 
 
 # Used only when the sources fall short: then the model often cites nothing (2 of 5 massage answers on #1124).
@@ -3877,7 +3897,7 @@ def _cites_a_benefit_plan(answer: str) -> bool:
 _BENEFIT_PLAN_QUESTION_RE = re.compile(
     r"\b(?:"
     r"dental|dentists?|orthodon\w+|braces|crowns?|root\s+canals?|massages?|rmt|physio\w*|physical\s+therapy|chiro\w*|acupunctur\w+|naturopath\w*"
-    r"|podiatr\w+|orthotics?|counsell?ing|psycholog\w+|psychiatr\w+|ambulance|paramedical|hearing\s+aids?|eye\s+exams?|vision(?!\s+(?:does|for|statement))|(?<!safety\s)(?:eye)?glasses"
+    r"|podiatr\w+|orthotics?|counsell?ing|psycholog\w+|psychiatr\w+|ambulance|paramedical|hearing\s+aids?|eye\s+exams?|vision(?!\s+(?:does|statement|for\s+the\s+(?:union|local|sector|future))\b)|(?<!safety\s)(?:eye)?glasses"
     r"|contact\s+lenses|prescriptions?|medications?|drug\s+(?:plan|coverage)|critical\s+illness|extended\s+health"
     r"|health\s+(?:plan|spending)|canada\s+life|(?:life|travel)\s+insurance|benefits?\s+(?:plan|package|coverage)"
     r"|(?:what|my|our|health|group|extended|medical|employee)\s+benefits"
@@ -3887,7 +3907,7 @@ _BENEFIT_PLAN_QUESTION_RE = re.compile(
 
 # Unwanted massages, and protective gear that the Employer supplies.
 _NOT_A_PLAN_QUESTION_RE = re.compile(
-    r"\b(?:harass\w*|unwanted|inappropriate\w*|touch\w*|keeps?\s+(?:giving|offering)|safety\s+glasses)\b", re.IGNORECASE
+    r"\b(?:harass\w*|unwanted|inappropriate\w*|(?<!in\s)touch(?:ing|ed|es)?|keeps?\s+(?:giving|offering)|safety\s+glasses)\b", re.IGNORECASE
 )
 
 
