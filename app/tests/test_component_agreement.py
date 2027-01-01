@@ -48,6 +48,9 @@ COMPONENT = "BCGEU 20th Social Information Health Component Agreement"
     (f'Unlike the Main Agreement, "{VACATION}" [{COMPONENT}, Clause 8.5]', None),
     (f'"{VACATION}" [Main Public Service Agreement, Clause 8.5]', NO_MATCH),
     (f'Unlike the Main Agreement, "{VACATION}" [Clause 8.5]', None),
+    (f'"{VACATION}" [BCGEU 20th Administrative Professionals Component Agreement, Clause 8.5]', NO_MATCH),
+    (f'"{VACATION}" [20th Social, Information & Health Component, Clause 8.5]', None),
+    (f'"{CLAUSE_8_5["text"]}" [20th Social, Information & Health Component, Clause 8.5]', NO_MATCH),
     (f'Main Agreement Clause 8.5 says "{VACATION}" (for everyone).', NO_MATCH),
     (f'"{CLAUSE_8_5["text"]}" [{MAIN}, Clause 8.5] but "{VACATION}" [{COMPONENT}, Clause 8.5]', None),
     (f'"{CLAUSE_8_5["text"]}" [{MAIN}, Clause 8.5] and "{VACATION}" [{MAIN}, Clause 8.5]', NO_MATCH),
@@ -65,6 +68,20 @@ def test_a_block_quote_is_checked_against_its_own_attribution(agreement, reason)
     excerpts = llm_service._parse_context_excerpts(llm_service.build_answer_context([CLAUSE_8_5]))
     support = f'> "{CLAUSE_8_5["text"]}"\n— {MAIN}, Clause 8.5\n\n> "{VACATION}"\n— {agreement}, Clause 8.5'
     assert llm_service._evaluate_claim_grounding("The rules differ.", support, excerpts) == reason
+
+
+def test_an_attribution_naming_an_agreement_outranks_a_bare_clause_number():
+    excerpts = llm_service._parse_context_excerpts(llm_service.build_answer_context([CLAUSE_8_5]))
+    claim, support = f'It says "{VACATION}" [Clause 8.5].', f'> "{VACATION}"\n— {{}}, Clause 8.5'
+    assert llm_service._evaluate_claim_grounding(claim, support.format(MAIN), excerpts) == NO_MATCH
+    assert llm_service._evaluate_claim_grounding(claim, support.format(COMPONENT), excerpts) is None
+
+
+def test_the_same_words_outside_quotation_marks_are_not_the_quote():
+    excerpts = llm_service._parse_context_excerpts(llm_service.build_answer_context([CLAUSE_8_5]))
+    claim = f"Unlike the Component Agreement, the employer {CLAUSE_8_5['text']}."
+    support = f'> "{CLAUSE_8_5["text"]}"\n— {MAIN}, Clause 8.5'
+    assert llm_service._evaluate_claim_grounding(claim, support, excerpts) is None
 
 
 def test_the_cited_agreement_need_not_be_among_the_excerpts(monkeypatch):

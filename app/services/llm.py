@@ -1204,33 +1204,50 @@ class _ExcerptIds(set[str]):
     document = ""
 
 
+_OTHER_COMPONENT_RE = re.compile(
+    r"\b(?:administrative|environment|technical|operations|retail|stores|warehouse|correctional|sheriff)\b"
+    r"[\w\s&,]{0,60}\bcomponent agreement\b"
+)
+
+
 def _agreement_is_named(text: str, document: str) -> bool:
     """Whether lowercase text names this agreement, in full or as the Main or component agreement."""
     name = document.lower()
-    # The wage scales are part of the Main Agreement. It prints its own name the second way.
-    shorts = ("main agreement", "main public service agreement") if "main agreement" in name else ("component agreement",)
-    return name in text or (shorts[0] in name and any(short in text for short in shorts))
+    if name in text:
+        return True
+    if "main agreement" in name:
+        # The wage scales are part of the Main Agreement. It prints its own name the second way.
+        return "main agreement" in text or "main public service agreement" in text
+    if "component agreement" not in name:
+        return False
+    if re.search(r"\bsocial\b[\w\s&,]{0,40}\bcomponent\b", text):
+        return True
+    return "component agreement" in _OTHER_COMPONENT_RE.sub("", text)
 
 
 def _citation_of_quote(quote: str, claim_text: str, support_text: str) -> str:
     """Lowercase text that says where this quote is from: what follows it, its attribution, or the words before it."""
-    for text in (claim_text, support_text):
+    found: list[str] = []
+    for text, text_is_support in ((claim_text, False), (support_text, True)):
         text = re.sub("[\u201c\u201d]", '"', text or "").replace("\u2018", "'").replace("\u2019", "'")
-        start = text.find(quote)
-        if start == -1:
+        # The claim can also use the same words without quoting them. A block quote needs no quotation marks.
+        match = re.search(("" if text_is_support else r'"\s*') + f"({re.escape(quote)})", text)
+        if not match:
             continue
+        start = match.start(1)
         after = text[start + len(quote):].lstrip('"')
         trailing = re.match(r"\s*[.,;:!?]?\s*(?:\[([^\]]+)\]|\(((?:[^()]|\([^()]*\))+)\))", after)
         cited = (trailing.group(1) or trailing.group(2)).lower() if trailing else ""
+        attribution = re.match(r"[^\n]*\n(?:\s*(?:>[^\n]*)?\n)*\s*—([^\n]*)", after)
         # Other words in parentheses are not a citation.
         if "agreement" in cited or _extract_citation_targets(cited, is_citation=True):
-            return cited
-        attribution = re.match(r"[^\n]*\n(?:\s*(?:>[^\n]*)?\n)*\s*—([^\n]*)", after)
-        if attribution:
-            return attribution.group(1).lower()
-        if text[:start].rsplit("\n", 1)[-1].strip(' >"'):
-            return _mask_quoted_spans(text[:start].rsplit("\n", 1)[-1].rstrip('"')).lower()
-    return _mask_quoted_spans(claim_text or "").lower()
+            found.append(cited)
+        elif attribution:
+            found.append(attribution.group(1).lower())
+        elif text[:start].rsplit("\n", 1)[-1].strip(' >"'):
+            found.append(_mask_quoted_spans(text[:start].rsplit("\n", 1)[-1].rstrip('"')).lower())
+    # A quote may be in the claim with a bare clause number, and again below with the agreement's name.
+    return next((f for f in found if "agreement" in f), found[0] if found else _mask_quoted_spans(claim_text or "").lower())
 
 
 def _without_other_agreements(
@@ -1239,7 +1256,7 @@ def _without_other_agreements(
     """Drop candidates from a BCGEU agreement other than the cited one, if one is cited: they reuse clause numbers."""
     agreements = {d for _, ids in candidates if (d := getattr(ids, "document", "")).startswith("BCGEU ")}
     named = {d for d in agreements | {FULL_AGREEMENT_SOURCE, FULL_COMPONENT_SOURCE} if _agreement_is_named(cited, d)}
-    if not named:
+    if not named and not _OTHER_COMPONENT_RE.search(cited):
         return candidates
     return [(t, ids) for t, ids in candidates if getattr(ids, "document", "") not in agreements - named]
 
