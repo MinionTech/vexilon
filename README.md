@@ -236,12 +236,19 @@ podman compose up --build --exit-code-from test-everything test-everything && po
 podman compose --profile twin up twin-eval
 ```
 
-This pulls the image PROD runs, builds your working copy, asks both the full suitability suite (69 questions, three passes) and prints their pass rates side by side. Set `HF_TOKEN` in your shell first: a run costs about $0.86 in Hugging Face credits.
+This pulls the image PROD runs, builds your working copy, asks both the full suitability suite (70 questions, three passes) and prints their pass rates side by side. Set `HF_TOKEN` in your shell first: a run costs an estimated $3 to $6 in Hugging Face credits. Both copies use PROD's answer settings, so they send whole articles, not just search excerpts.
 
 - The two copies keep running afterwards. Stop them with `podman compose stop twin-a twin-b`.
 - `TWIN_DRY_RUN=1` tries the setup for free, with synthetic answers.
-- `TWIN_RUNS=1` asks one pass, about $0.29. One pass can't tell a small difference from luck.
-- To test a setting, change its default in your working copy.
+- `TWIN_RUNS=1` asks one pass, an estimated $1 to $2. One pass can't tell a small difference from luck.
+- To test a setting, change its default in your working copy. The `AGNAV_` settings under `x-twin` in `compose.yml` override those defaults, so to test one of them, give `twin-b` its own value:
+
+  ```yaml
+  environment:
+    <<: *twin-env
+    AGNAV_SELECTED_ARTICLES: "false"
+  ```
+
 - The table and an excerpt of every answer are saved in `.tmp/twin/`.
 
 See [app/docs/E2E_TESTING.md](./app/docs/E2E_TESTING.md) for Playwright suite details,

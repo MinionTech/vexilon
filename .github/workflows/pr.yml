@@ -415,7 +415,7 @@ jobs:
             --break-it
 
   # Asks the PR's own image the questions a prompt change is most likely to affect. Spends
-  # about $0.10 of Hugging Face credits a run. Pass rates are a measurement: the job fails
+  # an estimated $1 of Hugging Face credits a run. Pass rates are a measurement: the job fails
   # only when the run itself breaks. Forks never get the token.
   eval-prompts:
     name: Ask Prompt-Sensitive Questions
