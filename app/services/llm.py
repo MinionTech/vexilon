@@ -3882,6 +3882,10 @@ def _cites_a_benefit_plan(answer: str) -> bool:
     for m in _PLAN_IN_PROSE_RE.finditer(answer):
         if any(s <= m.start() < e for s, e in in_citation):
             continue
+        if re.search(r"\bmain\s+agreement\b", m.group(0), re.IGNORECASE) or re.match(
+            rf"\s+(?:of|in|under)\s+{_MAIN_AGREEMENT_REF}", answer[m.end():], re.IGNORECASE
+        ):
+            return True
         follow = re.match(r"[^.!?\n;\[]*\[([^\]\n]+)\]", answer[m.end():])
         if follow:
             if any(

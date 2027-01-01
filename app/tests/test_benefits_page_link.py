@@ -37,6 +37,8 @@ def chat(monkeypatch):
     "See 25.2 of the BCGEU 20th Main Agreement.",
     "Camps must be safe under Clause 25.2 [BCGEU 20th Main Agreement, 25.2].",
     "Under Clause 25.2 [BCGEU 20th Main Agreement], the Employer pays the premium.",
+    "Under Clause 25.2 of the BCGEU 20th Main Agreement, the Employer pays the premium, and you must apply within 30 days [BCGEU 20th Main Agreement, 8.3].",
+    "See 25.2 of the BCGEU 20th Main Agreement, and you must apply within 30 days [BCGEU 20th Main Agreement, 8.3].",
     f"The Employer pays the premium [{MAIN}, EXTENDED HEALTH CARE PLAN].",
     f"Basic life is described there [{MAIN}, Information Appendix 1 - Employee Basic Life Insurance].",
 ])
