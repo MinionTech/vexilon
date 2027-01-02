@@ -74,6 +74,7 @@ from services.prompts import (
     format_full_document,
     format_selected_articles,
     ARTICLE_TITLES_END,
+    ARTICLE_TITLES_START,
     format_rag_context,
     get_role_prompt,
     get_system_prompt,
@@ -743,8 +744,10 @@ def strip_grieve_review_markers(text: str) -> str:
 
 _EMPTY_WIZARD_VALUES = frozenset({"", "skip", "none", "n/a", "na", "not sure", "unknown"})
 _OPTIONAL_WIZARD_STEPS = frozenset({"articles", "management_response", "witnesses_evidence"})
+# Not a letter of another component, which memorandum 36 mentions, and not "a letter of intent 2 weeks before".
 _ARTICLE_OR_SECTION_RE = re.compile(
-    r"\b(?:memorandum\s+of\s+understanding|memorandum|mou)\s+(?:\d+(?:\.\d+)*|[a-z](?![a-z]))\b"
+    r"\bletter\s+of\s+(?:understanding|intent)\s+\d+\b(?!\s+(?:day|week|month|year)s?\b)"
+    r"|\b(?:memorandum\s+of\s+understanding|memorandum|mou)\s+(?:\d+(?:\.\d+)*|[a-z](?![a-z]))\b"
     r"|\b(?:information\s+appendix|appendix)\s+(?:[ivx]+\b|\d+[a-z]?|[a-z](?![a-z]))"
     r"|\b(?:article|art\.?|clause|clauses|section|sections|sec\.?|part)\s+[A-Za-z0-9]+(?:\.[A-Za-z0-9]+)*"
     r"|\bss?\.\s*\d+(?:\.\d+)*\b",
@@ -767,6 +770,8 @@ _APPENDIX_CITATION_RE = re.compile(
 _CONTAINER_HEADING_RE = re.compile(
     r"^#{1,6}[ \t]+(?:(MEMORANDUM\s+OF\s+UNDERSTANDING|MEMORANDUM|MOU)|(INFORMATION\s+APPENDIX)|(APPENDIX))[ \t]+([A-Z0-9]+(?:\.[A-Z0-9]+)*)\b"
 )
+_LETTER_RE = re.compile(r"\bletter\s+of\s+(understanding|intent)\s+(\d+)\b", re.IGNORECASE)
+_LETTER_HEADING_RE = re.compile(rf"^#{{1,6}}[ \t]+{_LETTER_RE.pattern}", re.IGNORECASE)
 _ARTICLE_HEADING_RE = re.compile(r"^#{1,6}[ \t]+ARTICLE\b")
 _SUBCLAUSE_KEYWORD_RE = re.compile(r"^\s*(?:(?:clause|clauses|section|sections|sec\.?|part)\b|ss?\.)", re.IGNORECASE)
 # The Standards of Conduct has no clause numbers, so a quote from it is cited by the document's name.
@@ -777,7 +782,7 @@ _CONDUCT_NAME_RE = re.compile(rf"\b{_CONDUCT_TARGET}\b(?! for political staff)",
 _CITATION_RE = re.compile(rf"{_CONDUCT_NAME_RE.pattern}|{_ARTICLE_OR_SECTION_RE.pattern}", re.IGNORECASE)
 # "[BCGEU 20th Main Agreement, 10.8(a)]", the form the answer prompt asks for. A number counts only beside a
 # document's name, so "(0.5 FTE)" or "[Email, 2026.03.14]" is not a clause, and not before a unit ("7.5 hours").
-_CITED_DOCUMENT_RE = re.compile(r"\b(?:agreement|regulation|act|code)\b", re.IGNORECASE)
+_CITED_DOCUMENT_RE = re.compile(r"\b(?:agreement|component|regulation|act|code)\b", re.IGNORECASE)
 _BARE_CLAUSE_RE = re.compile(
     r"(?<![\w.$])(?=\d{1,3}(?:\.\d{1,3})+(?!\d)(?:\([A-Za-z0-9]+\))*(?!\s*(?:%|(?:FTEs?|AM|PM)\b))"
     r"\s*(?:$|[^\sa-z]|(?:and|or|to)\b))"
@@ -1025,7 +1030,10 @@ _DOCTRINAL_EXPLICIT_NAME_PATTERNS: tuple[tuple[str, tuple[str, ...]], ...] = (
 
 
 def _extract_container_id(text: str) -> str | None:
-    """Return canonical MOU/Appendix/Information Appendix ID if text opens with one."""
+    """Return canonical MOU/Appendix/Information Appendix/Letter ID if text opens with one."""
+    letter = _LETTER_HEADING_RE.match(text or "")
+    if letter:
+        return f"letter of {letter.group(1).lower()} {letter.group(2)}"
     match = _CONTAINER_HEADING_RE.match(text or "")
     if not match:
         return None
@@ -1128,7 +1136,23 @@ def _extract_citation_targets(
         if not cur:
             idx += 1
             continue
-        if cur.startswith(("mou ", "appendix ", "information appendix ")) and idx + 1 < len(matches):
+        if cur.startswith("letter of "):
+            comp_m = re.match(
+                r"(?:\s*,?\s+(?:of|from|in)\s+(?:the\s+)?|\s*[,(\-\u2013\u2014]\s*(?:the\s+)?)"
+                r"((?:(?!\b(?:agreement|letter|memorandum|mou)\b)[^.;:\n\]])*?\bcomponents?(?:\s+\d+)?\b"
+                r"(?:\s*(?:and|&|,)\s*(?:the\s+)?(?:(?!\b(?:agreement|letter|memorandum|mou)\b)[^.;:\n\]])*?\bcomponents?(?:\s+\d+)?\b)*)",
+                (text or "")[m.end() :],
+                re.IGNORECASE,
+            )
+            if comp_m and "other" in _components_named(
+                re.sub(r"\bcomponents\b", "component", comp_m.group(1).lower())
+            ):
+                skip_until = m.end() + comp_m.end()
+                idx += 1
+                while idx < len(matches) and matches[idx].end() <= skip_until:
+                    idx += 1
+                continue
+        if cur.startswith(("mou ", "appendix ", "information appendix ", "letter of ")) and idx + 1 < len(matches):
             nxt_m = matches[idx + 1]
             between = (text or "")[m.end() : nxt_m.start()]
             nxt = _extract_single_citation_target(nxt_m.group(0))
@@ -1140,7 +1164,8 @@ def _extract_citation_targets(
                 and "\n" not in between
                 and len(between) <= 6
             ):
-                scoped = f"{cur} {nxt}"
+                # A letter is checked as one excerpt, so its section number adds nothing.
+                scoped = cur if cur.startswith("letter of ") else f"{cur} {nxt}"
                 if not dedupe or scoped not in targets:
                     targets.append(scoped)
                 idx += 2
@@ -1232,11 +1257,152 @@ def _extract_raw_excerpt_identifiers(chunk: str) -> set[str]:
     return _extract_provision_identifiers(chunk)
 
 
-# Where a whole document starts, or a clause, article, appendix or memorandum of the Main Agreement.
+# Where a whole document starts, or a clause, article, appendix, memorandum or letter of an agreement.
 _AGREEMENT_SECTION_RE = re.compile(
     r"(?m)^(?=<<< SOURCE:|#{1,6}[ \t]+(?:\d+\.\d|ARTICLE\b|APPENDIX\b|MEMORANDUM\b|INFORMATION\b|LETTER\b))"
 )
 _CLAUSE_HEADING_RE = re.compile(r"#{1,6}[ \t]+(\d+(?:\.\d+)+)")
+
+
+class _ExcerptIds(set[str]):
+    """The provision identifiers of an excerpt, and the name of the document it is from."""
+
+    document = ""
+
+
+# Any mention can name an agreement except the ordinary uses: "health components", "a technical component of".
+_COMPONENT_RE = re.compile(
+    r"\bcomponent(?:\s+agreements?)?\s+(\d+)\b(?!\.\d)|\bcomponents?\b(?:(\s+agreements?\b)|(?<=component)(?!\s+of\b))"
+)
+_OUR_COMPONENT_RE = re.compile(
+    r"\bsih\b|\bsocial\b[\s,&/-]+(?:and\s+)?info(?:rmation)?\b(?:[\s,&/-]+(?:and\s+)?health\b(?:\s+services\b)?)?"
+)
+_NEGATED_AGREEMENT_RE = re.compile(
+    r"\b(?:not|unlike|rather\s+than|instead\s+of|except|without|contrary\s+to)\s+(?:in\s+)?(?:the\s+)?"
+    r"(?:(?:bcgeu\s+)?(?:20th\s+)?(?:main\s+(?:public\s+service\s+)?agreement|sih\s+component(?:\s+agreement)?|"
+    r"social[\s,&/-]+(?:and\s+)?info(?:rmation)?[\s,&/-]+(?:and\s+)?health(?:\s+services)?\s+component(?:\s+agreement)?|"
+    r"component\s+agreement))\b",
+    re.IGNORECASE,
+)
+# A word from the name of each other component in BCGEU_Steward_Resources.md, or its short form.
+_OTHER_COMPONENT_RE = re.compile(
+    r"\b(?:other|another|different|all|every|each|non|css\b|correction|sheriff|hospital|allied|health|indigenous|retail|warehouse|rs\s?&?\s?w\b|community|admin|ap\b|education|scientific|"
+    r"technical|environment|eto\b|operation|general\s+service)"
+)
+# One of its general words alone, as in "the health component is". A longer name is always an agreement's.
+_ORDINARY_COMPONENT_NAME_RE = re.compile(
+    r"\s*(?:(?:an?|its|this|that|one|our|your)\s+)?(?:health|community|education(?:al)?|scientific|technical|environmental|operational)\s*"
+)
+_ORDINARY_COMPONENT_AFTER_RE = re.compile(
+    r"\s+(?:of|in|under|is|was|are|were|that|which|for|to|at|from|with|has|have)\b"
+)
+
+
+_REF_OTHER_LETTER_RE = re.compile(
+    r"\bletter\s+of\s+(?:understanding|intent)\s+\d+"
+    r"(?:\s*,?\s+(?:of|from|in)\s+(?:the\s+)?|\s*[,(\-\u2013\u2014]\s*(?:the\s+)?)"
+    r"(?:(?!\b(?:agreement|letter|memorandum|mou)\b)[^.;:\n\]])*?\bcomponents?(?:\s+\d+)?\b",
+    re.IGNORECASE,
+)
+
+
+def _components_named(text: str) -> set[str]:
+    """Whether lowercase text names "ours" (Social, Information & Health, or just "the component agreement") or an "other"."""
+    text = re.sub(r"[*_`]+", "", _NEGATED_AGREEMENT_RE.sub(" ", text))
+    found = set()
+    start = 0
+    for match in _COMPONENT_RE.finditer(text):
+        if match.group(1):
+            found.add("ours" if int(match.group(1)) == 6 else "other")
+            start = match.end()
+            continue
+        # Only the name right before "component": "technical staff in the component agreement" names none.
+        name = re.split(r"[^\w\s&,'()/-]|\b(?:of|in|under|by|to|from|with|says|the)\b", text[start:match.start()])[-1]
+        start = match.end()
+        if not match.group(2):
+            ordinary = _ORDINARY_COMPONENT_NAME_RE.fullmatch(name) and _ORDINARY_COMPONENT_AFTER_RE.match(text, match.end())
+            if ordinary or "health and safety" in name:
+                continue
+        ours_m = _OUR_COMPONENT_RE.search(name)
+        negated_ours = bool(ours_m and re.search(r"\bnon[\s-]+$", name[: ours_m.start()]))
+        ours = bool(ours_m) and not negated_ours
+        other = bool(_OTHER_COMPONENT_RE.search(_OUR_COMPONENT_RE.sub("", name)))
+        if other:
+            found.add("other")
+        if ours or (match.group(2) and not other):
+            found.add("ours")
+    return found
+
+
+def _agreement_is_named(text: str, document: str) -> bool:
+    """Whether lowercase text names this agreement, in full or as the Main or component agreement."""
+    name = document.lower()
+    if name in text:
+        return True
+    if "main agreement" in name:
+        # The wage scales are part of the Main Agreement. It prints its own name the second way.
+        return "main agreement" in text or "main public service agreement" in text
+    return document == FULL_COMPONENT_SOURCE and "ours" in _components_named(text)
+
+
+def _citation_of_quote(quote: str, claim_text: str, support_text: str) -> str:
+    """Lowercase text that says where this quote is from: what follows it, its attribution, or the words before it."""
+    found: list[tuple[str, bool]] = []
+    for text, text_is_support in ((claim_text, False), (support_text, True)):
+        text = re.sub("[\u201c\u201d]", '"', text or "").replace("\u2018", "'").replace("\u2019", "'")
+        # The claim can also use the same words without quoting them. A block quote needs no quotation marks.
+        match = re.search(("" if text_is_support else r'"\s*') + f"({re.escape(quote)})", text)
+        if not match:
+            continue
+        start = match.start(1)
+        after = text[start + len(quote):].lstrip('*" \t')
+        cited = ""
+        cursor = after
+        while trailing := re.match(r"[\s*]*[.,;:!?]?[\s*]*(?:\[([^\]]+)\]|\(((?:[^()]|\([^()]*\))+)\))", cursor):
+            is_paren = trailing.group(1) is None
+            cand = (trailing.group(1) or trailing.group(2)).lower()
+            negated_paren = is_paren and bool(
+                re.match(r"\s*(?:not|unlike|rather\s+than|instead\s+of|except|without|contrary\s+to)\b", cand)
+            )
+            if not negated_paren and (
+                "agreement" in cand or bool(_components_named(cand)) or _extract_citation_targets(cand, is_citation=True)
+            ):
+                cited = cand
+                break
+            if not negated_paren:
+                break
+            cursor = cursor[trailing.end() :]
+        attribution = re.match(r"[^\n]*\n(?:\s*(?:>[^\n]*)?\n)*\s*—([^\n]*)", after)
+        if cited:
+            found.append((cited, True))
+        elif attribution:
+            found.append((attribution.group(1).lower(), True))
+        elif text[:start].rsplit("\n", 1)[-1].strip(' >"*'):
+            prose = _mask_quoted_spans(text[:start].rsplit("\n", 1)[-1].rstrip('"')).lower()
+            found.append((_REF_OTHER_LETTER_RE.sub(" ", prose), False))
+    # Prefer an explicit citation/attribution that names an agreement or component (claim first if both do).
+    explicit_named = next(
+        (f for f, is_exp in found if is_exp and ("agreement" in f or bool(_components_named(f)))),
+        None,
+    )
+    if explicit_named is not None:
+        return explicit_named
+    any_named = next((f for f, _ in found if "agreement" in f or bool(_components_named(f))), None)
+    if any_named is not None:
+        return any_named
+    return found[0][0] if found else _mask_quoted_spans(claim_text or "").lower()
+
+
+def _without_other_agreements(
+    cited: str, candidates: list[tuple[str, set[str]]]
+) -> list[tuple[str, set[str]]]:
+    """Drop candidates from a BCGEU agreement other than the cited one, if one is cited: they reuse clause numbers."""
+    agreements = {d for _, ids in candidates if (d := getattr(ids, "document", "")).startswith("BCGEU ")}
+    unnegated = _NEGATED_AGREEMENT_RE.sub(" ", cited)
+    named = {d for d in agreements | {FULL_AGREEMENT_SOURCE, FULL_COMPONENT_SOURCE} if _agreement_is_named(unnegated, d)}
+    if not named and "other" not in _components_named(unnegated):
+        return candidates
+    return [(t, ids) for t, ids in candidates if getattr(ids, "document", "") not in agreements - named]
 
 
 def _parse_context_excerpts(context: str) -> list[tuple[str, set[str]]]:
@@ -1246,7 +1412,8 @@ def _parse_context_excerpts(context: str) -> list[tuple[str, set[str]]]:
     documents, raw = split_full_documents(context or "")
     if SELECTED_ARTICLES_ENABLED:
         # The list of titles names every article, so a quote found there would pass with any citation.
-        documents = documents.split(ARTICLE_TITLES_END, 1)[-1]
+        before, _, rest = documents.partition(ARTICLE_TITLES_START)
+        documents = before + rest.partition(ARTICLE_TITLES_END)[2]
     parts = _AGREEMENT_SECTION_RE.split(documents)
     found = re.split(r"(?=<<<\s*SOURCE:[^>]*>>>)", raw.strip(), flags=re.IGNORECASE)
     if documents:
@@ -1256,16 +1423,23 @@ def _parse_context_excerpts(context: str) -> list[tuple[str, set[str]]]:
     parts += found
     excerpts: list[tuple[str, set[str]]] = []
     containers: list[str] = []
+    document = ""
     for position, part in enumerate(parts):
         chunk = part.strip()
         if not chunk:
             continue
+        source = re.match(r"<<<\s*SOURCE:\s*([^|>]+)", chunk, re.IGNORECASE)
+        if source:
+            document = source.group(1).strip()
         norm_text = _normalize_for_quote_match(chunk)
         if not norm_text:
             continue
         if position < clause_count:
             container_id = _extract_container_id(chunk)
             heading = _CLAUSE_HEADING_RE.match(chunk)
+            if source:
+                # A new document is not part of the memorandum before it.
+                containers = []
             if container_id:
                 containers = _enter_container(containers, chunk, container_id)
                 identifiers = set(containers)
@@ -1276,7 +1450,6 @@ def _parse_context_excerpts(context: str) -> list[tuple[str, set[str]]]:
                 num = heading.group(1).lower()
                 identifiers = _scoped_clause_ids(containers, num)
             elif _CONDUCT_SOURCE_RE.match(chunk):
-                containers = []
                 # It has no numbered clauses; the numbers in its text are the agreement's.
                 identifiers = {_CONDUCT_TARGET}
             elif containers:
@@ -1291,6 +1464,8 @@ def _parse_context_excerpts(context: str) -> list[tuple[str, set[str]]]:
             identifiers = {side.group(1).strip().lower()}
         else:
             identifiers = _extract_raw_excerpt_identifiers(chunk)
+        identifiers = _ExcerptIds(identifiers)
+        identifiers.document = document
         excerpts.append((norm_text, identifiers))
     return excerpts
 
@@ -1348,6 +1523,9 @@ def _extract_single_citation_target(citation_text: str) -> str | None:
     raw = (citation_text or "").strip().lower()
     if raw == _CONDUCT_TARGET:
         return _CONDUCT_TARGET
+    letter = _LETTER_RE.search(raw)
+    if letter:
+        return f"letter of {letter.group(1)} {letter.group(2)}"
     mou_m = _MOU_CITATION_RE.search(raw)
     if mou_m:
         return f"mou {mou_m.group(1)}"
@@ -1543,11 +1721,23 @@ def _extract_side_names_before(
 
 def _extract_trailing_citation_targets(text: str, pos: int) -> tuple[list[str], int]:
     """Extract citation identifiers and consumed offset from an immediate post-quote [...] or (...) annotation."""
-    match = _TRAILING_CITATION_SPAN_RE.match(text[pos:])
-    if not match:
-        return [], 0
-    inner = match.group(1) if match.group(1) is not None else match.group(2)
-    return _extract_citation_targets(inner, is_citation=True), match.end()
+    cursor = pos
+    consumed = 0
+    while match := re.match(r"^[\s*]*[.,;:!?]?[\s*]*(?:\[([^\]]+)\]|\(((?:[^()]|\([^()]*\))+)\))", text[cursor:]):
+        is_paren = match.group(1) is None
+        inner = match.group(2) if is_paren else match.group(1)
+        consumed += match.end()
+        cursor += match.end()
+        targets = _extract_citation_targets(inner, is_citation=True)
+        negated_paren = is_paren and bool(
+            re.match(r"\s*(?:not|unlike|rather\s+than|instead\s+of|except|without|contrary\s+to)\b", inner, re.IGNORECASE)
+        )
+        if negated_paren:
+            continue
+        if targets:
+            return targets, consumed
+        return [], consumed
+    return [], consumed
 
 
 def _extract_trailing_citation_side_names(text: str, pos: int, side_names: set[str]) -> list[str]:
@@ -2393,6 +2583,9 @@ def _evaluate_claim_grounding(
             continue
         if not local_targets:
             return "missing article/section citation alongside quote"
+        matching_excerpts = _without_other_agreements(
+            _citation_of_quote(quote, claim_text, support_text), matching_excerpts
+        )
         if _CONDUCT_TARGET in local_targets:
             if any(_CONDUCT_TARGET in ids for _, ids in matching_excerpts):
                 cited = [(text, ids) for text, ids in matching_excerpts if _citation_matches_excerpt(local_targets, ids)]
@@ -3589,7 +3782,7 @@ def _format_history_for_condense(history: list[dict]) -> str:
             content = "".join([p.get("text", "") if isinstance(p, dict) else str(p) for p in content])
         content_str = str(content or "")
         if raw_role.lower() == "assistant":
-            cleaned = _CONDENSE_REFERENCE_SECTION_RE.sub("", content_str).replace(BENEFITS_PAGE_NOTE, "")
+            cleaned = _CONDENSE_REFERENCE_SECTION_RE.sub("", content_str).replace(BENEFITS_PAGE_NOTE, "").replace(COMPONENT_NOTE, "")
             cleaned = _CONDENSE_BRACKET_SPAN_RE.sub(_strip_condense_citation_match, cleaned)
             cleaned = _CONDENSE_DOC_LINK_RE.sub(_strip_condense_doc_link_match, cleaned)
             cleaned = _CONDENSE_MARKDOWN_LINK_RE.sub(r"\1", cleaned)
@@ -3973,8 +4166,10 @@ _DOCUMENTS_END = "<<< END OF ARTICLES AND DOCUMENTS >>>\n\n"
 # of a sentence.
 _AGREEMENT_PART_RE = re.compile(r"(?m)^(?=# DEFINITIONS\b|# ARTICLE \d|## (?:INFORMATION )?APPENDIX\b|## MEMORANDUM\b)")
 FULL_AGREEMENT_SOURCE = "BCGEU 20th Main Agreement"
+# Nearly all of the stewards who use the app are in this component (#955).
+FULL_COMPONENT_SOURCE = "BCGEU 20th Social Information Health Component Agreement"
 FULL_CONDUCT_SOURCE = "Gov BC Standards of Conduct"
-FULL_DOCUMENT_SOURCES = (FULL_AGREEMENT_SOURCE, FULL_CONDUCT_SOURCE)
+FULL_DOCUMENT_SOURCES = (FULL_AGREEMENT_SOURCE, FULL_COMPONENT_SOURCE, FULL_CONDUCT_SOURCE)
 _CONDUCT_SOURCE_RE = re.compile(rf"<<<\s*SOURCE:\s*{re.escape(FULL_CONDUCT_SOURCE)}\s*(?:\||>>>)")
 _FULL_DOCUMENT_EXCERPT_RE = re.compile(
     rf"<<<\s*SOURCE:\s*(?:{'|'.join(map(re.escape, FULL_DOCUMENT_SOURCES))})\s*(?:\||>>>)"
@@ -3990,12 +4185,12 @@ def _read_full_document(source: str, path: Path) -> str:
     return format_full_document(source, text) + "\n\n"
 
 
-def _full_documents_block() -> str:
+def _full_documents_block(sources: tuple[str, ...] = FULL_DOCUMENT_SOURCES) -> str:
     paths = getattr(_get_active_main(), "_source_path_map", _source_path_map)
-    missing = [source for source in FULL_DOCUMENT_SOURCES if source not in paths]
+    missing = [source for source in sources if source not in paths]
     if missing:
         raise RuntimeError(f"AGNAV_FULL_AGREEMENT is on but {missing} not in the knowledge base")
-    return "".join(_read_full_document(source, paths[source]) for source in FULL_DOCUMENT_SOURCES)
+    return "".join(_read_full_document(source, paths[source]) for source in sources)
 
 
 @functools.lru_cache
@@ -4085,7 +4280,10 @@ def _with_memorandum_citation(text: str) -> str:
 
 
 def _selected_articles_block(found: list[dict]) -> str:
-    """The agreement's parts that search results came from, each whole, then the Standards of Conduct."""
+    """The component agreement and Standards of Conduct, then the Main Agreement's parts that search results came from.
+
+    The two whole documents go first because they are the same for every question, so the provider can cache them.
+    """
     paths = getattr(_get_active_main(), "_source_path_map", _source_path_map)
     path = paths[FULL_AGREEMENT_SOURCE]
     parts = _agreement_parts(path)
@@ -4103,7 +4301,7 @@ def _selected_articles_block(found: list[dict]) -> str:
         [_part_title(text) for text, _ in parts],
         [_with_memorandum_citation(parts[number][0]) for number in sorted(picked)],
     )
-    return f"{agreement}\n\n{_read_full_document(FULL_CONDUCT_SOURCE, paths[FULL_CONDUCT_SOURCE])}{_DOCUMENTS_END}"
+    return f"{_full_documents_block(FULL_DOCUMENT_SOURCES[1:])}{agreement}\n\n{_DOCUMENTS_END}"
 
 
 # A question for a complete list. Selected articles can leave items out without the answer
@@ -4291,6 +4489,7 @@ async def rag_stream(message: str, history: list[dict]) -> AsyncIterator[tuple[s
         capped = []
         for h in history[-2:]:
             c = h["content"] if isinstance(h["content"], str) else str(h["content"])
+            c = c.replace(COMPONENT_NOTE, "")  # or the model copies it
             capped.append({"role": h["role"], "content": c[:300] + "..." if len(c) > 300 else c})
         messages = capped + [{"role": "user", "content": message}]
 
@@ -4353,6 +4552,7 @@ def _build_rag_prompt_and_messages(
     capped = []
     for h in history[-2:]:
         c = h["content"] if isinstance(h["content"], str) else str(h["content"])
+        c = c.replace(COMPONENT_NOTE, "")  # or the model copies it
         capped.append({"role": h["role"], "content": c[:300] + "..." if len(c) > 300 else c})
     messages = capped + [{"role": "user", "content": message}]
     return system, messages
@@ -4524,6 +4724,17 @@ def query_requests_grievance_forms(query: str) -> bool:
     if not query:
         return False
     return bool(_GRIEVANCE_FORM_REQUEST_RE.search(query))
+
+
+# Each component has its own agreement, and only one is sent (#955). A steward helping a member of another
+# component must be able to see that, and an answer about that member must not seem to be for this one. It names no document: the suitability gate would take that for a source
+# and pass a made-up answer.
+COMPONENT_NOTE = "\n\n*Component rules shown are for Social, Information & Health only. Other components have their own.*"
+
+
+def component_note(scope: str | None) -> str:
+    """Return the line that says which component an answer is for, or "" when that does not matter."""
+    return COMPONENT_NOTE if FULL_AGREEMENT_ENABLED and scope not in ("out", "refer") else ""
 
 
 # The benefits guides are not in the sources (#1106), so the app points to the page that has the amounts (#1120).
