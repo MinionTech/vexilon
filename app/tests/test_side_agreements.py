@@ -899,3 +899,34 @@ def test_review_regression_edge_cases():
     assert llm_service._extract_side_names_before(
         semi_sw, llm_service._mask_quoted_spans(semi_sw), semi_sw.index('"third"'), semi_sw.index("] and") + 1, {BREAKS.lower(), WILDFIRE.lower()}
     ) == []
+
+
+@pytest.mark.parametrize(("claim", "support", "accepted"), [
+    # Issue 1140: the quote is item 3 of the Wildfire agreement, and each of these cites something else.
+    (f'The {WILDFIRE} says "{ONE_WEEK}" [Employment Standards Act, s. 3].', "", False),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" (Employment Standards Act, s. 3).', "", False),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" [Employment Standards Act].', "", False),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" (Clause 3 of the Main Agreement).', "", False),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" (Collective Agreement, Clause 3).', "", False),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" [Article 3].', "", False),
+    (f'The {WILDFIRE}, Item 2, 3 states "{ONE_WEEK}".', "", False),
+    (f'The {WILDFIRE}, Item 3 and 2 states "{ONE_WEEK}".', "", False),
+    (f'The {WILDFIRE}, Items 2 and 3 state "{ONE_WEEK}".', "", False),
+    (f"The {WILDFIRE}, Item 2, 3 says:", f'> "{ONE_WEEK}"', False),
+    ("It says:", f'> The {WILDFIRE} says "{ONE_WEEK}" [Employment Standards Act, s. 3]', False),
+    ("It says:", f'> "{ONE_WEEK}" [Employment Standards Act, s. 3]\n— {WILDFIRE}', False),
+    # Correct citations, and notes that cite nothing, are still accepted.
+    (f'The {WILDFIRE} says "{ONE_WEEK}" [Item 3].', "", True),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" [Clause 3].', "", True),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" (see paragraph 3).', "", True),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" [{WILDFIRE}, Clause 3].', "", True),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" [emphasis added].', "", True),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" (signed beside the Main Agreement).', "", True),
+    (f'The {WILDFIRE}, Item 3 says "{ONE_WEEK}".', "", True),
+    ("It says:", f'> "{ONE_WEEK}" [Clause 3]\n— {WILDFIRE}', True),
+])
+def test_a_side_agreement_quote_cited_to_another_document_is_flagged(claim, support, accepted):
+    found = [{"text": "one week", "source": WILDFIRE}, {"text": "breaks", "source": BREAKS}]
+    context = llm_service.format_rag_context(llm_service.with_whole_side_agreements(found))
+    reason = llm_service._evaluate_claim_grounding(claim, support, llm_service._parse_context_excerpts(context))
+    assert (reason is None) == accepted, reason

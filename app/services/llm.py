@@ -1539,16 +1539,28 @@ def _extract_single_citation_target(citation_text: str) -> str | None:
     return num_match.group(1) if num_match else None
 
 
+_SIDE_ITEMS_RE = re.compile(
+    r"\b(?:items?|paragraphs?|clauses?)\s+(\d+(?:\s*(?:,\s*(?:and\s+|or\s+)?|and\s+|or\s+|&\s*)\d+)+)(?![.\d])", re.IGNORECASE
+)
+
+
 def _extract_citations_before(
     raw_text: str,
     masked_text: str,
     pos: int,
     min_start: int,
 ) -> list[str]:
-    """Return the closest numbered citation before pos in the current sentence/clause, and the Standards of Conduct if named."""
+    """Return the closest numbered citation before pos in the current sentence/clause, and the Standards of Conduct if named.
+
+    "Items 2 and 3" of a side agreement is one citation, and the quote must be in every item of it.
+    """
     masked_clause = _clause_slice_before(raw_text, masked_text, pos, min_start)
     numbered = _extract_citation_targets(masked_clause, include_conduct=False, dedupe=False)
     targets = [numbered[-1]] if numbered else []
+    if _SIDE_AGREEMENT_RE.search(masked_clause) and (lists := _SIDE_ITEMS_RE.findall(masked_clause)):
+        items = re.findall(r"\d+", lists[-1])
+        if not numbered or numbered[-1] in items:
+            targets = list(dict.fromkeys(items))
     if _CONDUCT_NAME_RE.search(masked_clause):
         targets.append(_CONDUCT_TARGET)
     return targets
@@ -1752,13 +1764,34 @@ def _extract_trailing_citation_side_names(text: str, pos: int, side_names: set[s
     )
 
 
-def _trailing_span_has_main_agreement(text: str, pos: int) -> bool:
-    """Whether the immediate trailing [...] or (...) annotation names the Main Agreement."""
+# "[Item 3]", "(see Clauses 2 and 3)", "[Appendix A]": a part of a document named elsewhere. Anything else beside the
+# number may name another document, so it does not count. Articles are left out: side agreements have none.
+_BARE_PART_RE = re.compile(
+    r"\s*(?:(?:see|see also|under|per|as per)\s+)?(?:the\s+)?"
+    r"(?:(?:items?|paragraphs?|paras?|clauses?|sections?|ss?|pages?|pp?)\b\.?|appendix\s+[a-z0-9]+\b|and\b|or\b"
+    r"|\d+(?:\.\d+)*|\([a-z0-9]+\)|[,;&.\s])+",
+    re.IGNORECASE,
+)
+
+
+def _cites_another_document(span: str, *, parenthetical: bool) -> bool:
+    """Whether the annotation after a quote cites a document that is not a side agreement, such as the Main Agreement or an Act."""
+    if _names_main_agreement(span, parenthetical=parenthetical):
+        return True
+    if _SIDE_AGREEMENT_RE.search(span):
+        return False
+    if _extract_citation_targets(span, is_citation=True):
+        return not _BARE_PART_RE.fullmatch(span)
+    return not parenthetical and bool(_CITED_DOCUMENT_RE.search(span))
+
+
+def _trailing_span_cites_another_document(text: str, pos: int) -> bool:
+    """Whether the immediate trailing [...] or (...) annotation cites a document that is not a side agreement."""
     match = _TRAILING_CITATION_SPAN_RE.match(text[pos:])
     if not match:
         return False
     is_paren = match.group(1) is None
-    return _names_main_agreement(match.group(2) if is_paren else match.group(1), parenthetical=is_paren)
+    return _cites_another_document(match.group(2) if is_paren else match.group(1), parenthetical=is_paren)
 
 
 def _merge_bound_targets(
@@ -1849,7 +1882,7 @@ def _extract_blockquote_quote_and_targets(
             pre_targets = _without_mentioned_clauses(pre_targets, masked_body[prev_quote_end:match.start()], pre_side)
             post_targets, post_consumed = _extract_trailing_citation_targets(body, match.end())
             post_side = _extract_trailing_citation_side_names(body, match.end(), known_side)
-            post_main = _trailing_span_has_main_agreement(body, match.end())
+            post_main = _trailing_span_cites_another_document(body, match.end())
             main_conflict = bool(post_side) and post_main
             # A side agreement named in the quote's own sentence outweighs a sentence before it about the Main Agreement.
             lead = (
@@ -1875,7 +1908,7 @@ def _extract_blockquote_quote_and_targets(
         line_side = _extract_side_agreement_targets(
             inner_trail, known_side, citation_span=True, parenthetical=is_paren
         )
-        cites_main = _names_main_agreement(inner_trail, parenthetical=is_paren)
+        cites_main = _cites_another_document(inner_trail, parenthetical=is_paren)
         if line_targets or line_side or cites_main:
             body = body[: trail_m.start()]
     return [(body.strip().strip('"').strip(), line_targets, cites_main and bool(line_side), line_side, cites_main)]
@@ -1965,7 +1998,7 @@ def _extract_quote_bindings(
         pre_targets = _without_mentioned_clauses(pre_targets, masked_claim[prev_quote_end:match.start()], pre_side)
         post_targets, post_consumed = _extract_trailing_citation_targets(norm_claim, match.end())
         post_side = _extract_trailing_citation_side_names(norm_claim, match.end(), known_side)
-        post_main = _trailing_span_has_main_agreement(norm_claim, match.end())
+        post_main = _trailing_span_cites_another_document(norm_claim, match.end())
         main_conflict = bool(post_side) and post_main
         prev_quote_end = match.end() + post_consumed
         bound, has_conflict = _merge_bound_targets(post_targets, pre_targets)
