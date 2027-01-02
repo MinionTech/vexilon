@@ -4748,7 +4748,7 @@ BENEFITS_PAGE_NOTE = (
 # The extended health, dental and group life clauses, inside a citation to the Main Agreement...
 _PLAN_CLAUSE_IN_CITATION_RE = re.compile(
     r"(?<![\d.])25\.[234](?![\d.]\d|\d)"
-    r"|\barticle\s+25(?!\.?\d)(?!\s*[-\u2013\u2014:,(]\s*\*{0,2}(?!extended\s+health|dental|(?:group|basic)\s+life|health\s+and\s+welfare)[a-z])",
+    r"|\barticle\s+25(?!\.?\d)(?!\s*[-\u2013\u2014:,(]\s*(?!extended\s+health|dental|(?:group|basic)\s+life|health\s+and\s+welfare)[a-z])",
     re.IGNORECASE,
 )
 _PLAN_TITLE_IN_CITATION_RE = re.compile(
@@ -4763,15 +4763,16 @@ _OTHER_DOC_IN_SENTENCE_RE = re.compile(
     re.IGNORECASE,
 )
 _MAIN_AGREEMENT_WAGE_RE = re.compile(
-    r"\b(?:main|collective)\s+agreement(?!\s*[-\u2013\u2014(:,]?\s*[*_]{0,2}wage\b)\b", re.IGNORECASE
+    r"\b(?:main|collective)\s+agreement(?!\s*[-\u2013\u2014(:,]?\s*wage\b)\b", re.IGNORECASE
 )
 _BARE_CLAUSE_PART_RE = re.compile(
-    r"^\s*[*_]{0,2}(?:(?:clauses?|cl\.?|articles?|art\.?|sections?|sec\.?|s\.|para(?:graphs?)?|pp?\.?|pages?|§)\s*)?\d",
+    r"^\s*(?:information\s+appendix\b|(?:(?:clauses?|cl\.?|articles?|art\.?|sections?|sec\.?|s\.|para(?:graphs?)?|pp?\.?|pages?|§)\s*)?\d)",
     re.IGNORECASE,
 )
 _SENTENCE_BOUNDARY_RE = re.compile(r"[;!?\n]|(?<!\b[A-Za-z])\.(?=\s|$)")
 # ...and in a sentence, unless it goes on to name another document.
-_MAIN_AGREEMENT_REF = r"(?:[*_]{0,2})(?:the\s+)?(?:[*_]{0,2})(?:BCGEU\s+)?(?:20th\s+)?(?:Main|collective)\s+Agreement(?!\s*[-\u2013\u2014(:,]?\s*[*_]{0,2}Wage\b)\b"
+_MAIN_AGREEMENT_REF = r"(?:the\s+)?(?:BCGEU\s+)?(?:20th\s+)?(?:Main|collective)\s+Agreement(?!\s*[-\u2013\u2014(:,]?\s*Wage\b)\b"
+_MARKDOWN_EMPHASIS_RE = re.compile(r"\*+|(?<!\w)_+|_+(?!\w)")
 _CLAUSE_LIST_TAIL = r"(?:\s*(?:,\s*(?:and|&|or)|,|and|&|or)\s*(?:(?:clause|article)s?\s+)?25\.[234](?:\([a-z\d]+\))*)*"
 _PLAN_IN_PROSE_RE = re.compile(
     rf"\b(?:clause|article)s?\s+25\.[234](?![\d.]\d|\d)(?:\([a-z\d]+\))*(?>{_CLAUSE_LIST_TAIL})"
@@ -4786,6 +4787,7 @@ def _is_main_agreement_citation(part: str) -> bool:
 
 
 def _cites_a_benefit_plan(answer: str) -> bool:
+    answer = _MARKDOWN_EMPHASIS_RE.sub("", answer)
     cited = list(re.finditer(r"\[([^\]\n]+)\]", answer))
     for m in cited:
         group_parts = m.group(1).split(";")
@@ -4822,25 +4824,33 @@ def _cites_a_benefit_plan(answer: str) -> bool:
             rf"\s+(?:of|in|under)\s+{_MAIN_AGREEMENT_REF}", answer[m.end():], re.IGNORECASE
         ):
             return True
+        sent_start = max((b + 1 for b in boundaries if b < m.start()), default=0)
+        sent_end = min((b for b in boundaries if b >= m.end()), default=len(answer))
+        sentence = answer[sent_start:sent_end]
+        if _OTHER_DOC_IN_SENTENCE_RE.search(sentence):
+            continue
         follow = re.match(r"(?:[^.!?\n;\[]|\[[^\]]+\]\([^)]*\))*\[([^\]\n]+)\](?!\()", answer[m.end():])
         if follow:
             follow_parts = follow.group(1).split(";")
-            other_doc_cites_plan = any(
-                not _is_main_agreement_citation(p) and _PLAN_CLAUSE_IN_CITATION_RE.search(p)
+            other_doc_in_follow = any(
+                _OTHER_CONTAINER_IN_CITATION_RE.search(p)
+                or (not _is_main_agreement_citation(p) and _OTHER_DOC_IN_SENTENCE_RE.search(p))
+                or (not _is_main_agreement_citation(p) and _PLAN_CLAUSE_IN_CITATION_RE.search(p))
                 for p in follow_parts
             )
-            if not other_doc_cites_plan and any(
+            later_other_doc_plan = any(
+                not _is_main_agreement_citation(p) and _PLAN_CLAUSE_IN_CITATION_RE.search(p)
+                for c in cited
+                if sent_start <= c.start() < sent_end
+                for p in c.group(1).split(";")
+            )
+            if not other_doc_in_follow and not later_other_doc_plan and any(
                 _is_main_agreement_citation(p)
                 and not _OTHER_CONTAINER_IN_CITATION_RE.search(p)
                 and not re.search(r"\b(?!25\.[234]\b)\d+\.\d+|\barticle\s+(?!25\b)\d+", p, re.IGNORECASE)
                 for p in follow_parts
             ):
                 return True
-            continue
-        sent_start = max((b + 1 for b in boundaries if b < m.start()), default=0)
-        sent_end = min((b for b in boundaries if b >= m.end()), default=len(answer))
-        sentence = answer[sent_start:sent_end]
-        if _OTHER_DOC_IN_SENTENCE_RE.search(sentence):
             continue
         return True
     return False
