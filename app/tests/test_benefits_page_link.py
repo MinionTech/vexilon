@@ -46,6 +46,7 @@ def chat(monkeypatch):
     "Under Clause 25.2, see [the guide](https://example.com).",
     "Clause 25.2 of the collective agreement covers extended health.",
     "Clause 25.2 of **the BCGEU 20th Main Agreement**.",
+    "Clause 25.2 of the **BCGEU 20th Main Agreement**.",
     "Coverage is in Clause 25.2. The BC OHS Regulation sets camp rules.",
     "Under Clause 25.2, the Employer must act on the claim.",
     "Under Clause 25.2, the Employer pays the monthly premium for regular employees in the Social, Information & Health Component.",
@@ -120,6 +121,16 @@ def test_an_answer_that_cites_a_benefit_plan_clause_gets_the_link(answer):
     ("Who pays for a medical exam?", f"See [{MAIN}, Article 25; §25.7]."),
     ("Who pays for a medical exam?", f"See [{MAIN}, Article 25; cl. 25.7]."),
     ("Who pays for a medical exam?", f"See [{MAIN}, Article 25; art. 25.7]."),
+    ("What is in MOA 1?", "Under MOA 1, Clause 25.2 applies."),
+    ("What is in LOA 1?", "Under LOA 1, Clause 25.2 applies."),
+    ("What is in MOA 1?", "Clause 25.2 (MOA 1) applies."),
+    ("What is in LOA 1?", "Clause 25.2 (LOA 1) applies."),
+    ("What is my pay?", "Clause 25.2 of the BCGEU 20th Main Agreement **Wage Scales** lists the rate."),
+    ("What is my pay?", "Clause 25.2 of the BCGEU 20th Main Agreement - **Wage Scales** lists the rate."),
+    ("What is my pay?", "See 25.2 of the BCGEU 20th Main Agreement **Wage Scales**."),
+    ("Are camps covered?", f"Camps must be safe under Clause 25.2 [BC OHS Regulation - Part 25, 25.2; {MAIN}]."),
+    ("Are camps covered?", f"Under Clause 25.2, the Employer pays 100% [{MAIN}; BC OHS Regulation, 25.2]."),
+    ("What is in the policy?", "Under Clause 25.2 [the guide](https://example.com), see [Some Other Policy, 25.2]."),
 ])
 def test_other_answers_do_not_get_the_link(question, answer):
     assert llm_service.benefits_page_note(question, answer, "answered") == ""
