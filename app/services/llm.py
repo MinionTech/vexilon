@@ -4486,12 +4486,7 @@ async def rag_stream(message: str, history: list[dict]) -> AsyncIterator[tuple[s
         ).format(manifest="", verify_message="")
         system = f"{rules}\n\nContext:\n{context}"
 
-        capped = []
-        for h in history[-2:]:
-            c = h["content"] if isinstance(h["content"], str) else str(h["content"])
-            c = c.replace(COMPONENT_NOTE, "")  # or the model copies it
-            capped.append({"role": h["role"], "content": c[:300] + "..." if len(c) > 300 else c})
-        messages = capped + [{"role": "user", "content": message}]
+        messages = [*_recent_turns(history), {"role": "user", "content": message}]
 
         has_yielded_context = False
         stream_fn = getattr(main_mod, "unified_chat_stream", unified_chat_stream)
@@ -4508,6 +4503,16 @@ async def rag_stream(message: str, history: list[dict]) -> AsyncIterator[tuple[s
     except Exception as exc:
         logger.error(f"[rag] Stream error: {exc}", exc_info=True)
         yield f"⚠️ API error: {exc}", ""
+
+def _recent_turns(history: list[dict]) -> list[dict]:
+    """The last question and answer, shortened, without the benefits link or component note: the model could copy them."""
+    turns = []
+    for h in history[-2:]:
+        c = h["content"] if isinstance(h["content"], str) else str(h["content"])
+        c = c.replace(BENEFITS_PAGE_NOTE, "").replace(COMPONENT_NOTE, "")
+        turns.append({"role": h["role"], "content": c[:300] + "..." if len(c) > 300 else c})
+    return turns
+
 
 def _build_rag_prompt_and_messages(
     message: str,
@@ -4549,12 +4554,7 @@ def _build_rag_prompt_and_messages(
         f"--- KNOWLEDGE BASE CONTEXT ---\n{context}"
     )
 
-    capped = []
-    for h in history[-2:]:
-        c = h["content"] if isinstance(h["content"], str) else str(h["content"])
-        c = c.replace(COMPONENT_NOTE, "")  # or the model copies it
-        capped.append({"role": h["role"], "content": c[:300] + "..." if len(c) > 300 else c})
-    messages = capped + [{"role": "user", "content": message}]
+    messages = [*_recent_turns(history), {"role": "user", "content": message}]
     return system, messages
 
 
@@ -4740,33 +4740,174 @@ def component_note(scope: str | None) -> str:
 # The benefits guides are not in the sources (#1106), so the app points to the page that has the amounts (#1120).
 # It adds the link itself: a model can mistype an address.
 BENEFITS_PAGE_NOTE = (
-    "\n\n**Benefit plan details:** for what the plans cover, their limits, enrolment and claims, see "
+    "\n\n**Benefit plan details:** the agreement's extended health care plan is Clause 25.2 and its dental plan is "
+    "Clause 25.3. For what the plans cover, their limits, enrolment and claims, see "
     "[Benefits for bargaining unit employees]"
     "(https://www2.gov.bc.ca/gov/content/careers-myhr/all-employees/pay-benefits/benefits/bargaining-benefits)."
 )
-# A question this misses gets the answer without the link, and nothing else changes.
-_BENEFIT_PLAN_QUESTION_RE = re.compile(
-    r"\b(?:"
-    r"dental|dentists?|orthodon\w+|massages?|physio\w*|chiropract\w+|acupunctur\w+|naturopath\w*|podiatr\w+"
-    r"|orthotics?|hearing\s+aids?|eye\s+exams?|vision\s+care|(?<!safety\s)(?:eye)?glasses|contact\s+lenses"
-    r"|prescriptions?|drug\s+(?:plan|coverage)|critical\s+illness|extended\s+health|canada\s+life"
-    r"|(?:life|travel)\s+insurance|benefits?\s+(?:plan|package|coverage)"
-    r"|(?:my|our|health|group|extended|medical|employee)\s+benefits"
-    r")\b",
+# The extended health, dental and group life clauses, inside a citation to the Main Agreement...
+_PLAN_CLAUSE_IN_CITATION_RE = re.compile(
+    r"(?<![\d.])25\.[234](?![\d.]\d|\d)"
+    r"|\barticle\s+25(?!\.?\d)(?!\s*[-\u2013\u2014:,(]\s*(?!extended\s+health|dental|(?:group|basic)\s+life|health\s+and\s+welfare)[a-z])",
+    re.IGNORECASE,
+)
+_PLAN_TITLE_IN_CITATION_RE = re.compile(
+    r"extended health|dental plan|(?:group|basic) life",
+    re.IGNORECASE,
+)
+_OTHER_CONTAINER_IN_CITATION_RE = re.compile(
+    r"\b(?:mou|moa|loa|memorandum|wage\s+scales?|(?<!information )appendix)\b", re.IGNORECASE
+)
+_OTHER_DOC_IN_SENTENCE_RE = re.compile(
+    r"\b(?:regulation|(?:the|an)\s+act|(?-i:[A-Z][A-Za-z]+\s+Act)|code|component\s+agreement|wage\s+scales?|standards\s+of\s+conduct|mou|moa|loa|memorandum|(?<!information )appendix)\b",
+    re.IGNORECASE,
+)
+_MAIN_AGREEMENT_WAGE_RE = re.compile(
+    r"\b(?:main|collective)\s+agreement(?!\s*[-\u2013\u2014(:,]?\s*wage\b)\b", re.IGNORECASE
+)
+_BARE_CLAUSE_PART_RE = re.compile(
+    r"^\s*(?:information\s+appendix\b|(?:(?:clauses?|cl\.?|articles?|art\.?|sections?|sec\.?|s\.|para(?:graphs?)?|pp?\.?|pages?|§)\s*)?\d)",
+    re.IGNORECASE,
+)
+_SENTENCE_BOUNDARY_RE = re.compile(r"[;!?\n]|(?<!\b[A-Za-z])\.(?=\s|$)")
+# ...and in a sentence, unless it goes on to name another document.
+_MAIN_AGREEMENT_REF = (
+    r"(?:the\s+)?(?:BCGEU\s+)?(?:20th\s+)?(?:Main|collective)\s+Agreement"
+    r"(?!\s*(?:['\u2019]s\s+|[-\u2013\u2014(:,]\s*)?(?:wage|mou|moa|loa|memorandum|(?<!information )appendix)\b)\b"
+)
+_MARKDOWN_EMPHASIS_RE = re.compile(r"\*+|(?<!\w)_+|_+(?!\w)")
+_CLAUSE_LIST_TAIL = r"(?:\s*(?:,\s*(?:and|&|or)|,|and|&|or)\s*(?:(?:clause|article)s?\s+)?25\.[234](?:\([a-z\d]+\))*)*"
+_PLAN_IN_PROSE_RE = re.compile(
+    rf"\b(?:clause|article)s?\s+25\.[234](?![\d.]\d|\d)(?:\([a-z\d]+\))*(?>{_CLAUSE_LIST_TAIL})"
+    rf"(?!\(|\s+\([^)]*(?:regulation|act|code|component|wage|standards|mou|moa|loa|memorandum|appendix)\b|\s+(?:of|in|under)\s+(?!{_MAIN_AGREEMENT_REF}))"
+    rf"|(?<![\d.])25\.[234](?:\([a-z\d]+\))*\s+of\s+{_MAIN_AGREEMENT_REF}",
     re.IGNORECASE,
 )
 
 
-def benefits_page_note(query: str, scope: str | None) -> str:
-    """Return the line that links to the benefits page, or "" when the question is not about the benefit plans.
+def _is_main_agreement_citation(part: str) -> bool:
+    return bool(_MAIN_AGREEMENT_WAGE_RE.search(part))
 
-    Time off for a dental appointment is a leave question, and a denied claim is a grievance question.
-    """
-    if scope in ("out", "refer") or query_requests_grievance_forms(query):
+
+def _cites_a_benefit_plan(answer: str) -> bool:
+    answer = _MARKDOWN_EMPHASIS_RE.sub("", answer)
+    cited = list(re.finditer(r"\[([^\]\n]+)\]", answer))
+    for m in cited:
+        group_parts = m.group(1).split(";")
+        main_parts: list[str] = []
+        in_main = False
+        for part in group_parts:
+            if _is_main_agreement_citation(part):
+                in_main = not _OTHER_CONTAINER_IN_CITATION_RE.search(part)
+                if in_main:
+                    main_parts.append(part)
+            elif (
+                in_main
+                and _BARE_CLAUSE_PART_RE.match(part)
+                and not _OTHER_CONTAINER_IN_CITATION_RE.search(part)
+                and not _OTHER_DOC_IN_SENTENCE_RE.search(part)
+            ):
+                main_parts.append(part)
+            else:
+                in_main = False
+        has_other_25_clause = any(re.search(r"\b25\.(?![234]\b)\d+", p) for p in main_parts)
+        for part in main_parts:
+            if _PLAN_TITLE_IN_CITATION_RE.search(part):
+                return True
+            if _PLAN_CLAUSE_IN_CITATION_RE.search(part):
+                if has_other_25_clause and not re.search(r"(?<![\d.])25\.[234](?![\d.]\d|\d)", part):
+                    continue
+                return True
+    in_citation = [(m.start(), m.end()) for m in cited]
+    boundaries = [b.start() for b in _SENTENCE_BOUNDARY_RE.finditer(answer)]
+    for m in _PLAN_IN_PROSE_RE.finditer(answer):
+        if any(s <= m.start() < e for s, e in in_citation):
+            continue
+        if _MAIN_AGREEMENT_WAGE_RE.search(m.group(0)) or re.match(
+            rf"\s+(?:of|in|under)\s+{_MAIN_AGREEMENT_REF}", answer[m.end():], re.IGNORECASE
+        ):
+            return True
+        sent_start = max((b + 1 for b in boundaries if b < m.start()), default=0)
+        sent_end = min((b for b in boundaries if b >= m.end()), default=len(answer))
+        sentence = answer[sent_start:sent_end]
+        if _OTHER_DOC_IN_SENTENCE_RE.search(sentence):
+            continue
+        follow = re.match(
+            r"(?:[^.!?\n;\[]|\.(?!\s|$)|(?<=\b[A-Za-z])\.|(?<=\bcf)\.|\[[^\]]+\]\([^)]*\))*\[([^\]\n]+)\](?!\()",
+            answer[m.end():],
+        )
+        if follow:
+            follow_parts = follow.group(1).split(";")
+            other_doc_in_follow = any(
+                _OTHER_CONTAINER_IN_CITATION_RE.search(p)
+                or (not _is_main_agreement_citation(p) and _OTHER_DOC_IN_SENTENCE_RE.search(p))
+                or (not _is_main_agreement_citation(p) and _PLAN_CLAUSE_IN_CITATION_RE.search(p))
+                for p in follow_parts
+            )
+            other_clause_in_follow = bool(
+                re.search(r"\b(?!25\.[234]\b)\d+\.\d+|\barticle\s+(?!25\b)\d+", follow.group(1), re.IGNORECASE)
+            )
+            later_other_doc_plan = any(
+                not _is_main_agreement_citation(p) and _PLAN_CLAUSE_IN_CITATION_RE.search(p)
+                for c in cited
+                if sent_start <= c.start() < sent_end
+                for p in c.group(1).split(";")
+            )
+            if (
+                not other_doc_in_follow
+                and not other_clause_in_follow
+                and not later_other_doc_plan
+                and any(
+                    _is_main_agreement_citation(p)
+                    and not _OTHER_CONTAINER_IN_CITATION_RE.search(p)
+                    for p in follow_parts
+                )
+            ):
+                return True
+            continue
+        return True
+    return False
+
+
+# Used only when the sources fall short: then the model often cites nothing (2 of 5 massage answers on #1124).
+# On other answers these words also match time off for the dentist.
+_BENEFIT_PLAN_QUESTION_RE = re.compile(
+    r"\b(?:"
+    r"dental|dentists?|orthodon\w+|braces|crowns?|root\s+canals?|massages?|rmt|physio\w*|physical\s+therapy|chiro\w*|acupunctur\w+|naturopath\w*"
+    r"|podiatr\w+|orthotics?|counsell?ing|psycholog\w+|psychiatr\w+|ambulance|paramedical|hearing\s+aids?|eye\s+exams?"
+    r"|vision\s+(?:care|plans?|coverage|benefits?|exams?|allowance|limits?|claims?)"
+    r"|(?:cover\w*|reimburs\w*|plan|insurance|benefits?|claims?)\b[^.?!\n]{0,30}\bvision"
+    r"|vision\b[^.?!\n]{0,40}\b(?:cover\w*|reimburs\w*|eligible|dependents?|family|spouse|limit|maximum|claim|glasses|contacts?|optomet\w*)"
+    r"|(?<!safety\s)(?:eye)?glasses"
+    r"|contact\s+lenses|prescriptions?|medications?|drug\s+(?:plan|coverage)|critical\s+illness|extended\s+health"
+    r"|health\s+(?:plan|spending)|canada\s+life|(?:life|travel)\s+insurance|benefits?\s+(?:plan|package|coverage)"
+    r"|(?:what|my|our|health|group|extended|medical|employee)\s+benefits"
+    r")\b",
+    re.IGNORECASE,
+)
+
+# Unwanted massages, and protective gear that the Employer supplies.
+_NOT_A_PLAN_QUESTION_RE = re.compile(
+    r"\b(?:harass\w*|unwanted|inappropriate\w*|(?<!in\s)touch(?:ing|ed|es)?(?!\s+base\b)|keeps?\s+(?:giving|offering)|safety\s+glasses)\b", re.IGNORECASE
+)
+
+
+def benefits_page_note(query: str, answer: str, scope: str | None) -> str:
+    """Return the line that links to the benefits page, or "" when the answer is not about the benefit plans."""
+    if scope not in ("answered", "partial", "not_found"):
         return ""
-    if re.search(r"\bappointments?\b", query, re.IGNORECASE) or not _BENEFIT_PLAN_QUESTION_RE.search(query):
+    # A grievance over a refused claim needs the grievance steps, not the plan's limits.
+    if query_requests_grievance_forms(query) or re.search(
+        r"\b(?:griev(?:e|ed|ances?|ors?)|aggrieved)\b"
+        r"|\bgrieving\s+(?:a|an|my|the|this|that)\s+(?:\w+\s+){0,2}(?:claim|denial|rejection|refusal|decision|deduction|overpayment|coverage)\b",
+        query,
+        re.IGNORECASE,
+    ):
         return ""
-    return BENEFITS_PAGE_NOTE
+    sources_fall_short = (
+        scope != "answered" and _BENEFIT_PLAN_QUESTION_RE.search(query) and not _NOT_A_PLAN_QUESTION_RE.search(query)
+    )
+    return BENEFITS_PAGE_NOTE if sources_fall_short or _cites_a_benefit_plan(answer) else ""
 
 
 def _is_grievance_form_source(md_path: Path, download_path: Path, rel_url: str) -> bool:
