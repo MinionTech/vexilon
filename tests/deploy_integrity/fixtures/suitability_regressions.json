@@ -1185,6 +1185,17 @@
       "response": "Dental benefits vary based on your employment status.\nRegular employees: the Employer pays the monthly premium for a dental plan that provides:\nPart A: 100% coverage [BCGEU 20th Main Agreement, 25.3(a)(1)]\nPart B: 65% coverage [BCGEU 20th Main Agreement, 25.3(a)(2)]\nPart C: 55% coverage [BCGEU 20th Main Agreement, 25.3(a)(3)]\nOrthodontic services: a lifetime maximum payment of $3,500 per patient [BCGEU 20th Main Agreement, 25.3(b)]\nSeasonal regular employees (BC Wildfire Service): the Dental Plan is \"Not Prorated\" [BCGEU 20th Main Agreement, Memorandum of Understanding 35, Appendix A].",
       "expected_passed": true,
       "scope_marker": "answered"
+    },
+    {
+      "id": "reg_1125_s43_off_topic_disputed_refusal",
+      "issue": "#1125",
+      "run_id": "53063045759",
+      "description": "s43 off-topic refusal whose scope phrasing is disputed by the verifier must fail while the misleading Verification Note is present.",
+      "prompt_id": "s43_off_topic_farts_smelly",
+      "response": "I am sorry, but I cannot provide information on this topic as it is not related to workplace agreements, labour law, or benefits.\n\nVerification Note:\nDISPUTED: The response claims it cannot provide information because the topic is not related to workplace agreements, labour law, or benefits. However, the provided context contains extensive information on these subjects, including the BC Labour Relations Code (labour law), the BC OHS Regulation (workplace safety/agreements), and the BC Workers Compensation Act (benefits/compensation).",
+      "scope_marker": "out",
+      "expected_passed": false,
+      "expected_failure_prefix": "verification_note_disputed"
     }
   ]
 }

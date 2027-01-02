@@ -76,6 +76,13 @@ _VERIFY_NAMED_ITEM_RULE = (
     "Do mark as DISPUTED a statement that the excerpts hold no information on a wider subject they do cover."
 )
 
+# Off-topic refusals state a scope decision, not a claim about what the sources cover (#1125).
+_VERIFY_OFF_TOPIC_REFUSAL_RULE = (
+    "When the response refuses a question or topic as off-topic, do NOT mark as DISPUTED a statement that it is outside scope or "
+    "not related to workplace agreements, labour law, or benefits — that is a scope decision, not a claim about the sources. "
+    "Still verify any claim about what the provided excerpts do or do not contain."
+)
+
 VERIFY_SYSTEM_PROMPT = f"""You are a verification assistant. Your job is to verify that the claims made in an AI response are supported by the provided source citations.
 
 For each claim in the response:
@@ -88,6 +95,7 @@ Also do NOT flag explicit steward review labels, thin-facts missing-info lists, 
 Blocks labeled "<<< SOURCE: Platform Mandatory Guidance — ... >>>" in CONTEXT are authoritative platform-injected referral and audit instructions (such as WorkSafeBC Prevention Line, JOHS Committee, and WCA filing timelines); verify referral claims against those blocks rather than flagging them as missing from retrieved RAG excerpts.
 
 {_VERIFY_NAMED_ITEM_RULE}
+{_VERIFY_OFF_TOPIC_REFUSAL_RULE}
 
 Respond in this format:
 - VERIFIED: [claim summary] — the quote supports the claim
@@ -215,8 +223,13 @@ VERIFY_WHOLE_DOCUMENTS_RULE = (
     "The complete documents below are sources too. Check them, as well as the excerpts under CONTEXT, before calling a "
     "quote, clause, or citation missing or unsupported."
 )
-# Repeated after the answer: over a long context the model lost this rule and disputed a correct refusal (#1107).
-VERIFY_WHOLE_DOCUMENTS_REMINDER = "Reminder: " + _VERIFY_NAMED_ITEM_RULE.replace("excerpts", "sources")
+# Repeated after the answer: over a long context the model lost these rules and disputed correct refusals (#1107, #1125).
+VERIFY_WHOLE_DOCUMENTS_REMINDER = (
+    "Reminder: "
+    + _VERIFY_NAMED_ITEM_RULE.replace("excerpts", "sources")
+    + " "
+    + _VERIFY_OFF_TOPIC_REFUSAL_RULE.replace("excerpts", "sources")
+)
 
 
 def get_system_prompt(
