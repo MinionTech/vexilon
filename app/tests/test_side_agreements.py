@@ -4,6 +4,7 @@ import json
 import re
 import zlib
 from collections import Counter
+import time
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
@@ -899,3 +900,140 @@ def test_review_regression_edge_cases():
     assert llm_service._extract_side_names_before(
         semi_sw, llm_service._mask_quoted_spans(semi_sw), semi_sw.index('"third"'), semi_sw.index("] and") + 1, {BREAKS.lower(), WILDFIRE.lower()}
     ) == []
+
+
+@pytest.mark.parametrize(("claim", "support", "accepted"), [
+    # Issue 1140: the quote is item 3 of the Wildfire agreement, and each of these cites something else.
+    (f'The {WILDFIRE} says "{ONE_WEEK}" [Employment Standards Act, s. 3].', "", False),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" (Employment Standards Act, s. 3).', "", False),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" [Employment Standards Act].', "", False),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" (Clause 3 of the Main Agreement).', "", False),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" (Collective Agreement, Clause 3).', "", False),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" [Article 3].', "", False),
+    (f'The {WILDFIRE}, Item 2, 3 states "{ONE_WEEK}".', "", False),
+    (f'The {WILDFIRE}, Item 3 and 2 states "{ONE_WEEK}".', "", False),
+    (f'The {WILDFIRE}, Items 2 and 3 state "{ONE_WEEK}".', "", False),
+    (f"The {WILDFIRE}, Item 2, 3 says:", f'> "{ONE_WEEK}"', False),
+    ("It says:", f'> The {WILDFIRE} says "{ONE_WEEK}" [Employment Standards Act, s. 3]', False),
+    ("It says:", f'> "{ONE_WEEK}" [Employment Standards Act, s. 3]\n— {WILDFIRE}', False),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" (the Employment Standards Act).', "", False),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" (Collective Agreement).', "", False),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" [{WILDFIRE}, Employment Standards Act].', "", False),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" (see {WILDFIRE}, Employment Standards Act s. 3).', "", False),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" (Item 3 of the Main Agreement).', "", False),
+    (f'The {WILDFIRE}, made under Clause 31.4, Item 2, 3 states "{ONE_WEEK}".', "", False),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" [Item 3 of the Employment Standards Act].', "", False),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" [{WILDFIRE} and the Employment Standards Act].', "", False),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" (not Clause 2) [Employment Standards Act, s. 3].', "", False),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" [Items 2 and 3].', "", False),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" [Clauses 3 and 2].', "", False),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" (see Clauses 3 and 2).', "", False),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" [Clause 3, 2].', "", False),
+    (f'It says "{ONE_WEEK}" [{WILDFIRE}, Items 3 and 2].', "", False),
+    ("It says:", f'> {ONE_WEEK} [{WILDFIRE}, Items 3 and 2]', False),
+    (f'Items 2 and 3 of the {WILDFIRE} state "{ONE_WEEK}".', "", False),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" (see {WILDFIRE} and the Employment Standards Act).', "", False),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" (pursuant to the Employment Standards Act).', "", False),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" (in the Employment Standards Act).', "", False),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" (Item 3 and Employment Standards Act).', "", False),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" (Items 2 and 3 of the Employment Standards Act).', "", False),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" (Items 2 and 3 of the Main Agreement).', "", False),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" [{WILDFIRE}, Article 3].', "", False),
+    (f'The {WILDFIRE}, Items 2 and 3 of the MOA, state "{ONE_WEEK}".', "", False),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" [Items 2 and 3 of the MOA].', "", False),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" [Item 2 of the MOA].', "", False),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" [Item 3 of the MOA on Remote Work].', "", False),
+    (f'The {WILDFIRE}, Items 2 and 3 of the agreement, state "{ONE_WEEK}".', "", False),
+    (f'The {WILDFIRE}, Items 2 and 3 of the Wildfire MOA, state "{ONE_WEEK}".', "", False),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" [Items 2 and 3 of the Wildfire MOA].', "", False),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" [Item 3 of the Remote Work MOA].', "", False),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" [Item 3 of the LOA].', "", False),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" (see Item 3 of the LOA).', "", False),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" [{WILDFIRE}, Item 3 of the LOA].', "", False),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" (see Item 3 of the MOA on Remote Work).', "", False),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" [see Item 3 of the MOA on Remote Work].', "", False),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" (see the collective agreement).', "", False),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" (under the employment standards act).', "", False),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" (Clause 3, 4 of the Employment Standards Act).', "", False),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" (see Item 3 of the BCGEU 20th MOA on Remote Work).', "", False),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" (Item 3 of the {WILDFIRE} and the Employment Standards Act).', "", False),
+    # Correct citations, and notes that cite nothing, are still accepted.
+    (f'The {WILDFIRE} says "{ONE_WEEK}" [Clause 3, 14 days].', "", True),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" [Item 3 of the Wildfire MOA].', "", True),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" (see Item 3 of the Wildfire MOA).', "", True),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" [Item 3 of the agreement].', "", True),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" (reached by mutual agreement).', "", True),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" (in the absence of agreement).', "", True),
+    ("It says:", f"> {ONE_WEEK} (not Clause 2)\n\u2014 {WILDFIRE}", True),
+    ("It says:", f"> {ONE_WEEK} (not Clause 2)\n\u2014 {WILDFIRE}, Item 3", True),
+    (f'After items 2 and 3 of the meeting and the vote, the {WILDFIRE} says "{ONE_WEEK}".', "", True),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" [Item 3 of the MOA].', "", True),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" [Item 3 of the Memorandum of Agreement].', "", True),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" (see Item 3 of the {WILDFIRE}).', "", True),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" (in force since 2022 and signed by the union).', "", True),
+    (f'The {WILDFIRE} was raised in items 2 and 3 of the meeting and says "{ONE_WEEK}".', "", True),
+    (f'The {WILDFIRE}, Item 2, 3 covers this, but the {WILDFIRE}, Item 3 says "{ONE_WEEK}".', "", True),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" (not Clause 2) [{WILDFIRE}, Clause 3].', "", True),
+    (f'The {WILDFIRE}, made under Clause 31.4, Item 3 states "{ONE_WEEK}".', "", True),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" ({WILDFIRE}, signed beside the Main Agreement).', "", True),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" [Item 3, page 2].', "", True),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" [Item 3].', "", True),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" [Clause 3].', "", True),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" (see paragraph 3).', "", True),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" [{WILDFIRE}, Clause 3].', "", True),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" [emphasis added].', "", True),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" (signed beside the Main Agreement).', "", True),
+    (f'The {WILDFIRE}, Item 3 says "{ONE_WEEK}".', "", True),
+    ("It says:", f'> "{ONE_WEEK}" [Clause 3]\n— {WILDFIRE}', True),
+])
+def test_a_side_agreement_quote_cited_to_another_document_is_flagged(claim, support, accepted):
+    found = [{"text": "one week", "source": WILDFIRE}, {"text": "breaks", "source": BREAKS}]
+    context = llm_service.format_rag_context(llm_service.with_whole_side_agreements(found))
+    reason = llm_service._evaluate_claim_grounding(claim, support, llm_service._parse_context_excerpts(context))
+    assert (reason is None) == accepted, reason
+
+
+@pytest.mark.parametrize("claim, support, accepted", [
+    (f'It says "{ONE_WEEK}" [{WILDFIRE}, Item 3 of the LOA].', "", False),
+    (f'It says "{ONE_WEEK}" [{WILDFIRE}, Item 3 of the Remote Work MOA].', "", False),
+    ("It says:", f"> {ONE_WEEK} [Item 3 of the LOA]\n\u2014 {WILDFIRE}", False),
+    (f"The {WILDFIRE} says:", f"> {ONE_WEEK} (see Item 3 of the LOA)", False),
+    (f'It says "{ONE_WEEK}" [BCGEU 20th MOA on Remote Work, Item 3].', "", False),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" [BCGEU 20th MOA on Remote Work, Item 3].', "", False),
+    (f'It says "{ONE_WEEK}" [{WILDFIRE}, Item 3 of the MOA].', "", True),
+    ("It says:", f"> {ONE_WEEK} [Item 3 of the MOA]\n\u2014 {WILDFIRE}", True),
+])
+def test_a_short_name_must_fit_the_side_agreement_cited_when_others_are_in_context(claim, support, accepted):
+    others = [n for n in PATHS if n.startswith(("BCGEU 20th LOA", "BCGEU 20th MOA")) and n != WILDFIRE]
+    sources = [WILDFIRE, next(n for n in others if " LOA " in n), *(n for n in others if "Remote" in n)]
+    context = llm_service.format_rag_context(
+        llm_service.with_whole_side_agreements([{"text": "one week", "source": s} for s in sources])
+    )
+    reason = llm_service._evaluate_claim_grounding(claim, support, llm_service._parse_context_excerpts(context))
+    assert (reason is None) == accepted, reason
+
+
+@pytest.mark.parametrize(
+    "lead, targets",
+    [
+        (f"Appendix A, Items 2 and 3 of the {WILDFIRE} state", ["appendix a"]),  # never items 2 and 3 of any appendix
+        (f"Under items 1, 2 and 3 of the meeting, the {WILDFIRE} says", []),
+        (f"Clause 3, 14 days after the {WILDFIRE} was signed, says", ["3"]),
+        (f"The {WILDFIRE}, Items 1, 2 and 3, say", ["1", "2", "3"]),
+    ],
+)
+def test_a_list_before_a_quote_gives_the_items_cited(lead, targets):
+    assert llm_service._extract_citations_before(lead, lead, len(lead), 0) == targets
+
+
+def test_a_list_after_a_quote_stays_in_its_memorandum():
+    for span in ("MOU 3, Clauses 1 and 2", "Appendix A, Items 1 and 2"):
+        assert llm_service._expand_item_list(span) == span
+    assert llm_service._expand_item_list("Items 2 and 3.") == "Clause 2, Clause 3."
+
+
+def test_a_long_list_of_clauses_is_checked_quickly():
+    span = "Clause " + ", ".join(f"1.{n}" for n in range(100, 160)) + " of the Employment Standards Act"
+    started = time.perf_counter()
+    assert llm_service._cites_another_document(span, set(), parenthetical=True)
+    assert time.perf_counter() - started < 1
