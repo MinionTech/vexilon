@@ -761,3 +761,32 @@ def test_review_regression_edge_cases():
         "",
         main_excerpts,
     ) == MISMATCH
+
+    # Independent review v5 regressions:
+    # 1. Plural duration units after a side-agreement name are not phantom clause citations.
+    for dur in ("14 days", "2 weeks", "6 months", "3 hours", "10 minutes"):
+        assert llm_service._evaluate_claim_grounding(
+            f'It says "{ONE_WEEK}" [{WILDFIRE}, {dur}].', "", excerpts
+        ) is None, dur
+    # 2. Prose comma-separated item list checks every item.
+    assert llm_service._evaluate_claim_grounding(
+        f'The {WILDFIRE}, Item 3, 2 states "{ONE_WEEK}".', "", excerpts
+    ) == MISMATCH
+    # 3. Dotted clause on previous Main Agreement line still blocks single-side leak.
+    dotted_lead = f'The {WILDFIRE} says "{ONE_WEEK}".\nThe Main Agreement says [Clause 31.4]:\n> "The employer shall reply at Step 2 within 21 days" (Item 3)'
+    assert "(Clause 3)" in llm_service._name_bare_items(dotted_lead, [WILDFIRE])
+    # 4. Contrasted side agreement inside semicolon bracket does not hijack next bare item.
+    assert llm_service._name_bare_items(
+        f"[{WILDFIRE}, Clause 3; unlike {BREAKS}; Item 2]", [WILDFIRE, BREAKS]
+    ) == f"[{WILDFIRE}, Clause 3; unlike {BREAKS}; {WILDFIRE}, Clause 2]"
+    # 5. Contrasted side agreement on — attribution line does not trigger a conflict.
+    assert llm_service._evaluate_claim_grounding(
+        "It states:",
+        f'> "{ONE_WEEK}"\n— {WILDFIRE} (consistent with {BREAKS})',
+        excerpts,
+    ) is None
+    assert llm_service._evaluate_claim_grounding(
+        "It states:",
+        f'> "{ONE_WEEK}"\n— Unlike {BREAKS}, {WILDFIRE}',
+        excerpts,
+    ) is None

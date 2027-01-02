@@ -1058,7 +1058,7 @@ def _name_bare_clauses(citation: str) -> str:
 
 _SIDE_ITEM_LIST_RE = re.compile(r"\b(?:item|paragraph|clause)\s+(\d+(?:\s*,\s*\d+)*)", re.IGNORECASE)
 _SIDE_BARE_NUMBER_RE = re.compile(
-    r"(,\s*|;\s*)(\d{1,3}(?:\.\d+)*)(?!\d|\s*(?:%|th\b|st\b|nd\b|rd\b|FTEs?|AM|PM|day|week|month|year)\b)",
+    r"(,\s*|;\s*)(\d{1,3}(?:\.\d+)*)(?!\d|\s*(?:%|th\b|st\b|nd\b|rd\b|FTEs?|AM|PM|days?|weeks?|months?|years?|hours?|hrs?|minutes?|mins?)\b)",
     re.IGNORECASE,
 )
 
@@ -1098,8 +1098,8 @@ def _extract_citation_targets(
         )
         if _SIDE_AGREEMENT_RE.search(text):
             text = re.sub(
-                r"((?i:bcgeu 20th (?:moa|loa) )(?:[A-Z0-9][A-Za-z0-9&-]*)(?:\s+(?:[A-Z0-9][A-Za-z0-9&-]*|of|the|and|for|in|as|to|at|by))*,\s*)(?i:item|paragraph)\s+(?=\d+\b)",
-                r"\1clause ",
+                r"((?i:bcgeu 20th (?:moa|loa) )(?:[A-Z0-9][A-Za-z0-9&-]*)(?:\s+(?:[A-Z0-9][A-Za-z0-9&-]*|of|the|and|for|in|as|to|at|by))*,\s*)(?i:item|paragraph)\s+(\d+(?:\s*,\s*\d+)*)\b",
+                lambda m: m.group(1) + ", ".join(f"clause {n.strip()}" for n in m.group(2).split(",")),
                 text,
             )
     pattern = _CITATION_RE if include_conduct else _ARTICLE_OR_SECTION_RE
@@ -1692,7 +1692,14 @@ def _group_support_blockquotes(
         while idx < len(support_lines):
             cur = support_lines[idx].strip()
             if cur.startswith("—"):
-                line_side = _extract_side_agreement_targets(support_lines[idx], known_side, citation_span=True)
+                line_side = [
+                    s for s in _extract_side_agreement_targets(support_lines[idx], known_side, citation_span=True)
+                    if re.search(
+                        rf"{re.escape(s)}(?![a-z0-9])",
+                        re.sub(_CONTRAST_BEFORE_NAME + re.escape(s), " ", support_lines[idx], flags=re.IGNORECASE),
+                        re.IGNORECASE,
+                    )
+                ]
                 line_targets = _extract_citation_targets(support_lines[idx], is_citation=True)
                 for t in _without_mentioned_clauses(line_targets, support_lines[idx], line_side):
                     if t not in attr_targets:
@@ -2231,7 +2238,7 @@ def _name_bare_items(text: str, named: list[str]) -> str:
         prev = text[prev_start:prev_end].strip()
         if not prev or prev.startswith(">"):
             return False
-        last_sent = prev.rsplit(".", 1)[-1] if "." in prev else prev
+        last_sent = re.split(r"(?<!\d)\.(?!\d)", prev)[-1]
         return bool(_names_main_agreement(last_sent) or _CONDUCT_NAME_RE.search(last_sent)) and not names.search(last_sent)
 
     def named_item(m: re.Match[str]) -> str:
@@ -2273,7 +2280,10 @@ def _name_bare_items(text: str, named: list[str]) -> str:
             if part == ";":
                 rebuilt.append(part)
                 continue
-            seg_sides = list(names.finditer(part))
+            seg_sides = [
+                sm for sm in names.finditer(part)
+                if not re.search(_CONTRAST_BEFORE_NAME + r"$", part[: sm.start()], re.IGNORECASE)
+            ]
             if seg_sides:
                 current_side = seg_sides[-1].group(0)
                 rebuilt.append(part)
