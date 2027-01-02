@@ -922,7 +922,20 @@ def test_review_regression_edge_cases():
     (f'The {WILDFIRE} says "{ONE_WEEK}" (see {WILDFIRE}, Employment Standards Act s. 3).', "", False),
     (f'The {WILDFIRE} says "{ONE_WEEK}" (Item 3 of the Main Agreement).', "", False),
     (f'The {WILDFIRE}, made under Clause 31.4, Item 2, 3 states "{ONE_WEEK}".', "", False),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" [Item 3 of the Employment Standards Act].', "", False),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" [{WILDFIRE} and the Employment Standards Act].', "", False),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" (not Clause 2) [Employment Standards Act, s. 3].', "", False),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" [Items 2 and 3].', "", False),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" [Clauses 3 and 2].', "", False),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" (see Clauses 3 and 2).', "", False),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" [Clause 3, 2].', "", False),
+    (f'It says "{ONE_WEEK}" [{WILDFIRE}, Items 3 and 2].', "", False),
+    ("It says:", f'> {ONE_WEEK} [{WILDFIRE}, Items 3 and 2]', False),
+    (f'Items 2 and 3 of the {WILDFIRE} state "{ONE_WEEK}".', "", False),
     # Correct citations, and notes that cite nothing, are still accepted.
+    (f'The {WILDFIRE} was raised in items 2 and 3 of the meeting and says "{ONE_WEEK}".', "", True),
+    (f'The {WILDFIRE}, Item 2, 3 covers this, but the {WILDFIRE}, Item 3 says "{ONE_WEEK}".', "", True),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" (not Clause 2) [{WILDFIRE}, Clause 3].', "", True),
     (f'The {WILDFIRE}, made under Clause 31.4, Item 3 states "{ONE_WEEK}".', "", True),
     (f'The {WILDFIRE} says "{ONE_WEEK}" ({WILDFIRE}, signed beside the Main Agreement).', "", True),
     (f'The {WILDFIRE} says "{ONE_WEEK}" [Item 3, page 2].', "", True),
@@ -945,5 +958,5 @@ def test_a_side_agreement_quote_cited_to_another_document_is_flagged(claim, supp
 def test_a_long_list_of_clauses_is_checked_quickly():
     span = "Clause " + ", ".join(f"1.{n}" for n in range(100, 160)) + " of the Employment Standards Act"
     started = time.perf_counter()
-    assert llm_service._cites_another_document(span, parenthetical=True)
+    assert llm_service._cites_another_document(span, set(), parenthetical=True)
     assert time.perf_counter() - started < 1

@@ -1540,8 +1540,21 @@ def _extract_single_citation_target(citation_text: str) -> str | None:
 
 
 _SIDE_ITEMS_RE = re.compile(
-    r"\b(?:items?|paragraphs?|clauses?)\s+(\d+(?:\s*(?:,\s*(?:and\s+|or\s+)?|and\s+|or\s+|&\s*)\d+)+)(?![.\d])", re.IGNORECASE
+    r"\b(?:items?|paragraphs?|clauses?)\s+(\d+(?:\s*(?:,\s*(?:and\s+|or\s+)?|and\s+|or\s+|&\s*)\d+)+)(?![.\d])"
+    r"(?!\s+of\s+(?!(?:the\s+)?bcgeu 20th ))",  # not "items 2 and 3 of the meeting"
+    re.IGNORECASE,
 )
+
+
+def _expand_item_list(span: str) -> str:
+    """Write "Items 2 and 3" in the citation after a quote as "Clause 2, Clause 3", so that each is checked."""
+    if _APPENDIX_CITATION_RE.search(span):
+        return span
+    if _SIDE_AGREEMENT_RE.search(span):  # _expand_side_item_numbers splits at commas: "Item 3, 14 days" is one item
+        return _SIDE_ITEMS_RE.sub(
+            lambda m: "Clause " + re.sub(r"\s*,?\s*(?:and\b|or\b|&)\s*", ", ", m.group(1), flags=re.IGNORECASE), span
+        )
+    return _SIDE_ITEMS_RE.sub(lambda m: ", ".join(f"Clause {n}" for n in re.findall(r"\d+", m.group(1))), span)
 
 
 def _extract_citations_before(
@@ -1557,11 +1570,10 @@ def _extract_citations_before(
     masked_clause = _clause_slice_before(raw_text, masked_text, pos, min_start)
     numbered = _extract_citation_targets(masked_clause, include_conduct=False, dedupe=False)
     targets = [numbered[-1]] if numbered else []
-    if _SIDE_AGREEMENT_RE.search(masked_clause) and (lists := _SIDE_ITEMS_RE.findall(masked_clause)):
-        items = re.findall(r"\d+", lists[-1])
-        cited = _extract_citation_targets(_MENTIONED_CLAUSE_RE.sub(" ", masked_clause), include_conduct=False, dedupe=False)
-        if not cited or cited[-1] in items:
-            targets = list(dict.fromkeys(items))
+    if _SIDE_AGREEMENT_RE.search(masked_clause) and (lists := list(_SIDE_ITEMS_RE.finditer(masked_clause))):
+        after = _MENTIONED_CLAUSE_RE.sub(" ", masked_clause[lists[-1].end():])
+        if not _extract_citation_targets(after, include_conduct=False):  # the list is the closest citation
+            targets = list(dict.fromkeys(re.findall(r"\d+", lists[-1].group(1))))
     if _CONDUCT_NAME_RE.search(masked_clause):
         targets.append(_CONDUCT_TARGET)
     return targets
@@ -1732,6 +1744,11 @@ def _extract_side_names_before(
     return _extract_side_names_before(without_quotes, without_quotes, pos, recurse_from, side_names)
 
 
+_NEGATED_NOTE_RE = re.compile(
+    r"\s*(?:not|unlike|rather\s+than|instead\s+of|except|without|contrary\s+to)\b", re.IGNORECASE
+)
+
+
 def _extract_trailing_citation_targets(text: str, pos: int) -> tuple[list[str], int]:
     """Extract citation identifiers and consumed offset from an immediate post-quote [...] or (...) annotation."""
     cursor = pos
@@ -1741,11 +1758,8 @@ def _extract_trailing_citation_targets(text: str, pos: int) -> tuple[list[str], 
         inner = match.group(2) if is_paren else match.group(1)
         consumed += match.end()
         cursor += match.end()
-        targets = _extract_citation_targets(inner, is_citation=True)
-        negated_paren = is_paren and bool(
-            re.match(r"\s*(?:not|unlike|rather\s+than|instead\s+of|except|without|contrary\s+to)\b", inner, re.IGNORECASE)
-        )
-        if negated_paren:
+        targets = _extract_citation_targets(_expand_item_list(inner), is_citation=True)
+        if is_paren and _NEGATED_NOTE_RE.match(inner):
             continue
         if targets:
             return targets, consumed
@@ -1782,11 +1796,13 @@ _PAREN_DOCUMENT_RE = re.compile(
 _SIDE_AGREEMENT_NAME_RE = re.compile(_SIDE_AGREEMENT_RE.pattern + r"[^,;\n]+", re.IGNORECASE)
 
 
-def _cites_another_document(span: str, *, parenthetical: bool) -> bool:
+def _cites_another_document(span: str, side_names: set[str], *, parenthetical: bool) -> bool:
     """Whether the annotation after a quote cites a document that is not a side agreement, such as the Main Agreement or an Act."""
     if _names_main_agreement(span, parenthetical=parenthetical):
         return True
     names_side = bool(_SIDE_AGREEMENT_RE.search(span))
+    for name in sorted(side_names, key=len, reverse=True):
+        span = re.sub(re.escape(name), " ", span, flags=re.IGNORECASE)
     span = _SIDE_AGREEMENT_NAME_RE.sub(" ", span)
     if not names_side and _extract_citation_targets(span, is_citation=True):
         return not _BARE_PART_RE.fullmatch(span)
@@ -1795,13 +1811,15 @@ def _cites_another_document(span: str, *, parenthetical: bool) -> bool:
     return bool(_CITED_DOCUMENT_RE.search(span))
 
 
-def _trailing_span_cites_another_document(text: str, pos: int) -> bool:
-    """Whether the immediate trailing [...] or (...) annotation cites a document that is not a side agreement."""
-    match = _TRAILING_CITATION_SPAN_RE.match(text[pos:])
-    if not match:
-        return False
-    is_paren = match.group(1) is None
-    return _cites_another_document(match.group(2) if is_paren else match.group(1), parenthetical=is_paren)
+def _trailing_span_cites_another_document(text: str, pos: int, side_names: set[str]) -> bool:
+    """Whether the trailing [...] or (...) annotation cites a document that is not a side agreement. Skips "(not Clause 2)"."""
+    while match := _TRAILING_CITATION_SPAN_RE.match(text[pos:]):
+        is_paren = match.group(1) is None
+        inner = match.group(2) if is_paren else match.group(1)
+        if not (is_paren and _NEGATED_NOTE_RE.match(inner)):
+            return _cites_another_document(inner, side_names, parenthetical=is_paren)
+        pos += match.end()
+    return False
 
 
 def _merge_bound_targets(
@@ -1892,7 +1910,7 @@ def _extract_blockquote_quote_and_targets(
             pre_targets = _without_mentioned_clauses(pre_targets, masked_body[prev_quote_end:match.start()], pre_side)
             post_targets, post_consumed = _extract_trailing_citation_targets(body, match.end())
             post_side = _extract_trailing_citation_side_names(body, match.end(), known_side)
-            post_main = _trailing_span_cites_another_document(body, match.end())
+            post_main = _trailing_span_cites_another_document(body, match.end(), known_side)
             main_conflict = bool(post_side) and post_main
             # A side agreement named in the quote's own sentence outweighs a sentence before it about the Main Agreement.
             lead = (
@@ -1914,11 +1932,11 @@ def _extract_blockquote_quote_and_targets(
     if trail_m:
         is_paren = trail_m.group(1) is None
         inner_trail = trail_m.group(1) if not is_paren else trail_m.group(2)
-        line_targets = _extract_citation_targets(inner_trail, is_citation=True)
+        line_targets = _extract_citation_targets(_expand_item_list(inner_trail), is_citation=True)
         line_side = _extract_side_agreement_targets(
             inner_trail, known_side, citation_span=True, parenthetical=is_paren
         )
-        cites_main = _cites_another_document(inner_trail, parenthetical=is_paren)
+        cites_main = _cites_another_document(inner_trail, known_side, parenthetical=is_paren)
         if line_targets or line_side or cites_main:
             body = body[: trail_m.start()]
     return [(body.strip().strip('"').strip(), line_targets, cites_main and bool(line_side), line_side, cites_main)]
@@ -2008,7 +2026,7 @@ def _extract_quote_bindings(
         pre_targets = _without_mentioned_clauses(pre_targets, masked_claim[prev_quote_end:match.start()], pre_side)
         post_targets, post_consumed = _extract_trailing_citation_targets(norm_claim, match.end())
         post_side = _extract_trailing_citation_side_names(norm_claim, match.end(), known_side)
-        post_main = _trailing_span_cites_another_document(norm_claim, match.end())
+        post_main = _trailing_span_cites_another_document(norm_claim, match.end(), known_side)
         main_conflict = bool(post_side) and post_main
         prev_quote_end = match.end() + post_consumed
         bound, has_conflict = _merge_bound_targets(post_targets, pre_targets)
