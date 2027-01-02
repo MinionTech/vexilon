@@ -4748,19 +4748,24 @@ BENEFITS_PAGE_NOTE = (
 # The extended health, dental and group life clauses, inside a citation to the Main Agreement...
 _PLAN_CLAUSE_IN_CITATION_RE = re.compile(
     r"(?<![\d.])25\.[234](?![\d.]\d|\d)"
-    r"|\barticle\s+25(?!\.?\d)(?!\s*[-\u2013\u2014:,]\s*(?!extended\s+health|dental|(?:group|basic)\s+life|health\s+and\s+welfare)[a-z])",
+    r"|\barticle\s+25(?!\.?\d)(?!\s*[-\u2013\u2014:,(]\s*\*{0,2}(?!extended\s+health|dental|(?:group|basic)\s+life|health\s+and\s+welfare)[a-z])",
     re.IGNORECASE,
 )
 _PLAN_TITLE_IN_CITATION_RE = re.compile(
     r"extended health|dental plan|(?:group|basic) life",
     re.IGNORECASE,
 )
-_OTHER_CONTAINER_IN_CITATION_RE = re.compile(r"\b(?:mou|memorandum|(?<!information )appendix)\b", re.IGNORECASE)
+_OTHER_CONTAINER_IN_CITATION_RE = re.compile(
+    r"\b(?:mou|moa|loa|memorandum|wage\s+scales?|(?<!information )appendix)\b", re.IGNORECASE
+)
 _OTHER_DOC_IN_SENTENCE_RE = re.compile(
-    r"\b(?:regulation|(?:the|an)\s+act|code|component|wage\s+scales?|standards\s+of\s+conduct|mou|memorandum|(?<!information )appendix)\b",
+    r"\b(?:regulation|(?:the|an)\s+act|(?-i:[A-Z][A-Za-z]+\s+Act)|code|component\s+agreement|wage\s+scales?|standards\s+of\s+conduct|mou|memorandum|(?<!information )appendix)\b",
     re.IGNORECASE,
 )
-_MAIN_AGREEMENT_WAGE_RE = re.compile(r"\b(?:main|collective)\s+agreement(?!\s*[-\u2013\u2014(:]?\s*wage\b)\b", re.IGNORECASE)
+_MAIN_AGREEMENT_WAGE_RE = re.compile(r"\b(?:main|collective)\s+agreement(?!\s*[-\u2013\u2014(:,]?\s*wage\b)\b", re.IGNORECASE)
+_BARE_CLAUSE_PART_RE = re.compile(
+    r"^\s*(?:(?:clauses?|articles?|sections?|sec\.?|para(?:graphs?)?|pp?\.?|pages?)\s+)?\d", re.IGNORECASE
+)
 _SENTENCE_BOUNDARY_RE = re.compile(r"[;!?\n]|(?<!\b[A-Za-z])\.(?=\s|$)")
 # ...and in a sentence, unless it goes on to name another document.
 _MAIN_AGREEMENT_REF = r"(?:\*{0,2})(?:the\s+)?(?:BCGEU\s+)?(?:20th\s+)?(?:Main|collective)\s+Agreement(?!\s*[-\u2013\u2014(:]?\s*Wage\b)\b"
@@ -4781,15 +4786,24 @@ def _cites_a_benefit_plan(answer: str) -> bool:
     cited = list(re.finditer(r"\[([^\]\n]+)\]", answer))
     for m in cited:
         group_parts = m.group(1).split(";")
-        has_other_25_clause = any(
-            _is_main_agreement_citation(p) and re.search(r"\b25\.(?![234]\b)\d+", p)
-            for p in group_parts
-        )
+        main_parts: list[str] = []
+        in_main = False
         for part in group_parts:
-            if not _is_main_agreement_citation(part):
-                continue
-            if _OTHER_CONTAINER_IN_CITATION_RE.search(part):
-                continue
+            if _is_main_agreement_citation(part):
+                in_main = not _OTHER_CONTAINER_IN_CITATION_RE.search(part)
+                if in_main:
+                    main_parts.append(part)
+            elif (
+                in_main
+                and _BARE_CLAUSE_PART_RE.match(part)
+                and not _OTHER_CONTAINER_IN_CITATION_RE.search(part)
+                and not _OTHER_DOC_IN_SENTENCE_RE.search(part)
+            ):
+                main_parts.append(part)
+            else:
+                in_main = False
+        has_other_25_clause = any(re.search(r"\b25\.(?![234]\b)\d+", p) for p in main_parts)
+        for part in main_parts:
             if _PLAN_TITLE_IN_CITATION_RE.search(part):
                 return True
             if _PLAN_CLAUSE_IN_CITATION_RE.search(part):

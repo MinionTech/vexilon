@@ -48,6 +48,9 @@ def chat(monkeypatch):
     "Clause 25.2 of **the BCGEU 20th Main Agreement**.",
     "Coverage is in Clause 25.2. The BC OHS Regulation sets camp rules.",
     "Under Clause 25.2, the Employer must act on the claim.",
+    "Under Clause 25.2, the Employer pays the monthly premium for regular employees in the Social, Information & Health Component.",
+    f"Part A is 100% [{MAIN}, 25.1; 25.3].",
+    f"See [{MAIN}, Article 25 - **Health and Welfare**].",
 ])
 def test_an_answer_that_cites_a_benefit_plan_clause_gets_the_link(answer):
     assert llm_service.benefits_page_note(MASSAGE, answer, "answered") == NOTE  # the question's words do not count here
@@ -102,6 +105,14 @@ def test_an_answer_that_cites_a_benefit_plan_clause_gets_the_link(answer):
     ("What is my pay?", "Clause 25.2, BCGEU 20th Main Agreement (Wage Scales), applies."),
     ("What is my pay?", "Clause 25.2, BCGEU 20th Main Agreement: Wage Scales, applies."),
     ("Who pays for a medical exam?", f"See [{MAIN}, Article 25: Medical Examination]."),
+    ("Who pays for a medical exam?", f"The Employer does [{MAIN}, Article 25; 25.7]."),
+    ("Who pays for a medical exam?", f"See [{MAIN}, Article 25 (Medical Examination)]."),
+    ("Who pays for a medical exam?", f"See [{MAIN}, Article 25 - **Medical Examination**]."),
+    ("What is my pay?", f"See [{MAIN}, Wage Scales, 25.2]."),
+    ("What is my pay?", f"See [{MAIN}, 25.2 (Wage Scales)]."),
+    ("What is in MOA 1?", f"See [{MAIN}, MOA 1, 25.2]."),
+    ("What is in LOA 1?", f"See [{MAIN}, LOA 1, 25.2]."),
+    ("Are camps covered?", "Camps must be safe under Clause 25.2, and the Workers Compensation Act sets camp rules."),
 ])
 def test_other_answers_do_not_get_the_link(question, answer):
     assert llm_service.benefits_page_note(question, answer, "answered") == ""
