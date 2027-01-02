@@ -4771,7 +4771,10 @@ _BARE_CLAUSE_PART_RE = re.compile(
 )
 _SENTENCE_BOUNDARY_RE = re.compile(r"[;!?\n]|(?<!\b[A-Za-z])\.(?=\s|$)")
 # ...and in a sentence, unless it goes on to name another document.
-_MAIN_AGREEMENT_REF = r"(?:the\s+)?(?:BCGEU\s+)?(?:20th\s+)?(?:Main|collective)\s+Agreement(?!\s*[-\u2013\u2014(:,]?\s*Wage\b)\b"
+_MAIN_AGREEMENT_REF = (
+    r"(?:the\s+)?(?:BCGEU\s+)?(?:20th\s+)?(?:Main|collective)\s+Agreement"
+    r"(?!\s*(?:['\u2019]s\s+|[-\u2013\u2014(:,]\s*)?(?:wage|mou|moa|loa|memorandum|(?<!information )appendix)\b)\b"
+)
 _MARKDOWN_EMPHASIS_RE = re.compile(r"\*+|(?<!\w)_+|_+(?!\w)")
 _CLAUSE_LIST_TAIL = r"(?:\s*(?:,\s*(?:and|&|or)|,|and|&|or)\s*(?:(?:clause|article)s?\s+)?25\.[234](?:\([a-z\d]+\))*)*"
 _PLAN_IN_PROSE_RE = re.compile(
@@ -4829,7 +4832,10 @@ def _cites_a_benefit_plan(answer: str) -> bool:
         sentence = answer[sent_start:sent_end]
         if _OTHER_DOC_IN_SENTENCE_RE.search(sentence):
             continue
-        follow = re.match(r"(?:[^.!?\n;\[]|\[[^\]]+\]\([^)]*\))*\[([^\]\n]+)\](?!\()", answer[m.end():])
+        follow = re.match(
+            r"(?:[^.!?\n;\[]|\.(?!\s|$)|(?<=\b[A-Za-z])\.|(?<=\bcf)\.|\[[^\]]+\]\([^)]*\))*\[([^\]\n]+)\](?!\()",
+            answer[m.end():],
+        )
         if follow:
             follow_parts = follow.group(1).split(";")
             other_doc_in_follow = any(
@@ -4884,7 +4890,12 @@ def benefits_page_note(query: str, answer: str, scope: str | None) -> str:
     if scope not in ("answered", "partial", "not_found"):
         return ""
     # A grievance over a refused claim needs the grievance steps, not the plan's limits.
-    if query_requests_grievance_forms(query) or re.search(r"\b(?:griev(?:e|ed|ances?|ors?)|aggrieved)\b", query, re.IGNORECASE):
+    if query_requests_grievance_forms(query) or re.search(
+        r"\b(?:griev(?:e|ed|ances?|ors?)|aggrieved)\b"
+        r"|\bgrieving\s+(?:a|an|my|the|this|that)\s+(?:\w+\s+){0,2}(?:claim|denial|rejection|refusal|decision|deduction|overpayment|coverage)\b",
+        query,
+        re.IGNORECASE,
+    ):
         return ""
     sources_fall_short = (
         scope != "answered" and _BENEFIT_PLAN_QUESTION_RE.search(query) and not _NOT_A_PLAN_QUESTION_RE.search(query)

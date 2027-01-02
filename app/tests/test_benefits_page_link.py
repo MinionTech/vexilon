@@ -141,6 +141,14 @@ def test_an_answer_that_cites_a_benefit_plan_clause_gets_the_link(answer):
     ("What is my pay?", "Clause 25.2 of the **BCGEU 20th Main Agreement**, Wage Scales."),
     ("What is my pay?", "Clause 25.2 of **BCGEU 20th Main Agreement** Wage Scales lists the rate."),
     ("Who pays for a medical exam?", f"See [{MAIN}, Article 25 - _Medical Examination_]."),
+    ("What is in Appendix 4?", "Clause 25.2 of the Main Agreement's Appendix 4 explains the top-up."),
+    ("What is in Appendix 4?", f"Clause 25.2 of the {MAIN}, Appendix 4 lists it."),
+    ("What is in MOU 13?", f"Clause 25.2 of the {MAIN}, MOU 13."),
+    ("What is my pay?", f"Clause 25.2 of the {MAIN}'s Wage Scales."),
+    ("Who pays for a medical exam?", f"Under Clause 25.2, see Clause 25.7 [{MAIN}, 25.7]."),
+    ("How do I top up?", f"Under Clause 25.2, the Employer pays 2.5 hours [{MAIN}, 8.3]."),
+    ("Who pays for a medical exam?", f"Clause 25.2 (cf. 25.7) [{MAIN}, 25.7]."),
+    ("What is the deadline for grieving a rejected dental claim?", f"Dental cover is in [{MAIN}, 25.3]."),
 ])
 def test_other_answers_do_not_get_the_link(question, answer):
     assert llm_service.benefits_page_note(question, answer, "answered") == ""
