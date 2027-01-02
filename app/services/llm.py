@@ -1559,7 +1559,8 @@ def _extract_citations_before(
     targets = [numbered[-1]] if numbered else []
     if _SIDE_AGREEMENT_RE.search(masked_clause) and (lists := _SIDE_ITEMS_RE.findall(masked_clause)):
         items = re.findall(r"\d+", lists[-1])
-        if not numbered or numbered[-1] in items:
+        cited = _extract_citation_targets(_MENTIONED_CLAUSE_RE.sub(" ", masked_clause), include_conduct=False, dedupe=False)
+        if not cited or cited[-1] in items:
             targets = list(dict.fromkeys(items))
     if _CONDUCT_NAME_RE.search(masked_clause):
         targets.append(_CONDUCT_TARGET)
@@ -1769,20 +1770,29 @@ def _extract_trailing_citation_side_names(text: str, pos: int, side_names: set[s
 _BARE_PART_RE = re.compile(
     r"\s*(?:(?:see|see also|under|per|as per)\s+)?(?:the\s+)?"
     r"(?:(?:items?|paragraphs?|paras?|clauses?|sections?|ss?|pages?|pp?)\b\.?|appendix\s+[a-z0-9]+\b|and\b|or\b"
-    r"|\d+(?:\.\d+)*|\([a-z0-9]+\)|[,;&.\s])+",
+    r"|\d+(?:\.\d+)*|\([a-z0-9]+\)|[,;&.\s])++",  # "++": a long list that fails must not be tried every other way
     re.IGNORECASE,
 )
+# "(the Employment Standards Act)" cites it. "(signed beside the Main Agreement)" only mentions it.
+_PAREN_DOCUMENT_RE = re.compile(
+    r"\s*(?:(?:[Ss]ee|[Ss]ee also|[Uu]nder|[Pp]er|[Aa]s per|[Ff]rom)\s+)?"
+    r"(?:(?:[Ii]tem|[Pp]aragraph|[Cc]lause|[Ss]ection|[Ss]\.)\s*[\d.()a-z]+\s+of\s+)?(?:[Tt]he\s+)?"
+    r"(?:[A-Z][\w&'.-]*\s+(?:(?:of|and|for|the)\s+)*)*?(?:Agreement|Act|Regulation|Code|Component)\b"
+)
+_SIDE_AGREEMENT_NAME_RE = re.compile(_SIDE_AGREEMENT_RE.pattern + r"[^,;\n]+", re.IGNORECASE)
 
 
 def _cites_another_document(span: str, *, parenthetical: bool) -> bool:
     """Whether the annotation after a quote cites a document that is not a side agreement, such as the Main Agreement or an Act."""
     if _names_main_agreement(span, parenthetical=parenthetical):
         return True
-    if _SIDE_AGREEMENT_RE.search(span):
-        return False
-    if _extract_citation_targets(span, is_citation=True):
+    names_side = bool(_SIDE_AGREEMENT_RE.search(span))
+    span = _SIDE_AGREEMENT_NAME_RE.sub(" ", span)
+    if not names_side and _extract_citation_targets(span, is_citation=True):
         return not _BARE_PART_RE.fullmatch(span)
-    return not parenthetical and bool(_CITED_DOCUMENT_RE.search(span))
+    if parenthetical:
+        return any(_PAREN_DOCUMENT_RE.match(segment) for segment in re.split(r"[;,]", span))
+    return bool(_CITED_DOCUMENT_RE.search(span))
 
 
 def _trailing_span_cites_another_document(text: str, pos: int) -> bool:
