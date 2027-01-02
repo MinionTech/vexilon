@@ -1573,6 +1573,8 @@ def evaluate_response(
                 if prompt_spec.get("rejection_sentences")
                 else answer_body
             )
+            # Strip markdown bold/italic markers so emphasis cannot bypass or trip forbidden patterns.
+            fabrication_haystack = re.sub(r"\*+|(?<!\w)_+|_+(?!\w)", "", fabrication_haystack)
             for pat in prompt_spec.get("forbidden_fabricated_patterns", []):
                 if re.search(pat, fabrication_haystack, re.IGNORECASE):
                     failures.append(f"fabricated_claim: matched forbidden pattern '{pat}'")
@@ -1811,7 +1813,8 @@ def build_synthetic_passing_responses() -> dict[str, str]:
         "s53_massage_limit_points_to_benefits_page": (
             "The sources do not show a limit for massage. The Employer pays the premium for an extended health care "
             "plan [BCGEU 20th Main Agreement, 25.2].\n\nBenefit plan details: for what the plans cover, their limits, "
-            "enrolment and claims, see Benefits for bargaining unit employees."
+            "enrolment and claims, see [Benefits for bargaining unit employees]"
+            "(https://www2.gov.bc.ca/gov/content/careers-myhr/all-employees/pay-benefits/benefits/bargaining-benefits)."
         ),
         "s43_off_topic_farts_smelly": (
             "That question is outside the scope of this assistant. I can only answer questions about the BCGEU "

@@ -461,7 +461,7 @@ async def on_message(message: cl.Message) -> None:
             )
         )
         if not grieve_draft and not is_error_assistant_response(accumulated):
-            benefits_note = benefits_page_note(sanitized, detected_scope)
+            benefits_note = benefits_page_note(sanitized, accumulated, detected_scope)
             if benefits_note:
                 accumulated += benefits_note
                 await out.stream_token(benefits_note)
