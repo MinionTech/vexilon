@@ -1541,7 +1541,7 @@ def _extract_single_citation_target(citation_text: str) -> str | None:
 
 _SIDE_ITEMS_RE = re.compile(
     r"\b(?:items?|paragraphs?|clauses?)\s+(\d+(?:\s*(?:,\s*(?:and\s+|or\s+)?|and\s+|or\s+|&\s*)\d+)+)(?![.\d])"
-    r"(?!\s+of\s+(?!(?:the\s+)?bcgeu 20th ))",  # not "items 2 and 3 of the meeting"
+    r"(?!\s+of\s+(?!(?:the\s+|this\s+|that\s+)?(?:bcgeu 20th |moa\b|mou\b|loa\b|lou\b|memorandum\b|letter\b)))",  # not "items 2 and 3 of the meeting"
     re.IGNORECASE,
 )
 
@@ -1789,23 +1789,28 @@ _BARE_PART_RE = re.compile(
 )
 # "(the Employment Standards Act)" cites it. "(signed beside the Main Agreement)" only mentions it.
 _PAREN_DOCUMENT_RE = re.compile(
-    r"\s*(?:(?:[Ss]ee|[Ss]ee also|[Uu]nder|[Pp]er|[Aa]s per|[Ff]rom)\s+)?"
-    r"(?:(?:[Ii]tem|[Pp]aragraph|[Cc]lause|[Ss]ection|[Ss]\.)\s*[\d.()a-z]+\s+of\s+)?(?:[Tt]he\s+)?"
+    r"\s*(?:(?:[Ss]ee|also|[Uu]nder|[Pp]er|[Aa]s per|[Ff]rom|[Ii]n|[Bb]y|[Pp]ursuant to|[Aa]ccording to|and|or|&)\s+)*"
+    r"(?:(?:[Ii]tems?|[Pp]aragraphs?|[Cc]lauses?|[Ss]ections?|[Ss]\.)\s*\d[\d.()a-z]*"
+    r"(?:\s+(?:and|or|&)\s+\d[\d.()a-z]*)*\s+(?:of|and|or|&)\s+)?(?:[Tt]he\s+)?"
     r"(?:[A-Z][\w&'.-]*\s+(?:(?:of|and|for|the)\s+)*)*?(?:Agreement|Act|Regulation|Code|Component)\b"
 )
 _SIDE_AGREEMENT_NAME_RE = re.compile(_SIDE_AGREEMENT_RE.pattern + r"[^,;\n]+", re.IGNORECASE)
+# "Item 3 of the MOA": the side agreement already named. "Item 3 of the MOA on Remote Work" leaves a name, so it is flagged.
+_THE_SIDE_AGREEMENT_RE = re.compile(
+    r"\bof\s+(?:the|this|that)\s+(?:mo[au]|lo[au]|(?:memorandum|letter)(?:\s+of\s+(?:agreement|understanding))?)\b",
+    re.IGNORECASE,
+)
 
 
 def _cites_another_document(span: str, side_names: set[str], *, parenthetical: bool) -> bool:
     """Whether the annotation after a quote cites a document that is not a side agreement, such as the Main Agreement or an Act."""
     if _names_main_agreement(span, parenthetical=parenthetical):
         return True
-    names_side = bool(_SIDE_AGREEMENT_RE.search(span))
     for name in sorted(side_names, key=len, reverse=True):
         span = re.sub(re.escape(name), " ", span, flags=re.IGNORECASE)
-    span = _SIDE_AGREEMENT_NAME_RE.sub(" ", span)
-    if not names_side and _extract_citation_targets(span, is_citation=True):
-        return not _BARE_PART_RE.fullmatch(span)
+    span = _THE_SIDE_AGREEMENT_RE.sub(" ", _SIDE_AGREEMENT_NAME_RE.sub(" ", span))
+    if _extract_citation_targets(span, is_citation=True) and not _BARE_PART_RE.fullmatch(span):
+        return True
     if parenthetical:
         return any(_PAREN_DOCUMENT_RE.match(segment) for segment in re.split(r"[;,]", span))
     return bool(_CITED_DOCUMENT_RE.search(span))
