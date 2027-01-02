@@ -1070,7 +1070,7 @@ def _extract_citation_targets(
     if is_citation:
         if _SIDE_AGREEMENT_RE.search(text or ""):  # their parts are numbered items, not clauses
             text = re.sub(
-                r"\b(?:item|paragraph)\s+(\d+(?:\s*,\s*\d+)*)",
+                r"\b(?:item|paragraph|clause)\s+(\d+(?:\s*,\s*\d+)*)",
                 lambda m: ", ".join(f"clause {n.strip()}" for n in m.group(1).split(",")),
                 text,
                 flags=re.IGNORECASE,
@@ -1087,7 +1087,7 @@ def _extract_citation_targets(
         )
         if _SIDE_AGREEMENT_RE.search(text):
             text = re.sub(
-                r"((?i:bcgeu 20th (?:moa|loa) )(?:[A-Z0-9][A-Za-z0-9&-]*)(?:\s+(?:[A-Z0-9][A-Za-z0-9&-]*|of|the|and|for|in|as|to|at|by))*,\s*)(?i:item|paragraph)\s+(?=\d+\s*[,.;:])",
+                r"((?i:bcgeu 20th (?:moa|loa) )(?:[A-Z0-9][A-Za-z0-9&-]*)(?:\s+(?:[A-Z0-9][A-Za-z0-9&-]*|of|the|and|for|in|as|to|at|by))*,\s*)(?i:item|paragraph)\s+(?=\d+\b)",
                 r"\1clause ",
                 text,
             )
@@ -1374,8 +1374,8 @@ _MAIN_CLAUSE_SAYS_RE = re.compile(
 
 def _names_main_agreement(text: str, *, parenthetical: bool = False) -> bool:
     """Whether a citation, or the words leading to a quote, cite the Main Agreement and do not just mention it."""
-    if parenthetical and not (_PAREN_MAIN_CITATION_RE.match(text) or _PAREN_SIDE_CITATION_PREFIX_RE.match(text)):
-        return False
+    if parenthetical:
+        return any(_PAREN_MAIN_CITATION_RE.match(seg) for seg in text.split(";"))
     return "main agreement" in _CONTRASTED_MAIN_RE.sub(" ", text).lower()
 
 
@@ -1462,21 +1462,29 @@ def _extract_side_names_before(
         return names
     if not min_start or _names_main_agreement(clause) or _extract_citation_targets(clause):
         return names
-    # Stop inheritance if an earlier quote in the same sentence/clause has its own trailing citation.
+    # Stop inheritance if an earlier quote in the same sentence/clause cites the Main Agreement,
+    # a numbered target without a side-agreement name, or a different side agreement.
     raw_masked = _mask_quoted_spans(raw_text)
     sent_slice = _clause_slice_before(raw_masked, raw_masked, pos, 0)
     sent_start = pos - len(sent_slice)
     for qm in re.finditer(r'"[^"\n]*"', raw_text[sent_start:pos]):
-        trail = _TRAILING_CITATION_SPAN_RE.match(raw_text[sent_start + qm.end() : pos])
+        q_start = sent_start + qm.start()
+        q_end = sent_start + qm.end()
+        trail = _TRAILING_CITATION_SPAN_RE.match(raw_text[q_end:pos])
         if not trail:
             continue
         is_paren = trail.group(1) is None
         inner = trail.group(2) if is_paren else trail.group(1)
-        if (
-            _names_main_agreement(inner, parenthetical=is_paren)
-            or _extract_citation_targets(inner, is_citation=True)
-            or _extract_side_agreement_targets(inner, side_names, citation_span=True, parenthetical=is_paren)
-        ):
+        if _names_main_agreement(inner, parenthetical=is_paren):
+            return []
+        trail_side = _extract_side_agreement_targets(inner, side_names, citation_span=True, parenthetical=is_paren)
+        if not trail_side:
+            if _extract_citation_targets(inner, is_citation=True):
+                return []
+            continue
+        pre_q = _clause_slice_before(raw_text, raw_masked, q_start, sent_start)
+        prose_side = set(_extract_side_agreement_targets(pre_q, side_names))
+        if prose_side and not set(trail_side).issubset(prose_side):
             return []
     trail_no_nl = _TRAILING_CITATION_SPAN_RE.pattern[1:].replace(r"\s*", r"[ \t]*")
     without_quotes = re.sub(  # nor the citations that follow them
@@ -2132,10 +2140,31 @@ def _name_bare_items(text: str, named: list[str]) -> str:
     names = re.compile("|".join(re.escape(n) for n in sorted(named, key=len, reverse=True)), re.IGNORECASE)
     quoted_spans = [(q.start(), q.end()) for q in re.finditer(r'["\u201c][^"\u201d\n]*["\u201d]', text)]
 
-    def _block_attr(pos: int) -> str:
-        end_m = re.search(r"\n[ \t]*\n", text[pos:])
-        block = text[pos : pos + end_m.start()] if end_m else text[pos:]
-        return "\n".join(re.findall(r"(?m)^[ \t]*—([^\n]*)", block))
+    def _group_bounds(pos: int) -> tuple[str, int]:
+        """Return (group_attr_text, group_end_offset) for the quote/attribution group containing pos."""
+        nl = text.find("\n", pos)
+        if nl == -1:
+            return "", len(text)
+        cursor = nl + 1
+        seen_attr = False
+        attr_lines: list[str] = []
+        while cursor < len(text):
+            end = text.find("\n", cursor)
+            if end == -1:
+                end = len(text)
+            stripped = text[cursor:end].strip()
+            if not stripped:
+                break
+            if stripped.startswith(">"):
+                if seen_attr:
+                    break
+            elif stripped.startswith("—"):
+                seen_attr = True
+                attr_lines.append(stripped[1:])
+            else:
+                break
+            cursor = end + 1 if end < len(text) else len(text)
+        return "\n".join(attr_lines), cursor
 
     def _block_is_non_side(attr: str) -> bool:
         return bool(attr) and not names.search(attr)
@@ -2157,14 +2186,12 @@ def _name_bare_items(text: str, named: list[str]) -> str:
             return f"{m.group(1)}{same_line_matches[-1].group(0)}, Clause "
         if _names_main_agreement(same_line_text) or _CONDUCT_NAME_RE.search(same_line_text):
             return f"{m.group(1)}Clause "
-        attr = _block_attr(m.end())
+        attr, group_end = _group_bounds(m.end())
         if _block_is_non_side(attr):
             return f"{m.group(1)}Clause "
         if len(named) == 1:
             return f"{m.group(1)}{named[0]}, Clause "
-        end_m = re.search(r"\n[ \t]*\n", text[m.end() :])
-        block_end = m.end() + end_m.start() if end_m else len(text)
-        below = names.search(text, m.end(), block_end)
+        below = names.search(text, m.end(), group_end)
         name = below.group(0) if below else ""
         return f"{m.group(1)}{name}, Clause " if name else f"{m.group(1)}Clause "
 

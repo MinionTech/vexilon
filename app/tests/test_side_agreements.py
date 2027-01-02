@@ -675,3 +675,26 @@ def test_review_regression_edge_cases():
         f'> "RPTAW employees have an annual guarantee" [Clause 1] and "Basic Medical Insurance" [Appendix A]\n— {sbc}',
         sbc_ex,
     ) is None
+
+    # PR #1127 review thread regressions:
+    # 1. Same side-agreement trailing citation keeps prose side agreement in force for quote 2.
+    assert llm_service._evaluate_claim_grounding(
+        f'The {WILDFIRE} states "{ONE_WEEK}" [{WILDFIRE}, Clause 3] and "{second}".', "", excerpts
+    ) is None
+    # 2. Mention of Main Agreement inside a side-agreement parenthetical is not a conflict.
+    assert llm_service._evaluate_claim_grounding(
+        f'It says "{ONE_WEEK}" (see {WILDFIRE}, signed beside the Main Agreement).', "", excerpts
+    ) is None
+    # 3. Prose ", Item 2 states" without comma after digit is still checked as Item 2.
+    assert llm_service._evaluate_claim_grounding(
+        f'The {WILDFIRE}, Item 2 states "{ONE_WEEK}".', "", excerpts
+    ) == MISMATCH
+    # 4. Bare comma-separated "[Item 3, 2]" with prose side name checks every item.
+    assert llm_service._evaluate_claim_grounding(
+        f'The {WILDFIRE} states "{ONE_WEEK}" [Item 3, 2].', "", excerpts
+    ) == MISMATCH
+    # 5. Consecutive quote+attribution groups with no blank line do not bleed side name across groups.
+    no_blank = f'> "{ONE_WEEK}" (Item 2)\n— Employment Standards Act\n> "breaks" (Item 2)\n— {BREAKS}'
+    rewritten_nb = llm_service._name_bare_items(no_blank, [BREAKS])
+    assert "(Clause 2)\n— Employment Standards Act" in rewritten_nb
+    assert f"({BREAKS}, Clause 2)\n— {BREAKS}" in rewritten_nb
