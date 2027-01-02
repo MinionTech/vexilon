@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - main
+    # Root README.md/LICENSE sync on the next deployable push, and reusable-analysis.yml runs on PRs and weekly;
+    # keeping them out avoids deploying and running 14 live HF prompts for doc or scan-only edits.
     paths:
       - 'app/**'
       - '!app/docs/**'

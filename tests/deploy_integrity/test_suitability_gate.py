@@ -1801,19 +1801,22 @@ def test_merge_workflow_test_only_dispatch_skips_prod():
 
 def test_merge_workflow_push_paths_skip_non_deployable_changes():
     """merge.yml push runs only for deployable/eval inputs, not docs or unrelated CI (#1135)."""
-    from fnmatch import fnmatchcase
-
     merge_yml = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "merge.yml").read_text())
     triggers = merge_yml.get("on", merge_yml.get(True))
     paths = triggers["push"]["paths"]
+
+    def glob_to_regex(pattern: str) -> re.Pattern[str]:
+        # GitHub Actions path globs: ** crosses '/', single * stays within a segment.
+        parts = [re.escape(part).replace(r"\*", "[^/]*") for part in pattern.split("**")]
+        return re.compile(".*".join(parts))
 
     def matches(relpath: str) -> bool:
         matched = False
         for pattern in paths:
             if pattern.startswith("!"):
-                if fnmatchcase(relpath, pattern[1:]):
+                if glob_to_regex(pattern[1:]).fullmatch(relpath):
                     matched = False
-            elif fnmatchcase(relpath, pattern):
+            elif glob_to_regex(pattern).fullmatch(relpath):
                 matched = True
         return matched
 
@@ -1825,8 +1828,8 @@ def test_merge_workflow_push_paths_skip_non_deployable_changes():
         ".github/workflows/merge.yml",
         ".github/scripts/verify_deployment.sh",
     }
-    # Derive referenced scripts, requirements files, and prompt files directly from merge.yml
-    # so adding a new deploy/eval input without updating on.push.paths fails immediately.
+    # Derive .github/scripts/* and app/tests/integration/* paths referenced in merge.yml run: steps.
+    # (reusable-analysis.yml and root README.md/LICENSE are intentionally excluded from on.push.paths.)
     raw_merge = (REPO_ROOT / ".github" / "workflows" / "merge.yml").read_text()
     for step in (s for job in merge_yml["jobs"].values() for s in job.get("steps", [])):
         run = step.get("run", "")
