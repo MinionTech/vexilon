@@ -1541,7 +1541,10 @@ def _extract_single_citation_target(citation_text: str) -> str | None:
 
 _SIDE_ITEMS_RE = re.compile(
     r"\b(?:items?|paragraphs?|clauses?)\s+(\d+(?:\s*(?:,\s*(?:and\s+|or\s+)?|and\s+|or\s+|&\s*)\d+)+)(?![.\d])"
-    r"(?!\s+of\s+(?!(?:the\s+|this\s+|that\s+)?(?:bcgeu 20th |moa\b|mou\b|loa\b|lou\b|memorandum\b|letter\b)))",  # not "items 2 and 3 of the meeting"
+    r"(?!\s+(?:(?:calendar|working|business)\s+)?(?:minutes?|hours?|days?|weeks?|months?|years?)\b)"  # "Item 3, 14 days"
+    # Not "items 2 and 3 of the meeting": what follows "of" must be a document.
+    r"(?!\s+of\s+(?!bcgeu 20th |(?:(?!(?:and|or|but|that|which)\b)[\w&'-]+\s+){0,5}?"
+    r"(?:bcgeu 20th|agreement|act|regulation|code|component|mo[au]|lo[au]|memorandum|letter)\b))",
     re.IGNORECASE,
 )
 
@@ -1790,39 +1793,65 @@ _BARE_PART_RE = re.compile(
 # "(the Employment Standards Act)" cites it. "(signed beside the Main Agreement)" only mentions it.
 _PAREN_DOCUMENT_RE = re.compile(
     r"\s*(?:(?:[Ss]ee|also|[Uu]nder|[Pp]er|[Aa]s per|[Ff]rom|[Ii]n|[Bb]y|[Pp]ursuant to|[Aa]ccording to|and|or|&)\s+)*"
-    r"(?:(?:[Ii]tems?|[Pp]aragraphs?|[Cc]lauses?|[Ss]ections?|[Ss]\.)\s*\d[\d.()a-z]*"
+    r"(?:(?:(?:[Ii]tems?|[Pp]aragraphs?|[Cc]lauses?|[Ss]ections?|[Ss]\.)\s*)?\d[\d.()a-z]*"
     r"(?:\s+(?:and|or|&)\s+\d[\d.()a-z]*)*\s+(?:of|and|or|&)\s+)?(?:[Tt]he\s+)?"
-    r"(?:[A-Z][\w&'.-]*\s+(?:(?:of|and|for|the)\s+)*)*?(?:Agreement|Act|Regulation|Code|Component)\b"
+    r"(?:(?:[A-Z][\w&'.-]*\s+(?:(?:of|and|for|the)\s+)*)*?(?:Agreement|Act|Regulation|Code|Component)\b"
+    r"|(?<=the )(?:(?!of\b)[a-z'-]+\s+){1,3}?(?:agreement|act|regulation|code|component)\b)"  # "the collective agreement"
 )
-_SIDE_AGREEMENT_NAME_RE = re.compile(_SIDE_AGREEMENT_RE.pattern + r"[^,;\n]+", re.IGNORECASE)
-# "Item 3 of the MOA": the side agreement already named. "Item 3 of the MOA on Remote Work" leaves a name, so it is flagged.
-_THE_SIDE_AGREEMENT_RE = re.compile(
-    r"\bof\s+(?:the|this|that)\s+(?:mo[au]|lo[au]|(?:memorandum|letter)(?:\s+of\s+(?:agreement|understanding))?)\b",
+_SIDE_AGREEMENT_NAME_RE = re.compile(r"(?:\bof\s+(?:the\s+)?)?" + _SIDE_AGREEMENT_RE.pattern + r"[^,;\n]+", re.IGNORECASE)
+# "[Item 3 of the Wildfire MOA]": a short name, checked against the side agreement the sentence names.
+_SHORT_SIDE_NAME_RE = re.compile(
+    r"\bof\s+(?:the|this|that)\s+((?:[\w&'-]+\s+){0,6}?)(mo[au]|memorandum|lo[au]|letter|agreement)\b"
+    r"(?:\s+of\s+(?:agreement|understanding)\b)?",
     re.IGNORECASE,
 )
+_PART_NUMBER_RE = re.compile(
+    r"\b(?:items?|paragraphs?|paras?|clauses?|articles?|sections?|ss?\.)\s*\d", re.IGNORECASE
+)
 
 
-def _cites_another_document(span: str, side_names: set[str], *, parenthetical: bool) -> bool:
-    """Whether the annotation after a quote cites a document that is not a side agreement, such as the Main Agreement or an Act."""
+def _strip_short_side_names(span: str, named: Iterable[str]) -> str:
+    """Remove "of the Wildfire MOA" when a named side agreement is of that kind and its name has those words."""
+    words = [set(re.findall(r"[\w&'-]+", name.lower())) for name in named]
+
+    def _strip(match: re.Match[str]) -> str:
+        noun = match.group(2).lower()
+        kind = {"m": "moa", "l": "loa"}.get(noun[0])
+        needed = {*match.group(1).lower().split(), *([kind] if kind else [])}
+        return " " if any(needed <= name for name in words) else match.group()
+
+    return _SHORT_SIDE_NAME_RE.sub(_strip, span)
+
+
+def _cites_another_document(
+    span: str, side_names: set[str], *, parenthetical: bool, named: Iterable[str] = ()
+) -> bool:
+    """Whether the annotation after a quote cites a document other than the side agreement quoted, such as an Act.
+
+    `named` holds the side agreements that the quote's own sentence names, when it names any.
+    """
     if _names_main_agreement(span, parenthetical=parenthetical):
         return True
     for name in sorted(side_names, key=len, reverse=True):
-        span = re.sub(re.escape(name), " ", span, flags=re.IGNORECASE)
-    span = _THE_SIDE_AGREEMENT_RE.sub(" ", _SIDE_AGREEMENT_NAME_RE.sub(" ", span))
-    if _extract_citation_targets(span, is_citation=True) and not _BARE_PART_RE.fullmatch(span):
+        span = re.sub(r"(?:\bof\s+(?:the\s+)?)?" + re.escape(name), " ", span, flags=re.IGNORECASE)
+    span = _strip_short_side_names(_SIDE_AGREEMENT_NAME_RE.sub(" ", span), named or side_names)
+    if not parenthetical and _CITED_DOCUMENT_RE.search(span):
         return True
-    if parenthetical:
-        return any(_PAREN_DOCUMENT_RE.match(segment) for segment in re.split(r"[;,]", span))
-    return bool(_CITED_DOCUMENT_RE.search(span))
+    return any(  # segment by segment: "Item 3, 14 days" is a part and a remark
+        not _BARE_PART_RE.fullmatch(segment)
+        if _PART_NUMBER_RE.search(segment) or _extract_citation_targets(segment, is_citation=True)
+        else parenthetical and _PAREN_DOCUMENT_RE.match(segment)
+        for segment in re.split(r"[;,]", span)
+    )
 
 
-def _trailing_span_cites_another_document(text: str, pos: int, side_names: set[str]) -> bool:
+def _trailing_span_cites_another_document(text: str, pos: int, side_names: set[str], named: Iterable[str]) -> bool:
     """Whether the trailing [...] or (...) annotation cites a document that is not a side agreement. Skips "(not Clause 2)"."""
     while match := _TRAILING_CITATION_SPAN_RE.match(text[pos:]):
         is_paren = match.group(1) is None
         inner = match.group(2) if is_paren else match.group(1)
         if not (is_paren and _NEGATED_NOTE_RE.match(inner)):
-            return _cites_another_document(inner, side_names, parenthetical=is_paren)
+            return _cites_another_document(inner, side_names, parenthetical=is_paren, named=named)
         pos += match.end()
     return False
 
@@ -1915,7 +1944,7 @@ def _extract_blockquote_quote_and_targets(
             pre_targets = _without_mentioned_clauses(pre_targets, masked_body[prev_quote_end:match.start()], pre_side)
             post_targets, post_consumed = _extract_trailing_citation_targets(body, match.end())
             post_side = _extract_trailing_citation_side_names(body, match.end(), known_side)
-            post_main = _trailing_span_cites_another_document(body, match.end(), known_side)
+            post_main = _trailing_span_cites_another_document(body, match.end(), known_side, pre_side)
             main_conflict = bool(post_side) and post_main
             # A side agreement named in the quote's own sentence outweighs a sentence before it about the Main Agreement.
             lead = (
@@ -2031,7 +2060,7 @@ def _extract_quote_bindings(
         pre_targets = _without_mentioned_clauses(pre_targets, masked_claim[prev_quote_end:match.start()], pre_side)
         post_targets, post_consumed = _extract_trailing_citation_targets(norm_claim, match.end())
         post_side = _extract_trailing_citation_side_names(norm_claim, match.end(), known_side)
-        post_main = _trailing_span_cites_another_document(norm_claim, match.end(), known_side)
+        post_main = _trailing_span_cites_another_document(norm_claim, match.end(), known_side, pre_side)
         main_conflict = bool(post_side) and post_main
         prev_quote_end = match.end() + post_consumed
         bound, has_conflict = _merge_bound_targets(post_targets, pre_targets)
