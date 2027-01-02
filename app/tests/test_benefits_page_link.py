@@ -113,6 +113,13 @@ def test_an_answer_that_cites_a_benefit_plan_clause_gets_the_link(answer):
     ("What is in MOA 1?", f"See [{MAIN}, MOA 1, 25.2]."),
     ("What is in LOA 1?", f"See [{MAIN}, LOA 1, 25.2]."),
     ("Are camps covered?", "Camps must be safe under Clause 25.2, and the Workers Compensation Act sets camp rules."),
+    ("What is my pay?", "Clause 25.2 of the BCGEU 20th Main Agreement, Wage Scales, lists the rate."),
+    ("What is my pay?", "See 25.2 of the BCGEU 20th Main Agreement, Wage Scales."),
+    ("Who pays for a medical exam?", f"See [{MAIN}, Article 25; **25.7**]."),
+    ("Who pays for a medical exam?", f"See [{MAIN}, Article 25; s. 25.7]."),
+    ("Who pays for a medical exam?", f"See [{MAIN}, Article 25; §25.7]."),
+    ("Who pays for a medical exam?", f"See [{MAIN}, Article 25; cl. 25.7]."),
+    ("Who pays for a medical exam?", f"See [{MAIN}, Article 25; art. 25.7]."),
 ])
 def test_other_answers_do_not_get_the_link(question, answer):
     assert llm_service.benefits_page_note(question, answer, "answered") == ""

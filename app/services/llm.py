@@ -4764,16 +4764,17 @@ _OTHER_DOC_IN_SENTENCE_RE = re.compile(
 )
 _MAIN_AGREEMENT_WAGE_RE = re.compile(r"\b(?:main|collective)\s+agreement(?!\s*[-\u2013\u2014(:,]?\s*wage\b)\b", re.IGNORECASE)
 _BARE_CLAUSE_PART_RE = re.compile(
-    r"^\s*(?:(?:clauses?|articles?|sections?|sec\.?|para(?:graphs?)?|pp?\.?|pages?)\s+)?\d", re.IGNORECASE
+    r"^\s*[*_]{0,2}(?:(?:clauses?|cl\.?|articles?|art\.?|sections?|sec\.?|s\.|para(?:graphs?)?|pp?\.?|pages?|§)\s*)?\d",
+    re.IGNORECASE,
 )
 _SENTENCE_BOUNDARY_RE = re.compile(r"[;!?\n]|(?<!\b[A-Za-z])\.(?=\s|$)")
 # ...and in a sentence, unless it goes on to name another document.
-_MAIN_AGREEMENT_REF = r"(?:\*{0,2})(?:the\s+)?(?:BCGEU\s+)?(?:20th\s+)?(?:Main|collective)\s+Agreement(?!\s*[-\u2013\u2014(:]?\s*Wage\b)\b"
+_MAIN_AGREEMENT_REF = r"(?:\*{0,2})(?:the\s+)?(?:BCGEU\s+)?(?:20th\s+)?(?:Main|collective)\s+Agreement(?!\s*[-\u2013\u2014(:,]?\s*Wage\b)\b"
 _CLAUSE_LIST_TAIL = r"(?:\s*(?:,\s*(?:and|&|or)|,|and|&|or)\s*(?:(?:clause|article)s?\s+)?25\.[234](?:\([a-z\d]+\))*)*"
 _PLAN_IN_PROSE_RE = re.compile(
     rf"\b(?:clause|article)s?\s+25\.[234](?![\d.]\d|\d)(?:\([a-z\d]+\))*(?>{_CLAUSE_LIST_TAIL})"
     rf"(?!\(|\s+\([^)]*(?:regulation|act|code|component|wage|standards|mou|memorandum|appendix)\b|\s+(?:of|in|under)\s+(?!{_MAIN_AGREEMENT_REF}))"
-    r"|(?<![\d.])25\.[234](?:\([a-z\d]+\))*\s+of\s+(?:\*{0,2})(?:the\s+)?(?:BCGEU\s+)?(?:20th\s+)?(?:Main|collective)\s+Agreement(?!\s*[-\u2013\u2014(:]?\s*Wage\b)\b",
+    rf"|(?<![\d.])25\.[234](?:\([a-z\d]+\))*\s+of\s+{_MAIN_AGREEMENT_REF}",
     re.IGNORECASE,
 )
 
