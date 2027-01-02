@@ -153,6 +153,16 @@ _NARROWER_RULE_COUNTS = (
     "when it applies and any exception, with its citation, then say which part of the claim they do not show. The "
     "scope is then \"partial\" or \"answered\". This does not apply to an article, benefit, payment, or provision asked for by name."
 )
+# Sent whole when search finds one (#955). "Extra screen breaks" is a right at three offices, not everywhere.
+_SIDE_AGREEMENT_RULE = (
+    "Sources whose names begin with BCGEU 20th MOA or BCGEU 20th LOA are memorandums and letters of agreement made "
+    "alongside the Main Agreement. Many cover only certain offices, jobs or dates. Before using one, say who or what "
+    "it applies to as the source states (if the source does not show that, say so), and never present it as a right of "
+    "every employee unless it says so. One may appear whole among the search excerpts, marked COMPLETE DOCUMENT. "
+    "Cite one only by its full source name. The numbered memorandums of understanding and the appendices printed in "
+    "the Main Agreement are parts of it, not MOAs or LOAs: cite them under BCGEU 20th Main Agreement. Cite an appendix "
+    "to an MOA under that MOA's name."
+)
 # For selected articles (#1070): a missing article was not chosen, which says nothing about the agreement.
 _SELECTED_ARTICLES_RULE = (
     "The context holds the definitions and some articles of the Main Agreement, chosen by search and each complete, "
@@ -230,6 +240,7 @@ def get_system_prompt(
         'When abstaining on an out-of-scope or missing topic, state what is missing without claiming or enumerating "the provided text only covers ..." across retrieved excerpts (on partial answers, still answer the supported parts normally).\n\n'
         f"{documents_rule if whole_documents else _SILENCE_IS_NOT_ABSENCE_RULE}\n\n"
         f"{_NARROWER_RULE_COUNTS}\n\n"
+        f"{_SIDE_AGREEMENT_RULE}\n\n"
         f"{_NAMED_ITEM_NOT_IN_SOURCES_RULE if whole_documents else _NAMED_ITEM_NOT_SHOWN_RULE}\n\n"
     )
     if include_scope_marker:
@@ -277,6 +288,8 @@ def _format_context_part(chunk: dict) -> str:
     another agreement's label did say 8.5 (#1034). When the label leaves a heading out, the
     header lists every heading in the excerpt.
     """
+    if chunk.get("complete"):
+        return format_full_document(chunk.get("source", "Unknown"), chunk["text"])
     fields = [f"SOURCE: {chunk.get('source', 'Unknown')}"]
     if chunk.get("page") is not None:
         fields.append(f"Page: {chunk['page']}")

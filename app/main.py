@@ -448,6 +448,11 @@ async def on_message(message: cl.Message) -> None:
                     out, accumulated, sanitized, history, effective_context, effective_queries
                 )
 
+        corrected = name_main_agreement_memorandums(accumulated)
+        if corrected != accumulated:
+            logger.info("[citations] named a memorandum of the Main Agreement correctly")
+            accumulated = out.content = corrected
+
         ref_links = (
             []
             if is_error_assistant_response(accumulated)

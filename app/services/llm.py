@@ -56,6 +56,8 @@ from indexing import (
     get_integrity_report,
     load_precomputed_index,
     positive_int_env,
+    MAX_SIDE_AGREEMENT_RESULTS,
+    is_side_agreement,
     search_index_batch,
     _fetch_pdf_cache_if_missing,
 )
@@ -769,6 +771,8 @@ _ARTICLE_HEADING_RE = re.compile(r"^#{1,6}[ \t]+ARTICLE\b")
 _SUBCLAUSE_KEYWORD_RE = re.compile(r"^\s*(?:(?:clause|clauses|section|sections|sec\.?|part)\b|ss?\.)", re.IGNORECASE)
 # The Standards of Conduct has no clause numbers, so a quote from it is cited by the document's name.
 _CONDUCT_TARGET = "standards of conduct"
+# Memorandums (MOA) and letters (LOA) of agreement published apart from the Main Agreement (#955).
+_SIDE_AGREEMENT_RE = re.compile(r"BCGEU 20th (?:MOA|LOA) ", re.IGNORECASE)
 _CONDUCT_NAME_RE = re.compile(rf"\b{_CONDUCT_TARGET}\b(?! for political staff)", re.IGNORECASE)
 _CITATION_RE = re.compile(rf"{_CONDUCT_NAME_RE.pattern}|{_ARTICLE_OR_SECTION_RE.pattern}", re.IGNORECASE)
 # "[BCGEU 20th Main Agreement, 10.8(a)]", the form the answer prompt asks for. A number counts only beside a
@@ -1052,6 +1056,38 @@ def _name_bare_clauses(citation: str) -> str:
     return _BARE_CLAUSE_RE.sub("Clause ", citation)
 
 
+_SIDE_ITEM_LIST_RE = re.compile(r"\b(?:item|paragraph|clause)\s+(?=\d)", re.IGNORECASE)
+_SIDE_BARE_NUMBER_RE = re.compile(
+    r"(,\s*|;\s*)(\d{1,3}(?:\.\d+)*)"
+    r"(?!\d|\.\d|,\d{3}\b|\s*%|(?:st|nd|rd|th)\b|:\d{2}\b|"
+    r"[\s-]*(?:FTEs?|AM|PM|a\.m\.|p\.m\.|days?|weeks?|months?|years?|hours?|hrs?|minutes?|mins?|"
+    r"employees?|staff|members?|workers?|positions?|people|offices?|locations?|shifts?|awards?|attempts?)\b)",
+    re.IGNORECASE,
+)
+
+
+def _expand_side_item_numbers(span: str) -> str:
+    """Expand comma-separated item/clause lists and bare trailing numbers inside a side-agreement citation span."""
+    expanded = _SIDE_ITEM_LIST_RE.sub("clause ", span)
+
+    def _replace_bare(m: re.Match[str]) -> str:
+        before = expanded[: m.start()]
+        if m.group(1) == ",":
+            if (
+                re.search(r"(?:^|[^\w.])\d{1,3}$", before)
+                and not re.search(r"\bclause\s+\d{1,3}$", before, re.IGNORECASE)
+                and len(m.group(2).split(".")[0]) == 3
+            ):
+                return m.group(0)
+        if m.group(1).startswith(",") and re.search(r"\bband\s+\d+(?:\s*,\s*\d+)*$", before, re.IGNORECASE):
+            return m.group(0)
+        if m.group(1).startswith(",") and len(m.group(2)) == 4 and m.group(2).isdigit():
+            return m.group(0)
+        return f"{m.group(1)}clause {m.group(2)}"
+
+    return _SIDE_BARE_NUMBER_RE.sub(_replace_bare, expanded)
+
+
 def _extract_citation_targets(
     text: str,
     *,
@@ -1064,9 +1100,24 @@ def _extract_citation_targets(
     A bare clause number counts only in a citation: in square brackets, or anywhere if is_citation is set.
     """
     if is_citation:
+        if _SIDE_AGREEMENT_RE.search(text or ""):  # their parts are numbered items, not clauses
+            text = _expand_side_item_numbers(text)
         text = _name_bare_clauses(text or "")
     else:
-        text = _SQUARE_BRACKET_RE.sub(lambda m: f"[{_name_bare_clauses(m.group(1))}]", text or "")
+        text = _SQUARE_BRACKET_RE.sub(
+            lambda m: "[" + _name_bare_clauses(
+                _expand_side_item_numbers(m.group(1))
+                if _SIDE_AGREEMENT_RE.search(m.group(1))
+                else m.group(1)
+            ) + "]",
+            text or "",
+        )
+        if _SIDE_AGREEMENT_RE.search(text):
+            text = re.sub(
+                r"((?i:bcgeu 20th (?:moa|loa) )(?:(?!\b(?:was|were|is|are|has|have|had|been|being|will|would|could|should|may|might|shall|does|do|did|discussed|raised|applies|states|says|provides|requires)\b)[A-Za-z0-9&-]+)(?:\s+(?:(?!\b(?:was|were|is|are|has|have|had|been|being|will|would|could|should|may|might|shall|does|do|did|discussed|raised|applies|states|says|provides|requires)\b)[A-Za-z0-9&-]+))*,\s*)(?i:item|paragraph)\s+(\d+(?:\s*,\s*\d+)*)\b(?!\s+of\s+the\b)",
+                lambda m: m.group(1) + ", ".join(f"clause {n.strip()}" for n in m.group(2).split(",")),
+                text,
+            )
     pattern = _CITATION_RE if include_conduct else _ARTICLE_OR_SECTION_RE
     matches = list(pattern.finditer(text or ""))
     targets: list[str] = []
@@ -1235,6 +1286,9 @@ def _parse_context_excerpts(context: str) -> list[tuple[str, set[str]]]:
         elif _CONDUCT_SOURCE_RE.match(chunk):
             # It has no numbered clauses; the numbers in its text are the agreement's.
             identifiers = {_CONDUCT_TARGET}
+        elif side := re.match(rf"<<<\s*SOURCE:\s*({_SIDE_AGREEMENT_RE.pattern}[^|>]*)", chunk, re.IGNORECASE):
+            # Cited by name: the clause numbers in its text are mostly the Main Agreement's.
+            identifiers = {side.group(1).strip().lower()}
         else:
             identifiers = _extract_raw_excerpt_identifiers(chunk)
         excerpts.append((norm_text, identifiers))
@@ -1314,23 +1368,7 @@ def _extract_citations_before(
     min_start: int,
 ) -> list[str]:
     """Return the closest numbered citation before pos in the current sentence/clause, and the Standards of Conduct if named."""
-    raw_window = raw_text[min_start:pos]
-    masked_window = masked_text[min_start:pos]
-
-    clause_offset = 0
-    for sep in (";", "\n"):
-        sep_idx = raw_window.rfind(sep)
-        if sep_idx != -1 and sep_idx + 1 > clause_offset:
-            clause_offset = sep_idx + 1
-
-    raw_clause = raw_window[clause_offset:]
-    masked_clause = masked_window[clause_offset:]
-    spans = _split_prose_sentence_spans(raw_clause + "X")
-    if len(spans) > 1:
-        last_start, _ = spans[-1]
-        if last_start > 0:
-            masked_clause = masked_clause[last_start:]
-
+    masked_clause = _clause_slice_before(raw_text, masked_text, pos, min_start)
     numbered = _extract_citation_targets(masked_clause, include_conduct=False, dedupe=False)
     targets = [numbered[-1]] if numbered else []
     if _CONDUCT_NAME_RE.search(masked_clause):
@@ -1338,13 +1376,199 @@ def _extract_citations_before(
     return targets
 
 
+_TRAILING_CITATION_SPAN_RE = re.compile(r"^\s*[.,;:!?]?\s*(?:\[([^\]]+)\]|\(((?:[^()]|\([^()]*\))+)\))")
+_PAREN_SIDE_CITATION_PREFIX_RE = re.compile(
+    r"^\s*(?:(?:see|see also|as per|per|from|under|cf\.)\s+)?(?:the\s+)?bcgeu 20th (?:moa|loa) ",
+    re.IGNORECASE,
+)
+_PAREN_MAIN_CITATION_RE = re.compile(
+    r"^\s*(?:(?:see|see also|as per|per|from|under|cf\.)\s+)?(?:the\s+)?(?:bcgeu 20th )?main agreement\b",
+    re.IGNORECASE,
+)
+# "Unlike the Main Agreement, ..." names a document without citing it.
+_CONTRAST_BEFORE_NAME = (
+    r"\b(?:unlike|contrary to|in contrast to|compared (?:to|with)|rather than|instead of|consistent with|in addition to)"
+    r"\s+(?:the\s+)?"
+)
+_CONTRASTED_MAIN_RE = re.compile(_CONTRAST_BEFORE_NAME + r"(?:bcgeu 20th )?main agreement\b", re.IGNORECASE)
+
+
+# "The MOA came later, and Article 8.5 says ...": a side agreement has no such number, so the quote is not from it.
+_MAIN_CLAUSE_SAYS_RE = re.compile(
+    r"\b(?:article|clause|section)\s+\d+\.\d+(?:\(\w+\))*\s+(?:says|states|provides|reads|requires)\W*$", re.IGNORECASE
+)
+
+
+def _names_main_agreement(text: str, *, parenthetical: bool = False) -> bool:
+    """Whether a citation, or the words leading to a quote, cite the Main Agreement and do not just mention it."""
+    if parenthetical:
+        return any(_PAREN_MAIN_CITATION_RE.match(seg) for seg in re.split(r"[;,]", text))
+    return "main agreement" in _CONTRASTED_MAIN_RE.sub(" ", text).lower()
+
+
+def _extract_side_agreement_targets(
+    text: str,
+    side_names: set[str],
+    *,
+    citation_span: bool = False,
+    parenthetical: bool = False,
+) -> list[str]:
+    """Extract side-agreement names mentioned in text, longest match first."""
+    low = (text or "").lower()
+    if not low:
+        return []
+    if parenthetical and not any(_PAREN_SIDE_CITATION_PREFIX_RE.match(seg) for seg in re.split(r"[;,]", low)):
+        return []
+    matched: list[str] = []
+    masked = low
+    if side_names:
+        for name in sorted(side_names, key=len, reverse=True):
+            pat = re.compile(rf"{re.escape(name)}(?![a-z0-9])")
+            source = re.sub(_CONTRAST_BEFORE_NAME + re.escape(name), " ", masked, flags=re.IGNORECASE) if citation_span else masked
+            if pat.search(source):
+                matched.append(name)
+                masked = pat.sub(lambda m: " " * len(m.group(0)), masked)
+    if citation_span:
+        for m in re.finditer(rf"({_SIDE_AGREEMENT_RE.pattern}[^,;\]\)\n]+)", masked, re.IGNORECASE):
+            if re.search(_CONTRAST_BEFORE_NAME + r"$", masked[: m.start()], re.IGNORECASE):
+                continue
+            unknown = m.group(1).strip()
+            if unknown and unknown not in matched:
+                matched.append(unknown)
+    return matched
+
+
+def _clause_slice_before(raw_text: str, masked_text: str, pos: int, min_start: int) -> str:
+    """Return the masked slice of the current sentence/clause immediately preceding pos."""
+    raw_window = raw_text[min_start:pos]
+    masked_window = masked_text[min_start:pos]
+    clause_offset = 0
+    for sep in (";", "\n"):
+        sep_idx = raw_window.rfind(sep)
+        if sep_idx != -1 and sep_idx + 1 > clause_offset:
+            clause_offset = sep_idx + 1
+    raw_clause = raw_window[clause_offset:]
+    masked_clause = masked_window[clause_offset:]
+    spans = _split_prose_sentence_spans(raw_clause + "X")
+    if len(spans) > 1:
+        last_start, _ = spans[-1]
+        if last_start > 0:
+            masked_clause = masked_clause[last_start:]
+    return masked_clause
+
+
+def _extract_side_names_before(
+    raw_text: str,
+    masked_text: str,
+    pos: int,
+    min_start: int,
+    side_names: set[str],
+) -> list[str]:
+    """Return side-agreement names cited before pos in the current sentence/clause.
+
+    A name given before an earlier quote still covers this one, unless something else is cited in between.
+    """
+    if not side_names:
+        return []
+    clause = _clause_slice_before(raw_text, masked_text, pos, min_start)
+    if _MAIN_CLAUSE_SAYS_RE.search(clause):
+        return []
+    names = [
+        name for name in _extract_side_agreement_targets(clause, side_names)
+        if re.search(
+            rf"{re.escape(name)}(?![a-z0-9])",
+            re.sub(_CONTRAST_BEFORE_NAME + re.escape(name), " ", clause, flags=re.IGNORECASE),
+            re.IGNORECASE,
+        )
+    ]
+    if names:
+        last_end = max(
+            (m.end() for n in names for m in re.finditer(re.escape(n), clause, re.IGNORECASE)),
+            default=0,
+        )
+        tail = clause[last_end:]
+        if _names_main_agreement(tail) or _extract_citation_targets(_MENTIONED_CLAUSE_RE.sub(" ", tail)):
+            return []
+        return names
+    if not min_start or _names_main_agreement(clause) or _extract_citation_targets(clause):
+        return names
+    # Stop inheritance if an earlier quote in the same sentence/clause cites the Main Agreement,
+    # a numbered target without a side-agreement name, or a different side agreement.
+    raw_masked = _mask_quoted_spans(raw_text)
+    sent_slice = _clause_slice_before(raw_masked, raw_masked, pos, 0)
+    sent_start = pos - len(sent_slice)
+    prev_end = sent_start
+    recurse_from = 0
+    active_prose_side: set[str] = set()
+    for qm in re.finditer(r'"[^"\n]*"', raw_text[sent_start:pos]):
+        q_start = sent_start + qm.start()
+        q_end = sent_start + qm.end()
+        trail = _TRAILING_CITATION_SPAN_RE.match(raw_text[q_end:pos])
+        pre_start = prev_end
+        pre_q = _clause_slice_before(raw_masked, raw_masked, q_start, pre_start)
+        prev_end = q_end + (trail.end() if trail else 0)
+        prose_side = {
+            n for n in _extract_side_agreement_targets(pre_q, side_names)
+            if re.search(
+                rf"{re.escape(n)}(?![a-z0-9])",
+                re.sub(_CONTRAST_BEFORE_NAME + re.escape(n), " ", pre_q, flags=re.IGNORECASE),
+                re.IGNORECASE,
+            )
+        }
+        if prose_side:
+            active_prose_side = prose_side
+        if not trail:
+            continue
+        is_paren = trail.group(1) is None
+        inner = trail.group(2) if is_paren else trail.group(1)
+        if _names_main_agreement(inner, parenthetical=is_paren):
+            return []
+        trail_side = _extract_side_agreement_targets(inner, side_names, citation_span=True, parenthetical=is_paren)
+        if not trail_side:
+            if _extract_citation_targets(inner, is_citation=True):
+                return []
+            continue
+        if active_prose_side and not set(trail_side).issubset(active_prose_side):
+            return []
+        if prose_side:
+            recurse_from = pre_start
+    trail_no_nl = _TRAILING_CITATION_SPAN_RE.pattern[1:].replace(r"\s*", r"[ \t]*")
+    without_quotes = re.sub(  # nor the citations that follow them
+        rf'"[^"\n]*"(?:{trail_no_nl})?', lambda m: " " * len(m.group(0)), raw_text
+    )
+    if without_quotes == raw_text:
+        return []
+    return _extract_side_names_before(without_quotes, without_quotes, pos, recurse_from, side_names)
+
+
 def _extract_trailing_citation_targets(text: str, pos: int) -> tuple[list[str], int]:
     """Extract citation identifiers and consumed offset from an immediate post-quote [...] or (...) annotation."""
-    match = re.match(r"^\s*[.,;:!?]?\s*(?:\[([^\]]+)\]|\(((?:[^()]|\([^()]*\))+)\))", text[pos:])
+    match = _TRAILING_CITATION_SPAN_RE.match(text[pos:])
     if not match:
         return [], 0
     inner = match.group(1) if match.group(1) is not None else match.group(2)
     return _extract_citation_targets(inner, is_citation=True), match.end()
+
+
+def _extract_trailing_citation_side_names(text: str, pos: int, side_names: set[str]) -> list[str]:
+    """Extract side-agreement names from an immediate post-quote [...] or (...) annotation."""
+    match = _TRAILING_CITATION_SPAN_RE.match(text[pos:])
+    if not match:
+        return []
+    is_paren = match.group(1) is None
+    inner = match.group(1) if not is_paren else match.group(2)
+    return _extract_side_agreement_targets(
+        inner, side_names, citation_span=True, parenthetical=is_paren
+    )
+
+
+def _trailing_span_has_main_agreement(text: str, pos: int) -> bool:
+    """Whether the immediate trailing [...] or (...) annotation names the Main Agreement."""
+    match = _TRAILING_CITATION_SPAN_RE.match(text[pos:])
+    if not match:
+        return False
+    is_paren = match.group(1) is None
+    return _names_main_agreement(match.group(2) if is_paren else match.group(1), parenthetical=is_paren)
 
 
 def _merge_bound_targets(
@@ -1378,35 +1602,102 @@ def _merge_bound_targets(
     return merged, False
 
 
-def _extract_blockquote_quote_and_targets(body: str) -> list[tuple[str, list[str], bool]]:
-    """Extract every quote (or full unquoted body) and its bound citation targets from one '>' blockquote line."""
+def _merge_bound_side_names(
+    post_side: list[str],
+    pre_side: list[str],
+    post_targets: list[str],
+    *,
+    post_main: bool = False,
+) -> list[str]:
+    """Prefer a quote's own trailing side-agreement name; keep prose side name for bare item/appendix refs."""
+    if post_side:
+        return post_side
+    if post_main:
+        return []
+    if post_targets:
+        if pre_side and all(t.isdigit() or t.startswith("appendix ") for t in post_targets):
+            return pre_side
+        return []
+    return pre_side
+
+
+_MENTIONED_CLAUSE_RE = re.compile(
+    r"\b(?:(?:made|signed|agreed|negotiated|reached|established)\s+(?:under|pursuant\s+to)|beside|besides|unlike|despite|"
+    r"notwithstanding|outside|in\s+addition\s+to|instead\s+of)\s+((?:clause|article|section)\s+\d+\.\d+(?:\(\w+\))*)"
+    r"(?!\.?\d|\()(?!\s+of\b)",
+    re.IGNORECASE,
+)
+
+
+def _without_mentioned_clauses(targets: list[str], prose: str, side_names: list[str]) -> list[str]:
+    """Drop a Main Agreement clause the words before a quote only mention: "The <side agreement>, made under Clause 31.4, says".
+
+    Side agreements have no such numbers, so any other use of one is a wrong citation and must stay to be rejected.
+    """
+    if not side_names:
+        return targets
+    mentioned = {t for clause in _MENTIONED_CLAUSE_RE.findall(prose) for t in _extract_citation_targets(clause, is_citation=True)}
+    cited = _extract_citation_targets(_MENTIONED_CLAUSE_RE.sub(" ", prose), is_citation=True)
+    return [t for t in targets if t not in mentioned or t in cited]
+
+
+def _extract_blockquote_quote_and_targets(
+    body: str,
+    side_names: set[str] | None = None,
+) -> list[tuple[str, list[str], bool, list[str], bool]]:
+    """Extract every quote (or full unquoted body), its citation targets, side names, and if it cites the Main Agreement."""
+    known_side = side_names or set()
     inline_matches = list(_INLINE_QUOTE_RE.finditer(body))
     if inline_matches:
         masked_body = _mask_quoted_spans(body)
         prev_quote_end = 0
-        extracted: list[tuple[str, list[str], bool]] = []
+        extracted: list[tuple[str, list[str], bool, list[str], bool]] = []
         for match in inline_matches:
             quote_text = match.group(1).strip()
             pre_targets = _extract_citations_before(body, masked_body, match.start(), prev_quote_end)
+            pre_side = _extract_side_names_before(body, masked_body, match.start(), prev_quote_end, known_side)
+            pre_targets = _without_mentioned_clauses(pre_targets, masked_body[prev_quote_end:match.start()], pre_side)
             post_targets, post_consumed = _extract_trailing_citation_targets(body, match.end())
+            post_side = _extract_trailing_citation_side_names(body, match.end(), known_side)
+            post_main = _trailing_span_has_main_agreement(body, match.end())
+            main_conflict = bool(post_side) and post_main
+            # A side agreement named in the quote's own sentence outweighs a sentence before it about the Main Agreement.
+            lead = (
+                _clause_slice_before(body, masked_body, match.start(), prev_quote_end)
+                if pre_side
+                else masked_body[prev_quote_end:match.start()]
+            )
+            cites_main = post_main or _names_main_agreement(lead)
             prev_quote_end = match.end() + post_consumed
             line_targets, line_conflict = _merge_bound_targets(post_targets, pre_targets)
-            extracted.append((quote_text, line_targets, line_conflict))
+            line_side = _merge_bound_side_names(post_side, pre_side, post_targets, post_main=post_main)
+            extracted.append((quote_text, line_targets, line_conflict or main_conflict, line_side, cites_main))
         return extracted
 
     line_targets: list[str] = []
+    line_side: list[str] = []
+    cites_main = False
     trail_m = re.search(r"\s*[.,;:!?]?\s*(?:\[([^\]]+)\]|\(((?:[^()]|\([^()]*\))+)\))\s*$", body)
     if trail_m:
-        inner_trail = trail_m.group(1) if trail_m.group(1) is not None else trail_m.group(2)
+        is_paren = trail_m.group(1) is None
+        inner_trail = trail_m.group(1) if not is_paren else trail_m.group(2)
         line_targets = _extract_citation_targets(inner_trail, is_citation=True)
-        if line_targets:
+        line_side = _extract_side_agreement_targets(
+            inner_trail, known_side, citation_span=True, parenthetical=is_paren
+        )
+        cites_main = _names_main_agreement(inner_trail, parenthetical=is_paren)
+        if line_targets or line_side or cites_main:
             body = body[: trail_m.start()]
-    return [(body.strip().strip('"').strip(), line_targets, False)]
+    return [(body.strip().strip('"').strip(), line_targets, cites_main and bool(line_side), line_side, cites_main)]
 
 
-def _group_support_blockquotes(support_lines: list[str]) -> list[tuple[list[str], list[str]]]:
-    """Group contiguous '>' blockquote lines with their immediately following '—' attribution targets."""
-    groups: list[tuple[list[str], list[str]]] = []
+def _group_support_blockquotes(
+    support_lines: list[str],
+    side_names: set[str] | None = None,
+) -> list[tuple[list[str], list[str], list[str], bool]]:
+    """Group contiguous '>' blockquote lines with their immediately following '—' attribution targets and side names."""
+    known_side = side_names or set()
+    groups: list[tuple[list[str], list[str], list[str], bool]] = []
     idx = 0
     while idx < len(support_lines):
         stripped = support_lines[idx].strip()
@@ -1418,12 +1709,28 @@ def _group_support_blockquotes(support_lines: list[str]) -> list[tuple[list[str]
             bq_lines.append(support_lines[idx].strip().lstrip(">").strip())
             idx += 1
         attr_targets: list[str] = []
+        attr_side: list[str] = []
+        attr_saw_main = False
         while idx < len(support_lines):
             cur = support_lines[idx].strip()
             if cur.startswith("—"):
-                for t in _extract_citation_targets(support_lines[idx], is_citation=True):
+                line_side = [
+                    s for s in _extract_side_agreement_targets(support_lines[idx], known_side, citation_span=True)
+                    if re.search(
+                        rf"{re.escape(s)}(?![a-z0-9])",
+                        re.sub(_CONTRAST_BEFORE_NAME + re.escape(s), " ", support_lines[idx], flags=re.IGNORECASE),
+                        re.IGNORECASE,
+                    )
+                ]
+                line_targets = _extract_citation_targets(support_lines[idx], is_citation=True)
+                for t in _without_mentioned_clauses(line_targets, support_lines[idx], line_side):
                     if t not in attr_targets:
                         attr_targets.append(t)
+                for s in line_side:
+                    if s not in attr_side:
+                        attr_side.append(s)
+                if _names_main_agreement(support_lines[idx]):
+                    attr_saw_main = True
                 idx += 1
             elif not cur:
                 lookahead = idx + 1
@@ -1435,15 +1742,16 @@ def _group_support_blockquotes(support_lines: list[str]) -> list[tuple[list[str]
                     break
             else:
                 break
-        groups.append((bq_lines, attr_targets))
+        groups.append((bq_lines, attr_targets, attr_side, attr_saw_main))
     return groups
 
 
-def _extract_quotes_with_local_citations(
+def _extract_quote_bindings(
     claim_text: str,
     support_text: str,
-) -> list[tuple[str, list[str], bool]]:
-    """Return (quote_text, bound_targets, has_conflict) for every quote in claim + support."""
+    side_names: set[str] | None = None,
+) -> list[tuple[str, list[str], bool, list[str]]]:
+    """Return (quote_text, bound_targets, has_conflict, bound_side_names) for every quote in claim + support."""
     def _norm_quotes(raw: str) -> str:
         return (
             (raw or "")
@@ -1453,28 +1761,37 @@ def _extract_quotes_with_local_citations(
             .replace("\u2019", "'")
         )
 
+    known_side = side_names or set()
     norm_claim = _norm_quotes(claim_text)
     masked_claim = _mask_quoted_spans(norm_claim)
     norm_support = _norm_quotes(support_text)
-    results: list[tuple[str, list[str], bool]] = []
+    results: list[tuple[str, list[str], bool, list[str]]] = []
     prev_quote_end = 0
 
     for match in _INLINE_QUOTE_RE.finditer(norm_claim):
         quote = match.group(1).strip()
         pre_targets = _extract_citations_before(norm_claim, masked_claim, match.start(), prev_quote_end)
+        pre_side = _extract_side_names_before(norm_claim, masked_claim, match.start(), prev_quote_end, known_side)
+        pre_targets = _without_mentioned_clauses(pre_targets, masked_claim[prev_quote_end:match.start()], pre_side)
         post_targets, post_consumed = _extract_trailing_citation_targets(norm_claim, match.end())
+        post_side = _extract_trailing_citation_side_names(norm_claim, match.end(), known_side)
+        post_main = _trailing_span_has_main_agreement(norm_claim, match.end())
+        main_conflict = bool(post_side) and post_main
         prev_quote_end = match.end() + post_consumed
         bound, has_conflict = _merge_bound_targets(post_targets, pre_targets)
-        results.append((quote, bound, has_conflict))
+        bound_side = _merge_bound_side_names(post_side, pre_side, post_targets, post_main=post_main)
+        results.append((quote, bound, has_conflict or main_conflict, bound_side))
 
-    bq_groups = _group_support_blockquotes(norm_support.splitlines())
+    bq_groups = _group_support_blockquotes(norm_support.splitlines(), known_side)
     claim_targets = _extract_citations_before(norm_claim, masked_claim, len(norm_claim), 0)
+    claim_side = _extract_side_names_before(norm_claim, masked_claim, len(norm_claim), prev_quote_end, known_side)
+    claim_targets = _without_mentioned_clauses(claim_targets, masked_claim, claim_side)
     single_group = len(bq_groups) == 1
-    for bq_lines, group_attr_targets in bq_groups:
+    for bq_lines, group_attr_targets, group_attr_side, group_cites_main in bq_groups:
         for body in bq_lines:
-            bq_items = _extract_blockquote_quote_and_targets(body)
+            bq_items = _extract_blockquote_quote_and_targets(body, known_side)
             multi_on_line = len(bq_items) > 1
-            for quote_text, line_targets, line_conflict in bq_items:
+            for quote_text, line_targets, line_conflict, line_side, cites_main in bq_items:
                 if len(quote_text) < 8:
                     continue
                 if multi_on_line and any(t != _CONDUCT_TARGET for t in line_targets):
@@ -1489,10 +1806,51 @@ def _extract_quotes_with_local_citations(
                     combined_attr = list(dict.fromkeys([*line_targets, *group_attr_targets]))
                     secondary = claim_targets if (single_group or not combined_attr) else []
                     attr_conflict = False
+                if line_side:
+                    bound_side = line_side
+                elif (
+                    group_attr_side and not cites_main and _CONDUCT_TARGET not in line_targets
+                    and (not multi_on_line or all(t.isdigit() or t.startswith("appendix ") for t in line_targets))
+                ):
+                    bound_side = group_attr_side  # "[Clause 3]" beside the quote, the agreement's name below it
+                elif line_targets:
+                    bound_side = []
+                elif group_attr_side:
+                    bound_side = group_attr_side
+                elif group_attr_targets or cites_main or group_cites_main:
+                    # Cited to the Main Agreement, so not to a side agreement the claim names.
+                    bound_side = []
+                elif single_group or not combined_attr:
+                    bound_side = claim_side
+                else:
+                    bound_side = []
                 bound, has_conflict = _merge_bound_targets(combined_attr, secondary)
-                results.append((quote_text, bound, has_conflict or line_conflict or attr_conflict))
+                side_attr_conflict = bool(
+                    line_side and group_attr_side and set(line_side) != set(group_attr_side)
+                )
+                side_conduct_conflict = bool(group_attr_side) and _CONDUCT_TARGET in line_targets
+                side_main_conflict = (
+                    (bool(group_attr_side) and (group_cites_main or cites_main))
+                    or (bool(line_side) and group_cites_main)
+                )
+                if (side_main_conflict or side_conduct_conflict) and not bound_side:
+                    bound_side = group_attr_side
+                results.append((
+                    quote_text,
+                    bound,
+                    has_conflict or line_conflict or attr_conflict or side_attr_conflict or side_conduct_conflict or side_main_conflict,
+                    bound_side,
+                ))
 
     return results
+
+
+def _extract_quotes_with_local_citations(
+    claim_text: str,
+    support_text: str,
+) -> list[tuple[str, list[str], bool]]:
+    """Return (quote_text, bound_targets, has_conflict) for every quote in claim + support."""
+    return [(q, t, c) for q, t, c, _ in _extract_quote_bindings(claim_text, support_text)]
 
 
 def _consume_trailing_annotations(text: str, pos: int) -> int:
@@ -1785,19 +2143,231 @@ def _assertion_supported_by_excerpts(
     return True
 
 
+_NON_LIST_ITEM_PREFIXES = frozenset({
+    "appendix", "paragraph", "item", "clause", "section", "article", "mou", "group",
+})
+
+
+def _is_list_item_marker(text: str, pos: int) -> bool:
+    prev = (text[:pos].rstrip().rsplit(None, 1)[-1:] or [""])[0]
+    return prev not in _NON_LIST_ITEM_PREFIXES
+
+
+def _quote_is_in_item(quote: str, target: str, norm_text: str) -> bool:
+    """Whether all of a quote is in the cited item ("3.") or appendix of a side agreement. They have no "31.4" clauses."""
+    fragments = [_normalize_for_quote_match(f).strip(" \"'.,;:()[]") for f in re.split(r"\.\.\.|…", quote)]
+    start = next((f for f in fragments if f), "")
+    if not start:
+        return False
+    prefix_b = r"(?<![a-z0-9])" if start[0].isalnum() else ""
+    suffix_b = r"(?![a-z0-9])" if start[-1].isalnum() else ""
+    next_pat = re.compile(
+        r"#+ appendix \w+" + (rf"|(?:^|\s)(?:1|{int(target) + 1})\.(?=\s|$)" if target.isdigit() else "")
+    )
+    for found in re.finditer(f"{prefix_b}{re.escape(start)}{suffix_b}", norm_text):
+        before = norm_text[: found.start() + len(target) + 2]  # the quote may begin with its item's number
+        own_number = len(target) + 1 if norm_text.startswith(f"{target}.", found.start()) else 0
+        after_pos = None
+        for nm in next_pat.finditer(norm_text, found.start() + own_number):
+            if nm.group(0).startswith("#") or _is_list_item_marker(norm_text, nm.start()):
+                after_pos = nm.start()
+                break
+        if not _quote_matches_excerpt_ordered(quote, norm_text[found.start() : after_pos]):
+            continue
+        appendix = None
+        for appendix in re.finditer(r"#+ (appendix \w+)", before):
+            pass
+        if not target.isdigit():
+            if appendix and appendix.group(1) == target:
+                return True
+            continue
+        numbered = before[appendix.end():] if appendix else before
+        markers = [
+            int(mm.group(1))
+            for mm in re.finditer(r"(?:^|\s)(\d{1,2})\.(?=\s|$)", numbered)
+            if _is_list_item_marker(numbered, mm.start())
+        ]
+        if int(target) in markers:
+            since = markers[len(markers) - markers[::-1].index(int(target)):]
+            if not {1, int(target) + 1} & set(since):  # 1 when the numbering starts again
+                return True
+    return False
+
+
+# "[Item 2]" anywhere; "(Item 2)" only after a quote or at the end of a line, so that no quoted words change.
+_BARE_ITEM_CITATION_RE = re.compile(
+    r"(\[\s*|(?<=[\"\u201d] )\(\s*|\((?=[^()\n]*\)[.,;]?[ \t]*$))(?:item|paragraph)\s+(?=\d)", re.IGNORECASE | re.MULTILINE
+)
+
+
+def _name_bare_items(text: str, named: list[str]) -> str:
+    """Put the side agreement's name into "[Item 2]" when it stands elsewhere.
+
+    With several, it is the last one before it on its line, else the next one below it in the same
+    block (before any blank line). Skips double-quoted spans and blocks attributed to Main Agreement
+    or Standards of Conduct without a side agreement name.
+    """
+    names = re.compile("|".join(re.escape(n) for n in sorted(named, key=len, reverse=True)), re.IGNORECASE)
+    quoted_spans = [(q.start(), q.end()) for q in re.finditer(r'["\u201c][^"\u201d\n]*["\u201d]', text)]
+
+    def _group_bounds(pos: int) -> tuple[str, int]:
+        """Return (group_attr_text, group_end_offset) for the quote/attribution group containing pos."""
+        nl = text.find("\n", pos)
+        if nl == -1:
+            return "", len(text)
+        cursor = nl + 1
+        seen_attr = False
+        attr_lines: list[str] = []
+        while cursor < len(text):
+            end = text.find("\n", cursor)
+            if end == -1:
+                end = len(text)
+            stripped = text[cursor:end].strip()
+            if not stripped:
+                # Match _group_support_blockquotes: look past blank lines for following '—' lines.
+                look = end + 1 if end < len(text) else len(text)
+                while look < len(text):
+                    lend = text.find("\n", look)
+                    if lend == -1:
+                        lend = len(text)
+                    lstripped = text[look:lend].strip()
+                    if lstripped:
+                        break
+                    look = lend + 1 if lend < len(text) else len(text)
+                if look < len(text) and text[look : text.find("\n", look) if text.find("\n", look) != -1 else len(text)].strip().startswith("—"):
+                    cursor = look
+                    continue
+                break
+            if stripped.startswith(">"):
+                if seen_attr:
+                    break
+            elif stripped.startswith("—"):
+                seen_attr = True
+                attr_lines.append(stripped[1:])
+            else:
+                break
+            cursor = end + 1 if end < len(text) else len(text)
+        return "\n".join(attr_lines), cursor
+
+    def _uncontrasted_matches(segment: str) -> list[re.Match[str]]:
+        return [
+            sm for sm in names.finditer(segment)
+            if not re.search(_CONTRAST_BEFORE_NAME + r"$", segment[: sm.start()], re.IGNORECASE)
+        ]
+
+    def _block_is_non_side(attr: str) -> bool:
+        return bool(attr) and not _uncontrasted_matches(attr)
+
+    def _prev_line_is_non_side(line_start: int) -> bool:
+        prev_end = line_start - 1
+        while prev_end >= 0:
+            prev_start = text.rfind("\n", 0, prev_end) + 1
+            prev = text[prev_start:prev_end].strip()
+            if not prev:
+                return False
+            if prev.startswith(">"):
+                prev_end = prev_start - 1
+                continue
+            last_sent = next((s for s in reversed(re.split(r"(?<!\d)\.(?!\d)", prev)) if s.strip()), "")
+            return bool(_names_main_agreement(last_sent) or _CONDUCT_NAME_RE.search(last_sent)) and not _uncontrasted_matches(last_sent)
+        return False
+
+    def named_item(m: re.Match[str]) -> str:
+        if any(s <= m.start() < e for s, e in quoted_spans):
+            return m.group(0)
+        line_start = text.rfind("\n", 0, m.start()) + 1
+        same_line_text = re.sub(
+            r'["\u201c][^"\u201d\n]*["\u201d]', lambda qm: " " * len(qm.group(0)), text[line_start : m.start()]
+        )
+        same_line_matches = _uncontrasted_matches(same_line_text)
+        if same_line_matches:
+            tail = same_line_text[same_line_matches[-1].end() :]
+            if (
+                _names_main_agreement(tail)
+                or _CONDUCT_NAME_RE.search(tail)
+                or _extract_citation_targets(_MENTIONED_CLAUSE_RE.sub(" ", tail))
+            ):
+                return f"{m.group(1)}Clause "
+            return f"{m.group(1)}{same_line_matches[-1].group(0)}, Clause "
+        if _names_main_agreement(same_line_text) or _CONDUCT_NAME_RE.search(same_line_text):
+            return f"{m.group(1)}Clause "
+        attr, group_end = _group_bounds(m.end())
+        if _block_is_non_side(attr):
+            return f"{m.group(1)}Clause "
+        if not attr and _prev_line_is_non_side(line_start):
+            return f"{m.group(1)}Clause "
+        if len(named) == 1:
+            return f"{m.group(1)}{named[0]}, Clause "
+        below_matches = _uncontrasted_matches(text[m.end() : group_end])
+        name = below_matches[0].group(0) if below_matches else ""
+        return f"{m.group(1)}{name}, Clause " if name else f"{m.group(1)}Clause "
+
+    text = _BARE_ITEM_CITATION_RE.sub(named_item, text)
+    # Recompute quoted spans after Pass 1 shifts offsets.
+    quoted_spans_after = [(q.start(), q.end()) for q in re.finditer(r'["\u201c][^"\u201d\n]*["\u201d]', text)]
+
+    # Walk semicolon-separated segments left-to-right so "; Item N" binds to the nearest agreement.
+    def _name_semicolon_items(bm: re.Match[str]) -> str:
+        if any(s <= bm.start() < e for s, e in quoted_spans_after):
+            return bm.group(0)
+        parts = re.split(r"(;)", bm.group(1))
+        current_side = ""
+        rebuilt: list[str] = []
+        for part in parts:
+            if part == ";":
+                rebuilt.append(part)
+                continue
+            seg_sides = _uncontrasted_matches(part)
+            if seg_sides:
+                current_side = seg_sides[-1].group(0)
+                rebuilt.append(part)
+            elif _names_main_agreement(part) or _CONDUCT_NAME_RE.search(part):
+                current_side = ""
+                rebuilt.append(part)
+            elif current_side:
+                rebuilt.append(
+                    re.sub(
+                        r"^(\s*)(?:item|paragraph)\s+(?=\d)",
+                        lambda sm: f"{sm.group(1)}{current_side}, Clause ",
+                        part,
+                        flags=re.IGNORECASE,
+                    )
+                )
+            else:
+                rebuilt.append(part)
+        return "[" + "".join(rebuilt) + "]"
+
+    return _SQUARE_BRACKET_RE.sub(_name_semicolon_items, text)
+
+
 def _evaluate_claim_grounding(
     claim_text: str,
     support_text: str,
     excerpts: list[tuple[str, set[str]]],
 ) -> str | None:
     """Return None when every quote matches in order within an excerpt matching its locally bound citation."""
-    bound_quotes = _extract_quotes_with_local_citations(claim_text, support_text)
+    side_names = {
+        name for _, ids in excerpts for name in ids if _SIDE_AGREEMENT_RE.match(name)
+    }
+    full_text = f"{claim_text}\n{support_text}"
+    named = [
+        n for n in _extract_side_agreement_targets(full_text, side_names)
+        if re.search(
+            rf"{re.escape(n)}(?![a-z0-9])",
+            re.sub(_CONTRAST_BEFORE_NAME + re.escape(n), " ", full_text, flags=re.IGNORECASE),
+            re.IGNORECASE,
+        )
+    ]
+    if named:
+        claim_text = _name_bare_items(claim_text or "", named)
+        support_text = _name_bare_items(support_text or "", named)
+    bound_quotes = _extract_quote_bindings(claim_text, support_text, side_names)
     if not excerpts:
         return "no retrieved context available to verify quote"
     if not bound_quotes:
         return "missing verbatim quote with article/section from retrieved context"
     matched_quotes_and_excerpts: list[tuple[str, list[tuple[str, set[str]]]]] = []
-    for quote, local_targets, has_conflict in bound_quotes:
+    for quote, local_targets, has_conflict, local_side in bound_quotes:
         matching_excerpts = [
             (norm_text, ids)
             for norm_text, ids in excerpts
@@ -1805,6 +2375,22 @@ def _evaluate_claim_grounding(
         ]
         if not matching_excerpts:
             return "quoted text not found verbatim in retrieved context"
+        if local_side:
+            if has_conflict or _CONDUCT_TARGET in local_targets or (
+                len(local_side) > 1
+                and not all(any(name in ids for _, ids in matching_excerpts) for name in local_side)
+            ):
+                return "conflicting article/section citations bound to quote"
+            side = [
+                (text, ids)
+                for text, ids in matching_excerpts
+                if any(name in ids for name in local_side)
+                and all(_quote_is_in_item(quote, target, text) for target in local_targets)
+            ]
+            if not side:
+                return "quoted text does not match the cited article/section in retrieved context"
+            matched_quotes_and_excerpts.append((quote, side))
+            continue
         if not local_targets:
             return "missing article/section citation alongside quote"
         if _CONDUCT_TARGET in local_targets:
@@ -3266,6 +3852,23 @@ async def restate_query(query: str, existing: list[str]) -> list[str]:
     return restated
 
 
+def add_restated_snippets(snippets: list[dict], restated_results: list[list[dict]]) -> list[dict]:
+    """Add the restated queries' excerpts after the original ones, which stay as they are.
+
+    Side agreements do not use up the places for other excerpts, and both searches together bring
+    at most MAX_SIDE_AGREEMENT_RESULTS of them.
+    """
+    seen = {c["text"] for c in snippets}
+    side_left = MAX_SIDE_AGREEMENT_RESULTS - sum(is_side_agreement(c.get("source", "")) for c in snippets)
+    other_res = [[c for c in res if not is_side_agreement(c.get("source", ""))] for res in restated_results]
+    side_res = [[c for c in res if is_side_agreement(c.get("source", ""))] for res in restated_results]
+    return [
+        *snippets,
+        *select_restated_snippets(other_res, seen),
+        *select_restated_snippets(side_res, seen, limit=side_left),
+    ]
+
+
 def select_restated_snippets(
     restated_results: list[list[dict]],
     seen_texts: set[str],
@@ -3322,7 +3925,8 @@ def assemble_rag_snippets(
     """Retrieve each sub-query and round-robin merge unique chunks into the answer context.
 
     Shared by the live RAG path and offline retrieval evaluation so both measure
-    the exact excerpts the model receives.
+    the exact excerpts the model receives. Side agreements come last, in addition to the limit,
+    so that they never take the place of another document.
     """
     if not queries:
         return []
@@ -3332,6 +3936,13 @@ def assemble_rag_snippets(
         else top_k_count + min(len(queries) - 1, _MAX_EXTRA_COMPOUND_SNIPPETS)
     )
     all_res = search_fn(index, chunks, queries, [top_k_count] * len(queries))
+    side_res = [[c for c in res if is_side_agreement(c.get("source", ""))] for res in all_res]
+    other_res = [[c for c in res if not is_side_agreement(c.get("source", ""))] for res in all_res]
+    return _round_robin(other_res, max_snippets) + _round_robin(side_res, MAX_SIDE_AGREEMENT_RESULTS)
+
+
+def _round_robin(all_res: list[list[dict]], max_snippets: int) -> list[dict]:
+    """Merge the results of each query by rank, without repeats."""
     seen: set[str] = set()
     unique_snippets: list[dict] = []
     max_len = max((len(res_list) for res_list in all_res), default=0)
@@ -3373,7 +3984,10 @@ _FULL_DOCUMENT_EXCERPT_RE = re.compile(
 @functools.lru_cache
 def _read_full_document(source: str, path: Path) -> str:
     """Read once: the file ships in the image, and each question needs it several times."""
-    return format_full_document(source, path.read_text(encoding="utf-8")) + "\n\n"
+    text = path.read_text(encoding="utf-8")
+    if source == FULL_AGREEMENT_SOURCE:
+        text = _with_memorandum_citation(text)
+    return format_full_document(source, text) + "\n\n"
 
 
 def _full_documents_block() -> str:
@@ -3401,6 +4015,31 @@ def _agreement_parts(path: Path) -> tuple[tuple[str, str], ...]:
     # The cover pages hold no rules: only names, dates and union office addresses.
     logger.info(f"[selected-articles] {len(parts)} parts; {len(cover)} characters of cover pages left out")
     return tuple((part.strip(), " ".join(part.split())) for part in parts)
+
+
+_NUMBERED_MOA_RE = re.compile(
+    r"\bBCGEU 20th (?:MOA|MOU)\s+(?:(?:Memorandum of Understanding|MOU)\s+)?#?(\d+)\b(?!\.\d)", re.IGNORECASE
+)
+
+
+def name_main_agreement_memorandums(answer: str) -> str:
+    """Correct "BCGEU 20th MOA 35" to Memorandum of Understanding 35 of the Main Agreement.
+
+    The model sometimes names those memorandums like the side agreements, even when told not to. No
+    side agreement is known by a number. A number the Main Agreement does not have stays as it is.
+    """
+    if not _NUMBERED_MOA_RE.search(answer):
+        return answer
+    path = getattr(_get_active_main(), "_source_path_map", _source_path_map).get(FULL_AGREEMENT_SOURCE)
+    if path is None:
+        return answer
+    headings = re.findall(r"(?m)^## MEMORANDUM OF UNDERSTANDING (\d+)\b", "\n".join(text for text, _ in _agreement_parts(path)))
+    return _NUMBERED_MOA_RE.sub(
+        lambda m: f"{FULL_AGREEMENT_SOURCE}, Memorandum of Understanding {m.group(1)}"
+        if m.group(1) in headings
+        else m.group(0),
+        answer,
+    )
 
 
 def _part_title(text: str) -> str:
@@ -3432,6 +4071,19 @@ def _parts_in_excerpt(excerpt: str, path: Path) -> frozenset[int]:
     return unique or frozenset(numbers[0] for numbers in found if numbers)
 
 
+def _with_memorandum_citation(text: str) -> str:
+    """Say under a memorandum's heading how to cite it: nothing near it names the agreement.
+
+    Without this the model cited some as separate side agreements, by number or by title.
+    """
+    return re.sub(
+        r"(?m)^## MEMORANDUM OF UNDERSTANDING (\d+)\b.*",
+        lambda m: f"{m.group(0)}\n\n(This memorandum is part of the {FULL_AGREEMENT_SOURCE}. Cite it, and any appendix in it, "
+        f"as [{FULL_AGREEMENT_SOURCE}, Memorandum of Understanding {m.group(1)}].)",
+        text,
+    )
+
+
 def _selected_articles_block(found: list[dict]) -> str:
     """The agreement's parts that search results came from, each whole, then the Standards of Conduct."""
     paths = getattr(_get_active_main(), "_source_path_map", _source_path_map)
@@ -3449,7 +4101,7 @@ def _selected_articles_block(found: list[dict]) -> str:
     agreement = format_selected_articles(
         FULL_AGREEMENT_SOURCE,
         [_part_title(text) for text, _ in parts],
-        [parts[number][0] for number in sorted(picked)],
+        [_with_memorandum_citation(parts[number][0]) for number in sorted(picked)],
     )
     return f"{agreement}\n\n{_read_full_document(FULL_CONDUCT_SOURCE, paths[FULL_CONDUCT_SOURCE])}{_DOCUMENTS_END}"
 
@@ -3517,6 +4169,35 @@ def split_full_documents(context: str) -> tuple[str, str]:
     return block, context[len(block):]
 
 
+def with_whole_side_agreements(snippets: list[dict]) -> list[dict]:
+    """Replace the excerpts of each side agreement with its whole text, where its first excerpt was.
+
+    The longest has about 1,000 words. Many cover only some offices or jobs, and an excerpt can leave out which.
+    """
+    paths = getattr(_get_active_main(), "_source_path_map", _source_path_map)
+    whole: list[dict] = []
+    sent: set[str] = set()
+    for snippet in snippets:
+        source = snippet.get("source", "")
+        if not is_side_agreement(source):
+            whole.append(snippet)
+        elif source not in sent:
+            path = paths.get(source)
+            if path is None or path.suffix.lower() != ".md":
+                logger.warning(f"[side-agreements] missing or non-markdown path for {source!r}; keeping excerpt")
+                whole.append(snippet)
+                continue
+            try:
+                text = path.read_text(encoding="utf-8").strip()
+            except (OSError, UnicodeDecodeError) as exc:
+                logger.warning(f"[side-agreements] failed to read {source!r}; keeping excerpt: {exc}")
+                whole.append(snippet)
+                continue
+            sent.add(source)
+            whole.append({"source": source, "text": text, "complete": True})
+    return whole
+
+
 async def get_rag_context(message: str, history: list[dict]) -> tuple[list[str], str, list[dict]]:
     if history and (not IS_DEV or os.getenv("AGNAV_FORCE_CONDENSE") == "true"):
         async with status_step("context synthesis...") as step:
@@ -3555,10 +4236,14 @@ async def get_rag_context(message: str, history: list[dict]) -> tuple[list[str],
             except Exception as exc:
                 logger.warning(f"[query-restatement] restated retrieval failed; keeping the original excerpts: {exc}")
             else:
-                seen = {c["text"] for c in unique_snippets}
-                unique_snippets.extend(select_restated_snippets(restated_res, seen))
+                unique_snippets = add_restated_snippets(unique_snippets, restated_res)
 
         logger.info(f"[retrieval-trace] {json.dumps(describe_retrieved_snippets(unique_snippets, restated_start))}")
+        if FULL_AGREEMENT_ENABLED:
+            unique_snippets = await asyncio.to_thread(with_whole_side_agreements, unique_snippets)
+            replaced = [c["source"] for c in unique_snippets if c.get("complete")]
+            if replaced:
+                logger.info(f"[side-agreements] whole_documents={json.dumps(replaced)}")
         sources_found = set(c.get("source", "Unknown") for c in unique_snippets)
         step.output = f"Retrieved {len(unique_snippets)} matching excerpts from {len(sources_found)} reference documents."
 

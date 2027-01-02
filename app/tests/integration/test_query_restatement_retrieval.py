@@ -100,7 +100,10 @@ async def test_restated_context_only_appends(monkeypatch, loaded_corpus, query, 
     assert _has(with_restatement, phrase)
     # Restatement only appends: the original context is preserved in order.
     assert [c["text"] for c in with_restatement[: len(without)]] == [c["text"] for c in without]
-    assert len(with_restatement) <= len(without) + llm_service._MAX_RESTATED_SNIPPETS
+    side = [c for c in with_restatement if indexing.is_side_agreement(c["source"])]
+    others = [c for c in without if not indexing.is_side_agreement(c["source"])]
+    assert len(side) <= indexing.MAX_SIDE_AGREEMENT_RESULTS
+    assert len(with_restatement) - len(side) <= len(others) + llm_service._MAX_RESTATED_SNIPPETS
 
 
 @pytest.mark.asyncio
