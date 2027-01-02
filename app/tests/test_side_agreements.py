@@ -855,3 +855,47 @@ def test_review_regression_edge_cases():
     assert f"[{WILDFIRE}, Clause 2]" in llm_service._name_bare_items(
         f'The {WILDFIRE} says "Article 12.1 applies" [Item 2].', [WILDFIRE]
     )
+
+    # Independent review v8 & Kilo regressions:
+    # 1. Comma-space 3-digit item numbers are still checked (not skipped as thousands).
+    for bad in ("3, 100", "3, 999", "3, 100.5"):
+        assert llm_service._evaluate_claim_grounding(
+            f'It says "{ONE_WEEK}" [{WILDFIRE}, {bad}].', "", excerpts
+        ) == MISMATCH, bad
+    assert llm_service._evaluate_claim_grounding(
+        f'The {WILDFIRE} says "{ONE_WEEK}" [Item 3, 100].', "", excerpts
+    ) == MISMATCH
+    # 2. Trailing unit/ordinal/year/thousands after Item 3 are not turned into bogus clauses.
+    for ok in ("Item 3, 14 days", "Item 3, 2nd award", "Item 3, 2026", "Item 3, 1,000"):
+        assert llm_service._evaluate_claim_grounding(
+            f'It says "{ONE_WEEK}" [{WILDFIRE}, {ok}].', "", excerpts
+        ) is None, ok
+    # 3. Comma-separated mixed parentheticals flag conflict / reject wrong agreement.
+    assert llm_service._evaluate_claim_grounding(
+        f'It says "{ONE_WEEK}" (see {WILDFIRE}, BCGEU 20th Main Agreement).', "", excerpts
+    ) == conflict
+    assert llm_service._evaluate_claim_grounding(
+        f'It says "The employer shall reply at Step 2 within 21 days" (see Clause 8.5, {WILDFIRE}).',
+        "",
+        main_excerpts,
+    ) == MISMATCH
+    # 4. Multi-line blockquote walks past '>' to check Main Agreement lead-in.
+    multi_bq = (
+        f'The {WILDFIRE} says "{ONE_WEEK}".\nThe Main Agreement says:\n'
+        '> "The employer shall reply at Step 2 within 21 days" (Item 3)\n'
+        '> "The employer shall reply at Step 2 within 21 days" (Item 3)'
+    )
+    assert multi_bq.count("(Item 3)") == 2
+    assert llm_service._name_bare_items(multi_bq, [WILDFIRE]).count("(Clause 3)") == 2
+    # 5. BM25 falls back if all counted docs tokenize empty.
+    empty_counted = indexing._BM25Index(["", "screen breaks kamloops"], uncounted={1})
+    assert empty_counted.search("kamloops", 5) == [1]
+    # 6. Prose ", item 2 of the meeting," is not a phantom clause citation.
+    assert llm_service._evaluate_claim_grounding(
+        f'The {WILDFIRE}, item 2 of the meeting, says "{ONE_WEEK}".', "", excerpts
+    ) is None
+    # 7. Semicolon inside quote 1 must not hide prose side name when quote 2 switches agreement.
+    semi_sw = f'The {BREAKS} states "rest; breaks" and "second" [{WILDFIRE}, Clause 3] and "third".'
+    assert llm_service._extract_side_names_before(
+        semi_sw, llm_service._mask_quoted_spans(semi_sw), semi_sw.index('"third"'), semi_sw.index("] and") + 1, {BREAKS.lower(), WILDFIRE.lower()}
+    ) == []

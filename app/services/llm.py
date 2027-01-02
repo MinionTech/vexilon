@@ -1056,7 +1056,7 @@ def _name_bare_clauses(citation: str) -> str:
     return _BARE_CLAUSE_RE.sub("Clause ", citation)
 
 
-_SIDE_ITEM_LIST_RE = re.compile(r"\b(?:item|paragraph|clause)\s+(\d+(?:\s*,\s*\d+)*)", re.IGNORECASE)
+_SIDE_ITEM_LIST_RE = re.compile(r"\b(?:item|paragraph|clause)\s+(?=\d)", re.IGNORECASE)
 _SIDE_BARE_NUMBER_RE = re.compile(
     r"(,\s*|;\s*)(\d{1,3}(?:\.\d+)*)"
     r"(?!\d|\.\d|,\d{3}\b|\s*%|(?:st|nd|rd|th)\b|:\d{2}\b|"
@@ -1068,18 +1068,21 @@ _SIDE_BARE_NUMBER_RE = re.compile(
 
 def _expand_side_item_numbers(span: str) -> str:
     """Expand comma-separated item/clause lists and bare trailing numbers inside a side-agreement citation span."""
-    expanded = _SIDE_ITEM_LIST_RE.sub(
-        lambda m: ", ".join(f"clause {n.strip()}" for n in m.group(1).split(",")),
-        span,
-    )
+    expanded = _SIDE_ITEM_LIST_RE.sub("clause ", span)
 
     def _replace_bare(m: re.Match[str]) -> str:
         before = expanded[: m.start()]
-        if m.group(1).startswith(","):
-            if re.search(r"\d{1,3}$", before) and len(m.group(2).split(".")[0]) == 3:
+        if m.group(1) == ",":
+            if (
+                re.search(r"(?:^|[^\w.])\d{1,3}$", before)
+                and not re.search(r"\bclause\s+\d{1,3}$", before, re.IGNORECASE)
+                and len(m.group(2).split(".")[0]) == 3
+            ):
                 return m.group(0)
-            if re.search(r"\bband\s+\d+(?:\s*,\s*\d+)*$", before, re.IGNORECASE):
-                return m.group(0)
+        if m.group(1).startswith(",") and re.search(r"\bband\s+\d+(?:\s*,\s*\d+)*$", before, re.IGNORECASE):
+            return m.group(0)
+        if m.group(1).startswith(",") and len(m.group(2)) == 4 and m.group(2).isdigit():
+            return m.group(0)
         return f"{m.group(1)}clause {m.group(2)}"
 
     return _SIDE_BARE_NUMBER_RE.sub(_replace_bare, expanded)
@@ -1111,7 +1114,7 @@ def _extract_citation_targets(
         )
         if _SIDE_AGREEMENT_RE.search(text):
             text = re.sub(
-                r"((?i:bcgeu 20th (?:moa|loa) )(?:(?!\b(?:was|were|is|are|has|have|had|been|being|will|would|could|should|may|might|shall|does|do|did|discussed|raised|applies|states|says|provides|requires)\b)[A-Za-z0-9&-]+)(?:\s+(?:(?!\b(?:was|were|is|are|has|have|had|been|being|will|would|could|should|may|might|shall|does|do|did|discussed|raised|applies|states|says|provides|requires)\b)[A-Za-z0-9&-]+))*,\s*)(?i:item|paragraph)\s+(\d+(?:\s*,\s*\d+)*)\b",
+                r"((?i:bcgeu 20th (?:moa|loa) )(?:(?!\b(?:was|were|is|are|has|have|had|been|being|will|would|could|should|may|might|shall|does|do|did|discussed|raised|applies|states|says|provides|requires)\b)[A-Za-z0-9&-]+)(?:\s+(?:(?!\b(?:was|were|is|are|has|have|had|been|being|will|would|could|should|may|might|shall|does|do|did|discussed|raised|applies|states|says|provides|requires)\b)[A-Za-z0-9&-]+))*,\s*)(?i:item|paragraph)\s+(\d+(?:\s*,\s*\d+)*)\b(?!\s+of\s+the\b)",
                 lambda m: m.group(1) + ", ".join(f"clause {n.strip()}" for n in m.group(2).split(",")),
                 text,
             )
@@ -1399,7 +1402,7 @@ _MAIN_CLAUSE_SAYS_RE = re.compile(
 def _names_main_agreement(text: str, *, parenthetical: bool = False) -> bool:
     """Whether a citation, or the words leading to a quote, cite the Main Agreement and do not just mention it."""
     if parenthetical:
-        return any(_PAREN_MAIN_CITATION_RE.match(seg) for seg in text.split(";"))
+        return any(_PAREN_MAIN_CITATION_RE.match(seg) for seg in re.split(r"[;,]", text))
     return "main agreement" in _CONTRASTED_MAIN_RE.sub(" ", text).lower()
 
 
@@ -1414,7 +1417,7 @@ def _extract_side_agreement_targets(
     low = (text or "").lower()
     if not low:
         return []
-    if parenthetical and not any(_PAREN_SIDE_CITATION_PREFIX_RE.match(seg) for seg in low.split(";")):
+    if parenthetical and not any(_PAREN_SIDE_CITATION_PREFIX_RE.match(seg) for seg in re.split(r"[;,]", low)):
         return []
     matched: list[str] = []
     masked = low
@@ -1502,7 +1505,7 @@ def _extract_side_names_before(
         q_end = sent_start + qm.end()
         trail = _TRAILING_CITATION_SPAN_RE.match(raw_text[q_end:pos])
         pre_start = prev_end
-        pre_q = _clause_slice_before(raw_text, raw_masked, q_start, pre_start)
+        pre_q = _clause_slice_before(raw_masked, raw_masked, q_start, pre_start)
         prev_end = q_end + (trail.end() if trail else 0)
         prose_side = {
             n for n in _extract_side_agreement_targets(pre_q, side_names)
@@ -2256,15 +2259,18 @@ def _name_bare_items(text: str, named: list[str]) -> str:
         return bool(attr) and not _uncontrasted_matches(attr)
 
     def _prev_line_is_non_side(line_start: int) -> bool:
-        if line_start == 0:
-            return False
         prev_end = line_start - 1
-        prev_start = text.rfind("\n", 0, prev_end) + 1
-        prev = text[prev_start:prev_end].strip()
-        if not prev or prev.startswith(">"):
-            return False
-        last_sent = next((s for s in reversed(re.split(r"(?<!\d)\.(?!\d)", prev)) if s.strip()), "")
-        return bool(_names_main_agreement(last_sent) or _CONDUCT_NAME_RE.search(last_sent)) and not _uncontrasted_matches(last_sent)
+        while prev_end >= 0:
+            prev_start = text.rfind("\n", 0, prev_end) + 1
+            prev = text[prev_start:prev_end].strip()
+            if not prev:
+                return False
+            if prev.startswith(">"):
+                prev_end = prev_start - 1
+                continue
+            last_sent = next((s for s in reversed(re.split(r"(?<!\d)\.(?!\d)", prev)) if s.strip()), "")
+            return bool(_names_main_agreement(last_sent) or _CONDUCT_NAME_RE.search(last_sent)) and not _uncontrasted_matches(last_sent)
+        return False
 
     def named_item(m: re.Match[str]) -> str:
         if any(s <= m.start() < e for s, e in quoted_spans):

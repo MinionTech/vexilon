@@ -1037,6 +1037,11 @@ class _BM25Index:
                 self.postings.setdefault(tok, []).append((doc_idx, tf))
 
         self.avgdl = total_len / counted
+        if self.avgdl == 0.0 and skip:
+            # All counted docs tokenized empty; fall back to counting all docs so side agreements remain searchable.
+            skip = set()
+            counted = self.n_docs
+            self.avgdl = sum(self.doc_lens) / counted
         for tok, posting_list in self.postings.items():
             df = sum(doc_idx not in skip for doc_idx, _ in posting_list)
             self.idf[tok] = math.log(1.0 + (counted - df + 0.5) / (df + 0.5))
