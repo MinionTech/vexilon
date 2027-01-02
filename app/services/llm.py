@@ -4899,7 +4899,7 @@ def benefits_page_note(query: str, answer: str, scope: str | None) -> str:
     # A grievance over a refused claim needs the grievance steps, not the plan's limits.
     if query_requests_grievance_forms(query) or re.search(
         r"\b(?:griev(?:e|ed|ances?|ors?)|aggrieved)\b"
-        r"|\bgrieving\s+(?:a|an|my|the|this|that)\s+(?:\w+\s+){0,2}(?:claim|denial|rejection|refusal|decision|deduction|overpayment|coverage)\b",
+        r"|\bgrieving\s+(?:a|an|my|the|this|that)\s+(?:(?:\w+\s+){0,5}(?:claim|denial|rejection|refusal|decision|deduction|overpayment)|(?:denied|rejected|refused|suspended|reduced)\s+(?:\w+\s+){0,4}coverage)\b",
         query,
         re.IGNORECASE,
     ):
