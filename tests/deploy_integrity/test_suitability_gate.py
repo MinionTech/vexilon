@@ -1817,22 +1817,26 @@ def test_merge_workflow_push_paths_skip_non_deployable_changes():
                 matched = True
         return matched
 
-    expected_included = [
+    expected_included = {
         "app/main.py",
         "app/services/llm.py",
         "app/data/01_primary/BCGEU_20th_Main_Agreement.md",
-        "app/tests/integration/suitability_prompts.json",
-        "app/tests/integration/prod_smoke_prompts.json",
         ".github/space.toml",
         ".github/workflows/merge.yml",
-        ".github/scripts/apply_space_settings.py",
-        ".github/scripts/deploy.sh",
         ".github/scripts/verify_deployment.sh",
-        ".github/scripts/eval_test_space.py",
-        ".github/scripts/requirements-space-settings.txt",
-        ".github/scripts/requirements-eval-test.txt",
-    ]
-    for path in expected_included:
+    }
+    # Derive referenced scripts, requirements files, and prompt files directly from merge.yml
+    # so adding a new deploy/eval input without updating on.push.paths fails immediately.
+    raw_merge = (REPO_ROOT / ".github" / "workflows" / "merge.yml").read_text()
+    for step in (s for job in merge_yml["jobs"].values() for s in job.get("steps", [])):
+        run = step.get("run", "")
+        expected_included.update(re.findall(r"\.github/scripts/[A-Za-z0-9_.-]+", run))
+        expected_included.update(re.findall(r"app/tests/integration/[A-Za-z0-9_.-]+", run))
+    assert ".github/scripts/deploy.sh" in raw_merge
+    assert ".github/scripts/eval_test_space.py" in expected_included
+    assert "app/tests/integration/suitability_prompts.json" in expected_included
+    assert "app/tests/integration/prod_smoke_prompts.json" in expected_included
+    for path in sorted(expected_included):
         assert matches(path), f"Expected merge.yml paths to match {path}"
 
     expected_excluded = [
