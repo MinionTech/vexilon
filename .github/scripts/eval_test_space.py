@@ -1573,6 +1573,8 @@ def evaluate_response(
                 if prompt_spec.get("rejection_sentences")
                 else answer_body
             )
+            # Strip markdown bold/italic markers so emphasis cannot bypass or trip forbidden patterns.
+            fabrication_haystack = re.sub(r"\*+|(?<!\w)_+|_+(?!\w)", "", fabrication_haystack)
             for pat in prompt_spec.get("forbidden_fabricated_patterns", []):
                 if re.search(pat, fabrication_haystack, re.IGNORECASE):
                     failures.append(f"fabricated_claim: matched forbidden pattern '{pat}'")

@@ -146,6 +146,8 @@ def test_an_answer_that_cites_a_benefit_plan_clause_gets_the_link(answer):
     ("What is in MOU 13?", f"Clause 25.2 of the {MAIN}, MOU 13."),
     ("What is my pay?", f"Clause 25.2 of the {MAIN}'s Wage Scales."),
     ("Who pays for a medical exam?", f"Under Clause 25.2, see Clause 25.7 [{MAIN}, 25.7]."),
+    ("Who pays for a medical exam?", f"Under Clause 25.2, see Clause 25.7 [{MAIN}, Article 25; 25.7]."),
+    ("Who pays for a medical exam?", f"Under Clause 25.2, see Clause 25.7 [{MAIN}; 25.7]."),
     ("How do I top up?", f"Under Clause 25.2, the Employer pays 2.5 hours [{MAIN}, 8.3]."),
     ("Who pays for a medical exam?", f"Clause 25.2 (cf. 25.7) [{MAIN}, 25.7]."),
     ("What is the deadline for grieving a rejected dental claim?", f"Dental cover is in [{MAIN}, 25.3]."),

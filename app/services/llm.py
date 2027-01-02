@@ -4844,17 +4844,24 @@ def _cites_a_benefit_plan(answer: str) -> bool:
                 or (not _is_main_agreement_citation(p) and _PLAN_CLAUSE_IN_CITATION_RE.search(p))
                 for p in follow_parts
             )
+            other_clause_in_follow = bool(
+                re.search(r"\b(?!25\.[234]\b)\d+\.\d+|\barticle\s+(?!25\b)\d+", follow.group(1), re.IGNORECASE)
+            )
             later_other_doc_plan = any(
                 not _is_main_agreement_citation(p) and _PLAN_CLAUSE_IN_CITATION_RE.search(p)
                 for c in cited
                 if sent_start <= c.start() < sent_end
                 for p in c.group(1).split(";")
             )
-            if not other_doc_in_follow and not later_other_doc_plan and any(
-                _is_main_agreement_citation(p)
-                and not _OTHER_CONTAINER_IN_CITATION_RE.search(p)
-                and not re.search(r"\b(?!25\.[234]\b)\d+\.\d+|\barticle\s+(?!25\b)\d+", p, re.IGNORECASE)
-                for p in follow_parts
+            if (
+                not other_doc_in_follow
+                and not other_clause_in_follow
+                and not later_other_doc_plan
+                and any(
+                    _is_main_agreement_citation(p)
+                    and not _OTHER_CONTAINER_IN_CITATION_RE.search(p)
+                    for p in follow_parts
+                )
             ):
                 return True
             continue
