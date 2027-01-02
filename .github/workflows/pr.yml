@@ -40,6 +40,7 @@ jobs:
           filters: |
             workflows:
               - .github/workflows/**
+              - .github/actionlint.yaml
             unit:
               - app/**
               - tests/**
@@ -88,7 +89,8 @@ jobs:
           # Temporary until https://github.com/bcgov/actions/issues/436 resolves
           # actionlint v1.7.12 false positives on gh-aw v1.4.8 *.lock.yml files.
           # PR title validation stays strict; workflow linting runs in the next step
-          # with .github/actionlint.yaml.
+          # with .github/actionlint.yaml. Note: lint: off also skips pr-validate's
+          # list-inputs.js check on bcgov/actions* callers until #436 resolves.
           lint: off
       - name: Lint Workflows (temporary local actionlint config)
         shell: bash

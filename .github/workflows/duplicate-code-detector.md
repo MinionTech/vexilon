@@ -2,6 +2,7 @@
 name: Duplicate Code Detector
 description: Identifies significant duplicate code patterns across app/ and opens focused refactoring issues
 engine: claude
+runs-on: ubuntu-26.04
 
 on:
   workflow_dispatch:
@@ -16,13 +17,15 @@ network:
     - defaults
 
 safe-outputs:
+  runs-on: ubuntu-26.04
+  threat-detection:
+    runs-on: ubuntu-26.04
   create-issue:
     title-prefix: "[duplicate-code] "
     labels: [enhancement]
     group: true
     max: 3
 
-strict: true
 timeout-minutes: 15
 ---
 

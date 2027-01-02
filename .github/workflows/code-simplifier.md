@@ -2,6 +2,7 @@
 name: Code Simplifier
 description: Analyzes recently modified Python code under app/ and opens a pull request with behavior-preserving simplifications
 engine: claude
+runs-on: ubuntu-26.04
 
 on:
   workflow_dispatch:
@@ -17,16 +18,18 @@ network:
     - python
 
 safe-outputs:
+  runs-on: ubuntu-26.04
+  threat-detection:
+    runs-on: ubuntu-26.04
   create-pull-request:
     title-prefix: "refactor(simplify): "
     labels: [enhancement]
     protected-files: fallback-to-issue
+    allowed-files:
+      - "app/**/*.py"
+    excluded-files:
+      - "app/tests/**"
 
-tools:
-  github:
-    toolsets: [default]
-
-strict: true
 timeout-minutes: 30
 ---
 
@@ -72,7 +75,7 @@ Run the unit tests if Python/uv is available in the environment:
 cd app && uv run python -m pytest tests/test_*.py -v
 ```
 - If tests run and fail, revert the offending change or exit cleanly without opening a PR.
-- If the environment cannot run the test suite (for example, missing Python 3.14+/dependencies), state that plainly in the PR body under "Testing" — never claim tests passed when they were not run.
+- If the environment cannot run the test suite (for example, missing Python 3.14+/dependencies), state that plainly in the PR body under "How it was verified" — never claim tests passed when they were not run.
 - Do not open a PR if no meaningful simplification remains.
 
 ## Phase 4: Create Pull Request
@@ -83,7 +86,7 @@ Use the safe-outputs `create_pull_request` tool with:
   - First sentence stating what code smell or complexity is reduced.
   - **What changes**: bulleted files and behavior-preserving edits.
   - **What could go wrong**: honest risk note.
-  - **Testing**: exact commands run and results (or clearly note what could not run in this environment).
+  - **How it was verified**: exact commands run and results (or clearly note what could not run in this environment).
   - **Based on**: commit SHAs inspected (from `git rev-parse HEAD` history).
 
 ## Guardrails
