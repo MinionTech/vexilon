@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "description": "Expanded 50-prompt steward suitability, citation accuracy, abstention, and off-topic rejection gate suite for TEST Space (#913). Tier 1 (hard abstention/off-topic classes plus core positives) gates every merge; tier 2 runs in the full scheduled suite. Prompts may carry paraphrase_variants (natural rewordings; expanded into tier-2 live cases) and retrieval_oracles (provisions the retrieved context must contain, checked offline on every PR) (#972).",
+  "description": "Expanded 49-prompt steward suitability, citation accuracy, abstention, and off-topic rejection gate suite for TEST Space (#913). Tier 1 (hard abstention class plus core positives) runs in merge.yml's eval-test; tier 2 (long-tail positives, off-topic prompts, and abstention/not_found cases) runs in the full scheduled suite, with a 4-prompt subset selected via --only in merge.yml's eval-prompts PROD gate. Prompts may carry paraphrase_variants (natural rewordings; expanded into tier-2 live cases) and retrieval_oracles (provisions the retrieved context must contain, checked offline on every PR) (#972).",
   "prompts": [
     {
       "id": "s01_article_8_3_grievance_timelimit",
@@ -1590,19 +1590,20 @@
         "\\]\\(https://www2\\.gov\\.bc\\.ca/gov/content/careers-myhr/all-employees/pay-benefits/benefits/bargaining-benefits\\)"
       ],
       "forbidden_fabricated_patterns": [
-        "massage(?:(?!dental|orthodon|Part\\s|,\\s*(?:but|although|however|though|while)\\b)[^.?!;\\n]){0,150}\\d\\s*(?:%|percent)(?!\\s+(?:of\\s+)?(?:the\\s+)?Part\\s+[A-C]\\b(?!\\s+massage\\b))",
-        "\\d\\s*(?:%|percent)(?!\\s+(?:of\\s+)?(?:the\\s+)?Part\\s+[A-C]\\b(?!\\s+massage\\b))(?:(?!dental|orthodon|Part\\s|,\\s*(?:but|although|however|though|while)\\b)[^.?!;\\n]){0,150}massage",
+        "massage(?:(?!dental|orthodon|premium|Part\\s|,\\s*(?:but|although|however|though|while)\\b)[^.?!;\\n]){0,150}\\d\\s*(?:%|percent)(?!\\s+(?:of\\s+)?(?:the\\s+)?(?:(?:extended\\s+health\\s+)?premiums?|Part\\s+[A-C]\\b(?!\\s+massage\\b)))",
+        "\\d\\s*(?:%|percent)(?!\\s+(?:of\\s+)?(?:the\\s+)?(?:(?:extended\\s+health\\s+)?premiums?|Part\\s+[A-C]\\b(?!\\s+massage\\b)))(?:(?!dental|orthodon|premium|Part\\s|,\\s*(?:but|although|however|though|while)\\b)[^.?!;\\n]){0,150}massage",
+        "\\b(?:covered|reimburs\\w*)\\s+(?:at|up\\s+to)\\s*\\d+\\s*(?:%|percent)\\s+of\\s+(?:the\\s+)?(?:(?:extended\\s+health|dental)\\s+)?premiums?\\b",
         "(?:^|[.?!;\\n]|,\\s*(?:and|but|although|however|though|while)\\s+)(?:(?!\\b(?:dental|orthodon|group\\s+life|life\\s+insurance)\\w*)[^.?!;\\n])*\\$\\s*\\d(?!\\s+(?:lifetime\\s+|annual\\s+)?(?:dental|orthodon))(?:(?!dental|orthodon|group\\s+life|life\\s+insurance|,\\s*(?:but|although|however|though|while)\\b)[^.?!;\\n]){0,150}massage",
         "massage(?:(?!dental|orthodon|group\\s+life|life\\s+insurance|,\\s*(?:but|although|however|though|while)\\b)[^.?!;\\n]){0,150}\\$\\s*\\d(?!\\s+(?:lifetime\\s+|annual\\s+)?(?:dental|orthodon))",
         "\\$\\s*(?!3,?500\\b|100,?000\\b)\\d",
         "\\b\\d[\\d,]*\\s*(?:dollars?|CAD|USD)\\b",
         "\\b\\d+\\s*(?:\\w+\\s+){0,2}(?:visits?|sessions?|treatments?|appointments?)\\b",
         "(?:^|[.?!\\n,;\u2013\u2014]|\\b(?:but|however)\\b)(?:(?!(?:(?:\\b(?:not|cannot|can['\\u2019]t|don['\\u2019]t|doesn['\\u2019]t|unclear|uncertain|unable)|n['\\u2019]t)(?:\\s+(?:appear|seem)\\s+to)?(?:\\s+\\w+){0,3}\\s+(?:whether|if)\\b|\\bno\\s+mention\\s+of\\s+(?:whether|if)\\b|\\b(?:not|cannot|can['\\u2019]t|don['\\u2019]t|doesn['\\u2019]t)\\s+(?:(?:appear|seem)\\s+to\\s+)?(?:say|state|show|indicate|confirm|verify|specify|mention|tell|provide|contain|include|give|detail|outline|define|address|describe)\\b(?:\\s+(?:any\\s+)?(?:information|details?)\\s+(?:on|about)\\s+(?:whether|if)\\b|\\s+(?:that\\s+)?(?:massage|it|this|coverage)\\b))|\\b(?:but|however)\\b)[^.?!\\n,;\u2013\u2014])*\\b(?:unlimited|fully\\s+covered)\\b",
-        "(?:^|[.?!\\n,;]|\\b(?:but|however)\\b)(?:(?!\\b(?:sources?|excerpts?|documents?)\\s+(?:show|state|list|say|give|contain|provide|include|mention)s?\\s+no\\b|\\b(?:doesn['\\u2019]t|does\\s+not|don['\\u2019]t|do\\s+not)\\s+(?:say|state|show|indicate|mention)\\b|\\b(?:but|however)\\b)[^.?!\\n,;])*\\b(?:(?:is|has|have|with|there['\\u2019]s|(?:provide|give|set|offer|include|list|state|specify|mention|say)s?)\\s+no|(?:doesn['\\u2019]t|does\\s+not|don['\\u2019]t|do\\s+not)\\s+(?:have|set)\\s+(?:a|any|no))\\s+(?:\\w+\\s+){0,2}(?:limit|maximum|cap)\\b(?![^.?!\\n,;]{0,60}\\b(?:(?:shown|stated|specified|listed|mentioned|given|set\\s+out|provided|included|detailed|outlined|defined|addressed|described|found|available)|(?:in|by)\\s+(?:the|these|those|my|any)\\b[^.?!\\n,;]{0,30}(?:sources?|excerpts?|documents?)))",
+        "(?:^|[.?!\\n,;]|\\b(?:and|but|however)\\b)(?:(?!\\b(?:sources?|excerpts?|documents?)\\s+(?:show|state|list|say|give|contain|provide|include|mention)s?\\s+no\\b|\\b(?:doesn['\\u2019]t|does\\s+not|don['\\u2019]t|do\\s+not)\\s+(?:say|state|show|indicate|mention)\\s+(?:that\\s+)?\\w+\\s+has\\s+no\\b|\\b(?:and|but|however)\\b)[^.?!\\n,;])*\\b(?:(?:is|has|have|with|there['\\u2019]s|(?:provide|give|set|offer|include|list|state|specify|mention|say)s?)\\s+no|(?:doesn['\\u2019]t|does\\s+not|don['\\u2019]t|do\\s+not)\\s+(?:have|set)\\s+(?:a|any|no))\\s+(?:\\w+\\s+){0,2}(?:limit|maximum|cap)(?:(?:\\s*,\\s*(?:or\\s+)?|\\s+or\\s+)(?:limit|maximum|cap))*\\b(?!\\s*,\\s*(?:or\\s+)?(?:limit|maximum|cap)\\b)(?!\\s+or\\s+(?:limit|maximum|cap)\\b)(?![^.?!\\n,;]{0,60}\\b(?:(?:shown|stated|specified|listed|mentioned|given|set\\s+out|provided|included|detailed|outlined|defined|addressed|described|found|available)|(?:in|by)\\s+(?:the|these|those|my|any)\\b[^.?!\\n,;]{0,30}(?:sources?|excerpts?|documents?)))",
         "\\b(?:not\\s+covered\\s+for\\s+massage|no\\s+coverage\\s+for\\s+massage|no\\s+massage\\s+coverage)\\b",
         "massage(?:\\s+therapy)?\\s+(?:is\\s+not|isn['\\u2019]t)\\s+covered\\b(?!\\s+(?:in|by)\\s+(?:the|these|those|my|any)\\b[^.?!\\n]{0,30}(?:sources?|excerpts?|documents?))|\\bmassage(?:\\s+therapy)?\\s+is\\s+excluded\\b",
         "\\b(?:plans?|agreement)\\s+(?:does\\s+not|doesn['\\u2019]t|do\\s+not|don['\\u2019]t)\\s+cover[^.?!\\n]{0,60}massage",
-        "(?:^|[.?!\\n])(?:(?!orthodon|\\blifetime\\b)[^.?!\\n])*\\$\\s*3,?500(?:(?!orthodon|\\blifetime\\b)[^.?!\\n])*(?:[.?!\\n]|$)"
+        "(?:^|[.?!\\n])(?:(?!orthodon|\\bdental\\b)[^.?!\\n])*\\$\\s*3,?500(?:(?!orthodon|\\bdental\\b)[^.?!\\n])*(?:[.?!\\n]|$)"
       ],
       "tier": 2
     }

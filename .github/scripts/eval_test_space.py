@@ -663,7 +663,7 @@ def expand_paraphrase_variants(prompts: list[dict[str, Any]]) -> list[dict[str, 
     """Return prompts plus one derived live case per paraphrase variant.
 
     Derived cases inherit every parent assertion, apply the variant's overrides,
-    and always run in tier 2 (nightly) so they never add merge-gate latency.
+    and always expand into tier 2 (selected variants may still be run by --only).
     """
     expanded: list[dict[str, Any]] = []
     for prompt in prompts:

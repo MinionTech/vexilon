@@ -476,10 +476,10 @@ def generate_knowledge_base_markdown(
 
     # 1. Primary Authority
     sections.append("\n### Primary Authority\n")
-    # Sort with preference for active Main Agreement
+    # Sort with preference for active Main Agreement, then other 20th Agreement documents
     sorted_primary = sorted(
         primary_authorities.keys(),
-        key=lambda s: (0 if "20th" in s else 1, s),
+        key=lambda s: (0 if s == "BCGEU_20th_Main_Agreement" else 1 if "20th" in s else 2, s),
     )
     for stem in sorted_primary:
         link = resolve_document_link(

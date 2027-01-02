@@ -1,18 +1,12 @@
-"""Tests for the pass-rate table (.github/scripts/suitability_ab.py) and the PR job that asks
-prompt-sensitive questions (.github/scripts/eval_pr_prompts.sh, eval-prompts in pr.yml)."""
+"""Tests for the pass-rate table (.github/scripts/suitability_ab.py)."""
 
 from __future__ import annotations
 
 import json
-import os
-import re
-import subprocess
 import sys
-import tomllib
 from pathlib import Path
 
 import pytest
-import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT_DIR = REPO_ROOT / ".github" / "scripts"
@@ -20,8 +14,6 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 import suitability_ab as ab  # noqa: E402
-
-SCRIPT = SCRIPT_DIR / "eval_pr_prompts.sh"
 
 
 def _prompts(tmp_path: Path) -> Path:
@@ -361,129 +353,3 @@ def test_a_single_arm_lists_every_prompt(tmp_path):
     assert "## Suitability sample\n" in md
     assert "| `p1` | 2/2 |" in md and "| `p2` | 1/2 |" in md
     assert "differs" not in md
-
-
-# --- eval-prompts job -----------------------------------------------------------------
-
-FAKE_DOCKER = """#!/bin/bash
-echo "docker $*" >> "$CALLS"
-[ "$1" = inspect ] && echo "${FAKE_RUNNING:-true}"
-exit 0
-"""
-FAKE_PYTHON = """#!/bin/bash
-echo "python $*" >> "$CALLS"
-[[ "$1" == *eval_test_space.py ]] || exec "$REAL_PYTHON" "$@"
-while [ "$1" != --json-report ]; do shift; done
-# With FAKE_TOGETHER, a pass only answers once every pass has started.
-touch "$2.started"
-if [ -n "${FAKE_TOGETHER:-}" ]; then
-    for _ in $(seq 100); do [ "$(ls "${2%/*}"/*.started | wc -l)" = "$RUNS" ] && break; sleep 0.1; done
-    [ "$(ls "${2%/*}"/*.started | wc -l)" = "$RUNS" ] || exit 1
-fi
-[ -n "${FAKE_NO_REPORT:-}" ] || printf '%s' "$FAKE_REPORT" > "$2"
-printf '%s\n' "  - PASS s06: fine" "      WARN: slow" "  - FAIL s07: bad" "      FAIL: missing_factual_anchor" "      EXCERPT: bad answer"
-exit 1
-"""
-
-
-def _eval_prompts(tmp_path, failures=(), **extra):
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
-    for name, body in {"docker": FAKE_DOCKER, "python": FAKE_PYTHON, "curl": "#!/bin/bash\nexit ${FAKE_CURL:-0}\n"}.items():
-        (bin_dir / name).write_text(body)
-        (bin_dir / name).chmod(0o755)
-    report = {"mode": "live", "results": [{"prompt_id": "s06", "passed": not failures, "failures": list(failures)}]}
-    env = {
-        **os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", "CALLS": str(tmp_path / "calls"), "REAL_PYTHON": sys.executable,
-        "FAKE_REPORT": json.dumps(report), "OUT": str(tmp_path / "out"), "IMAGE": "img@sha256:1", "HF_TOKEN": "secret",
-        "RUNS": "2", "POLL_SECONDS": "0", "PASS_GAP_SECONDS": "0", **extra,
-    }
-    result = subprocess.run([str(SCRIPT)], cwd=REPO_ROOT, env=env, capture_output=True, text=True, timeout=60)
-    calls = (tmp_path / "calls").read_text() if (tmp_path / "calls").exists() else ""
-    return result, calls
-
-
-def test_eval_prompts_scores_wrong_answers_without_failing(tmp_path):
-    result, calls = _eval_prompts(tmp_path, failures=["missing_factual_anchor: x"])
-    assert result.returncode == 0, result.stderr
-    assert "0/2 (0.0%)" in (tmp_path / "out" / "table.md").read_text()
-    assert calls.count("eval_test_space.py") == 2
-    assert "SPACE_ID=eval-prompts" in calls and "docker rm -f eval-prompts" in calls
-    assert "secret" not in calls  # passed by name, never on a command line
-    assert "-p 127.0.0.1:7861:7860" in calls
-    # The app must run as TEST does: without these it answers from excerpts, not whole articles.
-    spaces = tomllib.loads((REPO_ROOT / ".github" / "space.toml").read_text())["spaces"]
-    variables = spaces["bcgeu/navigator-test"]["variables"]
-    assert variables["AGNAV_SELECTED_ARTICLES"] == "true"
-    for name, value in variables.items():
-        assert f"-e {name}={value} " in calls
-    assert "--max-error-rate 0.1" in calls
-    asked = re.findall(r"--only (.*?) --json-report", calls)  # without it, a run asks all 69
-    assert [len(ids.split()) for ids in asked] == [13, 13]
-
-
-def test_eval_prompts_overlaps_the_passes(tmp_path):
-    result, _ = _eval_prompts(tmp_path, FAKE_TOGETHER="1")
-    assert result.returncode == 0, result.stderr
-    assert "2/2 (100.0%)" in (tmp_path / "out" / "table.md").read_text()
-
-
-def test_eval_prompts_starts_the_passes_apart(tmp_path):
-    started = [tmp_path / "out" / f"{run}.json.started" for run in (1, 2)]
-    _eval_prompts(tmp_path, PASS_GAP_SECONDS="1")
-    assert started[1].stat().st_mtime - started[0].stat().st_mtime > 0.5
-
-
-def test_eval_prompts_shows_failed_answers_and_only_those(tmp_path):
-    result, _ = _eval_prompts(tmp_path, failures=["missing_factual_anchor: x"])
-    shown = result.stdout.split("::group::Failed answers\n")[1].split("::endgroup::")[0].splitlines()
-    assert shown == ["  - FAIL s07: bad", "      FAIL: missing_factual_anchor", "      EXCERPT: bad answer"] * 2
-
-
-def test_eval_prompts_fails_when_the_answers_are_errors(tmp_path):
-    result, _ = _eval_prompts(tmp_path, failures=["runtime_error_banner: x"])
-    assert result.returncode == 3
-
-
-@pytest.mark.parametrize(
-    "extra, message",
-    [
-        ({"IMAGE": ""}, "IMAGE is empty"),
-        ({"HF_TOKEN": ""}, "HF_TOKEN is empty"),
-        ({"FAKE_CURL": "1", "FAKE_RUNNING": "false"}, "exited before serving"),
-        ({"FAKE_CURL": "1", "READY_SECONDS": "0"}, "did not answer /api/health"),
-        ({"FAKE_NO_REPORT": "1"}, "wrote no report"),
-    ],
-)
-def test_eval_prompts_fails_loudly(tmp_path, extra, message):
-    result, _ = _eval_prompts(tmp_path, **extra)
-    assert result.returncode == 1
-    assert message in result.stderr
-
-
-def test_eval_prompts_asks_questions_the_suite_has(tmp_path):
-    import eval_test_space as gate
-
-    block = re.search(r"^QUESTIONS=\(\n(.*?)^\)", SCRIPT.read_text(), re.S | re.M)
-    questions = block.group(1).split()
-    assert len(questions) == 13
-    report = tmp_path / "r.json"
-    prompts = REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json"
-    argv = ["--prompts", str(prompts), "--data-dir", str(REPO_ROOT / "app" / "data"), "--dry-run", "--json-report", str(report), "--only"]
-    assert gate.main([*argv, *questions]) == 0
-    assert [r["prompt_id"] for r in json.loads(report.read_text())["results"]] == questions
-    assert gate.main([*argv, "s99_missing"]) == 1
-
-
-def test_eval_prompts_job_runs_on_prompt_files_and_never_for_forks():
-    workflow = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "pr.yml").read_text())
-    job = workflow["jobs"]["eval-prompts"]
-    assert "needs.check.outputs.prompts == 'true'" in job["if"]
-    assert "head.repo.full_name == github.repository" in job["if"]
-    # It measures and never blocks, so the merge check must not wait for it. Every other job blocks.
-    assert set(workflow["jobs"]) - set(workflow["jobs"]["results"]["needs"]) == {"eval-prompts", "results"}
-    checkout = job["steps"][0]["with"]
-    assert checkout == {"ref": "${{ github.event.pull_request.head.sha }}", "persist-credentials": False}
-    holders = [step["name"] for step in job["steps"] if "HF_INFERENCE_TOKEN" in str(step)]
-    assert holders == ["Ask and score"]
-    assert "HF_INFERENCE_TOKEN" not in str({k: v for k, v in workflow["jobs"].items() if k != "eval-prompts"})

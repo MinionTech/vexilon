@@ -225,6 +225,30 @@ def test_social_information_health_component_agreement_present():
     ), "Hosted SIH component PDF is not the signed agreement from agreements.bcgeu.ca"
 
 
+def test_side_agreements_present():
+    """Each side agreement is indexed, and the drawer links the signed PDF its audit was made from."""
+    import hashlib
+    import json
+    primary = REPO_ROOT / "app" / "data" / "01_primary"
+    md_files = sorted(
+        p for p in primary.glob("BCGEU_20th_[ML]OA_*.md") if not p.name.endswith(".integrity.md")
+    )
+    assert len(md_files) == 15
+    sources = json.loads((REPO_ROOT / "app" / "data" / "manifest.json").read_text(encoding="utf-8"))["sources"]
+    chainlit_md = (REPO_ROOT / "app" / "chainlit.md").read_text(encoding="utf-8")
+    for md_file in md_files:
+        stem = md_file.stem
+        audit = primary / f"{stem}.integrity.md"
+        assert audit.is_file(), f"Missing integrity audit for {stem}"
+        assert f"01_primary/{stem}.md" in sources, stem
+        assert f"](/public/docs/{stem}.pdf)" in chainlit_md, stem
+        hosted_pdf = REPO_ROOT / "app" / "public" / "docs" / f"{stem}.pdf"
+        digest = hashlib.sha256(hosted_pdf.read_bytes()).hexdigest()
+        match = re.search(r"\*\*Source PDF SHA256:\*\*\s*`([0-9a-f]{64})`", audit.read_text(encoding="utf-8"))
+        assert match, f"Missing Source PDF SHA256 field in {audit.name}"
+        assert digest == match.group(1), f"{stem}.pdf is not the audited PDF"
+
+
 def test_main_agreement_wage_scales_present():
     """The wage scales are indexed and the drawer links the excerpt of the public draft PDF."""
     import hashlib
@@ -520,7 +544,7 @@ def test_pr_workflow_selects_jobs_by_changed_files():
     assert "ready_for_review" not in types.group(1)
 
     filters = _pr_workflow_filters()
-    assert set(filters) == {"workflows", "unit", "container", "image", "analysis", "suitability", "prompts"}
+    assert set(filters) == {"workflows", "unit", "container", "image", "analysis", "suitability"}
     assert "app/**" in filters["unit"]
     assert "app/**" in filters["image"]
     assert filters["analysis"] == [
@@ -538,12 +562,6 @@ def test_pr_workflow_selects_jobs_by_changed_files():
         ".github/scripts/requirements-eval-test.txt",
         "app/tests/integration/suitability_prompts.json",
     ]
-    assert filters["prompts"] == [
-        "app/prompts/**",
-        "app/services/prompts.py",
-        "app/tests/integration/suitability_prompts.json",
-        ".github/scripts/eval_pr_prompts.sh",
-    ]
     assert "!app/data/sources.yaml" in filters["container"]
     assert ".github/workflows/**" not in filters["container"]
 
@@ -555,9 +573,6 @@ def test_pr_workflow_selects_jobs_by_changed_files():
     assert "app/indexing.py" in container_files
     assert "app/data/sources.yaml" in unit_files
     assert "app/data/sources.yaml" in image_files
-    # A skipped build would skip the prompt check, and PR Results reads a skip as a pass.
-    prompt_files = _git_pathspec_files(filters["prompts"])
-    assert prompt_files and prompt_files <= image_files
     assert ".github/workflows/merge.yml" in suitability_files
     assert "app/data/sources.yaml" not in suitability_files
 

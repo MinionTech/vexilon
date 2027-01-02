@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import json
 import sys
 from pathlib import Path
@@ -103,6 +104,33 @@ def test_suitability_regression_fixture(fixture: dict, eval_context):
             assert any(f.startswith(prefix) for f in result.failures), (
                 f"{fixture['id']} expected failure starting with '{prefix}', got {result.failures}"
             )
+
+
+def _component_note() -> str:
+    """Read, not imported: loading the app is slow."""
+    tree = ast.parse((REPO_ROOT / "app" / "services" / "llm.py").read_text(encoding="utf-8"))
+    notes = [
+        ast.literal_eval(node.value)
+        for node in tree.body
+        if isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == "COMPONENT_NOTE"
+    ]
+    assert len(notes) == 1, "COMPONENT_NOTE is not assigned once in llm.py"
+    return notes[0]
+
+
+def test_the_component_line_changes_no_verdict(eval_context):
+    """The app adds this line to its answers. When it named an agreement, made-up answers passed (#955)."""
+    corpus, prompts_by_id = eval_context
+    note = _component_note()
+    for fixture in _load_fixtures():
+        # As in main.py: after the answer, before the links and the verification note.
+        answer = gate.split_chainlit_response(fixture["response"])[0]
+        response = fixture["response"].replace(answer, answer + note, 1)
+        assert gate.split_chainlit_response(response)[0] == answer + note, fixture["id"]
+        spec, marker = prompts_by_id[fixture["prompt_id"]], fixture.get("scope_marker")
+        without = gate.evaluate_response(spec, fixture["response"], corpus=corpus, scope_marker=marker)
+        with_note = gate.evaluate_response(spec, response, corpus=corpus, scope_marker=marker)
+        assert (with_note.passed, with_note.failures) == (without.passed, without.failures), fixture["id"]
 
 
 _S04_RIGHT = (

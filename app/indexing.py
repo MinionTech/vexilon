@@ -900,6 +900,12 @@ def get_document_tier_weight(source_name: str, path: str = "") -> float:
         or cat_map.get(source_lower.replace("_", " "))
     )
 
+    # Narrow side agreements (MOAs/LOAs) stay in sources.yaml category=agreement
+    # for display under Primary Authority, but use Tier 2 weight (1.0) so they do
+    # not outrank the Main Agreement on general questions via TIER1_BOOST.
+    if cat == "agreement" and (is_side_agreement(source_lower) or is_side_agreement(stem)):
+        return 1.0
+
     if cat in ("agreement", "conduct"):
         return TIER1_BOOST
     elif cat == "statutory":
@@ -997,9 +1003,14 @@ def _normalize_bm25_token(token: str) -> str:
 
 
 class _BM25Index:
-    """Minimal in-memory Okapi BM25 index over chunk texts."""
+    """Minimal in-memory Okapi BM25 index over chunk texts.
 
-    def __init__(self, texts: list[str], k1: float = _BM25_K1, b: float = _BM25_B) -> None:
+    The texts at the uncounted positions can be found, but do not change how the others score.
+    """
+
+    def __init__(
+        self, texts: list[str], k1: float = _BM25_K1, b: float = _BM25_B, uncounted: set[int] | None = None
+    ) -> None:
         self.n_docs = len(texts)
         self.k1 = k1
         self.b = b
@@ -1011,21 +1022,29 @@ class _BM25Index:
             self.avgdl = 0.0
             return
 
+        valid_uncounted = {i for i in uncounted if 0 <= i < self.n_docs} if uncounted else set()
+        skip = valid_uncounted if len(valid_uncounted) < self.n_docs else set()
+        counted = self.n_docs - len(skip)
         total_len = 0
         for doc_idx, text in enumerate(texts):
             tokens = [_normalize_bm25_token(tok) for tok in _tokenize_bm25(text)]
             self.doc_lens.append(len(tokens))
-            total_len += len(tokens)
+            total_len += 0 if doc_idx in skip else len(tokens)
             counts: dict[str, int] = {}
             for tok in tokens:
                 counts[tok] = counts.get(tok, 0) + 1
             for tok, tf in counts.items():
                 self.postings.setdefault(tok, []).append((doc_idx, tf))
 
-        self.avgdl = total_len / self.n_docs if self.n_docs else 0.0
+        self.avgdl = total_len / counted
+        if self.avgdl == 0.0 and skip:
+            # All counted docs tokenized empty; fall back to counting all docs so side agreements remain searchable.
+            skip = set()
+            counted = self.n_docs
+            self.avgdl = sum(self.doc_lens) / counted
         for tok, posting_list in self.postings.items():
-            df = len(posting_list)
-            self.idf[tok] = math.log(1.0 + (self.n_docs - df + 0.5) / (df + 0.5))
+            df = sum(doc_idx not in skip for doc_idx, _ in posting_list)
+            self.idf[tok] = math.log(1.0 + (counted - df + 0.5) / (df + 0.5))
 
     def search(self, query: str, top_k: int) -> list[int]:
         """Return up to top_k chunk indices with positive BM25 scores, sorted descending."""
@@ -1069,9 +1088,18 @@ def _get_bm25_index(chunks: list[dict]) -> _BM25Index:
         cached_chunks, cached_texts, cached_index = _bm25_cache
         if cached_chunks is chunks and cached_texts == texts:
             return cached_index
-    bm25_index = _BM25Index(list(texts))
+    side = {i for i, chunk in enumerate(chunks) if is_side_agreement(chunk.get("source", ""))}
+    bm25_index = _BM25Index(list(texts), uncounted=side)
     _bm25_cache = (chunks, texts, bm25_index)
     return bm25_index
+
+
+MAX_SIDE_AGREEMENT_RESULTS = 3
+
+
+def is_side_agreement(source: str) -> bool:
+    """Whether a source is a memorandum (MOA) or letter of agreement (LOA) signed beside the 20th Main Agreement."""
+    return source.lower().replace("_", " ").startswith(("bcgeu 20th moa ", "bcgeu 20th loa "))
 
 
 def search_index(index: "faiss.IndexFlatIP", chunks: list[dict], query: str, top_k: int | None = None) -> list[dict]:
@@ -1087,6 +1115,9 @@ def search_index_batch(index: "faiss.IndexFlatIP", chunks: list[dict], queries: 
     Search multiple queries in a single embedding pass to reduce CPU overhead.
     Combines FAISS dense candidates and in-memory BM25 lexical candidates via
     reciprocal-rank fusion (RRF) before applying document-tier score boosting.
+
+    Side agreements never take the place of another result: up to MAX_SIDE_AGREEMENT_RESULTS of
+    those that rank among a query's top results come after them, in addition to its top_k.
     """
     import faiss
     
@@ -1101,30 +1132,35 @@ def search_index_batch(index: "faiss.IndexFlatIP", chunks: list[dict], queries: 
     
     # 2. Determine a larger candidate pool size for RRF + tier re-ranking
     max_k = max(top_ks)
+    side = {i for i, chunk in enumerate(chunks) if is_side_agreement(chunk.get("source", ""))}
     candidate_k = max(max_k * 3, 50)
     # Ensure candidate_k does not exceed total indexed chunks
     candidate_k = min(candidate_k, len(chunks))
     if candidate_k <= 0:
         return [[] for _ in queries]
-    
+    pool_k = min(candidate_k + len(side), len(chunks))
+
+    def rank_candidates(found: list[int]) -> dict[int, int]:
+        """Ranks as if there were no side agreements; each of those ranks level with the result below it."""
+        ranks: dict[int, int] = {}
+        rank = 1
+        for idx in found:
+            if rank > candidate_k:
+                break
+            if idx not in ranks:
+                ranks[idx] = rank
+                rank += idx not in side
+        return ranks
+
     # 3. Batch Search (FAISS native multi-vector search + in-memory BM25)
-    _scores, all_indices = index.search(query_vecs, candidate_k)
+    _scores, all_indices = index.search(query_vecs, pool_k)
     bm25_index = _get_bm25_index(chunks)
     
     results = []
     for i, indices in enumerate(all_indices):
         k = top_ks[i]
-        faiss_ranks: dict[int, int] = {}
-        rank = 1
-        for chunk_idx in indices:
-            if 0 <= chunk_idx < len(chunks):
-                idx_int = int(chunk_idx)
-                if idx_int not in faiss_ranks:
-                    faiss_ranks[idx_int] = rank
-                    rank += 1
-
-        bm25_indices = bm25_index.search(normalized_queries[i], candidate_k)
-        bm25_ranks = {chunk_idx: r for r, chunk_idx in enumerate(bm25_indices, start=1)}
+        faiss_ranks = rank_candidates([int(idx) for idx in indices if 0 <= idx < len(chunks)])
+        bm25_ranks = rank_candidates(bm25_index.search(normalized_queries[i], pool_k))
 
         rrf_scores: dict[int, float] = {}
         for chunk_idx, r in faiss_ranks.items():
@@ -1153,8 +1189,10 @@ def search_index_batch(index: "faiss.IndexFlatIP", chunks: list[dict], queries: 
         candidates.sort(key=lambda item: (-item[1], item[2]))
         
         # Extract the top-k chunks
-        top_k_chunks = [item[0] for item in candidates[:k]]
-        results.append(top_k_chunks)
+        others = [item for item in candidates if item[2] not in side][:k]
+        lowest = others[-1][1] if len(others) == k and others else 0.0
+        extra = [item for item in candidates if item[2] in side and item[1] > lowest] if k > 0 else []
+        results.append([item[0] for item in others + extra[:MAX_SIDE_AGREEMENT_RESULTS]])
         
     return results
 

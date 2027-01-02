@@ -1,5 +1,6 @@
 """Only the Main Agreement articles that search points to, each whole (#1070)."""
 
+import re
 import subprocess
 import sys
 from unittest.mock import MagicMock
@@ -9,7 +10,9 @@ import pytest
 import indexing
 import main as app
 from services import llm as llm_service
-from test_full_agreement import AGREEMENT, AGREEMENT_QUOTE, CONDUCT, CONDUCT_QUOTE, MAIN, NO_MATCH, PATHS, STANDARDS
+from test_full_agreement import (
+    AGREEMENT, AGREEMENT_QUOTE, COMPONENT, COMPONENT_AGREEMENT, CONDUCT, CONDUCT_QUOTE, MAIN, NO_MATCH, PATHS, STANDARDS,
+)
 
 STATUTE = {"text": "statute excerpt", "source": "Employment Standards Act"}
 CLAUSE_8_5 = {"text": "shall reply in writing to an employee's grievance within 30 days", "source": MAIN}
@@ -29,17 +32,19 @@ def test_sends_the_whole_article_and_no_other():
     assert article in context
     assert "ineligible for transfer or demotion from one geographic" not in context  # 12.1(e)
     assert STANDARDS.read_text(encoding="utf-8").strip() in context
+    assert COMPONENT_AGREEMENT.read_text(encoding="utf-8").strip() in context
     assert context.endswith("statute excerpt")
 
 
 def test_every_title_is_listed_even_when_no_article_is_chosen():
     context = llm_service.build_answer_context([STATUTE])
-    titles = context.split("\n\n")[0]
+    agreement = context[context.index(f"<<< SOURCE: {MAIN} | SELECTED ARTICLES") :]
+    titles = agreement.split("\n\n")[0]
     for number in range(1, 38):
         assert f"ARTICLE {number} - " in titles
     assert "MEMORANDUM OF UNDERSTANDING 3: Re: Board and Lodging and Relocation Expenses" in titles
     assert "the other articles are not shown" in titles
-    assert "\n# ARTICLE" not in context
+    assert "\n# ARTICLE" not in agreement
     # Always sent: other articles rely on the definitions without saying so.
     assert '"day of rest"' in context and "DEFINITIONS; ARTICLE 1 - " in titles
 
@@ -66,6 +71,25 @@ def test_parts_together_are_the_whole_agreement_after_the_cover_pages():
     joined = " ".join(flat for _, flat in llm_service._agreement_parts(AGREEMENT))
     text = AGREEMENT.read_text(encoding="utf-8")
     assert joined == " ".join(text[text.index("# DEFINITIONS") :].split())
+
+
+def test_a_memorandum_says_how_to_cite_it():
+    text = AGREEMENT.read_text(encoding="utf-8")
+    start = text.index("## MEMORANDUM OF UNDERSTANDING 35\n")
+    words = text[start : start + 400].split("\n\n", 1)[1]
+    context = llm_service.build_answer_context([{"text": words, "source": MAIN}])
+    assert (
+        "## MEMORANDUM OF UNDERSTANDING 35\n\n(This memorandum is part of the BCGEU 20th Main Agreement. Cite it, and "
+        "any appendix in it, as [BCGEU 20th Main Agreement, Memorandum of Understanding 35].)\n\nRe: Seasonal"
+    ) in context
+    assert context.count("(This memorandum is part of") == 1
+    # The note adds no clause number that a quote could pass with.
+    excerpts = [ids for body, ids in llm_service._parse_context_excerpts(context) if "this memorandum is part of" in body]
+    assert excerpts == [{"mou 35"}]
+    # Also when a question needs the whole agreement.
+    whole = llm_service.with_whole_agreement(context)
+    headings = len(re.findall(r"(?m)^## MEMORANDUM OF UNDERSTANDING \d", text))
+    assert whole.count("(This memorandum is part of") == headings > 30
 
 
 def test_search_can_choose_every_part():
@@ -96,7 +120,7 @@ async def test_more_search_results_choose_articles_than_are_sent_as_excerpts(mon
     documents, excerpts = llm_service.split_full_documents(context)
     assert "# ARTICLE 8 - " in documents and documents + excerpts == context
     assert excerpts == llm_service.format_rag_context([STATUTE])
-    assert [s["source"] for s in snippets] == ["Employment Standards Act", MAIN, CONDUCT]
+    assert [s["source"] for s in snippets] == ["Employment Standards Act", MAIN, COMPONENT, CONDUCT]
 
 
 def test_split_leaves_ordinary_context_alone():

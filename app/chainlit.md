@@ -9,6 +9,21 @@ For more information about our zero-storage model, see our [Privacy Policy](http
 ### Primary Authority
 
 * [BCGEU 20th Main Agreement](/public/docs/BCGEU_20th_Main_Agreement.pdf) — Ingested: 2026-12-16 | Upstream last-modified: unknown
+* [BCGEU 20th LOA Archived Vacation](/public/docs/BCGEU_20th_LOA_Archived_Vacation.pdf) — Ingested: 2027-01-01 | Upstream last-modified: unknown
+* [BCGEU 20th LOA Artificial Intelligence and Automated Work](/public/docs/BCGEU_20th_LOA_Artificial_Intelligence_and_Automated_Work.pdf) — Ingested: 2027-01-01 | Upstream last-modified: unknown
+* [BCGEU 20th LOA Dedicated Remote Position Assessment](/public/docs/BCGEU_20th_LOA_Dedicated_Remote_Position_Assessment.pdf) — Ingested: 2027-01-01 | Upstream last-modified: unknown
+* [BCGEU 20th LOA Telework Agreements](/public/docs/BCGEU_20th_LOA_Telework_Agreements.pdf) — Ingested: 2027-01-01 | Upstream last-modified: unknown
+* [BCGEU 20th MOA Agreed List of Arbitrators](/public/docs/BCGEU_20th_MOA_Agreed_List_of_Arbitrators.pdf) — Ingested: 2027-01-01 | Upstream last-modified: unknown
+* [BCGEU 20th MOA Exclusion Review Committee](/public/docs/BCGEU_20th_MOA_Exclusion_Review_Committee.pdf) — Ingested: 2027-01-01 | Upstream last-modified: unknown
+* [BCGEU 20th MOA Local Chairpersons Leave](/public/docs/BCGEU_20th_MOA_Local_Chairpersons_Leave.pdf) — Ingested: 2027-01-01 | Upstream last-modified: unknown
+* [BCGEU 20th MOA MSDPR Equity Internship](/public/docs/BCGEU_20th_MOA_MSDPR_Equity_Internship.pdf) — Ingested: 2027-01-01 | Upstream last-modified: unknown
+* [BCGEU 20th MOA Net Compensation Increases](/public/docs/BCGEU_20th_MOA_Net_Compensation_Increases.pdf) — Ingested: 2027-01-01 | Upstream last-modified: unknown
+* [BCGEU 20th MOA Recruitment Incentive Conversion Public Safety Attorney General MCFD](/public/docs/BCGEU_20th_MOA_Recruitment_Incentive_Conversion_Public_Safety_Attorney_General_MCFD.pdf) — Ingested: 2027-01-01 | Upstream last-modified: unknown
+* [BCGEU 20th MOA Screen Breaks Kamloops MSDPR Offices](/public/docs/BCGEU_20th_MOA_Screen_Breaks_Kamloops_MSDPR_Offices.pdf) — Ingested: 2027-01-01 | Upstream last-modified: unknown
+* [BCGEU 20th MOA Service BC Regional Part Time As and When Regular Employees](/public/docs/BCGEU_20th_MOA_Service_BC_Regional_Part_Time_As_and_When_Regular_Employees.pdf) — Ingested: 2027-01-01 | Upstream last-modified: unknown
+* [BCGEU 20th MOA Temporary Appointments](/public/docs/BCGEU_20th_MOA_Temporary_Appointments.pdf) — Ingested: 2027-01-01 | Upstream last-modified: unknown
+* [BCGEU 20th MOA Vancouver Island Part Time Plus Registry and Court Clerks](/public/docs/BCGEU_20th_MOA_Vancouver_Island_Part_Time_Plus_Registry_and_Court_Clerks.pdf) — Ingested: 2027-01-01 | Upstream last-modified: unknown
+* [BCGEU 20th MOA Wildfire Fire Crew Leader Appointments](/public/docs/BCGEU_20th_MOA_Wildfire_Fire_Crew_Leader_Appointments.pdf) — Ingested: 2027-01-01 | Upstream last-modified: unknown
 * [BCGEU 20th Main Agreement Wage Scales](/public/docs/BCGEU_20th_Main_Agreement_Wage_Scales.pdf) — Ingested: 2026-11-20 | Upstream last-modified: unknown
 * [BCGEU 20th Social Information Health Component Agreement](/public/docs/BCGEU_20th_Social_Information_Health_Component_Agreement.pdf) — Ingested: 2026-11-20 | Upstream last-modified: unknown
 
