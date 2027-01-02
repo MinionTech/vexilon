@@ -10,7 +10,7 @@ import asyncio
 import datetime
 import logging
 import contextlib
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterable
 from pathlib import Path
 from threading import Lock
 from typing import Any
@@ -1808,7 +1808,6 @@ _PAREN_DOCUMENT_RE = re.compile(
     r"(?:(?:[A-Z][\w&'.-]*\s+(?:(?:of|and|for|the)\s+)*)*?(?:Agreement|Act|Regulation|Code|Component)\b"
     r"|(?<=the )(?:(?!of\b)[a-z'-]+\s+){1,3}?(?:agreement|act|regulation|code|component)\b)"  # "the collective agreement"
 )
-_SIDE_AGREEMENT_NAME_RE = re.compile(r"(?:\bof\s+(?:the\s+)?)?" + _SIDE_AGREEMENT_RE.pattern + r"[^,;\n]+", re.IGNORECASE)
 # "[Item 3 of the Wildfire MOA]": a short name, checked against the side agreement the sentence names.
 _SHORT_SIDE_NAME_RE = re.compile(
     r"\bof\s+(?:the|this|that)\s+((?:[\w&'-]+\s+){0,6}?)(mo[au]|memorandum|lo[au]|letter|agreement)\b"
@@ -1838,13 +1837,15 @@ def _cites_another_document(
 ) -> bool:
     """Whether the annotation after a quote cites a document other than the side agreement quoted, such as an Act.
 
-    `named` holds the side agreements that the quote's own sentence names, when it names any.
+    `named` holds the side agreements that the citation, sentence or attribution of the quote names.
     """
     if _names_main_agreement(span, parenthetical=parenthetical):
         return True
     for name in sorted(side_names, key=len, reverse=True):
         span = re.sub(r"(?:\bof\s+(?:the\s+)?)?" + re.escape(name), " ", span, flags=re.IGNORECASE)
-    span = _strip_short_side_names(_SIDE_AGREEMENT_NAME_RE.sub(" ", span), named or side_names)
+    # "[BCGEU 20th MOA Unknown Agreement, Clause 3]": one not in context is caught when the quote is not found in it.
+    span = re.sub(r"^\s*" + _SIDE_AGREEMENT_RE.pattern + r"[^,;\n]+", " ", span, flags=re.IGNORECASE)
+    span = _strip_short_side_names(span, named or (side_names if len(side_names) == 1 else ()))
     if not parenthetical and _CITED_DOCUMENT_RE.search(span):
         return True
     return any(  # segment by segment: "Item 3, 14 days" is a part and a remark
@@ -1939,6 +1940,7 @@ def _without_mentioned_clauses(targets: list[str], prose: str, side_names: list[
 def _extract_blockquote_quote_and_targets(
     body: str,
     side_names: set[str] | None = None,
+    named: Iterable[str] = (),
 ) -> list[tuple[str, list[str], bool, list[str], bool]]:
     """Extract every quote (or full unquoted body), its citation targets, side names, and if it cites the Main Agreement."""
     known_side = side_names or set()
@@ -1954,7 +1956,7 @@ def _extract_blockquote_quote_and_targets(
             pre_targets = _without_mentioned_clauses(pre_targets, masked_body[prev_quote_end:match.start()], pre_side)
             post_targets, post_consumed = _extract_trailing_citation_targets(body, match.end())
             post_side = _extract_trailing_citation_side_names(body, match.end(), known_side)
-            post_main = _trailing_span_cites_another_document(body, match.end(), known_side, pre_side)
+            post_main = _trailing_span_cites_another_document(body, match.end(), known_side, post_side or pre_side or named)
             main_conflict = bool(post_side) and post_main
             # A side agreement named in the quote's own sentence outweighs a sentence before it about the Main Agreement.
             lead = (
@@ -1977,12 +1979,14 @@ def _extract_blockquote_quote_and_targets(
         is_paren = trail_m.group(1) is None
         inner_trail = trail_m.group(1) if not is_paren else trail_m.group(2)
         if is_paren and _NEGATED_NOTE_RE.match(inner_trail):
-            return _extract_blockquote_quote_and_targets(body[: trail_m.start()], side_names)
+            return _extract_blockquote_quote_and_targets(body[: trail_m.start()], side_names, named)
         line_targets = _extract_citation_targets(_expand_item_list(inner_trail), is_citation=True)
         line_side = _extract_side_agreement_targets(
             inner_trail, known_side, citation_span=True, parenthetical=is_paren
         )
-        cites_main = _cites_another_document(inner_trail, known_side, parenthetical=is_paren)
+        cites_main = _cites_another_document(
+            inner_trail, known_side, parenthetical=is_paren, named=line_side or named
+        )
         if line_targets or line_side or cites_main:
             body = body[: trail_m.start()]
     return [(body.strip().strip('"').strip(), line_targets, cites_main and bool(line_side), line_side, cites_main)]
@@ -2072,7 +2076,7 @@ def _extract_quote_bindings(
         pre_targets = _without_mentioned_clauses(pre_targets, masked_claim[prev_quote_end:match.start()], pre_side)
         post_targets, post_consumed = _extract_trailing_citation_targets(norm_claim, match.end())
         post_side = _extract_trailing_citation_side_names(norm_claim, match.end(), known_side)
-        post_main = _trailing_span_cites_another_document(norm_claim, match.end(), known_side, pre_side)
+        post_main = _trailing_span_cites_another_document(norm_claim, match.end(), known_side, post_side or pre_side)
         main_conflict = bool(post_side) and post_main
         prev_quote_end = match.end() + post_consumed
         bound, has_conflict = _merge_bound_targets(post_targets, pre_targets)
@@ -2086,7 +2090,7 @@ def _extract_quote_bindings(
     single_group = len(bq_groups) == 1
     for bq_lines, group_attr_targets, group_attr_side, group_cites_main in bq_groups:
         for body in bq_lines:
-            bq_items = _extract_blockquote_quote_and_targets(body, known_side)
+            bq_items = _extract_blockquote_quote_and_targets(body, known_side, group_attr_side or claim_side)
             multi_on_line = len(bq_items) > 1
             for quote_text, line_targets, line_conflict, line_side, cites_main in bq_items:
                 if len(quote_text) < 8:

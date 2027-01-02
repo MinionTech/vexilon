@@ -955,6 +955,8 @@ def test_review_regression_edge_cases():
     (f'The {WILDFIRE} says "{ONE_WEEK}" (see the collective agreement).', "", False),
     (f'The {WILDFIRE} says "{ONE_WEEK}" (under the employment standards act).', "", False),
     (f'The {WILDFIRE} says "{ONE_WEEK}" (Clause 3, 4 of the Employment Standards Act).', "", False),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" (see Item 3 of the BCGEU 20th MOA on Remote Work).', "", False),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" (Item 3 of the {WILDFIRE} and the Employment Standards Act).', "", False),
     # Correct citations, and notes that cite nothing, are still accepted.
     (f'The {WILDFIRE} says "{ONE_WEEK}" [Clause 3, 14 days].', "", True),
     (f'The {WILDFIRE} says "{ONE_WEEK}" [Item 3 of the Wildfire MOA].', "", True),
@@ -987,6 +989,26 @@ def test_review_regression_edge_cases():
 def test_a_side_agreement_quote_cited_to_another_document_is_flagged(claim, support, accepted):
     found = [{"text": "one week", "source": WILDFIRE}, {"text": "breaks", "source": BREAKS}]
     context = llm_service.format_rag_context(llm_service.with_whole_side_agreements(found))
+    reason = llm_service._evaluate_claim_grounding(claim, support, llm_service._parse_context_excerpts(context))
+    assert (reason is None) == accepted, reason
+
+
+@pytest.mark.parametrize("claim, support, accepted", [
+    (f'It says "{ONE_WEEK}" [{WILDFIRE}, Item 3 of the LOA].', "", False),
+    (f'It says "{ONE_WEEK}" [{WILDFIRE}, Item 3 of the Remote Work MOA].', "", False),
+    ("It says:", f"> {ONE_WEEK} [Item 3 of the LOA]\n\u2014 {WILDFIRE}", False),
+    (f"The {WILDFIRE} says:", f"> {ONE_WEEK} (see Item 3 of the LOA)", False),
+    (f'It says "{ONE_WEEK}" [BCGEU 20th MOA on Remote Work, Item 3].', "", False),
+    (f'The {WILDFIRE} says "{ONE_WEEK}" [BCGEU 20th MOA on Remote Work, Item 3].', "", False),
+    (f'It says "{ONE_WEEK}" [{WILDFIRE}, Item 3 of the MOA].', "", True),
+    ("It says:", f"> {ONE_WEEK} [Item 3 of the MOA]\n\u2014 {WILDFIRE}", True),
+])
+def test_a_short_name_must_fit_the_side_agreement_cited_when_others_are_in_context(claim, support, accepted):
+    others = [n for n in PATHS if n.startswith(("BCGEU 20th LOA", "BCGEU 20th MOA")) and n != WILDFIRE]
+    sources = [WILDFIRE, next(n for n in others if " LOA " in n), *(n for n in others if "Remote" in n)]
+    context = llm_service.format_rag_context(
+        llm_service.with_whole_side_agreements([{"text": "one week", "source": s} for s in sources])
+    )
     reason = llm_service._evaluate_claim_grounding(claim, support, llm_service._parse_context_excerpts(context))
     assert (reason is None) == accepted, reason
 
