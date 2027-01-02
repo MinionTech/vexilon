@@ -1056,6 +1056,22 @@ def _name_bare_clauses(citation: str) -> str:
     return _BARE_CLAUSE_RE.sub("Clause ", citation)
 
 
+_SIDE_ITEM_LIST_RE = re.compile(r"\b(?:item|paragraph|clause)\s+(\d+(?:\s*,\s*\d+)*)", re.IGNORECASE)
+_SIDE_BARE_NUMBER_RE = re.compile(
+    r"(,\s*|;\s*)(\d{1,3}(?:\.\d+)*)(?!\d|\s*(?:%|th\b|st\b|nd\b|rd\b|FTEs?|AM|PM|day|week|month|year)\b)",
+    re.IGNORECASE,
+)
+
+
+def _expand_side_item_numbers(span: str) -> str:
+    """Expand comma-separated item/clause lists and bare trailing numbers inside a side-agreement citation span."""
+    expanded = _SIDE_ITEM_LIST_RE.sub(
+        lambda m: ", ".join(f"clause {n.strip()}" for n in m.group(1).split(",")),
+        span,
+    )
+    return _SIDE_BARE_NUMBER_RE.sub(r"\1clause \2", expanded)
+
+
 def _extract_citation_targets(
     text: str,
     *,
@@ -1069,17 +1085,12 @@ def _extract_citation_targets(
     """
     if is_citation:
         if _SIDE_AGREEMENT_RE.search(text or ""):  # their parts are numbered items, not clauses
-            text = re.sub(
-                r"\b(?:item|paragraph|clause)\s+(\d+(?:\s*,\s*\d+)*)",
-                lambda m: ", ".join(f"clause {n.strip()}" for n in m.group(1).split(",")),
-                text,
-                flags=re.IGNORECASE,
-            )
+            text = _expand_side_item_numbers(text)
         text = _name_bare_clauses(text or "")
     else:
         text = _SQUARE_BRACKET_RE.sub(
             lambda m: "[" + _name_bare_clauses(
-                re.sub(r"\b(?:item|paragraph)\s+(?=\d)", "clause ", m.group(1), flags=re.IGNORECASE)
+                _expand_side_item_numbers(m.group(1))
                 if _SIDE_AGREEMENT_RE.search(m.group(1))
                 else m.group(1)
             ) + "]",
@@ -1467,10 +1478,15 @@ def _extract_side_names_before(
     raw_masked = _mask_quoted_spans(raw_text)
     sent_slice = _clause_slice_before(raw_masked, raw_masked, pos, 0)
     sent_start = pos - len(sent_slice)
+    prev_end = sent_start
+    recurse_from = 0
     for qm in re.finditer(r'"[^"\n]*"', raw_text[sent_start:pos]):
         q_start = sent_start + qm.start()
         q_end = sent_start + qm.end()
         trail = _TRAILING_CITATION_SPAN_RE.match(raw_text[q_end:pos])
+        pre_start = prev_end
+        pre_q = _clause_slice_before(raw_text, raw_masked, q_start, pre_start)
+        prev_end = q_end + (trail.end() if trail else 0)
         if not trail:
             continue
         is_paren = trail.group(1) is None
@@ -1482,15 +1498,25 @@ def _extract_side_names_before(
             if _extract_citation_targets(inner, is_citation=True):
                 return []
             continue
-        pre_q = _clause_slice_before(raw_text, raw_masked, q_start, sent_start)
-        prose_side = set(_extract_side_agreement_targets(pre_q, side_names))
+        prose_side = {
+            n for n in _extract_side_agreement_targets(pre_q, side_names)
+            if re.search(
+                rf"{re.escape(n)}(?![a-z0-9])",
+                re.sub(_CONTRAST_BEFORE_NAME + re.escape(n), " ", pre_q, flags=re.IGNORECASE),
+                re.IGNORECASE,
+            )
+        }
         if prose_side and not set(trail_side).issubset(prose_side):
             return []
+        if prose_side:
+            recurse_from = pre_start
     trail_no_nl = _TRAILING_CITATION_SPAN_RE.pattern[1:].replace(r"\s*", r"[ \t]*")
     without_quotes = re.sub(  # nor the citations that follow them
         rf'"[^"\n]*"(?:{trail_no_nl})?', lambda m: " " * len(m.group(0)), raw_text
     )
-    return _extract_side_names_before(without_quotes, without_quotes, pos, 0, side_names)
+    if without_quotes == raw_text:
+        return []
+    return _extract_side_names_before(without_quotes, without_quotes, pos, recurse_from, side_names)
 
 
 def _extract_trailing_citation_targets(text: str, pos: int) -> tuple[list[str], int]:
@@ -1561,10 +1587,14 @@ def _merge_bound_side_names(
     *,
     post_main: bool = False,
 ) -> list[str]:
-    """Prefer a quote's own trailing side-agreement name; do not inherit prose if a trailing citation overrides it."""
+    """Prefer a quote's own trailing side-agreement name; keep prose side name for bare item/appendix refs."""
     if post_side:
         return post_side
-    if post_targets or post_main:
+    if post_main:
+        return []
+    if post_targets:
+        if pre_side and all(t.isdigit() or t.startswith("appendix ") for t in post_targets):
+            return pre_side
         return []
     return pre_side
 
@@ -1769,19 +1799,17 @@ def _extract_quote_bindings(
                 side_attr_conflict = bool(
                     line_side and group_attr_side and set(line_side) != set(group_attr_side)
                 )
+                side_conduct_conflict = bool(group_attr_side) and _CONDUCT_TARGET in line_targets
                 side_main_conflict = (
-                    (bool(bound_side) and (
-                        ((group_cites_main or cites_main) and bool(group_attr_side) and bound_side == group_attr_side)
-                        or (bool(line_side) and group_cites_main)
-                    ))
-                    or (bool(group_attr_side) and (group_cites_main or cites_main))
+                    (bool(group_attr_side) and (group_cites_main or cites_main))
+                    or (bool(line_side) and group_cites_main)
                 )
-                if side_main_conflict and not bound_side:
+                if (side_main_conflict or side_conduct_conflict) and not bound_side:
                     bound_side = group_attr_side
                 results.append((
                     quote_text,
                     bound,
-                    has_conflict or line_conflict or attr_conflict or side_attr_conflict or side_main_conflict,
+                    has_conflict or line_conflict or attr_conflict or side_attr_conflict or side_conduct_conflict or side_main_conflict,
                     bound_side,
                 ))
 
@@ -2086,6 +2114,16 @@ def _assertion_supported_by_excerpts(
     return True
 
 
+_NON_LIST_ITEM_PREFIXES = frozenset({
+    "appendix", "paragraph", "item", "clause", "section", "article", "mou", "group",
+})
+
+
+def _is_list_item_marker(text: str, pos: int) -> bool:
+    prev = (text[:pos].rstrip().rsplit(None, 1)[-1:] or [""])[0]
+    return prev not in _NON_LIST_ITEM_PREFIXES
+
+
 def _quote_is_in_item(quote: str, target: str, norm_text: str) -> bool:
     """Whether all of a quote is in the cited item ("3.") or appendix of a side agreement. They have no "31.4" clauses."""
     fragments = [_normalize_for_quote_match(f).strip(" \"'.,;:()[]") for f in re.split(r"\.\.\.|…", quote)]
@@ -2094,14 +2132,18 @@ def _quote_is_in_item(quote: str, target: str, norm_text: str) -> bool:
         return False
     prefix_b = r"(?<![a-z0-9])" if start[0].isalnum() else ""
     suffix_b = r"(?![a-z0-9])" if start[-1].isalnum() else ""
+    next_pat = re.compile(
+        r"#+ appendix \w+" + (rf"|(?:^|\s)(?:1|{int(target) + 1})\.(?=\s|$)" if target.isdigit() else "")
+    )
     for found in re.finditer(f"{prefix_b}{re.escape(start)}{suffix_b}", norm_text):
         before = norm_text[: found.start() + len(target) + 2]  # the quote may begin with its item's number
-        next_part = r"#+ appendix \w+"
-        if target.isdigit():
-            next_part += rf"|(?:^|\s)(?:1|{int(target) + 1})\.(?=\s|$)"
         own_number = len(target) + 1 if norm_text.startswith(f"{target}.", found.start()) else 0
-        after = re.compile(next_part).search(norm_text, found.start() + own_number)
-        if not _quote_matches_excerpt_ordered(quote, norm_text[found.start() : after.start() if after else None]):
+        after_pos = None
+        for nm in next_pat.finditer(norm_text, found.start() + own_number):
+            if nm.group(0).startswith("#") or _is_list_item_marker(norm_text, nm.start()):
+                after_pos = nm.start()
+                break
+        if not _quote_matches_excerpt_ordered(quote, norm_text[found.start() : after_pos]):
             continue
         appendix = None
         for appendix in re.finditer(r"#+ (appendix \w+)", before):
@@ -2114,8 +2156,7 @@ def _quote_is_in_item(quote: str, target: str, norm_text: str) -> bool:
         markers = [
             int(mm.group(1))
             for mm in re.finditer(r"(?:^|\s)(\d{1,2})\.(?=\s|$)", numbered)
-            if (numbered[: mm.start()].rstrip().rsplit(None, 1)[-1:] or [""])[0]
-            not in {"appendix", "paragraph", "item", "clause", "section", "article", "mou"}
+            if _is_list_item_marker(numbered, mm.start())
         ]
         if int(target) in markers:
             since = markers[len(markers) - markers[::-1].index(int(target)):]
@@ -2154,6 +2195,19 @@ def _name_bare_items(text: str, named: list[str]) -> str:
                 end = len(text)
             stripped = text[cursor:end].strip()
             if not stripped:
+                # Match _group_support_blockquotes: look past blank lines for following '—' lines.
+                look = end + 1 if end < len(text) else len(text)
+                while look < len(text):
+                    lend = text.find("\n", look)
+                    if lend == -1:
+                        lend = len(text)
+                    lstripped = text[look:lend].strip()
+                    if lstripped:
+                        break
+                    look = lend + 1 if lend < len(text) else len(text)
+                if look < len(text) and text[look : text.find("\n", look) if text.find("\n", look) != -1 else len(text)].strip().startswith("—"):
+                    cursor = look
+                    continue
                 break
             if stripped.startswith(">"):
                 if seen_attr:
@@ -2168,6 +2222,17 @@ def _name_bare_items(text: str, named: list[str]) -> str:
 
     def _block_is_non_side(attr: str) -> bool:
         return bool(attr) and not names.search(attr)
+
+    def _prev_line_is_non_side(line_start: int) -> bool:
+        if line_start == 0:
+            return False
+        prev_end = line_start - 1
+        prev_start = text.rfind("\n", 0, prev_end) + 1
+        prev = text[prev_start:prev_end].strip()
+        if not prev or prev.startswith(">"):
+            return False
+        last_sent = prev.rsplit(".", 1)[-1] if "." in prev else prev
+        return bool(_names_main_agreement(last_sent) or _CONDUCT_NAME_RE.search(last_sent)) and not names.search(last_sent)
 
     def named_item(m: re.Match[str]) -> str:
         if any(s <= m.start() < e for s, e in quoted_spans):
@@ -2189,6 +2254,8 @@ def _name_bare_items(text: str, named: list[str]) -> str:
         attr, group_end = _group_bounds(m.end())
         if _block_is_non_side(attr):
             return f"{m.group(1)}Clause "
+        if not attr and _prev_line_is_non_side(line_start):
+            return f"{m.group(1)}Clause "
         if len(named) == 1:
             return f"{m.group(1)}{named[0]}, Clause "
         below = names.search(text, m.end(), group_end)
@@ -2196,18 +2263,35 @@ def _name_bare_items(text: str, named: list[str]) -> str:
         return f"{m.group(1)}{name}, Clause " if name else f"{m.group(1)}Clause "
 
     text = _BARE_ITEM_CITATION_RE.sub(named_item, text)
-    # Also rewrite "; Item N" inside a bracket that already got a side-agreement name from named_item.
+
+    # Walk semicolon-separated segments left-to-right so "; Item N" binds to the nearest agreement.
     def _name_semicolon_items(bm: re.Match[str]) -> str:
-        inner = bm.group(1)
-        first = names.search(inner)
-        if not first:
-            return bm.group(0)
-        return "[" + re.sub(
-            r"(;\s*)(?:item|paragraph)\s+(?=\d)",
-            lambda sm: f"{sm.group(1)}{first.group(0)}, Clause ",
-            inner,
-            flags=re.IGNORECASE,
-        ) + "]"
+        parts = re.split(r"(;)", bm.group(1))
+        current_side = ""
+        rebuilt: list[str] = []
+        for part in parts:
+            if part == ";":
+                rebuilt.append(part)
+                continue
+            seg_sides = list(names.finditer(part))
+            if seg_sides:
+                current_side = seg_sides[-1].group(0)
+                rebuilt.append(part)
+            elif _names_main_agreement(part) or _CONDUCT_NAME_RE.search(part):
+                current_side = ""
+                rebuilt.append(part)
+            elif current_side:
+                rebuilt.append(
+                    re.sub(
+                        r"^(\s*)(?:item|paragraph)\s+(?=\d)",
+                        lambda sm: f"{sm.group(1)}{current_side}, Clause ",
+                        part,
+                        flags=re.IGNORECASE,
+                    )
+                )
+            else:
+                rebuilt.append(part)
+        return "[" + "".join(rebuilt) + "]"
 
     return _SQUARE_BRACKET_RE.sub(_name_semicolon_items, text)
 

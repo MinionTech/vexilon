@@ -698,3 +698,66 @@ def test_review_regression_edge_cases():
     rewritten_nb = llm_service._name_bare_items(no_blank, [BREAKS])
     assert "(Clause 2)\n— Employment Standards Act" in rewritten_nb
     assert f"({BREAKS}, Clause 2)\n— {BREAKS}" in rewritten_nb
+
+    # Independent review v4 regressions:
+    # 1. Bare numbers after a side-agreement name are checked and rejected.
+    for bad in ("31.4", "99.9", "99", "2"):
+        assert llm_service._evaluate_claim_grounding(
+            f'It says "{ONE_WEEK}" [{WILDFIRE}, {bad}].', "", excerpts
+        ) == MISMATCH, bad
+
+    # 2. Inline "paragraph 11." (Net Comp) and "Group 1." (Arbitrators) are not item markers.
+    assert llm_service._evaluate_claim_grounding(
+        f'It says "If the parties cannot agree, the matter will be referred to an arbitrator as per paragraph 11." [{net}, Item 10].',
+        "",
+        net_ex,
+    ) is None
+    arb = "BCGEU 20th MOA Agreed List of Arbitrators"
+    arb_ex = llm_service._parse_context_excerpts(
+        llm_service.format_rag_context(llm_service.with_whole_side_agreements([{"text": "Group 1", "source": arb}]))
+    )
+    assert llm_service._evaluate_claim_grounding(
+        f'It says "Final inclusion in Group 1 is by expressed agreement of the parties." [{arb}, Item 1].',
+        "",
+        arb_ex,
+    ) == MISMATCH
+
+    # 3. Blank line before attribution still belongs to the quote; Main Agreement lead-in blocks single-side leak.
+    blank_attr = f'The {WILDFIRE} says "{ONE_WEEK}".\n> "The employer shall reply at Step 2 within 21 days" (Item 3)\n\n— BCGEU 20th Main Agreement'
+    assert "(Clause 3)\n\n— BCGEU 20th Main Agreement" in llm_service._name_bare_items(blank_attr, [WILDFIRE])
+    main_lead = f'The {WILDFIRE} says "{ONE_WEEK}". The Main Agreement says:\n> "The employer shall reply at Step 2 within 21 days" (Item 3)'
+    assert "(Clause 3)" in llm_service._name_bare_items(main_lead, [WILDFIRE])
+    two_side_blank = f'> "{ONE_WEEK}" (Item 3)\n\n— {WILDFIRE}'
+    assert f"({WILDFIRE}, Clause 3)" in llm_service._name_bare_items(two_side_blank, [WILDFIRE, BREAKS])
+
+    # 4. Semicolon-separated bare items track the nearest agreement and clear on Main Agreement.
+    assert llm_service._name_bare_items(
+        f"[{WILDFIRE}, Item 3; {BREAKS}, Item 2; Item 1]", [WILDFIRE, BREAKS]
+    ) == f"[{WILDFIRE}, Item 3; {BREAKS}, Item 2; {BREAKS}, Clause 1]"
+    assert llm_service._name_bare_items(
+        f"[{WILDFIRE}, Item 3; BCGEU 20th Main Agreement; Item 2]", [WILDFIRE, BREAKS]
+    ) == f"[{WILDFIRE}, Item 3; BCGEU 20th Main Agreement; Item 2]"
+
+    # 5. [Gov BC Standards of Conduct] under — <side agreement> flags a conflict.
+    conduct_ex = excerpts + [(llm_service._normalize_for_quote_match("integrity and honesty"), {llm_service._CONDUCT_TARGET})]
+    assert llm_service._evaluate_claim_grounding(
+        "It states:",
+        f'> "integrity and honesty" [Gov BC Standards of Conduct]\n— {WILDFIRE}',
+        conduct_ex,
+    ) == conflict
+
+    # 6. is_citation=False expands comma lists; switching side agreements keeps only the latest side name.
+    assert llm_service._extract_citation_targets(f'[{WILDFIRE}, Item 3, 2] says "foo"', is_citation=False) == ["3", "2"]
+    two_cited = f'{WILDFIRE} states "{ONE_WEEK}" [{WILDFIRE}] and {BREAKS} states "631 Seymour Street, Kamloops" [{BREAKS}] and "{second}".'
+    tq3 = two_cited.index(f'"{second}"')
+    tprev = two_cited.index(f"[{BREAKS}] and") + len(f"[{BREAKS}]")
+    assert llm_service._extract_side_names_before(
+        two_cited, llm_service._mask_quoted_spans(two_cited), tq3, tprev, {WILDFIRE.lower(), BREAKS.lower()}
+    ) == [BREAKS.lower()]
+
+    # 7. Inline prose <SIDE> states "..." [Clause 3] stays bound to the side agreement.
+    assert llm_service._evaluate_claim_grounding(
+        f'The {WILDFIRE} states "The employer shall reply at Step 2 within 21 days" [Clause 3].',
+        "",
+        main_excerpts,
+    ) == MISMATCH
