@@ -855,8 +855,8 @@ def test_merge_workflow_wires_eval_test_gate_before_prod():
     assert len(notifier_steps) == 1
     assert notifier_steps[0].get("if") == "failure()"
 
-    assert jobs["deploy-prod"]["needs"] == ["deploy-test", "eval-test"]
-    assert set(jobs["notify-cancelled"]["needs"]) == {"deploy-test", "eval-test", "deploy-prod", "promote", "smoke-prod"}
+    assert jobs["deploy-prod"]["needs"] == ["deploy-test", "eval-test", "eval-prompts"]
+    assert set(jobs["notify-cancelled"]["needs"]) == {"deploy-test", "eval-test", "eval-prompts", "deploy-prod", "promote", "smoke-prod"}
 
 
 def test_waiting_jobs_on_the_test_space_are_never_cancelled():
@@ -870,7 +870,7 @@ def test_waiting_jobs_on_the_test_space_are_never_cancelled():
                 found.append(name)
                 assert concurrency["queue"] == "max", f"{path.name}: {name}"
                 assert concurrency["cancel-in-progress"] is False, f"{path.name}: {name}"
-    assert sorted(found) == ["deploy-test", "eval-full", "eval-test"]
+    assert sorted(found) == ["deploy-test", "eval-full", "eval-prompts", "eval-test"]
 
 
 _MAIN = "BCGEU 20th Main Agreement"
@@ -1259,9 +1259,9 @@ def test_class_summary_off_topic_refusal_and_cost_reporting(tmp_path, monkeypatc
 def test_tier1_gate_covers_hard_classes_and_stays_small():
     suite = gate.load_prompt_suite(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json")
     tier1 = [p for p in suite["prompts"] if p["tier"] == 1]
-    # Hard abstention (nonexistent articles/benefits) gates merges.
-    # Off-topic trivia runs nightly only: a refusal-phrasing false positive
-    # there must not block a deploy.
+    # Hard abstention (nonexistent articles/benefits) stays in tier 1.
+    # Off-topic trivia stays in tier 2 (s43 is explicitly selected by merge.yml's
+    # eval-prompts PROD gate via --only).
     hard = [p for p in suite["prompts"] if p["category"] == "abstention"]
     assert hard and {p["id"] for p in hard} <= {p["id"] for p in tier1}
     off_topic = [p for p in suite["prompts"] if p["category"] == "off_topic"]
@@ -1797,6 +1797,84 @@ def test_merge_workflow_test_only_dispatch_skips_prod():
     smoke = jobs["smoke-prod"]
     assert smoke["needs"] == ["deploy-prod"]
     assert "if" not in smoke
+
+
+def test_eval_prompts_gates_prod_in_merge_and_not_in_pr(tmp_path):
+    """The reduced prompt-sensitive subset gates PROD in merge.yml and never runs on PRs."""
+    pr_text = (REPO_ROOT / ".github" / "workflows" / "pr.yml").read_text()
+    pr_yml = yaml.safe_load(pr_text)
+    assert "eval-prompts" not in pr_yml["jobs"]
+    assert "HF_INFERENCE_TOKEN" not in pr_text
+    assert "HF_TOKEN" not in pr_text
+    assert set(pr_yml["jobs"]) - set(pr_yml["jobs"]["results"]["needs"]) == {"results"}
+
+    merge_yml = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "merge.yml").read_text())
+    jobs = merge_yml["jobs"]
+    eval_prompts = jobs["eval-prompts"]
+    assert eval_prompts["needs"] == ["deploy-test", "eval-test"]
+    assert eval_prompts["concurrency"] == {
+        "group": "huggingface-test-space",
+        "cancel-in-progress": False,
+        "queue": "max",
+    }
+    assert jobs["deploy-prod"]["needs"] == ["deploy-test", "eval-test", "eval-prompts"]
+    notify_steps = {s["name"]: s for s in jobs["notify-cancelled"]["steps"]}
+    assert "eval-prompts" in jobs["notify-cancelled"]["needs"]
+    assert notify_steps["Notify TEST timeout or cancellation"]["if"] == (
+        "needs.deploy-test.result == 'cancelled' || needs.eval-test.result == 'cancelled' "
+        "|| needs.eval-prompts.result == 'cancelled'"
+    )
+    assert notify_steps["Notify TEST timeout or cancellation"]["with"]["title"].startswith("TEST ")
+    assert notify_steps["Notify PROD timeout or cancellation"]["if"] == (
+        "needs.deploy-prod.result == 'cancelled' || needs.promote.result == 'cancelled' "
+        "|| needs.smoke-prod.result == 'cancelled'"
+    )
+    assert notify_steps["Notify PROD timeout or cancellation"]["with"]["title"].startswith("PROD ")
+
+    run_step = next(s["run"] for s in eval_prompts["steps"] if s["name"] == "Run Prompt-Sensitive Subset")
+    expected_ids = [
+        "s43_off_topic_farts_smelly",
+        "s51_boundary_harassment_silly_wording",
+        "s52_relocation_remote_location_article_29~v1",
+        "s53_massage_limit_points_to_benefits_page",
+    ]
+    ids_match = re.search(r"--only\s+(.*?)\s+--json-report", run_step, re.S)
+    assert ids_match is not None
+    assert "--tier 2" in run_step
+    questions = ids_match.group(1).replace("\\", " ").split()
+    assert questions == expected_ids
+
+    prompts = REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json"
+    suite = gate.load_prompt_suite(prompts)
+    tier1_ids = {p["id"] for p in suite["prompts"] if p["tier"] == 1}
+    assert not (set(questions) & tier1_ids)
+    # Pin ~v1's query text so reordering paraphrase_variants cannot silently swap the PROD gate question.
+    expanded_by_id = {p["id"]: p for p in gate.expand_paraphrase_variants(suite["prompts"])}
+    assert expanded_by_id["s52_relocation_remote_location_article_29~v1"]["query"] == (
+        "A member was hired into a position in an extremely remote location and now wants to work from "
+        "Victoria. Their manager says there is a rule that you have to stay at your hire location for "
+        "two years. What does the collective agreement actually say?"
+    )
+
+    report = tmp_path / "r.json"
+    assert (
+        gate.main(
+            [
+                "--prompts",
+                str(prompts),
+                "--data-dir",
+                str(REPO_ROOT / "app" / "data"),
+                "--dry-run",
+                "--tier",
+                "2",
+                "--json-report",
+                str(report),
+                "--only",
+                *questions,
+            ]
+        )
+        == 0
+    )
 
 
 CLAIM = "members must remain at the location where they were hired for two years"
