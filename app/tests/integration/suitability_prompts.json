@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "description": "Expanded 50-prompt steward suitability, citation accuracy, abstention, and off-topic rejection gate suite for TEST Space (#913). Tier 1 (hard abstention/off-topic classes plus core positives) gates every merge; tier 2 runs in the full scheduled suite. Prompts may carry paraphrase_variants (natural rewordings; expanded into tier-2 live cases) and retrieval_oracles (provisions the retrieved context must contain, checked offline on every PR) (#972).",
+  "description": "Expanded 49-prompt steward suitability, citation accuracy, abstention, and off-topic rejection gate suite for TEST Space (#913). Tier 1 (hard abstention class plus core positives) runs in merge.yml's eval-test; tier 2 (long-tail positives, off-topic prompts, and abstention/not_found cases) runs in the full scheduled suite, with a 4-prompt subset selected via --only in merge.yml's eval-prompts PROD gate. Prompts may carry paraphrase_variants (natural rewordings; expanded into tier-2 live cases) and retrieval_oracles (provisions the retrieved context must contain, checked offline on every PR) (#972).",
   "prompts": [
     {
       "id": "s01_article_8_3_grievance_timelimit",

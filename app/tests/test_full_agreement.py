@@ -35,7 +35,7 @@ def test_sends_the_whole_documents_first_then_the_excerpts(monkeypatch, snippets
     monkeypatch.setattr(app, "_source_path_map", PATHS, raising=False)
     context = llm_service.build_answer_context(snippets)
     assert context.startswith(f"<<< SOURCE: {MAIN} | COMPLETE DOCUMENT")
-    assert AGREEMENT.read_text(encoding="utf-8").strip() in context
+    assert llm_service._with_memorandum_citation(AGREEMENT.read_text(encoding="utf-8")).strip() in context
     assert "ineligible for transfer or demotion from one geographic" in context
     assert ("main excerpt" in context) == bool(snippets)
     assert COMPONENT_AGREEMENT.read_text(encoding="utf-8").strip() in context

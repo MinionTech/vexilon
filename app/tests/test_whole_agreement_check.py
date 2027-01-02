@@ -89,7 +89,7 @@ async def test_not_found_is_replaced_by_an_answer_from_the_whole_agreement(chat)
     screen = await chat.ask("Can I be relocated?", NOT_FOUND, FOUND)
     first, second = chat.systems
     assert CLAUSE_12_1 not in first and "the text of those not chosen is not shown" in first
-    assert AGREEMENT.read_text(encoding="utf-8").strip() in second
+    assert llm_service._with_memorandum_citation(AGREEMENT.read_text(encoding="utf-8")).strip() in second
     assert "The context holds complete documents" in second and "not chosen is not shown" not in second
     assert second.count("statute excerpt") == 1
 

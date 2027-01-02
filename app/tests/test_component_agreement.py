@@ -92,7 +92,7 @@ COMPONENT = "BCGEU 20th Social Information Health Component Agreement"
     (f'The health component under clause 8.5 says "{VACATION}".', None),
     (f'The technical component is that clause 8.5 says "{VACATION}".', None),
     (f'The health component in clause 8.5 says "{VACATION}".', None),
-    (f'The health and safety component says "{VACATION}" [Clause 8.5].', None),
+    (f'The health and safety component says Clause 8.5: "{VACATION}".', None),
     (f'The Administrative Professionals component has a clause 8.5 that says "{VACATION}".', NO_MATCH),
     (f'The Retail Stores and Warehouse component is clear that clause 8.5 says "{VACATION}".', NO_MATCH),
     (f'The Environment, Technical & Operations component under clause 8.5 says "{VACATION}".', NO_MATCH),
@@ -117,6 +117,10 @@ COMPONENT = "BCGEU 20th Social Information Health Component Agreement"
     (f'"{VACATION}" [Social-Information-Health Component, Clause 8.5]', None),
     (f'"{VACATION}" (unlike Clause 12.1) [{COMPONENT}, Clause 8.5]', None),
     (f'"{VACATION}" (unlike Clause 12.1) [{MAIN}, Clause 8.5]', NO_MATCH),
+    (f'"{VACATION}" [**Administrative Professionals** Component Agreement, Clause 8.5]', NO_MATCH),
+    (f'"{VACATION}" [Social, Information & Health Component Agreement 8.5]', None),
+    (f'The Main Agreement Clause 8.5 says "{VACATION}" (a key component of the leave provisions).', NO_MATCH),
+    (f'Clause 8.5 says "{VACATION}" (unlike Clause 12.1), and says "{CLAUSE_8_5["text"]}" [Clause 8.5].', None),
 ])
 def test_a_quote_must_be_from_the_agreement_it_is_cited_to(claim, reason):
     """Clause 8.5 is vacation in the component agreement, and the grievance reply time limit in the Main Agreement."""
@@ -132,6 +136,23 @@ def test_every_other_component_in_the_steward_guide_is_recognized():
         expected = {"ours"} if name.startswith("Social, Information") else {"other"}
         assert llm_service._components_named(f"{name} component agreement".lower()) == expected, name
     assert llm_service._components_named("the sih and rsw component agreements") == {"ours", "other"}
+    assert llm_service._components_named("the health and safety component") == set()
+    # A handbook excerpt mentioning Article 29 must not vouch for a Main Agreement Article 29 citation.
+    ids = llm_service._ExcerptIds({"29"})
+    ids.document = "BCGEU Steward Resources"
+    steward_excerpts = [("each ministry has an article 29 committee pursuant to the main agreement", ids)]
+    assert llm_service._evaluate_claim_grounding(
+        '"each ministry has an article 29 committee" [BCGEU 20th Main Agreement, Article 29]', "", steward_excerpts
+    ) == NO_MATCH
+    # A referenced letter of another component does not hijack a Main Agreement MOU 36 quote.
+    mou_ids = llm_service._ExcerptIds({"mou 36"})
+    mou_ids.document = MAIN
+    mou_excerpts = [("memorandum of understanding 36 replaces letter of understanding 2", mou_ids)]
+    assert llm_service._evaluate_claim_grounding(
+        'MOU 36 replaces Letter of Understanding 2 of the Administrative Professionals Component and says "replaces letter of understanding 2".',
+        "",
+        mou_excerpts,
+    ) is None
     assert not llm_service._agreement_is_named(
         "sih component agreement", "BCGEU 20th Administrative Professionals Component Agreement"
     )
@@ -218,6 +239,8 @@ def test_a_letter_is_cited_by_its_own_name(letter):
     ("Letter of Understanding 2, of the Administrative Professionals Component", []),
     ("Letter of Understanding 2, section 3 of the AP Component", []),
     ("Letter of Understanding 2 of the SIH and AP Components", []),
+    ("Letter of Understanding 2 of the SIH Component and the AP Component", []),
+    ("Letter of Understanding 2 of the AP Component and the SIH Component", []),
     ("Letter of Understanding 2 - Administrative Professionals Component", []),
     ("Letter of Understanding 2 from the AP Component", []),
     ("Letter of Understanding 2 in the AP Component", []),
