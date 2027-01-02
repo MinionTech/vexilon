@@ -1,4 +1,4 @@
-"""Whole Main Agreement and Standards of Conduct in the context (#994)."""
+"""Whole Main Agreement, component agreement (#955) and Standards of Conduct in the context (#994)."""
 
 from pathlib import Path
 from types import SimpleNamespace
@@ -9,18 +9,19 @@ import pytest
 import main as app
 from services import llm as llm_service
 
-MAIN, CONDUCT = llm_service.FULL_DOCUMENT_SOURCES
+MAIN, COMPONENT, CONDUCT = llm_service.FULL_DOCUMENT_SOURCES
 PRIMARY = Path(__file__).resolve().parents[1] / "data" / "01_primary"
 AGREEMENT = PRIMARY / "BCGEU_20th_Main_Agreement.md"
+COMPONENT_AGREEMENT = PRIMARY / "BCGEU_20th_Social_Information_Health_Component_Agreement.md"
 STANDARDS = PRIMARY / "Gov_BC_Standards_of_Conduct.md"
-PATHS = {MAIN: AGREEMENT, CONDUCT: STANDARDS}
+PATHS = {MAIN: AGREEMENT, COMPONENT: COMPONENT_AGREEMENT, CONDUCT: STANDARDS}
 SNIPPETS = [{"text": "main excerpt", "source": MAIN}, {"text": "statute excerpt", "source": "Employment Standards Act"}]
 
 
 def test_source_name_is_the_one_the_index_uses():
     import indexing
 
-    assert [indexing._get_source_name(path.stem) for path in PATHS.values()] == [MAIN, CONDUCT]
+    assert [indexing._get_source_name(path.stem) for path in PATHS.values()] == [MAIN, COMPONENT, CONDUCT]
 
 
 def test_off_by_default_sends_only_excerpts():
@@ -34,14 +35,16 @@ def test_sends_the_whole_documents_first_then_the_excerpts(monkeypatch, snippets
     monkeypatch.setattr(app, "_source_path_map", PATHS, raising=False)
     context = llm_service.build_answer_context(snippets)
     assert context.startswith(f"<<< SOURCE: {MAIN} | COMPLETE DOCUMENT")
-    assert AGREEMENT.read_text(encoding="utf-8").strip() in context
+    assert llm_service._with_memorandum_citation(AGREEMENT.read_text(encoding="utf-8")).strip() in context
     assert "ineligible for transfer or demotion from one geographic" in context
     assert ("main excerpt" in context) == bool(snippets)
-    assert context.index(f"<<< SOURCE: {CONDUCT} | COMPLETE DOCUMENT") > context.index(f"<<< SOURCE: {MAIN} |")
+    assert COMPONENT_AGREEMENT.read_text(encoding="utf-8").strip() in context
+    places = [context.index(f"<<< SOURCE: {source} | COMPLETE DOCUMENT") for source in PATHS]
+    assert places == sorted(places)
     assert context.rstrip().endswith(tail or STANDARDS.read_text(encoding="utf-8").strip())
 
 
-@pytest.mark.parametrize("missing", [MAIN, CONDUCT])
+@pytest.mark.parametrize("missing", [MAIN, COMPONENT, CONDUCT])
 def test_a_missing_document_fails_loudly(monkeypatch, missing):
     monkeypatch.setattr(llm_service, "FULL_AGREEMENT_ENABLED", True)
     monkeypatch.setattr(app, "_source_path_map", {k: v for k, v in PATHS.items() if k != missing}, raising=False)
@@ -179,7 +182,7 @@ async def test_each_document_is_listed_once_when_search_finds_it(monkeypatch):
     found = {"source": MAIN, "text": "agreement excerpt"}
     monkeypatch.setattr(app, "search_index_batch", lambda i, c, queries, k: [[dict(found)] for _ in queries])
     _, _, snippets = await llm_service.get_rag_context("Who pays for overtime?", [])
-    assert [s["source"] for s in snippets] == [MAIN, CONDUCT]
+    assert [s["source"] for s in snippets] == [MAIN, COMPONENT, CONDUCT]
 
 
 def test_every_clause_answers_only_to_its_own_number(monkeypatch):

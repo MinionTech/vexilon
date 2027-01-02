@@ -448,6 +448,11 @@ async def on_message(message: cl.Message) -> None:
                     out, accumulated, sanitized, history, effective_context, effective_queries
                 )
 
+        corrected = name_main_agreement_memorandums(accumulated)
+        if corrected != accumulated:
+            logger.info("[citations] named a memorandum of the Main Agreement correctly")
+            accumulated = out.content = corrected
+
         ref_links = (
             []
             if is_error_assistant_response(accumulated)
@@ -460,6 +465,10 @@ async def on_message(message: cl.Message) -> None:
             if benefits_note:
                 accumulated += benefits_note
                 await out.stream_token(benefits_note)
+            scope_note = component_note(detected_scope)
+            if scope_note:
+                accumulated += scope_note
+                await out.stream_token(scope_note)
         if ref_links:
             ref_section = "\n\n### 📄 Reference Documents\n" + "\n".join(ref_links)
             accumulated += ref_section
@@ -513,9 +522,9 @@ async def on_message(message: cl.Message) -> None:
     await out.update()
 
     verification_context = build_verification_context(effective_context, sanitized, effective_queries)
-    # The fact-check would dispute the link: no source mentions it.
+    # The fact-check would dispute these: no source mentions them.
     await trigger_verification_task(
-        accumulated.replace(BENEFITS_PAGE_NOTE, ""), verification_context, out, _background_tasks
+        accumulated.replace(BENEFITS_PAGE_NOTE, "").replace(COMPONENT_NOTE, ""), verification_context, out, _background_tasks
     )
 
     history.append({"role": "user", "content": sanitized})

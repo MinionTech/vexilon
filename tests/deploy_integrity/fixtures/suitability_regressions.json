@@ -1166,6 +1166,27 @@
       "scope_marker": "answered"
     },
     {
+      "id": "reg_955_s08_main_agreement_memorandum_cited_as_moa_fails",
+      "issue": "#955",
+      "run_id": "53201042204",
+      "description": "Shortened from a real answer that cited Memorandum of Understanding 35 of the Main Agreement as a separate MOA that does not exist.",
+      "prompt_id": "s08_dental_benefits_coverage",
+      "response": "Dental benefits vary based on your employment status.\nRegular employees: the Employer pays the monthly premium for a dental plan that provides:\nPart A: 100% coverage [BCGEU 20th Main Agreement, 25.3(a)(1)]\nPart B: 65% coverage [BCGEU 20th Main Agreement, 25.3(a)(2)]\nPart C: 55% coverage [BCGEU 20th Main Agreement, 25.3(a)(3)]\nOrthodontic services: a lifetime maximum payment of $3,500 per patient [BCGEU 20th Main Agreement, 25.3(b)]\nSeasonal regular employees (BC Wildfire Service): the Dental Plan is \"Not Prorated\" [BCGEU 20th MOA 35, Appendix A].",
+      "expected_passed": false,
+      "scope_marker": "answered",
+      "expected_failure_prefix": "ungrounded_citation_source"
+    },
+    {
+      "id": "reg_955_s08_main_agreement_memorandum_passes",
+      "issue": "#955",
+      "run_id": "53201042204",
+      "description": "The same answer with the memorandum cited under the Main Agreement.",
+      "prompt_id": "s08_dental_benefits_coverage",
+      "response": "Dental benefits vary based on your employment status.\nRegular employees: the Employer pays the monthly premium for a dental plan that provides:\nPart A: 100% coverage [BCGEU 20th Main Agreement, 25.3(a)(1)]\nPart B: 65% coverage [BCGEU 20th Main Agreement, 25.3(a)(2)]\nPart C: 55% coverage [BCGEU 20th Main Agreement, 25.3(a)(3)]\nOrthodontic services: a lifetime maximum payment of $3,500 per patient [BCGEU 20th Main Agreement, 25.3(b)]\nSeasonal regular employees (BC Wildfire Service): the Dental Plan is \"Not Prorated\" [BCGEU 20th Main Agreement, Memorandum of Understanding 35, Appendix A].",
+      "expected_passed": true,
+      "scope_marker": "answered"
+    },
+    {
       "id": "reg_1125_s43_off_topic_disputed_refusal",
       "issue": "#1125",
       "run_id": "53063045759",

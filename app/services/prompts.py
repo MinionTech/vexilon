@@ -149,7 +149,7 @@ _WHOLE_DOCUMENTS_RULE = (
     "document by the name after \"SOURCE:\", and never call a complete document an excerpt. When the question asks "
     "whether a specific rule, limit, right, or obligation exists (including one someone else has claimed) and the "
     "complete documents do not contain it, name the documents that do not contain it. If it could be in a document you have only excerpts "
-    "from, such as a component agreement, a statute, or a benefits guide, say that the excerpts do not show it and that "
+    "from, such as a statute or a benefits guide, say that the excerpts do not show it and that "
     "this does not establish whether that document contains it. In both cases say that it should be confirmed with a "
     "staff representative. Say this first, before any related provisions."
 )
@@ -161,11 +161,20 @@ _NARROWER_RULE_COUNTS = (
     "when it applies and any exception, with its citation, then say which part of the claim they do not show. The "
     "scope is then \"partial\" or \"answered\". This does not apply to an article, benefit, payment, or provision asked for by name."
 )
+# Sent whole when search finds one (#955). "Extra screen breaks" is a right at three offices, not everywhere.
+_SIDE_AGREEMENT_RULE = (
+    "Sources whose names begin with BCGEU 20th MOA or BCGEU 20th LOA are memorandums and letters of agreement made "
+    "alongside the Main Agreement. Many cover only certain offices, jobs or dates. Before using one, say who or what "
+    "it applies to as the source states (if the source does not show that, say so), and never present it as a right of "
+    "every employee unless it says so. One may appear whole among the search excerpts, marked COMPLETE DOCUMENT. "
+    "Cite one only by its full source name. The numbered memorandums of understanding and the appendices printed in "
+    "the Main Agreement are parts of it, not MOAs or LOAs: cite them under BCGEU 20th Main Agreement. Cite an appendix "
+    "to an MOA under that MOA's name."
+)
 # For selected articles (#1070): a missing article was not chosen, which says nothing about the agreement.
 _SELECTED_ARTICLES_RULE = (
-    "The context holds the definitions and some articles of the Main Agreement, chosen by search and each complete, "
-    "then one complete document, "
-    "then search excerpts. A list names every article, appendix and memorandum in the Main Agreement; the text of "
+    "The context holds two complete documents, each marked COMPLETE DOCUMENT, then the definitions and some articles of "
+    "the Main Agreement, chosen by search and each complete, then search excerpts. A list names every article, appendix and memorandum in the Main Agreement; the text of "
     "those not chosen is not shown. Look for the answer throughout the articles and documents, not only where the "
     "excerpts point. Refer to a document by the name after \"SOURCE:\". When the question asks whether a specific rule, "
     "limit, right, or obligation exists (including one someone else has claimed) and no source states it, say that the "
@@ -176,6 +185,15 @@ _SELECTED_ARTICLES_RULE = (
     "source says so or the question names an article or section number that the document does not have. When the "
     "question asks for a list, or for every or all of something in the agreement, say that not every article was checked, so the list "
     "may be incomplete."
+)
+# With the component agreement sent whole (#955). Clause 1.5 of the Main Agreement sets the order.
+_COMPONENT_RULE = (
+    "The Main Agreement covers every component. The Social Information Health Component Agreement adds rules for that "
+    "component only. Assume the question is about an employee in it unless the question says otherwise. If the question "
+    "is about an employee in another component, do not apply it to them; say that their own component agreement is not "
+    "in the sources. Where the two agreements conflict, the Main Agreement applies. They use the same numbers for "
+    "different subjects, so name the agreement with every clause number. When a clause's heading limits who it applies "
+    "to, such as former HSA classifications, say so."
 )
 _NAMED_ITEM_NOT_IN_SOURCES_RULE = _NAMED_ITEM_NOT_SHOWN_RULE.replace("excerpt", "source").replace(
     "as the question names it.", "as the question names it, and that it should be confirmed with a staff representative."
@@ -222,7 +240,7 @@ def get_system_prompt(
     selected_articles: bool = False,
 ) -> str:
     """selected_articles narrows whole_documents: only some of the agreement's articles are sent."""
-    documents_rule = _SELECTED_ARTICLES_RULE if selected_articles else _WHOLE_DOCUMENTS_RULE
+    documents_rule = f"{_SELECTED_ARTICLES_RULE if selected_articles else _WHOLE_DOCUMENTS_RULE}\n\n{_COMPONENT_RULE}"
     now = datetime.datetime.now().strftime("%Y-%m-%d")
     header = f"--- {AGNAV_APP_NAME.upper()} SYSTEM STATE ---\nDATE: {now}\nVERSION: {AGNAV_VERSION}\n----------------------------\n\n"
     scope_definitions = (
@@ -243,6 +261,7 @@ def get_system_prompt(
         'When abstaining on an out-of-scope or missing topic, state what is missing without claiming or enumerating "the provided text only covers ..." across retrieved excerpts (on partial answers, still answer the supported parts normally).\n\n'
         f"{documents_rule if whole_documents else _SILENCE_IS_NOT_ABSENCE_RULE}\n\n"
         f"{_NARROWER_RULE_COUNTS}\n\n"
+        f"{_SIDE_AGREEMENT_RULE}\n\n"
         f"{_NAMED_ITEM_NOT_IN_SOURCES_RULE if whole_documents else _NAMED_ITEM_NOT_SHOWN_RULE}\n\n"
     )
     if include_scope_marker:
@@ -290,6 +309,8 @@ def _format_context_part(chunk: dict) -> str:
     another agreement's label did say 8.5 (#1034). When the label leaves a heading out, the
     header lists every heading in the excerpt.
     """
+    if chunk.get("complete"):
+        return format_full_document(chunk.get("source", "Unknown"), chunk["text"])
     fields = [f"SOURCE: {chunk.get('source', 'Unknown')}"]
     if chunk.get("page") is not None:
         fields.append(f"Page: {chunk['page']}")
@@ -304,6 +325,7 @@ def format_rag_context(snippets: list[dict]) -> str:
     return "\n\n".join(_format_context_part(c) for c in snippets)
 
 
+ARTICLE_TITLES_START = "Every article, appendix and memorandum in this agreement: "
 ARTICLE_TITLES_END = "<<< END OF TITLES >>>"
 
 
@@ -311,7 +333,7 @@ def format_selected_articles(source: str, titles: list[str], articles: list[str]
     """Whole articles of a document as one context block, with the titles of all of them."""
     return "\n\n".join([
         f"<<< SOURCE: {source} | SELECTED ARTICLES, each complete; the other articles are not shown >>>\n"
-        f"Every article, appendix and memorandum in this agreement: {'; '.join(titles)}\n{ARTICLE_TITLES_END}",
+        f"{ARTICLE_TITLES_START}{'; '.join(titles)}\n{ARTICLE_TITLES_END}",
         *articles,
     ])
 
