@@ -790,3 +790,31 @@ def test_review_regression_edge_cases():
         f'> "{ONE_WEEK}"\n— Unlike {BREAKS}, {WILDFIRE}',
         excerpts,
     ) is None
+
+    # Independent review v6 regressions:
+    # 1. Decimals, percentages, hyphenated units, times, and currency are not phantom clause targets.
+    for token in ("3.5 hours", "1.5 hrs", "3.5 days", "30%", "10-minute", "10-day", "3-year", "9:00 AM", "$10,000"):
+        assert llm_service._evaluate_claim_grounding(
+            f'It says "{ONE_WEEK}" [{WILDFIRE}, {token}].', "", excerpts
+        ) is None, token
+    # 2. Contrasted side agreement in attribution/below does not claim bare items.
+    assert "(Clause 2)\n— Unlike " in llm_service._name_bare_items(
+        f'> "{ONE_WEEK}" (Item 2)\n— Unlike {BREAKS}, BCGEU 20th Main Agreement', [BREAKS]
+    )
+    assert "(Clause 2)\n— BCGEU 20th Main Agreement" in llm_service._name_bare_items(
+        f'> "{ONE_WEEK}" (Item 2)\n— BCGEU 20th Main Agreement (consistent with {BREAKS})', [BREAKS]
+    )
+    assert "[Clause 2; Item 3]" in llm_service._name_bare_items(
+        f'> "a" [Item 2; Item 3]\n— Unlike {WILDFIRE}, BCGEU 20th Main Agreement', [WILDFIRE]
+    )
+    # 3. Pass 2 (_name_semicolon_items) skips double-quoted spans.
+    quoted_semi = f'The {WILDFIRE} says "[{WILDFIRE}, Item 3; Item 2]" verbatim.'
+    assert llm_service._name_bare_items(quoted_semi, [WILDFIRE]) == quoted_semi
+    # 4. Lowercased side-agreement title in prose still checks ", Item 2".
+    assert llm_service._evaluate_claim_grounding(
+        f'The {WILDFIRE.lower()}, Item 2 states "{ONE_WEEK}".', "", excerpts
+    ) == MISMATCH
+    # 5. Intervening Article citation on the same line blocks rewriting [Item 2] to the side agreement.
+    assert "[Clause 2]" in llm_service._name_bare_items(
+        f'The {WILDFIRE} applies, and Article 12.1 says "foo" [Item 2].', [WILDFIRE]
+    )

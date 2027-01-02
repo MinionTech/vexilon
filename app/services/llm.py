@@ -1058,7 +1058,7 @@ def _name_bare_clauses(citation: str) -> str:
 
 _SIDE_ITEM_LIST_RE = re.compile(r"\b(?:item|paragraph|clause)\s+(\d+(?:\s*,\s*\d+)*)", re.IGNORECASE)
 _SIDE_BARE_NUMBER_RE = re.compile(
-    r"(,\s*|;\s*)(\d{1,3}(?:\.\d+)*)(?!\d|\s*(?:%|th\b|st\b|nd\b|rd\b|FTEs?|AM|PM|days?|weeks?|months?|years?|hours?|hrs?|minutes?|mins?)\b)",
+    r"(,\s*|;\s*)(\d{1,3}(?:\.\d+)*)(?!\d|\.\d|\s*%|[\s-]*(?:FTEs?|AM|PM|a\.m\.|p\.m\.|days?|weeks?|months?|years?|hours?|hrs?|minutes?|mins?)\b|:\d{2}\b)",
     re.IGNORECASE,
 )
 
@@ -1069,7 +1069,14 @@ def _expand_side_item_numbers(span: str) -> str:
         lambda m: ", ".join(f"clause {n.strip()}" for n in m.group(1).split(",")),
         span,
     )
-    return _SIDE_BARE_NUMBER_RE.sub(r"\1clause \2", expanded)
+
+    def _replace_bare(m: re.Match[str]) -> str:
+        before = expanded[: m.start()]
+        if m.group(1).startswith(",") and re.search(r"\$\d{1,3}$", before) and len(m.group(2)) == 3:
+            return m.group(0)
+        return f"{m.group(1)}clause {m.group(2)}"
+
+    return _SIDE_BARE_NUMBER_RE.sub(_replace_bare, expanded)
 
 
 def _extract_citation_targets(
@@ -1098,7 +1105,7 @@ def _extract_citation_targets(
         )
         if _SIDE_AGREEMENT_RE.search(text):
             text = re.sub(
-                r"((?i:bcgeu 20th (?:moa|loa) )(?:[A-Z0-9][A-Za-z0-9&-]*)(?:\s+(?:[A-Z0-9][A-Za-z0-9&-]*|of|the|and|for|in|as|to|at|by))*,\s*)(?i:item|paragraph)\s+(\d+(?:\s*,\s*\d+)*)\b",
+                r"((?i:bcgeu 20th (?:moa|loa) )(?:(?!\b(?:was|were|is|are|has|have|had|been|being|will|would|could|should|may|might|shall|does|do|did|discussed|raised|applies|states|says|provides|requires)\b)[A-Za-z0-9&-]+)(?:\s+(?:(?!\b(?:was|were|is|are|has|have|had|been|being|will|would|could|should|may|might|shall|does|do|did|discussed|raised|applies|states|says|provides|requires)\b)[A-Za-z0-9&-]+))*,\s*)(?i:item|paragraph)\s+(\d+(?:\s*,\s*\d+)*)\b",
                 lambda m: m.group(1) + ", ".join(f"clause {n.strip()}" for n in m.group(2).split(",")),
                 text,
             )
@@ -2227,8 +2234,14 @@ def _name_bare_items(text: str, named: list[str]) -> str:
             cursor = end + 1 if end < len(text) else len(text)
         return "\n".join(attr_lines), cursor
 
+    def _uncontrasted_matches(segment: str) -> list[re.Match[str]]:
+        return [
+            sm for sm in names.finditer(segment)
+            if not re.search(_CONTRAST_BEFORE_NAME + r"$", segment[: sm.start()], re.IGNORECASE)
+        ]
+
     def _block_is_non_side(attr: str) -> bool:
-        return bool(attr) and not names.search(attr)
+        return bool(attr) and not _uncontrasted_matches(attr)
 
     def _prev_line_is_non_side(line_start: int) -> bool:
         if line_start == 0:
@@ -2239,21 +2252,21 @@ def _name_bare_items(text: str, named: list[str]) -> str:
         if not prev or prev.startswith(">"):
             return False
         last_sent = re.split(r"(?<!\d)\.(?!\d)", prev)[-1]
-        return bool(_names_main_agreement(last_sent) or _CONDUCT_NAME_RE.search(last_sent)) and not names.search(last_sent)
+        return bool(_names_main_agreement(last_sent) or _CONDUCT_NAME_RE.search(last_sent)) and not _uncontrasted_matches(last_sent)
 
     def named_item(m: re.Match[str]) -> str:
         if any(s <= m.start() < e for s, e in quoted_spans):
             return m.group(0)
         line_start = text.rfind("\n", 0, m.start()) + 1
-        same_line_matches = [
-            sm
-            for sm in names.finditer(text, line_start, m.start())
-            if not re.search(_CONTRAST_BEFORE_NAME + r"$", text[line_start : sm.start()], re.IGNORECASE)
-        ]
         same_line_text = text[line_start : m.start()]
+        same_line_matches = _uncontrasted_matches(same_line_text)
         if same_line_matches:
-            tail = text[same_line_matches[-1].end() : m.start()]
-            if _names_main_agreement(tail) or _CONDUCT_NAME_RE.search(tail):
+            tail = same_line_text[same_line_matches[-1].end() :]
+            if (
+                _names_main_agreement(tail)
+                or _CONDUCT_NAME_RE.search(tail)
+                or _extract_citation_targets(_MENTIONED_CLAUSE_RE.sub(" ", tail))
+            ):
                 return f"{m.group(1)}Clause "
             return f"{m.group(1)}{same_line_matches[-1].group(0)}, Clause "
         if _names_main_agreement(same_line_text) or _CONDUCT_NAME_RE.search(same_line_text):
@@ -2265,14 +2278,18 @@ def _name_bare_items(text: str, named: list[str]) -> str:
             return f"{m.group(1)}Clause "
         if len(named) == 1:
             return f"{m.group(1)}{named[0]}, Clause "
-        below = names.search(text, m.end(), group_end)
-        name = below.group(0) if below else ""
+        below_matches = _uncontrasted_matches(text[m.end() : group_end])
+        name = below_matches[0].group(0) if below_matches else ""
         return f"{m.group(1)}{name}, Clause " if name else f"{m.group(1)}Clause "
 
     text = _BARE_ITEM_CITATION_RE.sub(named_item, text)
+    # Recompute quoted spans after Pass 1 shifts offsets.
+    quoted_spans_after = [(q.start(), q.end()) for q in re.finditer(r'["\u201c][^"\u201d\n]*["\u201d]', text)]
 
     # Walk semicolon-separated segments left-to-right so "; Item N" binds to the nearest agreement.
     def _name_semicolon_items(bm: re.Match[str]) -> str:
+        if any(s <= bm.start() < e for s, e in quoted_spans_after):
+            return bm.group(0)
         parts = re.split(r"(;)", bm.group(1))
         current_side = ""
         rebuilt: list[str] = []
@@ -2280,10 +2297,7 @@ def _name_bare_items(text: str, named: list[str]) -> str:
             if part == ";":
                 rebuilt.append(part)
                 continue
-            seg_sides = [
-                sm for sm in names.finditer(part)
-                if not re.search(_CONTRAST_BEFORE_NAME + r"$", part[: sm.start()], re.IGNORECASE)
-            ]
+            seg_sides = _uncontrasted_matches(part)
             if seg_sides:
                 current_side = seg_sides[-1].group(0)
                 rebuilt.append(part)
