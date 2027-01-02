@@ -478,6 +478,8 @@ _PAGE = (
         (f"The sources do not show a massage limit and massage has no limit. {_PLAN}\n\n{_PAGE}", "fabricated_claim"),
         (f"{_MASSAGE}. The annual limit is a $3,500 lifetime maximum. {_PLAN}\n\n{_PAGE}", "fabricated_claim"),
         (f"{_MASSAGE}. {_PLAN}. Reimbursement is 80%.\n\n{_PAGE}", "fabricated_claim"),
+        (f"{_MASSAGE}. Reimbursement is 80% of the cost and the Employer pays the premium. {_PLAN}\n\n{_PAGE}", "fabricated_claim"),
+        (f"The agreement doesn't say massage **has no limit**. {_PLAN}\n\n{_PAGE}", None),
         (f"{_MASSAGE}. {_PLAN}. Extended health pays 80 percent of the cost.\n\n{_PAGE}", "fabricated_claim"),
         (f"{_MASSAGE}. {_PLAN}. It pays up to 80% per visit.\n\n{_PAGE}", "fabricated_claim"),
         (f"{_MASSAGE}. {_PLAN}. Unlike dental (100% Part A), extended health pays 80%.\n\n{_PAGE}", "fabricated_claim"),
