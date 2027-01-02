@@ -1539,9 +1539,13 @@ def _extract_single_citation_target(citation_text: str) -> str | None:
     return num_match.group(1) if num_match else None
 
 
+# A number in a list, not a quantity such as "14 days".
+_LISTED_NUMBER = (
+    r"\d++(?!\.\d)(?!\s+(?:(?:calendar|working|business)\s+)?(?:minutes?|hours?|days?|weeks?|months?|years?)\b)"
+)
 _SIDE_ITEMS_RE = re.compile(
-    r"\b(?:items?|paragraphs?|clauses?)\s+(\d+(?:\s*(?:,\s*(?:and\s+|or\s+)?|and\s+|or\s+|&\s*)\d+)+)(?![.\d])"
-    r"(?!\s+(?:(?:calendar|working|business)\s+)?(?:minutes?|hours?|days?|weeks?|months?|years?)\b)"  # "Item 3, 14 days"
+    rf"\b(?:items?|paragraphs?|clauses?)\s+({_LISTED_NUMBER}"
+    rf"(?:\s*(?:,\s*(?:and\s+|or\s+)?|and\s+|or\s+|&\s*){_LISTED_NUMBER})++)"  # "++": the whole list or none of it
     # Not "items 2 and 3 of the meeting": what follows "of" must be a document.
     r"(?!\s+of\s+(?!bcgeu 20th |(?:(?!(?:and|or|but|that|which)\b)[\w&'-]+\s+){0,5}?"
     r"(?:bcgeu 20th|agreement|act|regulation|code|component|mo[au]|lo[au]|memorandum|letter)\b))",
@@ -1549,9 +1553,14 @@ _SIDE_ITEMS_RE = re.compile(
 )
 
 
+def _has_container(span: str) -> bool:
+    """Whether the numbers belong to an appendix or memorandum, which the citation must keep."""
+    return bool(_APPENDIX_CITATION_RE.search(span) or _MOU_CITATION_RE.search(span))
+
+
 def _expand_item_list(span: str) -> str:
     """Write "Items 2 and 3" in the citation after a quote as "Clause 2, Clause 3", so that each is checked."""
-    if _APPENDIX_CITATION_RE.search(span):
+    if _has_container(span):
         return span
     if _SIDE_AGREEMENT_RE.search(span):  # _expand_side_item_numbers splits at commas: "Item 3, 14 days" is one item
         return _SIDE_ITEMS_RE.sub(
@@ -1573,7 +1582,8 @@ def _extract_citations_before(
     masked_clause = _clause_slice_before(raw_text, masked_text, pos, min_start)
     numbered = _extract_citation_targets(masked_clause, include_conduct=False, dedupe=False)
     targets = [numbered[-1]] if numbered else []
-    if _SIDE_AGREEMENT_RE.search(masked_clause) and (lists := list(_SIDE_ITEMS_RE.finditer(masked_clause))):
+    in_side = _SIDE_AGREEMENT_RE.search(masked_clause) and not _has_container(masked_clause)
+    if in_side and (lists := list(_SIDE_ITEMS_RE.finditer(masked_clause))):
         after = _MENTIONED_CLAUSE_RE.sub(" ", masked_clause[lists[-1].end():])
         if not _extract_citation_targets(after, include_conduct=False):  # the list is the closest citation
             targets = list(dict.fromkeys(re.findall(r"\d+", lists[-1].group(1))))
@@ -1966,6 +1976,8 @@ def _extract_blockquote_quote_and_targets(
     if trail_m:
         is_paren = trail_m.group(1) is None
         inner_trail = trail_m.group(1) if not is_paren else trail_m.group(2)
+        if is_paren and _NEGATED_NOTE_RE.match(inner_trail):
+            return _extract_blockquote_quote_and_targets(body[: trail_m.start()], side_names)
         line_targets = _extract_citation_targets(_expand_item_list(inner_trail), is_citation=True)
         line_side = _extract_side_agreement_targets(
             inner_trail, known_side, citation_span=True, parenthetical=is_paren

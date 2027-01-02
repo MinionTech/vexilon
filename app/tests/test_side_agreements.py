@@ -962,6 +962,8 @@ def test_review_regression_edge_cases():
     (f'The {WILDFIRE} says "{ONE_WEEK}" [Item 3 of the agreement].', "", True),
     (f'The {WILDFIRE} says "{ONE_WEEK}" (reached by mutual agreement).', "", True),
     (f'The {WILDFIRE} says "{ONE_WEEK}" (in the absence of agreement).', "", True),
+    ("It says:", f"> {ONE_WEEK} (not Clause 2)\n\u2014 {WILDFIRE}", True),
+    ("It says:", f"> {ONE_WEEK} (not Clause 2)\n\u2014 {WILDFIRE}, Item 3", True),
     (f'After items 2 and 3 of the meeting and the vote, the {WILDFIRE} says "{ONE_WEEK}".', "", True),
     (f'The {WILDFIRE} says "{ONE_WEEK}" [Item 3 of the MOA].', "", True),
     (f'The {WILDFIRE} says "{ONE_WEEK}" [Item 3 of the Memorandum of Agreement].', "", True),
@@ -987,6 +989,25 @@ def test_a_side_agreement_quote_cited_to_another_document_is_flagged(claim, supp
     context = llm_service.format_rag_context(llm_service.with_whole_side_agreements(found))
     reason = llm_service._evaluate_claim_grounding(claim, support, llm_service._parse_context_excerpts(context))
     assert (reason is None) == accepted, reason
+
+
+@pytest.mark.parametrize(
+    "lead, targets",
+    [
+        (f"Appendix A, Items 2 and 3 of the {WILDFIRE} state", ["appendix a"]),  # never items 2 and 3 of any appendix
+        (f"Under items 1, 2 and 3 of the meeting, the {WILDFIRE} says", []),
+        (f"Clause 3, 14 days after the {WILDFIRE} was signed, says", ["3"]),
+        (f"The {WILDFIRE}, Items 1, 2 and 3, say", ["1", "2", "3"]),
+    ],
+)
+def test_a_list_before_a_quote_gives_the_items_cited(lead, targets):
+    assert llm_service._extract_citations_before(lead, lead, len(lead), 0) == targets
+
+
+def test_a_list_after_a_quote_stays_in_its_memorandum():
+    for span in ("MOU 3, Clauses 1 and 2", "Appendix A, Items 1 and 2"):
+        assert llm_service._expand_item_list(span) == span
+    assert llm_service._expand_item_list("Items 2 and 3.") == "Clause 2, Clause 3."
 
 
 def test_a_long_list_of_clauses_is_checked_quickly():
