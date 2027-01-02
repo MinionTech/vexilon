@@ -205,8 +205,13 @@ VERIFY_WHOLE_DOCUMENTS_RULE = (
     "The complete documents below are sources too. Check them, as well as the excerpts under CONTEXT, before calling a "
     "quote, clause, or citation missing or unsupported."
 )
-# Repeated after the answer: over a long context the model lost this rule and disputed a correct refusal (#1107).
-VERIFY_WHOLE_DOCUMENTS_REMINDER = "Reminder: " + _VERIFY_NAMED_ITEM_RULE.replace("excerpts", "sources")
+# Repeated after the answer: over a long context the model lost these rules and disputed correct refusals (#1107, #1125).
+VERIFY_WHOLE_DOCUMENTS_REMINDER = (
+    "Reminder: "
+    + _VERIFY_NAMED_ITEM_RULE.replace("excerpts", "sources")
+    + " "
+    + _VERIFY_OFF_TOPIC_REFUSAL_RULE.replace("excerpts", "sources")
+)
 
 
 def get_system_prompt(
