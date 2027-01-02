@@ -4,6 +4,9 @@
   "extends": [
     "github>bcgov/renovate-config#2026.12.22"
   ],
+  "ignorePaths": [
+    ".github/workflows/*.lock.yml"
+  ],
   "minimumReleaseAge": "3 days",
   "packageRules": [
     {
