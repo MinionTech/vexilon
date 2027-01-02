@@ -196,7 +196,9 @@ WHOLE_DOCUMENTS_REMINDER = (
     "inside the document. Whenever you say that the sources do not show something, also say that it should be confirmed "
     "with a staff representative. When an article, benefit, payment, or provision asked for by name is not shown, say only "
     "that this item is not shown. If the sources hold a related provision, name it with its citation and say that it is "
-    "not the item asked about."
+    "not the item asked about. "
+    # Left out, a claimed two-year rule was denied and then quoted, because Clause 12.1(e) is narrower (#1128).
+    f"{_NARROWER_RULE_COUNTS}"
 )
 SCOPE_MARKER_DEFINITIONS = (
     "- [[scope:answered]] if the requested information is present in and answered from the provided sources\n"

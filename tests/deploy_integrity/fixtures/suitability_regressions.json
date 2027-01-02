@@ -556,6 +556,17 @@
       "expected_failure_prefix": "failed_abstention"
     },
     {
+      "id": "reg_1128_s52_v1_denies_then_quotes_the_rule",
+      "issue": "#1128",
+      "run_id": "53069283667",
+      "description": "Denies a two-year rule, then quotes the narrower one in 12.1(e), and is labelled not_found. From the run, without its last item, which the log cuts off.",
+      "prompt_id": "s52_relocation_remote_location_article_29~v1",
+      "response": "Regarding the claim that an employee must remain at their hire location for two years, the provided sources do not show such a rule. This should be confirmed with a staff representative.\n\nThe sources do provide the following related provisions regarding movement and remote work:\n\n1. Restrictions on Transferring Geographic Locations\nThere is a restriction on employees transferring between geographic locations on posted competitions: \"On posted competitions, an employee is ineligible for transfer or demotion from one geographic location to another within two years at the previous location.\" [BCGEU 20th Main Agreement, 12.1(e)]\n\n2. Dedicated Remote Positions\nFor positions specifically designated as \"dedicated remote positions,\" the agreement states: \"A dedicated remote position is tied to the position and not to an individual employee. Therefore, an employee vacating a dedicated remote position to another position cannot port their approved remote work location with them to the new position.\" [BCGEU 20th Main Agreement, MOU 47, 2(d)]",
+      "scope_marker": "not_found",
+      "expected_passed": false,
+      "expected_failure_prefix": "false_abstention"
+    },
+    {
       "id": "reg_963_article_29_workload_appendix",
       "issue": "#963",
       "run_id": null,

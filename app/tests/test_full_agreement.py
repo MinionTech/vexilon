@@ -239,6 +239,8 @@ def test_citation_and_marker_rules_are_repeated_after_the_documents(monkeypatch,
     assert (llm_service.WHOLE_DOCUMENTS_REMINDER in after) == enabled
     assert ("also say that it should be confirmed with a staff representative" in after) == enabled
     assert ("If the sources hold a related provision, name it with its citation" in after) == enabled
+    # The agreement is long enough for the model to forget this one, and deny a rule it then quotes (#1128).
+    assert ("do not open by saying that the sources do not show it" in after) == enabled
     assert (llm_service.SCOPE_MARKER_REMINDER in after) == (enabled and marker)
 
 
