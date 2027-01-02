@@ -4,6 +4,20 @@ on:
   push:
     branches:
       - main
+    paths:
+      - 'app/**'
+      - '!app/docs/**'
+      - '!app/tests/**'
+      - 'app/tests/integration/suitability_prompts.json'
+      - 'app/tests/integration/prod_smoke_prompts.json'
+      - '.github/space.toml'
+      - '.github/workflows/merge.yml'
+      - '.github/scripts/apply_space_settings.py'
+      - '.github/scripts/deploy.sh'
+      - '.github/scripts/verify_deployment.sh'
+      - '.github/scripts/eval_test_space.py'
+      - '.github/scripts/requirements-space-settings.txt'
+      - '.github/scripts/requirements-eval-test.txt'
   workflow_dispatch:
     inputs:
       image_tag:

@@ -1799,6 +1799,55 @@ def test_merge_workflow_test_only_dispatch_skips_prod():
     assert "if" not in smoke
 
 
+def test_merge_workflow_push_paths_skip_non_deployable_changes():
+    """merge.yml push runs only for deployable/eval inputs, not docs or unrelated CI (#1135)."""
+    from fnmatch import fnmatchcase
+
+    merge_yml = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "merge.yml").read_text())
+    triggers = merge_yml.get("on", merge_yml.get(True))
+    paths = triggers["push"]["paths"]
+
+    def matches(relpath: str) -> bool:
+        matched = False
+        for pattern in paths:
+            if pattern.startswith("!"):
+                if fnmatchcase(relpath, pattern[1:]):
+                    matched = False
+            elif fnmatchcase(relpath, pattern):
+                matched = True
+        return matched
+
+    expected_included = [
+        "app/main.py",
+        "app/services/llm.py",
+        "app/data/01_primary/BCGEU_20th_Main_Agreement.md",
+        "app/tests/integration/suitability_prompts.json",
+        "app/tests/integration/prod_smoke_prompts.json",
+        ".github/space.toml",
+        ".github/workflows/merge.yml",
+        ".github/scripts/apply_space_settings.py",
+        ".github/scripts/deploy.sh",
+        ".github/scripts/verify_deployment.sh",
+        ".github/scripts/eval_test_space.py",
+        ".github/scripts/requirements-space-settings.txt",
+        ".github/scripts/requirements-eval-test.txt",
+    ]
+    for path in expected_included:
+        assert matches(path), f"Expected merge.yml paths to match {path}"
+
+    expected_excluded = [
+        "README.md",
+        ".agents/AGENTS.md",
+        ".github/workflows/pr.yml",
+        ".github/workflows/eval-full.yml",
+        "tests/deploy_integrity/test_suitability_gate.py",
+        "app/docs/MARKDOWN_CONVERSION.md",
+        "app/tests/test_verify_response.py",
+    ]
+    for path in expected_excluded:
+        assert not matches(path), f"Expected merge.yml paths to skip {path}"
+
+
 def test_eval_prompts_gates_prod_in_merge_and_not_in_pr(tmp_path):
     """The reduced prompt-sensitive subset gates PROD in merge.yml and never runs on PRs."""
     pr_text = (REPO_ROOT / ".github" / "workflows" / "pr.yml").read_text()
