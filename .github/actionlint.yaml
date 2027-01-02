@@ -1,0 +1,14 @@
+# Temporary actionlint 1.7.12 ignores until https://github.com/bcgov/actions/issues/436
+# (and https://github.com/bcgov/actions/issues/434) resolves stale actionlint support.
+# Keep the gh-aw v1.4.8 ignores scoped to *.lock.yml so hand-written workflows stay strict.
+paths:
+  '**/*.{yml,yaml}':
+    ignore:
+      - 'specifying action "\$/'
+      - 'reusable workflow call "\$/'
+      - 'unexpected key "queue" for "concurrency" section'
+  '.github/workflows/*.lock.yml':
+    ignore:
+      - 'property "workflow_ref" is not defined in object type'
+      - 'property "workflow_sha" is not defined in object type'
+      - 'unexpected key "cache-mode" for "job" section'

@@ -84,6 +84,35 @@ jobs:
           persist-credentials: false
       - name: Validate PR & Lint Workflows
         uses: bcgov/actions/pr-validate@0517d370207236f6552f6967916985c9c8f3b30d # v1.1.0
+        with:
+          # Temporary until https://github.com/bcgov/actions/issues/436 resolves
+          # actionlint v1.7.12 false positives on gh-aw v1.4.8 *.lock.yml files.
+          # PR title validation stays strict; workflow linting runs in the next step
+          # with .github/actionlint.yaml.
+          lint: off
+      - name: Lint Workflows (temporary local actionlint config)
+        shell: bash
+        env:
+          ACTIONLINT_VERSION: v1.7.12
+          ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+          ACTIONLINT_CONFIG: .github/actionlint.yaml
+        run: |
+          set -euo pipefail
+          version_num="${ACTIONLINT_VERSION#v}"
+          url="https://github.com/rhysd/actionlint/releases/download/${ACTIONLINT_VERSION}/actionlint_${version_num}_linux_amd64.tar.gz"
+          bindir="$(mktemp -d)"
+          archive="$(mktemp)"
+          trap 'rm -rf "$bindir" "$archive"' EXIT
+          curl -fsSL "$url" -o "$archive"
+          printf '%s  %s\n' "$ACTIONLINT_SHA256" "$archive" | sha256sum --check --status
+          tar -xzf "$archive" -C "$bindir" actionlint
+          shopt -s nullglob dotglob
+          workflow_files=(.github/workflows/*.yml .github/workflows/*.yaml)
+          if (( ${#workflow_files[@]} == 0 )); then
+            echo "::error::No workflow files found in .github/workflows"
+            exit 1
+          fi
+          "$bindir/actionlint" -config-file "$ACTIONLINT_CONFIG" -ignore 'label ".+" is unknown' "${workflow_files[@]}"
 
   test-unit:
     name: Unit Tests
