@@ -198,6 +198,7 @@ jobs:
             --space-id bcgeu/navigator-test \
             --prompts app/tests/integration/suitability_prompts.json \
             --data-dir app/data \
+            --tier 2 \
             --only \
               s43_off_topic_farts_smelly \
               s51_boundary_harassment_silly_wording \

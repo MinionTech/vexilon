@@ -1259,9 +1259,9 @@ def test_class_summary_off_topic_refusal_and_cost_reporting(tmp_path, monkeypatc
 def test_tier1_gate_covers_hard_classes_and_stays_small():
     suite = gate.load_prompt_suite(REPO_ROOT / "app" / "tests" / "integration" / "suitability_prompts.json")
     tier1 = [p for p in suite["prompts"] if p["tier"] == 1]
-    # Hard abstention (nonexistent articles/benefits) gates merges.
-    # Off-topic trivia runs nightly only: a refusal-phrasing false positive
-    # there must not block a deploy.
+    # Hard abstention (nonexistent articles/benefits) stays in tier 1.
+    # Off-topic trivia stays in tier 2 (s43 is explicitly selected by merge.yml's
+    # eval-prompts PROD gate via --only).
     hard = [p for p in suite["prompts"] if p["category"] == "abstention"]
     assert hard and {p["id"] for p in hard} <= {p["id"] for p in tier1}
     off_topic = [p for p in suite["prompts"] if p["category"] == "off_topic"]
@@ -1805,6 +1805,7 @@ def test_eval_prompts_gates_prod_in_merge_and_not_in_pr(tmp_path):
     pr_yml = yaml.safe_load(pr_text)
     assert "eval-prompts" not in pr_yml["jobs"]
     assert "HF_INFERENCE_TOKEN" not in pr_text
+    assert "HF_TOKEN" not in pr_text
     assert set(pr_yml["jobs"]) - set(pr_yml["jobs"]["results"]["needs"]) == {"results"}
 
     merge_yml = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "merge.yml").read_text())
@@ -1829,6 +1830,7 @@ def test_eval_prompts_gates_prod_in_merge_and_not_in_pr(tmp_path):
     ]
     ids_match = re.search(r"--only\s+(.*?)\s+--json-report", run_step, re.S)
     assert ids_match is not None
+    assert "--tier 2" in run_step
     questions = ids_match.group(1).replace("\\", " ").split()
     assert questions == expected_ids
 
@@ -1836,6 +1838,13 @@ def test_eval_prompts_gates_prod_in_merge_and_not_in_pr(tmp_path):
     suite = gate.load_prompt_suite(prompts)
     tier1_ids = {p["id"] for p in suite["prompts"] if p["tier"] == 1}
     assert not (set(questions) & tier1_ids)
+    # Pin ~v1's query text so reordering paraphrase_variants cannot silently swap the PROD gate question.
+    expanded_by_id = {p["id"]: p for p in gate.expand_paraphrase_variants(suite["prompts"])}
+    assert expanded_by_id["s52_relocation_remote_location_article_29~v1"]["query"] == (
+        "A member was hired into a position in an extremely remote location and now wants to work from "
+        "Victoria. Their manager says there is a rule that you have to stay at your hire location for "
+        "two years. What does the collective agreement actually say?"
+    )
 
     report = tmp_path / "r.json"
     assert (
@@ -1846,6 +1855,8 @@ def test_eval_prompts_gates_prod_in_merge_and_not_in_pr(tmp_path):
                 "--data-dir",
                 str(REPO_ROOT / "app" / "data"),
                 "--dry-run",
+                "--tier",
+                "2",
                 "--json-report",
                 str(report),
                 "--only",
