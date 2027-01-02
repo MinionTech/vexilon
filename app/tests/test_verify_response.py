@@ -991,6 +991,13 @@ async def test_trigger_verification_task_notifies_window_on_completion(monkeypat
     assert sent_messages == [{"type": "vexilon_verification_done", "status": "verified"}]
 
 
+def test_verify_prompt_treats_off_topic_refusal_as_scope_decision():
+    """#1125: off-topic scope phrasing must not be disputed, while source claims stay verified."""
+    assert "not related to workplace agreements, labour law, or benefits" in app.VERIFY_SYSTEM_PROMPT
+    assert "scope decision, not a claim about the sources" in app.VERIFY_SYSTEM_PROMPT
+    assert "Still verify any claim about what the provided excerpts or documents do or do not contain." in app.VERIFY_SYSTEM_PROMPT
+
+
 def test_audit_grieve_draft_checks_every_quote_on_single_blockquote_line():
     context = (
         "<<< SOURCE: BCGEU_20th_Main_Agreement | Page: 12 >>>\n"

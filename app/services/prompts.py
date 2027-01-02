@@ -76,6 +76,13 @@ _VERIFY_NAMED_ITEM_RULE = (
     "Do mark as DISPUTED a statement that the excerpts hold no information on a wider subject they do cover."
 )
 
+# Off-topic refusals state a scope decision, not a claim about what the sources cover (#1125).
+_VERIFY_OFF_TOPIC_REFUSAL_RULE = (
+    "When refusing an off-topic question, do NOT mark as DISPUTED a statement that the question is outside scope or "
+    "not related to workplace agreements, labour law, or benefits — that is a scope decision, not a claim about the sources. "
+    "Still verify any claim about what the provided excerpts or documents do or do not contain."
+)
+
 VERIFY_SYSTEM_PROMPT = f"""You are a verification assistant. Your job is to verify that the claims made in an AI response are supported by the provided source citations.
 
 For each claim in the response:
@@ -88,6 +95,7 @@ Also do NOT flag explicit steward review labels, thin-facts missing-info lists, 
 Blocks labeled "<<< SOURCE: Platform Mandatory Guidance — ... >>>" in CONTEXT are authoritative platform-injected referral and audit instructions (such as WorkSafeBC Prevention Line, JOHS Committee, and WCA filing timelines); verify referral claims against those blocks rather than flagging them as missing from retrieved RAG excerpts.
 
 {_VERIFY_NAMED_ITEM_RULE}
+{_VERIFY_OFF_TOPIC_REFUSAL_RULE}
 
 Respond in this format:
 - VERIFIED: [claim summary] — the quote supports the claim
