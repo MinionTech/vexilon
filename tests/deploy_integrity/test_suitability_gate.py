@@ -1818,8 +1818,14 @@ def test_eval_prompts_gates_prod_in_merge_and_not_in_pr(tmp_path):
         "queue": "max",
     }
     assert jobs["deploy-prod"]["needs"] == ["deploy-test", "eval-test", "eval-prompts"]
+    notify_steps = {s["name"]: s for s in jobs["notify-cancelled"]["steps"]}
     assert "eval-prompts" in jobs["notify-cancelled"]["needs"]
-    assert "needs.eval-prompts.result == 'cancelled'" in jobs["notify-cancelled"]["steps"][1]["with"]["title"]
+    assert "needs.eval-prompts.result == 'cancelled'" in notify_steps["Notify TEST timeout or cancellation"]["if"]
+    assert notify_steps["Notify TEST timeout or cancellation"]["with"]["title"].startswith("TEST ")
+    assert "needs.deploy-prod.result == 'cancelled'" in notify_steps["Notify PROD timeout or cancellation"]["if"]
+    assert "needs.promote.result == 'cancelled'" in notify_steps["Notify PROD timeout or cancellation"]["if"]
+    assert "needs.smoke-prod.result == 'cancelled'" in notify_steps["Notify PROD timeout or cancellation"]["if"]
+    assert notify_steps["Notify PROD timeout or cancellation"]["with"]["title"].startswith("PROD ")
 
     run_step = next(s["run"] for s in eval_prompts["steps"] if s["name"] == "Run Prompt-Sensitive Subset")
     expected_ids = [

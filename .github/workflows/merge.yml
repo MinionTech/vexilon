@@ -403,8 +403,16 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Notify on timeout or cancellation
+      - name: Notify TEST timeout or cancellation
+        if: needs.deploy-test.result == 'cancelled' || needs.eval-test.result == 'cancelled' || needs.eval-prompts.result == 'cancelled'
         uses: bcgov/actions/workflow-notifier@0517d370207236f6552f6967916985c9c8f3b30d # v1.1.0
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
-          title: "${{ (needs.deploy-test.result == 'cancelled' || needs.eval-test.result == 'cancelled' || needs.eval-prompts.result == 'cancelled') && 'TEST' || 'PROD' }} Deployment Timed Out or Cancelled: Agreement Navigator (AgNav)"
+          title: "TEST Deployment Timed Out or Cancelled: Agreement Navigator (AgNav)"
+
+      - name: Notify PROD timeout or cancellation
+        if: needs.deploy-prod.result == 'cancelled' || needs.promote.result == 'cancelled' || needs.smoke-prod.result == 'cancelled'
+        uses: bcgov/actions/workflow-notifier@0517d370207236f6552f6967916985c9c8f3b30d # v1.1.0
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          title: "PROD Deployment Timed Out or Cancelled: Agreement Navigator (AgNav)"
