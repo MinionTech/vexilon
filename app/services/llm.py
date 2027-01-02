@@ -1058,7 +1058,10 @@ def _name_bare_clauses(citation: str) -> str:
 
 _SIDE_ITEM_LIST_RE = re.compile(r"\b(?:item|paragraph|clause)\s+(\d+(?:\s*,\s*\d+)*)", re.IGNORECASE)
 _SIDE_BARE_NUMBER_RE = re.compile(
-    r"(,\s*|;\s*)(\d{1,3}(?:\.\d+)*)(?!\d|\.\d|\s*%|[\s-]*(?:FTEs?|AM|PM|a\.m\.|p\.m\.|days?|weeks?|months?|years?|hours?|hrs?|minutes?|mins?)\b|:\d{2}\b)",
+    r"(,\s*|;\s*)(\d{1,3}(?:\.\d+)*)"
+    r"(?!\d|\.\d|,\d{3}\b|\s*%|(?:st|nd|rd|th)\b|:\d{2}\b|"
+    r"[\s-]*(?:FTEs?|AM|PM|a\.m\.|p\.m\.|days?|weeks?|months?|years?|hours?|hrs?|minutes?|mins?|"
+    r"employees?|staff|members?|workers?|positions?|people|offices?|locations?|shifts?|awards?|attempts?)\b)",
     re.IGNORECASE,
 )
 
@@ -1072,8 +1075,11 @@ def _expand_side_item_numbers(span: str) -> str:
 
     def _replace_bare(m: re.Match[str]) -> str:
         before = expanded[: m.start()]
-        if m.group(1).startswith(",") and re.search(r"\$\d{1,3}$", before) and len(m.group(2)) == 3:
-            return m.group(0)
+        if m.group(1).startswith(","):
+            if re.search(r"\d{1,3}$", before) and len(m.group(2).split(".")[0]) == 3:
+                return m.group(0)
+            if re.search(r"\bband\s+\d+(?:\s*,\s*\d+)*$", before, re.IGNORECASE):
+                return m.group(0)
         return f"{m.group(1)}clause {m.group(2)}"
 
     return _SIDE_BARE_NUMBER_RE.sub(_replace_bare, expanded)
@@ -1408,18 +1414,21 @@ def _extract_side_agreement_targets(
     low = (text or "").lower()
     if not low:
         return []
-    if parenthetical and not (_PAREN_SIDE_CITATION_PREFIX_RE.match(low) or _PAREN_MAIN_CITATION_RE.match(low)):
+    if parenthetical and not any(_PAREN_SIDE_CITATION_PREFIX_RE.match(seg) for seg in low.split(";")):
         return []
     matched: list[str] = []
     masked = low
     if side_names:
         for name in sorted(side_names, key=len, reverse=True):
             pat = re.compile(rf"{re.escape(name)}(?![a-z0-9])")
-            if pat.search(masked):
+            source = re.sub(_CONTRAST_BEFORE_NAME + re.escape(name), " ", masked, flags=re.IGNORECASE) if citation_span else masked
+            if pat.search(source):
                 matched.append(name)
                 masked = pat.sub(lambda m: " " * len(m.group(0)), masked)
     if citation_span:
         for m in re.finditer(rf"({_SIDE_AGREEMENT_RE.pattern}[^,;\]\)\n]+)", masked, re.IGNORECASE):
+            if re.search(_CONTRAST_BEFORE_NAME + r"$", masked[: m.start()], re.IGNORECASE):
+                continue
             unknown = m.group(1).strip()
             if unknown and unknown not in matched:
                 matched.append(unknown)
@@ -1487,6 +1496,7 @@ def _extract_side_names_before(
     sent_start = pos - len(sent_slice)
     prev_end = sent_start
     recurse_from = 0
+    active_prose_side: set[str] = set()
     for qm in re.finditer(r'"[^"\n]*"', raw_text[sent_start:pos]):
         q_start = sent_start + qm.start()
         q_end = sent_start + qm.end()
@@ -1494,6 +1504,16 @@ def _extract_side_names_before(
         pre_start = prev_end
         pre_q = _clause_slice_before(raw_text, raw_masked, q_start, pre_start)
         prev_end = q_end + (trail.end() if trail else 0)
+        prose_side = {
+            n for n in _extract_side_agreement_targets(pre_q, side_names)
+            if re.search(
+                rf"{re.escape(n)}(?![a-z0-9])",
+                re.sub(_CONTRAST_BEFORE_NAME + re.escape(n), " ", pre_q, flags=re.IGNORECASE),
+                re.IGNORECASE,
+            )
+        }
+        if prose_side:
+            active_prose_side = prose_side
         if not trail:
             continue
         is_paren = trail.group(1) is None
@@ -1505,15 +1525,7 @@ def _extract_side_names_before(
             if _extract_citation_targets(inner, is_citation=True):
                 return []
             continue
-        prose_side = {
-            n for n in _extract_side_agreement_targets(pre_q, side_names)
-            if re.search(
-                rf"{re.escape(n)}(?![a-z0-9])",
-                re.sub(_CONTRAST_BEFORE_NAME + re.escape(n), " ", pre_q, flags=re.IGNORECASE),
-                re.IGNORECASE,
-            )
-        }
-        if prose_side and not set(trail_side).issubset(prose_side):
+        if active_prose_side and not set(trail_side).issubset(active_prose_side):
             return []
         if prose_side:
             recurse_from = pre_start
@@ -2251,14 +2263,16 @@ def _name_bare_items(text: str, named: list[str]) -> str:
         prev = text[prev_start:prev_end].strip()
         if not prev or prev.startswith(">"):
             return False
-        last_sent = re.split(r"(?<!\d)\.(?!\d)", prev)[-1]
+        last_sent = next((s for s in reversed(re.split(r"(?<!\d)\.(?!\d)", prev)) if s.strip()), "")
         return bool(_names_main_agreement(last_sent) or _CONDUCT_NAME_RE.search(last_sent)) and not _uncontrasted_matches(last_sent)
 
     def named_item(m: re.Match[str]) -> str:
         if any(s <= m.start() < e for s, e in quoted_spans):
             return m.group(0)
         line_start = text.rfind("\n", 0, m.start()) + 1
-        same_line_text = text[line_start : m.start()]
+        same_line_text = re.sub(
+            r'["\u201c][^"\u201d\n]*["\u201d]', lambda qm: " " * len(qm.group(0)), text[line_start : m.start()]
+        )
         same_line_matches = _uncontrasted_matches(same_line_text)
         if same_line_matches:
             tail = same_line_text[same_line_matches[-1].end() :]

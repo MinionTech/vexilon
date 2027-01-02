@@ -818,3 +818,40 @@ def test_review_regression_edge_cases():
     assert "[Clause 2]" in llm_service._name_bare_items(
         f'The {WILDFIRE} applies, and Article 12.1 says "foo" [Item 2].', [WILDFIRE]
     )
+
+    # Independent review v7 regressions:
+    # 1. Quote switch without repeating second side agreement in prose stops inheritance onto quote 3.
+    sw = f'{WILDFIRE} states "{ONE_WEEK}" [{WILDFIRE}] and "631 Seymour Street, Kamloops" [{BREAKS}] and "{second}".'
+    sq3 = sw.index(f'"{second}"')
+    sprev = sw.index(f"[{BREAKS}] and") + len(f"[{BREAKS}]")
+    assert llm_service._extract_side_names_before(
+        sw, llm_service._mask_quoted_spans(sw), sq3, sprev, {WILDFIRE.lower(), BREAKS.lower()}
+    ) == []
+    # 2. Mixed parenthetical starting with a Main Agreement clause is rejected (side agreement is caught).
+    assert llm_service._evaluate_claim_grounding(
+        f'It says "The employer shall reply at Step 2 within 21 days" (see Clause 8.5; {WILDFIRE}).',
+        "",
+        main_excerpts,
+    ) == MISMATCH
+    # 3. Ordinals, Band lists, multi-comma currency, decimals, and employee counts are not clause targets.
+    for token in ("Band 1, 2, 3, and 4", "2nd award", "1st year", "3rd attempt", "$1,000,000", "$10,000.50", "2,000 employees", "10 employees"):
+        assert llm_service._evaluate_claim_grounding(
+            f'It says "{ONE_WEEK}" [{WILDFIRE}, {token}].', "", excerpts
+        ) is None, token
+    # 4. Previous line ending with a period still blocks single-side leak.
+    period_lead = f'The {WILDFIRE} says "{ONE_WEEK}".\nThe Main Agreement also governs this.\n> "The employer shall reply at Step 2 within 21 days" (Item 3)'
+    assert "(Clause 3)" in llm_service._name_bare_items(period_lead, [WILDFIRE])
+    # 5. Contrasted side agreement inside bracket/paren citation does not trigger a conflict.
+    assert llm_service._evaluate_claim_grounding(
+        f'It says "{ONE_WEEK}" (see {WILDFIRE}, unlike {BREAKS}).', "", excerpts
+    ) is None
+    assert llm_service._evaluate_claim_grounding(
+        f'It says "{ONE_WEEK}" [{WILDFIRE}, unlike {BREAKS}].', "", excerpts
+    ) is None
+    # 6. Pass 1 masks quoted phrases on same_line_text.
+    assert f"[{WILDFIRE}, Clause 2]" in llm_service._name_bare_items(
+        f'The {WILDFIRE} says "the Main Agreement" [Item 2].', [WILDFIRE]
+    )
+    assert f"[{WILDFIRE}, Clause 2]" in llm_service._name_bare_items(
+        f'The {WILDFIRE} says "Article 12.1 applies" [Item 2].', [WILDFIRE]
+    )
