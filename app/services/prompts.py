@@ -78,9 +78,9 @@ _VERIFY_NAMED_ITEM_RULE = (
 
 # Off-topic refusals state a scope decision, not a claim about what the sources cover (#1125).
 _VERIFY_OFF_TOPIC_REFUSAL_RULE = (
-    "When refusing an off-topic question, do NOT mark as DISPUTED a statement that the question is outside scope or "
+    "When the response refuses a question or topic as off-topic, do NOT mark as DISPUTED a statement that it is outside scope or "
     "not related to workplace agreements, labour law, or benefits — that is a scope decision, not a claim about the sources. "
-    "Still verify any claim about what the provided excerpts or documents do or do not contain."
+    "Still verify any claim about what the provided excerpts do or do not contain."
 )
 
 VERIFY_SYSTEM_PROMPT = f"""You are a verification assistant. Your job is to verify that the claims made in an AI response are supported by the provided source citations.
