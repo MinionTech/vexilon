@@ -151,6 +151,8 @@ def test_an_answer_that_cites_a_benefit_plan_clause_gets_the_link(answer):
     ("How do I top up?", f"Under Clause 25.2, the Employer pays 2.5 hours [{MAIN}, 8.3]."),
     ("Who pays for a medical exam?", f"Clause 25.2 (cf. 25.7) [{MAIN}, 25.7]."),
     ("What is the deadline for grieving a rejected dental claim?", f"Dental cover is in [{MAIN}, 25.3]."),
+    ("What is the deadline for grieving a denied extended health claim?", f"Dental cover is in [{MAIN}, 25.3]."),
+    ("What is the deadline for grieving my reduced extended health coverage?", f"Extended health is in [{MAIN}, 25.2]."),
 ])
 def test_other_answers_do_not_get_the_link(question, answer):
     assert llm_service.benefits_page_note(question, answer, "answered") == ""
@@ -194,8 +196,11 @@ def test_the_line_names_the_right_clauses():
     assert "extended health care plan is Clause 25.2 and its dental plan is Clause 25.3" in NOTE
 
 
-def test_grieving_a_death_is_not_a_grievance():
-    question = "My spouse died and I am grieving. What life insurance is paid?"
+@pytest.mark.parametrize("question", [
+    "My spouse died and I am grieving. What life insurance is paid?",
+    "My spouse died and I am grieving the loss of coverage. What life insurance is paid?",
+])
+def test_grieving_a_death_is_not_a_grievance(question):
     assert llm_service.benefits_page_note(question, f"Group life [{MAIN}, 25.4].", "answered") == NOTE
 
 
