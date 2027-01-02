@@ -26,6 +26,7 @@ safe-outputs:
     labels: [enhancement]
     protected-files: fallback-to-issue
     allowed-files:
+      - "app/*.py"
       - "app/**/*.py"
     excluded-files:
       - "app/tests/**"
