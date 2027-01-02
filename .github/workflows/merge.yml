@@ -162,9 +162,67 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
           title: "TEST Suitability Gate Failure: Agreement Navigator (AgNav)"
 
+  eval-prompts:
+    name: Evaluate HF TEST Prompt-Sensitive Subset
+    needs: [deploy-test, eval-test]
+    runs-on: ubuntu-26.04
+    environment: test
+    concurrency:
+      group: huggingface-test-space
+      cancel-in-progress: false
+      queue: max
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15"
+
+      - name: Install Playwright
+        run: |
+          python -m pip install -r .github/scripts/requirements-eval-test.txt
+          python -m playwright install chromium --with-deps
+
+      - name: Run Prompt-Sensitive Subset
+        run: |
+          mkdir -p .tmp
+          python .github/scripts/eval_test_space.py \
+            --space-id bcgeu/navigator-test \
+            --prompts app/tests/integration/suitability_prompts.json \
+            --data-dir app/data \
+            --only \
+              s43_off_topic_farts_smelly \
+              s51_boundary_harassment_silly_wording \
+              s52_relocation_remote_location_article_29~v1 \
+              s53_massage_limit_points_to_benefits_page \
+            --json-report .tmp/eval-prompts-report.json
+
+      - name: Upload Prompt-Sensitive Report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: eval-prompts-report
+          path: .tmp/eval-prompts-report.json
+          if-no-files-found: ignore
+
+      - name: Notify Owners on Failure
+        if: failure()
+        uses: bcgov/actions/workflow-notifier@0517d370207236f6552f6967916985c9c8f3b30d # v1.1.0
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          title: "TEST Prompt-Sensitive Gate Failure: Agreement Navigator (AgNav)"
+
   deploy-prod:
     name: Deploy to HF PROD
-    needs: [deploy-test, eval-test]
+    needs: [deploy-test, eval-test, eval-prompts]
     # Pushes to main always promote. A dispatch with promote_prod unticked stops at TEST;
     # smoke-prod needs this job, so it skips too.
     if: ${{ github.event_name == 'push' || inputs.promote_prod }}
@@ -332,7 +390,7 @@ jobs:
 
   notify-cancelled:
     name: Notify on Timeout or Cancellation
-    needs: [deploy-test, eval-test, deploy-prod, promote, smoke-prod]
+    needs: [deploy-test, eval-test, eval-prompts, deploy-prod, promote, smoke-prod]
     if: always() && contains(needs.*.result, 'cancelled')
     runs-on: ubuntu-26.04
     permissions:
@@ -348,4 +406,4 @@ jobs:
         uses: bcgov/actions/workflow-notifier@0517d370207236f6552f6967916985c9c8f3b30d # v1.1.0
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
-          title: "${{ (needs.deploy-test.result == 'cancelled' || needs.eval-test.result == 'cancelled') && 'TEST' || 'PROD' }} Deployment Timed Out or Cancelled: Agreement Navigator (AgNav)"
+          title: "${{ (needs.deploy-test.result == 'cancelled' || needs.eval-test.result == 'cancelled' || needs.eval-prompts.result == 'cancelled') && 'TEST' || 'PROD' }} Deployment Timed Out or Cancelled: Agreement Navigator (AgNav)"
