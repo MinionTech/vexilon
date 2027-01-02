@@ -512,10 +512,18 @@ async def on_message(message: cl.Message) -> None:
         out.actions.insert(0, cl.Action(name="start_grievance", payload={}, label="Start a grievance"))
     await out.update()
 
-    verification_context = build_verification_context(effective_context, sanitized, effective_queries)
+    verification_context = (
+        ""
+        if normalized_scope == "out"
+        else build_verification_context(effective_context, sanitized, effective_queries)
+    )
     # The fact-check would dispute the link: no source mentions it.
     await trigger_verification_task(
-        accumulated.replace(BENEFITS_PAGE_NOTE, ""), verification_context, out, _background_tasks
+        accumulated.replace(BENEFITS_PAGE_NOTE, ""),
+        verification_context,
+        out,
+        _background_tasks,
+        scope=normalized_scope,
     )
 
     history.append({"role": "user", "content": sanitized})

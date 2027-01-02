@@ -991,6 +991,59 @@ async def test_trigger_verification_task_notifies_window_on_completion(monkeypat
     assert sent_messages == [{"type": "vexilon_verification_done", "status": "verified"}]
 
 
+@pytest.mark.asyncio
+async def test_trigger_verification_task_skips_off_topic_refusals(monkeypatch):
+    """Off-topic refusals (scope='out') skip fact-checking so they are not disputed (#1125)."""
+    import services.llm as llm_mod
+
+    sent_messages = []
+    verify_mock = AsyncMock(return_value='- DISPUTED: I cannot verify "not related to workplace agreements".')
+    monkeypatch.setattr(llm_mod, "has_chainlit_context", lambda: True)
+    monkeypatch.setattr(
+        "chainlit.send_window_message",
+        AsyncMock(side_effect=lambda payload: sent_messages.append(payload)),
+    )
+    monkeypatch.setattr(app, "VERIFY_ENABLED", True)
+    monkeypatch.setattr(app, "verify_response", verify_mock)
+
+    msg_obj = MagicMock()
+    msg_obj.content = (
+        "This is not related to workplace agreements, labour law or benefits, "
+        "so I cannot answer."
+    )
+    msg_obj.update = AsyncMock()
+    tasks = set()
+
+    await llm_mod.trigger_verification_task(msg_obj.content, "Context", msg_obj, tasks, scope="out")
+    await asyncio.gather(*tasks)
+
+    verify_mock.assert_not_awaited()
+    msg_obj.update.assert_not_awaited()
+    assert sent_messages == [{"type": "vexilon_verification_done", "status": "skipped"}]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("scope", ["answered", "partial", "not_found", "missing", None])
+async def test_trigger_verification_task_runs_for_non_out_scopes(monkeypatch, scope):
+    """Only scope='out' skips fact-checking; other scopes still verify."""
+    import services.llm as llm_mod
+
+    verify_mock = AsyncMock(return_value="ALL_CLAIMS_VERIFIED")
+    monkeypatch.setattr(llm_mod, "has_chainlit_context", lambda: False)
+    monkeypatch.setattr(app, "VERIFY_ENABLED", True)
+    monkeypatch.setattr(app, "verify_response", verify_mock)
+
+    msg_obj = MagicMock()
+    msg_obj.content = "Answer text."
+    msg_obj.update = AsyncMock()
+    tasks = set()
+
+    await llm_mod.trigger_verification_task(msg_obj.content, "Context", msg_obj, tasks, scope=scope)
+    await asyncio.gather(*tasks)
+
+    verify_mock.assert_awaited_once_with("Answer text.", "Context")
+
+
 def test_audit_grieve_draft_checks_every_quote_on_single_blockquote_line():
     context = (
         "<<< SOURCE: BCGEU_20th_Main_Agreement | Page: 12 >>>\n"

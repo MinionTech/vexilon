@@ -2767,12 +2767,18 @@ async def trigger_verification_task(
     context: str,
     message_obj: cl.Message,
     background_tasks: set[asyncio.Task],
+    scope: str | None = None,
 ) -> None:
-    """Launch async background verification task if verification is enabled."""
+    """Launch async background verification task if verification is enabled.
+
+    Off-topic refusals (scope == "out") are skipped: they make no claim about
+    the sources, and the fact-check would both waste a second LLM read and
+    risk disputing the refusal wording (#1125).
+    """
     is_error_response = is_error_assistant_response(accumulated)
     main_mod = _get_active_main()
     effective_verify_enabled = getattr(main_mod, "VERIFY_ENABLED", VERIFY_ENABLED)
-    if effective_verify_enabled and accumulated and not is_error_response:
+    if effective_verify_enabled and accumulated and not is_error_response and scope != "out":
         verify_fn = getattr(main_mod, "verify_response", verify_response)
 
         async def verify_and_update():
